@@ -1,5 +1,8 @@
-import { integrationOutbox, salesOrder, salesOrderErpHistory, salesOrderErpStage, salesOrderItem, type Database } from '@salesforce/db';
-import { erpSubmissionBlock, evaluateOrderEdit, type OrderEditFacts, type OrderEditRefusal } from '@salesforce/domain';
+import { installationConfigurationVersion, integrationOutbox, salesOrder, salesOrderErpHistory, salesOrderErpStage, salesOrderItem, type Database } from '@salesforce/db';
+import { erpSubmissionBlock, evaluateOrderEdit, isQuoteTopCode, type OrderEditFacts, type OrderEditRefusal, type InstallationConfiguration } from '@salesforce/domain';
+
+type SalesConfiguration = InstallationConfiguration['sales'];
+import { validateInstallationConfiguration } from '../configuration/validate.js';
 import { AmbiguousOriginError, isBudgetExhaustedError, isRetryableKind, isSankhyaGatewayError, type ErpOrderEditReading } from '@salesforce/sankhya';
 import { and, asc, desc, eq, inArray, isNotNull, lt, lte, sql } from 'drizzle-orm';
 import { AUDIT_ACTIONS } from '../iam/audit.service.js';
@@ -36,8 +39,10 @@ const REFUSAL_TEXT: Record<OrderEditRefusal | 'origin_mismatch' | 'origin_exists
 
 type RefusalCode = keyof typeof REFUSAL_TEXT;
 
-function toFacts(reading: ErpOrderEditReading): OrderEditFacts {
+function toFacts(reading: ErpOrderEditReading, sales: SalesConfiguration | null): OrderEditFacts {
   return {
+    // Quotation = the note's LIVE CODTIPOPER against the configured quote TOPs (EDIT-1 exception 2026-11-30); no configuration = false (fail-closed).
+    isQuotation: sales !== null && isQuoteTopCode(reading.codtipoper, sales),
     nunota: reading.erpOrderNumber,
     statusnota: reading.statusNota,
     ordemcarga: reading.orderCargo,
@@ -65,6 +70,17 @@ export class OrderEditDelivery {
 
   private get database(): Database {
     return this.deps.db.db;
+  }
+
+  /** Current `sales` configuration; null when unavailable or invalid (then no note counts as a quotation: a confirmed note is refused). */
+  private async loadSales(): Promise<SalesConfiguration | null> {
+    const [current] = await this.database
+      .select({ payload: installationConfigurationVersion.payload })
+      .from(installationConfigurationVersion)
+      .where(eq(installationConfigurationVersion.isCurrent, true));
+    if (current === undefined) return null;
+    const validated = validateInstallationConfiguration(current.payload);
+    return validated.ok ? validated.value.sales : null;
   }
 
   async runDue(options: RunOptions = {}): Promise<number> {
@@ -179,7 +195,7 @@ export class OrderEditDelivery {
         if (reading === undefined) throw new Error('readOrderEditFacts returned no entry');
         if (reading.found) {
           // Live, fail-closed eligibility (every fact must prove the note untouched).
-          const verdict = evaluateOrderEdit(toFacts(reading));
+          const verdict = evaluateOrderEdit(toFacts(reading, await this.loadSales()));
           if (!verdict.canEdit) {
             await this.refuse(row, order, edit, verdict.reason);
             return;

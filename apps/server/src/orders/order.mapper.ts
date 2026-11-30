@@ -211,7 +211,7 @@ export function listGrandTotal(items: readonly { productCode: number; estimatedL
 /** "Editar pedido" hint from the mirror (the worker decides live): sent or refused, and still untouched in Sankhya. */
 function canEditOf(order: OrderRow, stored: SalesOrderErpStageRow | null | undefined): boolean {
   if (order.status !== 'sent' && order.status !== 'rejected') return false;
-  return canEditFromStage(stored == null ? null : { code: stored.stage }, order.erpNumber != null, order.status);
+  return canEditFromStage(stored == null ? null : { code: stored.stage }, order.erpNumber != null, order.status, stored?.invoiceNumber ?? null);
 }
 
 export function toOrderListItem(row: OrderListRow, grandTotalEstimated?: string): OrderListItem {

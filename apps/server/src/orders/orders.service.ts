@@ -761,7 +761,7 @@ export class OrdersService {
 
     // Mirror hint only (the worker decides live, fail-closed): an order the Force already knows is confirmed or further is refused now.
     const stage = current.erpNumber === null ? null : await this.orders.erpStageOf(current.id);
-    if (!canEditFromStage(stage === null ? null : { code: stage.stage }, current.erpNumber !== null, current.status)) {
+    if (!canEditFromStage(stage === null ? null : { code: stage.stage }, current.erpNumber !== null, current.status, stage?.invoiceNumber ?? null)) {
       throw new AppError('conflict', {
         message: 'Este pedido já foi confirmado ou avançou no Sankhya e não pode mais ser editado. Use Duplicar.',
         details: { reason: 'not_editable_in_erp' },

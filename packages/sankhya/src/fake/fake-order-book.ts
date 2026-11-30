@@ -75,6 +75,8 @@ export class FakeOrderBook {
   /** Release (TSILIB) lines a test sets for an order number; an order without lines has no release state. */
   readonly releaseLines = new Map<number, readonly ErpReleaseLineReading[]>();
   /** Header columns (STATUSNOTA, PENDENTE) a test sets for an order number (billing scenarios). */
+  /** TOPs whose confirmed notes the ERP still deletes (quotations, spike §9.71.1); empty by default. */
+  readonly deletableConfirmedTops = new Set<number>();
   readonly noteHeaders = new Map<number, { statusNota: string | null; pending: string | null }>();
   /** Billing facts (cancellation, invoicing, items) a test sets for an order number. */
   readonly billing = new Map<number, ErpBillingReading>();
@@ -143,7 +145,8 @@ export class FakeOrderBook {
     if (stored === undefined) {
       throw new SankhyaGatewayError('validation', { code: 'erp_refused_delete', message: 'The ERP did not delete the order: the note does not exist.' });
     }
-    if (stored.confirmed) {
+    // Spike §9.71.1: a confirmed QUOTATION note (the ERP confirms it by itself) is deleted like an unconfirmed one.
+    if (stored.confirmed && !this.deletableConfirmedTops.has(stored.request.topCode as number)) {
       throw new SankhyaGatewayError('validation', { code: 'erp_refused_delete', message: 'The ERP did not delete the order: the note is confirmed.' });
     }
     this.orders.splice(index, 1);
@@ -158,6 +161,7 @@ export class FakeOrderBook {
     return this.stageOf(erpOrderNumbers).map((stage) => ({
       erpOrderNumber: stage.erpOrderNumber,
       found: stage.found,
+      codtipoper: stage.codtipoper,
       statusNota: stage.statusNota,
       orderCargo: stage.orderCargo,
       hasReleaseLines: (stage.releaseLines ?? []).length > 0 || stage.pendingReleases.length > 0,

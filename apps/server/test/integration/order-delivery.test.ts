@@ -840,6 +840,36 @@ describe('Editar pedido (2026-11-27): delete the unconfirmed note and recreate i
     expect(refused).toHaveLength(1);
   });
 
+  it('edits a confirmed (L) QUOTATION note: deletes and recreates it (EDIT-1 exception 2026-11-30)', async () => {
+    const { w, orderId, oldNumber, edit } = await sentWorld();
+    const base = configuration();
+    await w.setConfiguration({ ...base, sales: { ...base.sales, quotationTopCode: 1001 } });
+    w.book.deletableConfirmedTops.add(1001);
+    await edit();
+    const stored = w.book.orders.find((o) => o.erpOrderNumber === oldNumber);
+    if (stored === undefined) throw new Error('note missing');
+    stored.confirmed = true;
+    await w.service.runDue();
+    expect(w.deletes).toEqual([oldNumber]);
+    expect(await w.order(orderId)).toMatchObject({ status: 'sent', notes: 'Editado' });
+    expect(await w.order(orderId).then((o) => o.erpNumber)).not.toBe(oldNumber);
+  });
+
+  it('still refuses a confirmed QUOTATION note that has an invoice link', async () => {
+    const { w, orderId, oldNumber, edit } = await sentWorld();
+    const base = configuration();
+    await w.setConfiguration({ ...base, sales: { ...base.sales, quotationTopCode: 1001 } });
+    w.book.deletableConfirmedTops.add(1001);
+    await edit();
+    const stored = w.book.orders.find((o) => o.erpOrderNumber === oldNumber);
+    if (stored === undefined) throw new Error('note missing');
+    stored.confirmed = true;
+    w.book.stageFacts.set(oldNumber, { found: true, codtipoper: 1001, statusNota: 'L', pending: null, orderCargo: null, pendingReleases: [], releaseLines: [], hasInvoiceLink: true, invoiceNumber: 5 });
+    await w.service.runDue();
+    expect(w.deletes).toHaveLength(0);
+    expect(await w.order(orderId)).toMatchObject({ status: 'sent', erpNumber: oldNumber });
+  });
+
   it('resumes after a delete whose answer was lost: never deletes twice, recreates', async () => {
     const { w, orderId, oldNumber, edit } = await sentWorld();
     w.book.script('delete', { kind: 'created_then_error', error: err('temporary') });

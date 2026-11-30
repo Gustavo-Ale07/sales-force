@@ -743,6 +743,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
     return stages.map((stage): ErpOrderEditReading => ({
       erpOrderNumber: stage.erpOrderNumber,
       found: stage.found,
+      codtipoper: stage.codtipoper,
       statusNota: stage.statusNota,
       orderCargo: stage.orderCargo,
       hasReleaseLines: (stage.releaseLines ?? []).length > 0 || stage.pendingReleases.length > 0,

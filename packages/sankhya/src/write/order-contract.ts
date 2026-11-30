@@ -118,6 +118,8 @@ export interface ErpOrderEditReading {
   readonly erpOrderNumber: number;
   /** The note exists in TGFCAB. */
   readonly found: boolean;
+  /** TGFCAB.CODTIPOPER read live; the worker compares it with the configured quote TOPs (EDIT-1 exception 2026-11-30). */
+  readonly codtipoper: number | null;
   readonly statusNota: string | null;
   readonly orderCargo: number | null;
   readonly hasReleaseLines: boolean;

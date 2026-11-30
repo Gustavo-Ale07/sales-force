@@ -16,6 +16,12 @@ export interface OrderEditFacts {
   readonly hasInvoiceLink: boolean;
   /** A financial record that is not the provisional title of an unconfirmed order (definitive or settled). */
   readonly hasDefinitiveFinancial: boolean;
+  /**
+   * The note is on a quotation TOP (live CODTIPOPER of the note against the configuration, `isQuoteTopCode`). Only then does a
+   * confirmed note (STATUSNOTA 'L') stay editable: Sankhya confirms a quotation by itself (EDIT-1 exception 2026-11-30, spike §9.71.1).
+   * Absent = false (fail-closed).
+   */
+  readonly isQuotation?: boolean;
 }
 
 export type OrderEditRefusal = 'confirmed' | 'invoiced' | 'in_load' | 'has_release' | 'financial_generated' | 'unknown_status';
@@ -28,8 +34,8 @@ export function evaluateOrderEdit(facts: OrderEditFacts): OrderEditVerdict {
   if (facts.nunota === null) return { canEdit: true, mode: 'resend' };
   if (facts.hasInvoiceLink) return { canEdit: false, reason: 'invoiced' };
   if ((facts.ordemcarga ?? 0) > 0) return { canEdit: false, reason: 'in_load' };
-  if (facts.statusnota === 'L') return { canEdit: false, reason: 'confirmed' };
-  if (facts.statusnota !== 'A') return { canEdit: false, reason: 'unknown_status' };
+  if (facts.statusnota === 'L' && facts.isQuotation !== true) return { canEdit: false, reason: 'confirmed' };
+  if (facts.statusnota !== 'A' && facts.statusnota !== 'L') return { canEdit: false, reason: 'unknown_status' };
   if (facts.hasReleaseLines) return { canEdit: false, reason: 'has_release' };
   if (facts.hasDefinitiveFinancial) return { canEdit: false, reason: 'financial_generated' };
   return { canEdit: true, mode: 'delete_and_recreate' };
@@ -43,8 +49,10 @@ export function canEditOrder(facts: OrderEditFacts): boolean {
  * Cheap, mirror-based hint for the `canEdit` flag in lists and details (never the authority: the worker revalidates live
  * before deleting). Only the stage mirror is known, so only the stages that prove "untouched" qualify.
  */
-export function canEditFromStage(stage: { readonly code: string } | null, hasNunota: boolean, status: string): boolean {
+export function canEditFromStage(stage: { readonly code: string } | null, hasNunota: boolean, status: string, invoiceNumber: number | null = null): boolean {
   if (!hasNunota) return status === 'rejected';
-  // A quotation note skips the stage cascade (owner 2026-11-30: it stays editable like an untouched order; the worker still decides live).
-  return stage?.code === 'received' || stage?.code === 'quotation';
+  // A quotation note skips the stage cascade and stays editable even when confirmed (EDIT-1 exception 2026-11-30); a quotation
+  // the mirror already knows was invoiced is never offered. The worker still decides live.
+  if (stage?.code === 'quotation') return invoiceNumber === null;
+  return stage?.code === 'received';
 }
