@@ -3,16 +3,17 @@ import {
   Avatar,
   Button,
   Card,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   EmptyState,
-  FilterBar,
-  FilterChip,
-  FilterField,
   PageHeader,
   Pagination,
   SearchInput,
+  Skeleton,
   StatusBadge,
   StatusDot,
-  Select,
   SortableHead,
   StatGrid,
   StatTile,
@@ -26,13 +27,15 @@ import {
   TableMessageRow,
   TableRow,
   formatDocument,
+  normalizeSearch,
   titleCase,
   type SortDirection,
 } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
 import { useState } from "react";
+import { FilterSheet, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
 import { CustomerShareControl } from "../components/customer-share";
 import { CustomerCreateDialog } from "../components/customer-create-dialog";
 import { ExportButton } from "../components/export-button";
@@ -46,7 +49,7 @@ import { customerLettersQueryOptions,
   customersQueryOptions, dashboardQueryOptions, sellersQueryOptions, type CustomersParams } from "../lib/api-queries";
 import { useApi } from "../lib/app-context";
 import { type CustomersSearch } from "../lib/route-search";
-import { asInt, asOneOf, compact } from "../lib/search-params";
+import { compact } from "../lib/search-params";
 import { useSearchBox } from "../lib/use-search-box";
 
 export interface CustomersPageProps {
@@ -56,6 +59,12 @@ export interface CustomersPageProps {
 }
 
 const COLUMNS = 7;
+
+/** Same name once case, accents and repeated spaces are ignored (trade name equal to the legal name shows on one line). */
+export function sameName(a: string, b: string): boolean {
+  const flat = (text: string) => normalizeSearch(text).replace(/\s+/g, " ");
+  return flat(a) === flat(b);
+}
 
 function sortDirection(sort: CustomersSearch["sort"], field: "name" | "code"): SortDirection | null {
   if (sort === field) return "asc";
@@ -72,6 +81,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   const { canCreate } = useCustomerWriteFlags();
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importingItems, setImportingItems] = useState(false);
   const apiParams: CustomersParams = { ...params, page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "name" };
   const query = useQuery(customersQueryOptions(api, apiParams));
   const lettersQuery = useQuery(
@@ -92,38 +102,66 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
 
   const sellerOptions = sellers.data?.items ?? [];
   const withSellers = sellerOptions.length > 1;
-  const sellerName = sellerOptions.find((s) => s.code === params.sellerCode)?.name;
   const hasFilters =
     params.search !== undefined || params.sellerCode !== undefined || params.hasPriceTable !== undefined || params.initial !== undefined;
   const filtersBeyondSearch = params.sellerCode !== undefined || params.hasPriceTable !== undefined || params.initial !== undefined;
   // Customers saved and still being delivered to Sankhya head the unfiltered first page.
   const pendingAll = usePendingRegistrations(canCreate);
   const pending = !hasFilters && (params.page ?? 1) === 1 ? pendingAll : [];
-  const clearAll = () => onSearchChange(compact({ sort: params.sort, pageSize: params.pageSize }));
+
+  const sheetSections: FilterSheetSection[] = [
+    {
+      key: "sort",
+      label: "Ordenação",
+      mode: "single",
+      options: [
+        { value: "name", label: "A-Z" },
+        { value: "-name", label: "Z-A" },
+      ],
+    },
+    ...(withSellers ? [{ key: "seller", label: "Vendedor", mode: "single" as const, options: sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name })) }] : []),
+    ...(letters.length > 0 ? [{ key: "letter", label: "Letra", mode: "single" as const, options: letters.map((entry) => ({ value: entry.letter, label: entry.letter })) }] : []),
+    { key: "noTable", label: "Sem tabela de preço", mode: "toggle", options: [{ value: "false", label: "Sem tabela de preço" }] },
+  ];
+  const sheetValue: FilterSheetValues = {
+    sort: params.sort === undefined || params.sort === "name" ? ["name"] : params.sort === "-name" ? ["-name"] : [],
+    seller: params.sellerCode === undefined ? [] : [String(params.sellerCode)],
+    letter: params.initial === undefined ? [] : [params.initial],
+    noTable: params.hasPriceTable === "false" ? ["false"] : [],
+  };
+  // The default order (A-Z) is not a filter: only what narrows or reverses the list is counted.
+  const sheetCount = (params.sellerCode === undefined ? 0 : 1) + (params.initial === undefined ? 0 : 1) + (params.hasPriceTable === undefined ? 0 : 1) + (params.sort === "-name" ? 1 : 0);
+  const applySheet = (next: FilterSheetValues) => {
+    const order = next.sort?.[0];
+    const seller = next.seller?.[0];
+    change({
+      sort: order === undefined ? (params.sort === "code" || params.sort === "-code" ? params.sort : undefined) : order === "name" ? undefined : (order as ApiSchema<"CustomerSort">),
+      sellerCode: seller === undefined ? undefined : Number(seller),
+      initial: next.letter?.[0],
+      hasPriceTable: next.noTable?.length ? "false" : undefined,
+    });
+  };
 
   return (
     <>
       <PageHeader
         title="Clientes"
-        count={query.data ? query.data.total.toLocaleString("pt-BR") : undefined}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {showsCustomerBlock("export") ? <ExportButton resource="customers" query={{ search: params.search, sellerCode: params.sellerCode }} /> : null}
-            {canCreate && showsCustomerBlock("import") ? (
-              <Button variant="secondary" size="lg" onClick={() => setImporting(true)}>
-                Importar planilha
-              </Button>
-            ) : null}
-            {canCreate ? (
-              <Button variant="primary" size="lg" leftIcon={<Plus size={16} aria-hidden="true" />} onClick={() => setCreating(true)}>
-                Novo cliente
-              </Button>
-            ) : undefined}
-          </div>
+          showsCustomerBlock("export") || (canCreate && showsCustomerBlock("import")) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {showsCustomerBlock("export") ? <ExportButton resource="customers" query={{ search: params.search, sellerCode: params.sellerCode }} /> : null}
+              {canCreate && showsCustomerBlock("import") ? (
+                <Button variant="secondary" size="lg" onClick={() => setImporting(true)}>
+                  Importar planilha
+                </Button>
+              ) : null}
+            </div>
+          ) : undefined
         }
       />
       {canCreate ? <CustomerCreateDialog open={creating} onOpenChange={setCreating} /> : null}
       {canCreate && showsCustomerBlock("import") ? <ImportDialog open={importing} onOpenChange={setImporting} type="customers" /> : null}
+      <ImportDialog open={importingItems} onOpenChange={setImportingItems} type="order_items" />
 
       {showsCustomerBlock("portfolioIndicators") && portfolio && portfolio.metrics.length > 0 ? (
         <section aria-label={portfolio.label} className="max-sm:hidden">
@@ -145,85 +183,41 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
         </section>
       ) : null}
 
-      <FilterBar
-        aria-label="Filtros da carteira"
-        grid
-        activeCount={[params.search, params.sellerCode, params.hasPriceTable].filter((value) => value !== undefined).length}
-      >
-        <FilterField label="Busca" keepVisible className={withSellers ? "lg:col-span-6" : "sm:col-span-2 lg:col-span-9"}>
-          <SearchInput
-            size="md"
-            value={searchText}
-            onValueChange={setSearchText}
-            placeholder="Buscar por nome, código ou documento"
-            aria-label="Buscar cliente"
-          />
-        </FilterField>
-        {withSellers ? (
-          <FilterField label="Vendedor" className="lg:col-span-3">
-            <Select size="md" value={params.sellerCode ?? ""} onChange={(e) => change({ sellerCode: asInt(e.target.value, 0) })}>
-              <option value="">Todos</option>
-              {sellerOptions.map((seller) => (
-                <option key={seller.code} value={seller.code}>
-                  {seller.name}
-                </option>
-              ))}
-            </Select>
-          </FilterField>
-        ) : null}
-        <FilterField label="Tabela de preço" className="lg:col-span-3">
-          <Select
-            size="md"
-            value={params.hasPriceTable ?? ""}
-            onChange={(e) => change({ hasPriceTable: asOneOf(e.target.value, ["true", "false"] as const) })}
-          >
-            <option value="">Todos</option>
-            <option value="true">Com tabela de preço</option>
-            <option value="false">Sem tabela de preço</option>
-          </Select>
-        </FilterField>
-      </FilterBar>
-
-      {letters.length > 0 ? (
-        <nav aria-label="Índice alfabético" className="flex flex-wrap items-center gap-1">
-          <Button size="sm" variant={params.initial === undefined ? "primary" : "secondary"} aria-pressed={params.initial === undefined} onClick={() => change({ initial: undefined })}>
-            A–Z
-          </Button>
-          {letters.map((entry) => (
-            <Button
-              key={entry.letter}
-              size="sm"
-              variant={params.initial === entry.letter ? "primary" : "secondary"}
-              aria-pressed={params.initial === entry.letter}
-              aria-label={`Clientes com ${entry.letter}: ${entry.count}`}
-              title={`${entry.count}`}
-              onClick={() => change({ initial: params.initial === entry.letter ? undefined : entry.letter })}
-            >
-              {entry.letter}
-            </Button>
-          ))}
-        </nav>
-      ) : null}
-
-      {hasFilters ? (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filtros ativos">
-          {params.search ? <FilterChip onRemove={() => change({ search: undefined })}>{`Busca: ${params.search}`}</FilterChip> : null}
-          {params.sellerCode !== undefined ? (
-            <FilterChip onRemove={() => change({ sellerCode: undefined })}>{`Vendedor: ${sellerName ?? params.sellerCode}`}</FilterChip>
-          ) : null}
-          {params.initial ? <FilterChip onRemove={() => change({ initial: undefined })}>{`Letra: ${params.initial}`}</FilterChip> : null}
-          {params.hasPriceTable ? (
-            <FilterChip onRemove={() => change({ hasPriceTable: undefined })}>
-              {params.hasPriceTable === "true" ? "Com tabela de preço" : "Sem tabela de preço"}
-            </FilterChip>
-          ) : null}
-          <button type="button" onClick={clearAll} className="text-xs text-accent hover:underline">
-            Limpar filtros
-          </button>
-        </div>
-      ) : null}
-
       <Card aria-busy={query.isFetching}>
+      <div role="search" aria-label="Filtros da carteira" className="flex flex-wrap items-center gap-2 p-3">
+        <SearchInput
+          size="md"
+          value={searchText}
+          onValueChange={setSearchText}
+          placeholder="Buscar por nome, código ou documento"
+          aria-label="Buscar cliente"
+          wrapperClassName="min-w-[15rem] flex-1"
+          trailing={<FilterSheet title="Filtros" variant="icon" sections={sheetSections} value={sheetValue} count={sheetCount} onApply={applySheet} />}
+        />
+        {canCreate ? (
+          <Button variant="primary" leftIcon={<Plus size={16} aria-hidden="true" />} onClick={() => setCreating(true)}>
+            Novo cliente
+          </Button>
+        ) : null}
+      </div>
+
+        <div className="flex items-center justify-between gap-2 border-y border-line px-3 py-1.5">
+          {query.data ? (
+            <h2 className="m-0 text-sm font-semibold">{`${query.data.total.toLocaleString("pt-BR")} ${query.data.total === 1 ? "cliente" : "clientes"}`}</h2>
+          ) : (
+            <Skeleton className="h-4 w-24" />
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" aria-label="Mais opções da lista" className="size-8 px-0">
+                <MoreHorizontal size={18} aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onSelect={() => setImportingItems(true)}>Importar itens</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         <Table label="Clientes" cards>
           <TableCaption>Clientes</TableCaption>
           <TableHeader>
@@ -268,6 +262,13 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                         ? "Nenhum cliente com estes filtros."
                         : "Nenhum cliente disponível"
                   }
+                  action={
+                    hasFilters ? (
+                      <Button size="sm" variant="secondary" onClick={() => onSearchChange(compact({ sort: params.sort, pageSize: params.pageSize }))}>
+                        Limpar filtros
+                      </Button>
+                    ) : undefined
+                  }
                 />
               </TableMessageRow>
             ) : (
@@ -279,7 +280,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                       <Avatar name={titleCase(customer.name)} seed={String(customer.code)} size="sm" />
                       <span className="min-w-0">
                         <span className="block font-semibold">{titleCase(customer.name)}</span>
-                        {customer.tradeName ? <span className="block text-xs text-fg-muted">{titleCase(customer.tradeName)}</span> : null}
+                        {customer.tradeName && sameName(customer.tradeName, customer.name) === false ? <span className="block text-xs text-fg-muted">{titleCase(customer.tradeName)}</span> : null}
                       </span>
                     </span>
                   </TableCell>

@@ -299,21 +299,25 @@ describe("Situação no Sankhya: lista de pedidos", () => {
     expect(within(row).queryByText("Enviado ao Force")).toBeNull();
   });
 
-  it("the 'Situação no Sankhya' filter offers every stage, narrows the list, keeps `stage` in the URL and shows a removable chip", async () => {
+  it("the 'Situação no Sankhya' filter offers every stage, narrows the list, keeps `stage` in the URL and clears it in the Filtro sheet", async () => {
     const { user, router, calls } = renderApp("/pedidos?group=sent", { handlers: list() });
     await screen.findByText("Pedido nº 5001");
     expect(callsTo(calls, "GET", "/orders")[0]?.search.has("stage")).toBe(false);
-    const select = screen.getByLabelText("Situação no Sankhya");
-    const options = within(select).getAllByRole("option").map((o) => (o as HTMLOptionElement).value);
-    expect(options).toEqual(["", ...SENT_ORDER_STAGES]);
-    await user.selectOptions(select, "invoiced");
+    await user.click(screen.getByRole("button", { name: "Filtro · 1" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    const group = within(sheet).getByRole("group", { name: "Situação" });
+    expect(within(group).getAllByRole("button")).toHaveLength(SENT_ORDER_STAGES.length);
+    await user.click(within(group).getByRole("button", { name: "Faturado" }));
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(screen.queryByText("Pedido nº 5001")).toBeNull());
     expect(screen.getByText("Pedido nº 5002")).toBeInTheDocument();
     expect(screen.queryByText("Pedido nº 5003")).toBeNull();
     expect(router.state.location.search).toMatchObject({ stage: "invoiced" });
     expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("stage")).toBe("invoiced");
-    const chip = screen.getByRole("button", { name: "Remover filtro: Sankhya: Faturado" });
-    await user.click(chip);
+    await user.click(screen.getByRole("button", { name: "Filtro · 2" }));
+    const again = await screen.findByRole("dialog", { name: "Filtro" });
+    await user.click(within(again).getByRole("button", { name: "Faturado" }));
+    await user.click(within(again).getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByText("Pedido nº 5001")).toBeInTheDocument();
     expect(router.state.location.search).not.toHaveProperty("stage");
   });

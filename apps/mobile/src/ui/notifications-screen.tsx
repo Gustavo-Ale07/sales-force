@@ -5,6 +5,7 @@ import type { NotificationsPort } from "../offline/tasks-service";
 import { phase1Notifications } from "../phase1";
 import { colors, radius, spacing } from "../theme";
 import { BackLink } from "./back-link";
+import { FilterButton, MultiFilterSheet } from "./filter-sheet";
 import { formatTaskDateTime } from "./task-dates";
 
 export interface NotificationsScreenProps {
@@ -18,6 +19,7 @@ export interface NotificationsScreenProps {
 export function NotificationsScreen({ notifications, onBack, onOpenTarget }: NotificationsScreenProps) {
   const [items, setItems] = useState<LocalNotification[]>([]);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   // Phase 1: notifications of a type outside the phase are neither listed nor counted (apps/mobile/src/phase1.ts).
   const load = useCallback(async () => setItems(phase1Notifications(await notifications.list())), [notifications]);
   useEffect(() => {
@@ -31,6 +33,7 @@ export function NotificationsScreen({ notifications, onBack, onOpenTarget }: Not
       <BackLink label="Voltar" onPress={onBack} accessibilityLabel="Voltar" />
       <View style={styles.titleRow}>
         <Text style={styles.title}>Notificações</Text>
+        <FilterButton count={unreadOnly ? 1 : 0} onPress={() => setFilterOpen(true)} />
         <Pressable
           style={styles.secondary}
           onPress={() => void notifications.markRead().then(load)}
@@ -40,13 +43,16 @@ export function NotificationsScreen({ notifications, onBack, onOpenTarget }: Not
           <Text style={styles.secondaryText}>Marcar todas</Text>
         </Pressable>
       </View>
-      <View style={styles.filters}>
-        {([[false, "Todas"], [true, "Não lidas"]] as const).map(([value, label]) => (
-          <Pressable key={label} style={[styles.chip, unreadOnly === value && styles.chipOn]} onPress={() => setUnreadOnly(value)} accessibilityRole="button" accessibilityState={{ selected: unreadOnly === value }}>
-            <Text style={[styles.chipText, unreadOnly === value && styles.chipTextOn]}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <MultiFilterSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        selection={{ view: unreadOnly ? [1] : [] }}
+        sections={() => [{ key: "view", title: "Exibir", mode: "single", defaultValue: 0, options: [{ value: 0, label: "Todas" }, { value: 1, label: "Não lidas" }] }]}
+        onApply={(next) => {
+          setUnreadOnly((next.view ?? [])[0] === 1);
+          setFilterOpen(false);
+        }}
+      />
       <FlatList
         data={visible}
         keyExtractor={(item) => item.id}
@@ -73,7 +79,7 @@ export function NotificationsScreen({ notifications, onBack, onOpenTarget }: Not
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.sm },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   title: { fontSize: 20, fontWeight: "700", color: colors.navy },
   filters: { flexDirection: "row", gap: spacing.sm },
   chip: { minHeight: 44, paddingHorizontal: spacing.md, justifyContent: "center", borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },

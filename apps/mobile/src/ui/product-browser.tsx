@@ -6,7 +6,8 @@ import { colors, control, radius, spacing } from "../theme";
 import { PagedListView } from "./paged-list-view";
 import type { PricesOrigin } from "../data/prices-origin";
 import type { ProductGroupTree } from "../data/group-cascade";
-import { EMPTY_GROUP_TREE, ProductFilterChips, ProductFiltersSheet, countActiveProductFilters } from "./product-filters";
+import { EMPTY_GROUP_TREE, ProductFiltersSheet, countActiveProductFilters } from "./product-filters";
+import { FilterButton } from "./filter-sheet";
 import { ProductDetailSheet } from "./product-detail-sheet";
 import { ProductCard, ProductRow, type ProductOrderActions, type ProductViewMode } from "./product-views";
 
@@ -60,16 +61,6 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
   const header = (
     <View style={styles.toolbar}>
       <View style={styles.toolbarRow}>
-        {canFilter && (
-          <Pressable
-            style={[styles.tool, active > 0 && styles.toolOn]}
-            onPress={() => setFiltersOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={active > 0 ? `Filtros, ${active} ativo(s)` : "Filtros"}
-          >
-            <Text style={[styles.toolText, active > 0 && styles.toolTextOn]}>{active > 0 ? `Filtros (${active})` : "Filtros"}</Text>
-          </Pressable>
-        )}
         <View style={styles.toggle} accessibilityRole="radiogroup" accessibilityLabel="Visualização">
           {(["grid", "list"] as const).map((option) => (
             <Pressable
@@ -85,7 +76,6 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
           ))}
         </View>
       </View>
-      <ProductFilterChips filters={filters} tree={groups} onChange={setFilters} />
       {origin?.source === "none" && <Text style={styles.noOrigin}>Nenhuma tabela de preço se aplica a esta consulta; os produtos aparecem como “Sem preço”.</Text>}
       <ProductFiltersSheet
         visible={filtersOpen}
@@ -116,6 +106,7 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
     <PagedListView<ProductListItem, ProductPageRequest>
       load={(request) => products.list(request)}
       extra={extra}
+      {...(canFilter ? { searchAside: <FilterButton count={active} onPress={() => setFiltersOpen(true)} /> } : {})}
       onSearchChange={onSearchChange}
       header={header}
       keyOf={(product) => String(product.code)}

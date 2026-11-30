@@ -34,6 +34,8 @@ export interface CustomerCacheRequest extends CachePageRequest {
   readonly filters?: CustomerCacheFilters;
   /** Row offset the list starts from (alphabetical jump); page 1 is the page at this offset. */
   readonly startAt?: number;
+  /** Name order: "desc" is Z-A (default A-Z). */
+  readonly sort?: "asc" | "desc";
 }
 
 export interface CustomerLetterEntry {
@@ -209,11 +211,12 @@ async function searchTable<T>(
   request: CachePageRequest,
   clause: { where: string; params: (string | number)[] } = searchClause(request.search),
   startAt = 0,
+  descending = false,
 ): Promise<CachePage<T>> {
   const { where, params } = clause;
   const totalRow = (await tx.query<SqlRow>(`SELECT count(*) AS n FROM ${table} ${where}`, params))[0];
   const rows = await tx.query<SqlRow>(
-    `SELECT data FROM ${table} ${where} ORDER BY sort_text, code LIMIT ? OFFSET ?`,
+    `SELECT data FROM ${table} ${where} ORDER BY sort_text${descending ? " DESC" : ""}, code LIMIT ? OFFSET ?`,
     [...params, request.pageSize, startAt + (request.page - 1) * request.pageSize],
   );
   return {
@@ -225,7 +228,7 @@ async function searchTable<T>(
 }
 
 export function searchCustomers<T extends CustomerLike>(tx: SqlExecutor, request: CustomerCacheRequest): Promise<CachePage<T>> {
-  return searchTable<T>(tx, "cache_customer", request, customerClause(request.search, request.filters), Math.max(0, request.startAt ?? 0));
+  return searchTable<T>(tx, "cache_customer", request, customerClause(request.search, request.filters), Math.max(0, request.startAt ?? 0), request.sort === "desc");
 }
 
 /**

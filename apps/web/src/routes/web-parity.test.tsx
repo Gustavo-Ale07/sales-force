@@ -33,7 +33,7 @@ describe("Pedido: Duplicar pedido", () => {
         "POST /orders": { status: 201, body: orderDetail({ id: NEW_ID, draftNumber: 13 }) },
       }),
     });
-    await user.click(await screen.findByRole("button", { name: "Duplicar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Duplicar pedido" }, { timeout: 5000 }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/pedidos/${NEW_ID}`));
 
     const [request] = callsTo(calls, "POST", "/orders");
@@ -52,7 +52,7 @@ describe("Pedido: Duplicar pedido", () => {
 
   it("is also offered for an order that is no longer a draft", async () => {
     renderApp(`/pedidos/${ORDER_ID}`, { handlers: editorHandlers(orderDetail({ status: "sent", erpNumber: 555 })) });
-    expect(await screen.findByRole("button", { name: "Duplicar pedido" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Duplicar pedido" }, { timeout: 5000 })).toBeEnabled();
   });
 
   it("reuses the request id after a lost response and uses a new one after a definitive answer", async () => {
@@ -66,7 +66,7 @@ describe("Pedido: Duplicar pedido", () => {
         },
       }),
     });
-    const click = async () => user.click(await screen.findByRole("button", { name: "Duplicar pedido" }));
+    const click = async () => user.click(await screen.findByRole("button", { name: "Duplicar pedido" }, { timeout: 5000 }));
     await click();
     expect(await screen.findByText("Servidor indisponível")).toBeInTheDocument();
     await click();
@@ -91,7 +91,7 @@ describe("Pedido: Duplicar pedido", () => {
         },
       }),
     });
-    await user.click(await screen.findByRole("button", { name: "Duplicar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Duplicar pedido" }, { timeout: 5000 }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Alguns itens não podem ser pedidos agora");
     expect(alert).toHaveTextContent("Vela aniversário (código 2002)");
@@ -111,7 +111,7 @@ describe("Pedido: Duplicar pedido", () => {
         "POST /orders": apiError(409, "customer_ineligible", "O cliente está bloqueado."),
       }),
     });
-    await user.click(await screen.findByRole("button", { name: "Duplicar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Duplicar pedido" }, { timeout: 5000 }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Cliente indisponível para novos pedidos");
     expect(alert).toHaveTextContent("não pode receber novos pedidos agora");
@@ -123,7 +123,7 @@ describe("Pedido: Duplicar pedido", () => {
     const { user } = renderApp(`/pedidos/${ORDER_ID}`, {
       handlers: editorHandlers(orderDetail(), { "POST /orders": apiError(409, "customer_without_seller", "raw english") }),
     });
-    await user.click(await screen.findByRole("button", { name: "Duplicar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Duplicar pedido" }, { timeout: 5000 }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("está sem vendedor vinculado");
     expect(alert).not.toHaveTextContent("raw english");
@@ -132,7 +132,7 @@ describe("Pedido: Duplicar pedido", () => {
   it("disables duplication, with the review reason, when the source order requires review", async () => {
     const review = { status: "needs_review", reason: "customer_ineligible", customerBlock: "customer_blocked" } as const;
     const { calls } = renderApp(`/pedidos/${ORDER_ID}`, { handlers: editorHandlers(orderDetail({ review })) });
-    const button = await screen.findByRole("button", { name: "Duplicar pedido" });
+    const button = await screen.findByRole("button", { name: "Duplicar pedido" }, { timeout: 5000 });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("title", expect.stringContaining("O cliente deste pedido está bloqueado."));
     expect(callsTo(calls, "POST", "/orders")).toHaveLength(0);

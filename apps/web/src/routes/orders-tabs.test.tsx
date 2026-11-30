@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { orderListItem, ordersPage } from "../test/fixtures";
 import { callsTo, renderApp } from "../test/harness";
@@ -10,13 +10,16 @@ describe("Vendas: abas Não enviados / Enviados", () => {
     const { user, calls, router } = renderApp("/pedidos", { handlers });
     await screen.findAllByText("Comercial Alfa Ltda");
     expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("group")).toBe("unsent");
-    expect(screen.getByRole("combobox", { name: "Situação" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Situação no Sankhya" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("radio", { name: "Enviados" }));
+    expect(screen.queryByRole("radio", { name: "Enviados" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filtro" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    expect(within(sheet).getByRole("button", { name: "Salvo" })).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Enviados" }));
+    expect(within(sheet).queryByRole("button", { name: "Salvo" })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("group")).toBe("sent"));
     expect(router.state.location.search).toMatchObject({ group: "sent" });
-    expect(screen.getByRole("combobox", { name: "Situação no Sankhya" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Situação" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeInTheDocument();
   });
 
   it("a link with a Sankhya stage lands on Enviados", async () => {

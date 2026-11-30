@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { CustomerPageRequest, CustomerRepository } from "../data/ports";
 import { customer, networkError, pageOf } from "../test-doubles";
+import { AppModalProvider } from "./app-modal";
 import { CustomersScreen } from "./customers-screen";
 
 const noop = () => undefined;
@@ -115,9 +116,9 @@ describe("CustomersScreen", () => {
       await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Bia" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-      expect(await screen.findByText("1 resultado")).toBeTruthy();
+      expect(await screen.findByText("1 cliente")).toBeTruthy();
       expect(screen.queryByText("Açúcar")).toBeNull();
-      expect(screen.getByRole("button", { name: "Remover filtro Vendedor: Bia" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Filtros, 1 ativo(s)" })).toBeTruthy();
       expect(last(requests).filters).toEqual({ sellerCode: 9 });
     });
 
@@ -130,25 +131,37 @@ describe("CustomersScreen", () => {
       expect(screen.queryByRole("radio", { name: "Inativos" })).toBeNull();
     });
 
-    it("combines seller and price table, removes one chip, then clears everything", async () => {
+    it("combines seller, price table and Z-A in the sheet, counts them on the button, then clears everything", async () => {
       const requests: CustomerPageRequest[] = [];
       await render(<CustomersScreen customers={repo(requests)} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
       await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      expect(screen.getByRole("radio", { name: "A-Z" }).props.accessibilityState.checked).toBe(true);
+      await fireEvent.press(screen.getByRole("radio", { name: "Z-A" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Sem tabela de preço" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Ana" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-      await screen.findByRole("button", { name: "Remover filtro Vendedor: Ana" });
-      expect(last(requests).filters).toEqual({ hasPriceTable: false, sellerCode: 7 });
+      await screen.findByRole("button", { name: "Filtros, 3 ativo(s)" });
+      expect(last(requests).filters).toEqual({ hasPriceTable: false, sellerCode: 7, sort: "desc" });
 
-      await fireEvent.press(screen.getByRole("button", { name: "Remover filtro Sem tabela de preço" }));
-      await screen.findByRole("button", { name: "Remover filtro Vendedor: Ana" });
-      expect(last(requests).filters).toEqual({ sellerCode: 7 });
-
-      await fireEvent.press(screen.getByRole("button", { name: "Limpar filtros" }));
-      expect(screen.queryByRole("button", { name: "Remover filtro Vendedor: Ana" })).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Filtros, 3 ativo(s)" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Limpar seleção" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+      expect(await screen.findByRole("button", { name: "Filtros" })).toBeTruthy();
       expect(last(requests).filters).toEqual({});
       expect(await screen.findByText("2 clientes")).toBeTruthy();
+    });
+
+    it("has no chips row and no loose A-Z button", async () => {
+      await render(<CustomersScreen customers={repo()} onUnauthenticated={noop} />);
+      await screen.findByText("Açúcar");
+      await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      await fireEvent.press(screen.getByRole("radio", { name: "Bia" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+      await screen.findByText("1 cliente");
+      expect(screen.queryByRole("button", { name: /^Remover filtro/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Índice alfabético" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "A-Z" })).toBeNull();
     });
 
 
@@ -182,22 +195,6 @@ describe("CustomersScreen", () => {
       expect(await screen.findByText("Nenhum cliente encontrado para “zzz” com estes filtros.")).toBeTruthy();
     });
 
-    it("jumps to a letter through the index, disabling letters without customers, and # returns to the top", async () => {
-      const requests: CustomerPageRequest[] = [];
-      await render(<CustomersScreen customers={repo(requests)} onUnauthenticated={noop} />);
-      await screen.findByText("Açúcar");
-      await fireEvent.press(await screen.findByRole("button", { name: "Índice alfabético" }));
-      expect(screen.getByRole("button", { name: "Letra C, sem clientes" }).props.accessibilityState.disabled).toBe(true);
-
-      await fireEvent.press(screen.getByRole("button", { name: "Letra B, 1 cliente" }));
-      await screen.findByText("Bar");
-      expect(last(requests).startAt).toBe(1);
-
-      await fireEvent.press(screen.getByRole("button", { name: "Índice alfabético" }));
-      await fireEvent.press(screen.getByRole("button", { name: "Voltar ao início" }));
-      expect(last(requests).startAt).toBe(0);
-    });
-
     it("opens the ficha of the tapped customer", async () => {
       const onOpen = jest.fn();
       await render(<CustomersScreen customers={repo()} onUnauthenticated={noop} onOpen={onOpen} />);
@@ -206,18 +203,83 @@ describe("CustomersScreen", () => {
     });
   });
 
-  it("shows the site's Carteira counters above the list when online, and none offline", async () => {
+  it("has no portfolio counters: the count is only in the title", async () => {
     const customers: CustomerRepository = { list: async () => pageOf([customer(10, { name: "Padaria Central" })], 1) };
-    const load = jest.fn(async () => ({ customers: "1", products: null, sellable: null, openOrders: null, unsentAmount: null, portfolio: [{ key: "customers_total", label: "Clientes na carteira", value: "1.250" }, { key: "x", label: "Clientes sem tabela de preço", value: null }] }));
+    const load = jest.fn();
     await render(<CustomersScreen customers={customers} onUnauthenticated={noop} dashboard={{ load }} />);
-    expect(await screen.findByLabelText("Clientes na carteira: 1.250")).toBeTruthy();
-    expect(screen.getByLabelText("Clientes sem tabela de preço: indisponível")).toBeTruthy();
+    expect(await screen.findByText("1 cliente")).toBeTruthy();
+    expect(screen.queryByText(/Clientes na carteira/)).toBeNull();
+    expect(screen.queryByText(/Clientes sem tabela de preço/)).toBeNull();
+    expect(load).not.toHaveBeenCalled();
   });
 
-  it("offline does not ask for the counters", async () => {
-    const customers: CustomerRepository = { list: async () => pageOf([], 0) };
-    const load = jest.fn();
-    await render(<CustomersScreen customers={customers} onUnauthenticated={noop} connectivity="offline" dashboard={{ load }} />);
-    expect(load).not.toHaveBeenCalled();
+  it("one card holds the search with the filter icon inside, and the compact 'Novo cliente'", async () => {
+    const onCreate = jest.fn();
+    await render(<CustomersScreen customers={{ list: async () => pageOf([customer(1, { name: "Açúcar" })]) }} onUnauthenticated={noop} onCreate={onCreate} />);
+    await screen.findByText("Açúcar");
+    const search = screen.getByPlaceholderText("Buscar por nome, código ou documento");
+    const card = (node: { parent: unknown }) => {
+      let current = node as { parent: { props?: { style?: unknown } } | null };
+      while (current.parent !== null) {
+        const flat = ([] as unknown[]).concat(current.parent.props?.style ?? []).flat(2) as Array<{ borderWidth?: number; padding?: number } | undefined>;
+        if (flat.some((style) => style?.borderWidth === 1 && style.padding !== undefined)) return current.parent;
+        current = current.parent as never;
+      }
+      return null;
+    };
+    const holder = card(search as never);
+    expect(holder).not.toBeNull();
+    const inside = (text: string) => within(holder as never).queryByRole("button", { name: text });
+    expect(inside("Filtros")).toBeTruthy();
+    expect(inside("Novo cliente")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Novo cliente" }));
+    expect(onCreate).toHaveBeenCalled();
+  });
+
+  describe("Importar itens in the three-dot menu; Importar clientes is out of the app", () => {
+    const customers: CustomerRepository = { list: async () => pageOf([customer(1, { name: "Açúcar" })]) };
+
+    it("opens 'Importar itens' from the menu", async () => {
+      const onImport = jest.fn();
+      await render(<CustomersScreen customers={customers} onUnauthenticated={noop} onImport={onImport} />);
+      await screen.findByText("Açúcar");
+      expect(screen.queryByRole("button", { name: "Importar itens" })).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Mais ações" }));
+      expect(screen.queryByRole("button", { name: "Importar clientes" })).toBeNull();
+      expect(screen.queryByText("Importar clientes")).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Importar itens" }));
+      expect(onImport).toHaveBeenCalledWith("order_items");
+    });
+
+    it("offers no menu offline or without the import capability", async () => {
+      await render(<CustomersScreen customers={customers} onUnauthenticated={noop} onImport={jest.fn()} connectivity="offline" />);
+      await screen.findByText("Açúcar");
+      expect(screen.queryByRole("button", { name: "Mais ações" })).toBeNull();
+    });
+  });
+
+  describe("customer card", () => {
+    it("shows a paper plane labeled 'Enviar para o cliente' for a confirmed customer with a seller", async () => {
+      const customers: CustomerRepository = { list: async () => pageOf([customer(1, { name: "Açúcar", sellerCode: 7, sellerName: "Ana" })]) };
+      const customerShare = { shareLink: jest.fn(), list: jest.fn(), revoke: jest.fn() } as never;
+      await render(<AppModalProvider><CustomersScreen customers={customers} onUnauthenticated={noop} customerShare={customerShare} /></AppModalProvider>);
+      await screen.findByText("Açúcar");
+      expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
+      expect(screen.getByText("Vendedor: Ana")).toBeTruthy();
+    });
+
+    it("one line when the trade name equals the legal name (case, accent, spacing), two lines otherwise", async () => {
+      const customers: CustomerRepository = {
+        list: async () =>
+          pageOf([
+            customer(1, { name: "PADARIA SÃO JOSÉ LTDA", tradeName: "Padaria  Sao Jose Ltda" }),
+            customer(2, { name: "Mercado Sul Comércio", tradeName: "Mercado Sul" }),
+          ]),
+      };
+      await render(<CustomersScreen customers={customers} onUnauthenticated={noop} />);
+      await screen.findByText("Padaria São José LTDA");
+      expect(screen.queryByText("Padaria Sao Jose Ltda")).toBeNull();
+      expect(screen.getByText("Mercado Sul")).toBeTruthy();
+    });
   });
 });

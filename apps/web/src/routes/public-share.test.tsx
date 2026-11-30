@@ -59,13 +59,79 @@ describe("/p/<token> (public customer page)", () => {
     expect(await screen.findByRole("status", { name: "Carregando" })).toBeInTheDocument();
   });
 
-  it("filters by search and group", async () => {
+  it("filters by group in the Filtro sheet: open, select, Limpar, Aplicar and the count on the button", async () => {
     stub({});
     const { user } = open();
     await screen.findByRole("article", { name: "Pincel Chato" });
-    await user.click(screen.getByRole("button", { name: "Tintas" }));
+    // No row of group chips any more: only the button next to the search.
+    expect(screen.queryByRole("button", { name: "Tintas" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filtro" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    // Flat group tree: only Grupo, nothing invented for Subgrupo.
+    expect(within(sheet).getByRole("group", { name: "Grupo" })).toBeInTheDocument();
+    expect(within(sheet).queryByRole("group", { name: "Subgrupo" })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("checkbox", { name: "Tintas" }));
+    await user.click(within(sheet).getByRole("button", { name: "Limpar" }));
+    expect(within(sheet).getByRole("checkbox", { name: "Tintas" })).not.toBeChecked();
+    await user.click(within(sheet).getByRole("checkbox", { name: "Tintas" }));
+    // Nothing is filtered until Aplicar.
+    expect(screen.getByRole("article", { name: "Pincel Chato", hidden: true })).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
+    expect(screen.queryByRole("dialog", { name: "Filtro" })).not.toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Pincel Chato" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Todos" }));
+    expect(screen.getByRole("article", { name: "Tinta Branca 18L" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filtro · 1" }));
+    const again = await screen.findByRole("dialog", { name: "Filtro" });
+    expect(within(again).getByRole("checkbox", { name: "Tintas" })).toBeChecked();
+    await user.click(within(again).getByRole("checkbox", { name: "Pincéis" }));
+    await user.click(within(again).getByRole("button", { name: "Aplicar" }));
+    expect(await screen.findByRole("button", { name: "Filtro · 2" })).toBeInTheDocument();
+    expect(await screen.findByRole("article", { name: "Pincel Chato" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Filtro · 2" }));
+    const last = await screen.findByRole("dialog", { name: "Filtro" });
+    await user.click(within(last).getByRole("button", { name: "Limpar" }));
+    await user.click(within(last).getByRole("button", { name: "Aplicar" }));
+    expect(screen.getByRole("button", { name: "Filtro" })).toBeInTheDocument();
+  });
+
+  it("offers Subgrupo only when the payload tree has one, limited to the chosen groups", async () => {
+    const tree = {
+      ...page,
+      groups: [
+        { code: 1, name: "Tintas", parentCode: null, degree: 1 },
+        { code: 2, name: "Pincéis", parentCode: null, degree: 1 },
+        { code: 3, name: "Esmaltes", parentCode: 1, degree: 2 },
+        { code: 4, name: "Acrílicas", parentCode: 1, degree: 2 },
+      ],
+      items: [
+        { ...page.items[0], code: 10, description: "Esmalte Azul", groupCode: 3, groupName: "Esmaltes" },
+        { ...page.items[0], code: 13, description: "Tinta Acrílica", groupCode: 4, groupName: "Acrílicas" },
+        { ...page.items[1], code: 11, description: "Pincel Chato", groupCode: 2, groupName: "Pincéis" },
+      ],
+    };
+    stub({ get: () => ({ status: 200, body: tree }) });
+    const { user } = open();
+    await screen.findByRole("article", { name: "Pincel Chato" });
+    await user.click(screen.getByRole("button", { name: "Filtro" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    const subgroup = within(sheet).getByRole("group", { name: "Subgrupo" });
+    expect(within(subgroup).getAllByRole("checkbox").map((box) => box.closest("li")?.textContent)).toEqual(["Acrílicas", "Esmaltes"]);
+    await user.click(within(sheet).getByRole("checkbox", { name: "Pincéis" }));
+    expect(within(sheet).queryByRole("group", { name: "Subgrupo" })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("checkbox", { name: "Pincéis" }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Tintas" }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Esmaltes" }));
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
+    expect(screen.getByRole("article", { name: "Esmalte Azul" })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Tinta Acrílica" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Pincel Chato" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtro · 2" })).toBeInTheDocument();
+  });
+
+  it("filters by search", async () => {
+    stub({});
+    const { user } = open();
+    await screen.findByRole("article", { name: "Pincel Chato" });
     await user.type(screen.getByRole("searchbox"), "rolo");
     expect(screen.queryByRole("article", { name: "Pincel Chato" })).not.toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Rolo de Lã" })).toBeInTheDocument();

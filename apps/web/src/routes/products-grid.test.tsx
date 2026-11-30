@@ -64,6 +64,7 @@ describe("Catálogo: modo grade de fotos", () => {
     expect(await screen.findByText("Nenhum produto encontrado para “zzz”.")).toBeInTheDocument();
     const radios = screen.getAllByRole("radio").map((radio) => radio.textContent);
     expect(radios).toEqual(["Grade", "Lista"]);
-    expect(screen.getByRole("combobox", { name: "Subgrupo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtro" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Subgrupo" })).not.toBeInTheDocument();
   });
 });

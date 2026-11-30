@@ -3,7 +3,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { CircleCheck, ImageOff, Link2Off, Minus, Plus, Search, ShoppingCart, Trash2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { FilterSheet, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
 import { DEFAULT_MARK_URL } from "../lib/brand";
+import { buildGroupModel } from "../lib/group-filter";
 import { errorStatus } from "../lib/http-error";
 import { isRemovalText, stepQuantity } from "../lib/quantity-stepper";
 import {
@@ -196,7 +198,7 @@ function ErrorPopup({ popup, onClose }: { popup: Popup; onClose: () => void }) {
 function ShareContent({ token, page, onSent, onInvalid }: { token: string; page: SharePage; onSent: () => void; onInvalid: () => void }) {
   const [cart, setCart] = useState<Cart>(new Map());
   const [search, setSearch] = useState("");
-  const [group, setGroup] = useState<number | null>(null);
+  const [filter, setFilter] = useState<FilterSheetValues>({ group: [], subgroup: [] });
   const [reviewing, setReviewing] = useState(false);
   const [notes, setNotes] = useState("");
   const [popup, setPopup] = useState<Popup>(null);
@@ -205,14 +207,20 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
   const products = useMemo(() => new Map(page.items.map((item) => [item.code, item])), [page.items]);
   const view = useMemo(() => viewCart(cart, products), [cart, products]);
 
-  const groups = useMemo(() => {
-    const present = new Map<number, string>();
-    for (const item of page.items) if (item.groupCode !== null && !present.has(item.groupCode)) present.set(item.groupCode, item.groupName ?? "");
-    const known = new Map(page.groups.map((entry) => [entry.code, entry.name]));
-    return [...present].map(([code, fallback]) => ({ code, name: known.get(code) ?? fallback })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  }, [page.items, page.groups]);
+  const groupModel = useMemo(() => buildGroupModel(page.groups, page.items), [page.groups, page.items]);
+  const filterSections = useMemo<FilterSheetSection[]>(
+    () => [
+      { key: "group", label: "Grupo", options: groupModel.groups },
+      { key: "subgroup", label: "Subgrupo", options: (draft) => groupModel.subgroups(draft.group ?? []) },
+    ],
+    [groupModel],
+  );
+  const selection = useMemo(() => ({ group: filter.group ?? [], subgroup: filter.subgroup ?? [] }), [filter]);
 
-  const shown = useMemo(() => page.items.filter((item) => (group === null || item.groupCode === group) && matchesSearch(item, search)), [page.items, group, search]);
+  const shown = useMemo(
+    () => page.items.filter((item) => groupModel.matches(selection, item.groupCode) && matchesSearch(item, search)),
+    [page.items, groupModel, selection, search],
+  );
 
   const setQuantity = useCallback((code: number, text: string | null) => {
     setBadCodes((current) => (current.has(code) ? new Set([...current].filter((c) => c !== code)) : current));
@@ -274,7 +282,8 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
 
       <div className="sticky top-0 z-20 border-b border-line bg-surface">
         <div className="mx-auto max-w-6xl px-3 pt-2.5">
-          <label className="relative block">
+          <div className="flex items-center gap-2 pb-2.5">
+          <label className="relative block min-w-0 flex-1">
             <span className="sr-only">Buscar produto</span>
             <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-muted" />
             <input
@@ -286,20 +295,8 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
               className="h-11 w-full rounded-full border border-line-strong bg-surface pl-10 pr-4 text-base outline-none placeholder:text-fg-faint focus-visible:ring-2 focus-visible:ring-ring"
             />
           </label>
-          {groups.length > 1 ? (
-            <div role="group" aria-label="Grupo" className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-2.5">
-              <Chip active={group === null} onClick={() => setGroup(null)}>
-                Todos
-              </Chip>
-              {groups.map((entry) => (
-                <Chip key={entry.code} active={group === entry.code} onClick={() => setGroup(entry.code)}>
-                  {entry.name}
-                </Chip>
-              ))}
-            </div>
-          ) : (
-            <div className="h-2.5" />
-          )}
+          {groupModel.groups.length > 0 ? <FilterSheet sections={filterSections} value={filter} onApply={setFilter} buttonClassName="rounded-full px-4" /> : null}
+          </div>
         </div>
       </div>
 
@@ -396,22 +393,6 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
 
       <ErrorPopup popup={popup} onClose={() => setPopup(null)} />
     </Shell>
-  );
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-        active ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-surface text-fg hover:bg-surface-3",
-      )}
-    >
-      {children}
-    </button>
   );
 }
 

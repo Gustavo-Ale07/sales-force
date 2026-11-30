@@ -10,8 +10,14 @@ const PRICE_TABLE_OPTIONS: ReadonlyArray<{ value: boolean | undefined; label: st
   { value: false, label: "Sem tabela de preço" },
 ];
 
+const SORT_OPTIONS: ReadonlyArray<{ value: "asc" | "desc"; label: string }> = [
+  { value: "asc", label: "A-Z" },
+  { value: "desc", label: "Z-A" },
+];
+
+/** Z-A counts as a filter (A-Z is the default order). */
 export function countActiveFilters(filters: CustomerFilters): number {
-  return (filters.sellerCode !== undefined ? 1 : 0) + (filters.hasPriceTable !== undefined ? 1 : 0);
+  return (filters.sellerCode !== undefined ? 1 : 0) + (filters.hasPriceTable !== undefined ? 1 : 0) + (filters.sort === "desc" ? 1 : 0);
 }
 
 export interface FilterChip {
@@ -106,6 +112,7 @@ function FiltersBody({ filters, sellers, onApply }: FiltersBodyProps) {
   return (
     <>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        <Options label="Ordenar" options={SORT_OPTIONS} value={draft.sort ?? "asc"} onSelect={(sort) => setDraft({ ...draft, sort: sort === "desc" ? "desc" : undefined })} />
         {sellers.length > 0 && <Options label="Vendedor" options={sellerOptions} value={draft.sellerCode} onSelect={(sellerCode) => setDraft({ ...draft, sellerCode })} />}
         <Options label="Tabela de preço" options={PRICE_TABLE_OPTIONS} value={draft.hasPriceTable} onSelect={(hasPriceTable) => setDraft({ ...draft, hasPriceTable })} />
       </ScrollView>

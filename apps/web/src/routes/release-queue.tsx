@@ -10,7 +10,6 @@ import {
   Money,
   PageHeader,
   Pagination,
-  SegmentedControl,
   Select,
   StatusBadge,
   Table,
@@ -26,6 +25,7 @@ import {
   titleCase,
   toast,
 } from "@salesforce/ui";
+import { FilterSheet } from "../components/filter-sheet";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -43,7 +43,6 @@ import { asInt, compact } from "../lib/search-params";
 type Item = ApiSchema<"ReleaseQueueItem">;
 
 const COLUMNS = 10;
-const ALL = "__all";
 const TZ = "America/Sao_Paulo";
 
 export interface ReleaseQueuePageProps {
@@ -132,16 +131,21 @@ export function ReleaseQueuePage({ params, onSearchChange }: ReleaseQueuePagePro
       ) : null}
 
       {sectors.length > 1 ? (
-        <SegmentedControl
-          aria-label="Setor"
-          className="sm:w-auto"
-          value={params.sector ?? ALL}
-          onValueChange={(value) => change({ sector: value === ALL ? undefined : value })}
-          options={[
-            { value: ALL, label: `Todos (${formatCount(counts.data?.total ?? 0)})` },
-            ...sectors.map((s) => ({ value: s.sector, label: `${s.sector} (${formatCount(s.count)})` })),
-          ]}
-        />
+        <div className="flex">
+          <FilterSheet
+            sections={[
+              {
+                key: "sector",
+                label: "Setor",
+                mode: "single",
+                options: sectors.map((s) => ({ value: s.sector, label: `${s.sector} (${formatCount(s.count)})` })),
+              },
+            ]}
+            value={{ sector: params.sector === undefined ? [] : [params.sector] }}
+            count={params.sector === undefined ? 0 : 1}
+            onApply={(next) => change({ sector: next.sector?.[0] })}
+          />
+        </div>
       ) : null}
 
       {withSellers ? (

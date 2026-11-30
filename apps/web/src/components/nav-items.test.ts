@@ -59,6 +59,6 @@ describe("navItemsFor", () => {
     expect(labels("operations")).toEqual(["Perfil"]);
     expect(labels("manager", true)).toEqual(["Perfil", "Parâmetros"]);
     expect(labels("admin", false)).toEqual(["Perfil", "Parâmetros"]);
-    expect(labels("admin", true)).toEqual(["Perfil", "Parâmetros", "Limites de desconto"]);
+    expect(labels("admin", true)).toEqual(["Perfil", "Parâmetros"]);
   });
 });

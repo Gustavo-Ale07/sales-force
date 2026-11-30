@@ -37,7 +37,7 @@ import { ProfileScreen } from "./profile-screen";
 import { Avatar, useProfilePhotoUri } from "./avatar";
 import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
-import { isPhase1NotificationRef, type Phase1Panel } from "../phase1";
+import { isPhase1NotificationRef, showsImportKind, type Phase1Panel } from "../phase1";
 import { NotificationsScreen } from "./notifications-screen";
 import { HeaderSyncStatus } from "./sync-status";
 import { SyncProgressOverlay } from "./sync-progress-overlay";
@@ -498,7 +498,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 {...(dependencies.dashboard !== undefined ? { dashboard: dependencies.dashboard } : {})}
                 {...(dependencies.customerShare !== undefined ? { customerShare: dependencies.customerShare } : {})}
                 {...(customerFlags.create && pendingCustomers !== null ? { onCreate: () => setCustomerForm({ kind: "create" }) } : {})}
-                {...(dependencies.imports !== undefined && dependencies.importFile !== undefined ? { onImport: (importKind: "order_items" | "customers") => setCustomerForm({ kind: "import", importKind }) } : {})}
+                {...(dependencies.imports !== undefined && dependencies.importFile !== undefined ? { onImport: (importKind: "order_items" | "customers") => (showsImportKind(importKind) ? setCustomerForm({ kind: "import", importKind }) : setTab("home")) } : {})}
                 {...(pendingCustomers !== null
                   ? {
                       onDiscardPending: (picked: CustomerListItem) => {
@@ -596,7 +596,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 onClose={() => setCustomerForm(null)}
               />
             )}
-            {customerForm?.kind === "import" && dependencies.imports !== undefined && dependencies.importFile !== undefined && (
+            {customerForm?.kind === "import" && showsImportKind(customerForm.importKind) && dependencies.imports !== undefined && dependencies.importFile !== undefined && (
               <ImportScreen
                 kind={customerForm.importKind}
                 imports={dependencies.imports}

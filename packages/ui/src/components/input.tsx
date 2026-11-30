@@ -39,30 +39,37 @@ export interface SearchInputProps extends Omit<InputProps, "type" | "startSlot" 
   value: string;
   onValueChange: (value: string) => void;
   clearLabel?: string;
+  /** Control kept inside the field, at the right of the clear button (e.g. a filter button). */
+  trailing?: ReactNode;
 }
 
 /** Reference "soft" search: tinted surface, transparent border; the border returns on hover and focus. */
 const SOFT_FIELD = "border-transparent bg-surface-2 hover:border-line-strong focus-visible:bg-surface";
 
 /** Search field with icon and clear button; use inside filter bars. */
-export function SearchInput({ value, onValueChange, clearLabel = "Limpar busca", className, ...props }: SearchInputProps) {
+export function SearchInput({ value, onValueChange, clearLabel = "Limpar busca", className, trailing, ...props }: SearchInputProps) {
   return (
     <Input
       type="search"
-      className={cn(SOFT_FIELD, className)}
+      className={cn(SOFT_FIELD, trailing && (value ? "pr-[4.5rem]" : "pr-11"), className)}
       value={value}
       onChange={(event) => onValueChange(event.target.value)}
       startSlot={<Search size={16} strokeWidth={1.75} aria-hidden="true" />}
       endSlot={
-        value ? (
-          <button
-            type="button"
-            aria-label={clearLabel}
-            className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-surface-3 hover:text-fg"
-            onClick={() => onValueChange("")}
-          >
-            <X size={13} aria-hidden="true" />
-          </button>
+        value || trailing ? (
+          <span className="flex items-center gap-0.5">
+            {value ? (
+              <button
+                type="button"
+                aria-label={clearLabel}
+                className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-surface-3 hover:text-fg"
+                onClick={() => onValueChange("")}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            ) : null}
+            {trailing}
+          </span>
         ) : null
       }
       {...props}

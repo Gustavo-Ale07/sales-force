@@ -50,7 +50,7 @@ export function createOfflineFirstRepositories(deps: {
     customers: {
       async list(request) {
         if (!(await cacheReady())) return remote.customers.list(request);
-        const page = await searchCustomers<CustomerListItem>(db, request);
+        const page = await searchCustomers<CustomerListItem>(db, { ...request, ...(request.filters?.sort === undefined ? {} : { sort: request.filters.sort }) });
         // With a jump (startAt) the total is what is left from that row on, so "has more" stays truthful.
         const total = Math.max(0, page.total - Math.max(0, request.startAt ?? 0));
         // Customers created on this device and not yet mirrored come first on page 1, at once, without waiting for a

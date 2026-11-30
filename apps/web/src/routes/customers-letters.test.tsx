@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { customer, customersPage } from "../test/fixtures";
 import { callsTo, renderApp } from "../test/harness";
@@ -8,22 +8,28 @@ const handlers = {
   "GET /customers/letters": { body: { letters: [{ letter: "A", count: 3 }, { letter: "C", count: 12 }, { letter: "#", count: 1 }] } },
 };
 
-describe("Clientes: índice A-Z", () => {
-  it("shows the letters with data, filters by the chosen one (URL + API) and clears it", async () => {
+describe("Clientes: letra no Filtros", () => {
+  it("offers only letters with data in the sheet, filters by the chosen one (URL + API) and clears it", async () => {
     const { user, calls, router } = renderApp("/clientes", { handlers });
-    const nav = await screen.findByRole("navigation", { name: "Índice alfabético" });
-    expect(nav).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Clientes com B/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Clientes com C: 12" }));
+    await screen.findByRole("heading", { level: 2, name: "1 cliente" });
+    expect(screen.queryByRole("navigation", { name: "Índice alfabético" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filtros" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filtros" });
+    expect(within(sheet).queryByRole("button", { name: "B" })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "C" }));
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/customers").at(-1)?.search.get("initial")).toBe("C"));
     expect(router.state.location.search).toMatchObject({ initial: "C" });
-    await user.click(screen.getByRole("button", { name: "Remover filtro: Letra: C" }));
+    await user.click(await screen.findByRole("button", { name: "Filtros · 1" }));
+    const again = await screen.findByRole("dialog", { name: "Filtros" });
+    await user.click(within(again).getByRole("button", { name: "Limpar" }));
+    await user.click(within(again).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty("initial"));
   });
 
   it("an invalid initial in the URL is ignored", async () => {
     const { calls } = renderApp("/clientes?initial=zz", { handlers });
-    await screen.findByRole("navigation", { name: "Índice alfabético" });
+    await screen.findByRole("heading", { level: 2, name: "1 cliente" });
     expect(callsTo(calls, "GET", "/customers").at(-1)?.search.has("initial")).toBe(false);
   });
 });

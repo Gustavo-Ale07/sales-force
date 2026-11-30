@@ -40,6 +40,14 @@ export interface PagedListViewProps<T, R extends PageRequest = PageRequest> {
   readonly columns?: number;
   /** Re-renders the rows when something outside `renderItem`s items changes (a selection). */
   readonly extraData?: unknown;
+  /** Inside the search field, at its right edge (filter icon). */
+  readonly searchTrailing?: ReactNode;
+  /** Beside the search field, at its right (filter button). */
+  readonly searchAside?: ReactNode;
+  /** Right end of the title row (three-dot menu). */
+  readonly titleAction?: ReactNode;
+  /** Search and header in one single card. */
+  readonly singleCard?: boolean;
   readonly onUnauthenticated: () => void;
 }
 
@@ -64,6 +72,10 @@ export function PagedListView<T, R extends PageRequest = PageRequest>({
   hideCount = false,
   columns = 1,
   extraData,
+  searchTrailing,
+  searchAside,
+  titleAction,
+  singleCard = false,
   onUnauthenticated,
 }: PagedListViewProps<T, R>) {
   const [text, setText] = useState("");
@@ -84,25 +96,34 @@ export function PagedListView<T, R extends PageRequest = PageRequest>({
   return (
     <View style={styles.container}>
       {title !== undefined && (
-        <View>
-          <Text style={styles.title} accessibilityRole="header">{title}</Text>
-          {describeCount !== undefined && list.status === "ready" && <Text style={styles.subtitle}>{describeCount(list.total, searching)}</Text>}
+        <View style={styles.titleRow}>
+          <View style={styles.titleText}>
+            <Text style={styles.title} accessibilityRole="header">{title}</Text>
+            {describeCount !== undefined && list.status === "ready" && <Text style={styles.subtitle}>{describeCount(list.total, searching)}</Text>}
+          </View>
+          {titleAction}
         </View>
       )}
-      <View style={styles.topBlock}>
-      <TextInput
-        style={styles.search}
-        value={text}
-        onChangeText={setText}
-        placeholder={searchPlaceholder ?? searchLabel}
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel={searchLabel}
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="search"
-        clearButtonMode="while-editing"
-        onSubmitEditing={() => Keyboard.dismiss()}
-      />
+      <View style={[styles.topBlock, singleCard && styles.card]}>
+      <View style={styles.searchRow}>
+        <View style={styles.searchField}>
+          <TextInput
+            style={[styles.search, searchTrailing !== undefined && styles.searchWithTrailing]}
+            value={text}
+            onChangeText={setText}
+            placeholder={searchPlaceholder ?? searchLabel}
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel={searchLabel}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            {...(searchTrailing === undefined ? { clearButtonMode: "while-editing" as const } : {})}
+            onSubmitEditing={() => Keyboard.dismiss()}
+          />
+          {searchTrailing !== undefined && <View style={styles.trailing}>{searchTrailing}</View>}
+        </View>
+        {searchAside}
+      </View>
 
       {header}
       </View>
@@ -164,6 +185,13 @@ const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
   // Search and filters stay fixed over a solid background; the list scrolls under a subtle divider.
   topBlock: { gap: spacing.sm, backgroundColor: colors.background, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: spacing.md },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
+  titleText: { flex: 1 },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  searchField: { flex: 1 },
+  searchWithTrailing: { paddingRight: 52 },
+  trailing: { position: "absolute", right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   title: { fontSize: fontSize.title, fontWeight: "800", color: colors.navy },
   subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   search: {

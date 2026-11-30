@@ -136,39 +136,39 @@ describe("SalesScreen — search and filters", () => {
     expect(await screen.findByText("Nenhuma venda encontrada para “zzz”.")).toBeTruthy();
   });
 
-  it("filters by status, shows a removable chip, and the counters follow the filter", async () => {
+  it("filters by status, and the counters follow the filter", async () => {
     await renderSales([ana, bia, caio]);
     await screen.findByText("Ana Mercearia");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByText("Bia Padaria")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Ana Mercearia")).toBeNull());
     expect(screen.getByText("Não enviados (1)")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Filtros, 1 ativo(s)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeTruthy();
   });
 
-  it("filters by product: picks products from the device, shows a removable chip and the 'Período por' choice", async () => {
+  it("filters by product: picks products from the device, and the 'Período por' choice", async () => {
     const products = fakeProducts({ list: async () => pageOf([product(5, { description: "Copo 200 ml" })]) });
     await renderSales([ana, bia], { products });
     await screen.findByText("Ana Mercearia");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Escolher produtos" }));
     await fireEvent.press(await screen.findByRole("checkbox", { name: "Copo 200 ml, código 5" }));
     expect(screen.getByText("1 de 20 selecionados")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Concluir seleção de produtos" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Hoje" }));
     expect(await screen.findByRole("radio", { name: "Última atualização" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-    expect(await screen.findByRole("button", { name: "Remover filtro 1 produto" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
+    expect(await screen.findByRole("button", { name: /Filtro · [0-9]/ })).toBeTruthy();
   });
 
   it("combines status and search, and says when the combination finds nothing", async () => {
     await renderSales([ana, bia, caio]);
     await screen.findByText("Ana Mercearia");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     await fireEvent.changeText(screen.getByLabelText("Buscar venda"), "ana");
     expect(await screen.findByText("Nenhuma venda encontrada para “ana”.")).toBeTruthy();
   });
@@ -176,9 +176,9 @@ describe("SalesScreen — search and filters", () => {
   it("switching to 'Enviados' drops status filters that only exist for unsent orders", async () => {
     await renderSales([bia, eva]);
     await screen.findByText("Bia Padaria");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     await fireEvent.press(await screen.findByRole("tab", { name: /Enviados/ }));
     expect(await screen.findByText("Eva Empório")).toBeTruthy();
   });

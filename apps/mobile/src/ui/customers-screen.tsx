@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ConnectivityState } from "../connectivity/connectivity";
-import type { DashboardIndicators, DashboardPort } from "../data/dashboard";
-import type { CustomerFilters, CustomerLetter, CustomerListItem, CustomerPageRequest, CustomerRepository, CustomerSellerOption } from "../data/ports";
+import type { DashboardPort } from "../data/dashboard";
+import { showsImportKind } from "../phase1";
+import { Icon } from "./icons";
+import type { CustomerFilters, CustomerListItem, CustomerPageRequest, CustomerRepository, CustomerSellerOption } from "../data/ports";
 import { formatDocument, titleCase } from "../data/display-format";
 import { canDiscardPending, describePendingBadge, hasNoSeller, isUnconfirmedCustomer } from "../data/pending-status";
 import { colors, control, radius, spacing } from "../theme";
-import { CustomerFiltersSheet, CustomerIndexSheet, FilterChips, countActiveFilters } from "./customer-filters";
+import { CustomerFiltersSheet, Sheet, countActiveFilters } from "./customer-filters";
 import type { CustomerSharePort } from "../data/customer-share";
 import { ShareIconButton } from "./customer-share";
 import { PagedListView } from "./paged-list-view";
@@ -17,6 +19,13 @@ export function describeCustomerStatus(customer: Pick<CustomerListItem, "active"
   if (customer.blocked) return "Bloqueado";
   if (!customer.active) return "Inativo";
   return null;
+}
+
+const plain = (value: string): string => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Trade name equal to the legal name (ignoring case, accents and spacing): one line only. */
+export function sameName(a: string, b: string): boolean {
+  return plain(a) === plain(b);
 }
 
 function CustomerRow({ customer, onOpen, onDiscard, share, connectivity }: { customer: CustomerListItem; onOpen: (customer: CustomerListItem) => void; onDiscard?: (customer: CustomerListItem) => void; share?: CustomerSharePort; connectivity?: ConnectivityState }) {
@@ -37,7 +46,7 @@ function CustomerRow({ customer, onOpen, onDiscard, share, connectivity }: { cus
         <Text style={styles.name} numberOfLines={2}>{titleCase(customer.name)}</Text>
         {status !== null && <Text style={[styles.status, customer.blocked && customer.pending === undefined && styles.statusBlocked]}>{status}</Text>}
       </View>
-      {customer.tradeName !== null && customer.tradeName !== customer.name && <Text style={styles.meta} numberOfLines={1}>{titleCase(customer.tradeName)}</Text>}
+      {customer.tradeName !== null && !sameName(customer.tradeName, customer.name) && <Text style={styles.meta} numberOfLines={1}>{titleCase(customer.tradeName)}</Text>}
       <Text style={styles.meta} numberOfLines={1}>{isUnconfirmedCustomer(customer) ? (customer.document !== null ? formatDocument(customer.document) : "") : `Código ${customer.code}${customer.document !== null ? ` · ${formatDocument(customer.document)}` : ""}`}</Text>
       {noSeller && <Text style={styles.noSeller}>Sem vendedor</Text>}
       {refusal !== null && <Text style={styles.refusal}>{refusal}</Text>}
@@ -79,30 +88,16 @@ const noopOpen = () => undefined;
  * alphabetical index when the repository can compute it locally. Whether this is "the seller's own portfolio" depends
  * on the installation configuration the app does not know, so the title never claims it.
  */
-export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, dashboard, customerShare }: CustomersScreenProps) {
-  const [portfolio, setPortfolio] = useState<DashboardIndicators["portfolio"]>([]);
+export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare }: CustomersScreenProps) {
   const online = connectivity !== "offline";
-  useEffect(() => {
-    if (!online || dashboard === undefined) return;
-    let current = true;
-    dashboard
-      .load()
-      .then((found) => current && setPortfolio(found.portfolio))
-      .catch(() => undefined); // Informational: the list works without the counters.
-    return () => {
-      current = false;
-    };
-  }, [dashboard, online]);
   const offlineSuffix = connectivity === "offline" ? " · dados salvos neste aparelho" : "";
   const [filters, setFilters] = useState<CustomerFilters>({});
-  const [startAt, setStartAt] = useState(0);
-  const [search, setSearch] = useState("");
-  const [letters, setLetters] = useState<readonly CustomerLetter[]>([]);
   const [sellers, setSellers] = useState<readonly CustomerSellerOption[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [indexOpen, setIndexOpen] = useState(false);
-  const filtersKey = JSON.stringify(filters);
+  const [menuOpen, setMenuOpen] = useState(false);
   const activeFilters = countActiveFilters(filters);
+  const importKinds = (["order_items", "customers"] as const).filter(showsImportKind);
+  const canImport = onImport !== undefined && online && importKinds.length > 0;
 
   useEffect(() => {
     let current = true;
@@ -112,31 +107,7 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
     };
   }, [customers]);
 
-  useEffect(() => {
-    if (customers.letters === undefined) return;
-    let current = true;
-    customers
-      .letters({ search, filters })
-      .then((found) => current && setLetters(found))
-      .catch(() => current && setLetters([]));
-    return () => {
-      current = false;
-    };
-    // `filters` is tracked through its serialized key so an equal object does not refetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customers, search, filtersKey]);
-
-  const onSearchChange = useCallback((next: string) => {
-    setSearch(next);
-    setStartAt(0);
-  }, []);
-  const changeFilters = (next: CustomerFilters) => {
-    setFilters(next);
-    setStartAt(0);
-  };
-  const extra = useMemo(() => ({ filters, startAt }), [filters, startAt]);
-  const letterTotal = letters.reduce((sum, entry) => sum + entry.count, 0);
-  const canIndex = customers.letters !== undefined && letters.length > 0;
+  const extra = useMemo(() => ({ filters, startAt: 0 }), [filters]);
 
   const header = (
     <View style={styles.toolbar}>
@@ -145,81 +116,68 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
           <Text style={styles.primaryActionText}>Novo cliente</Text>
         </Pressable>
       )}
-      <View style={styles.toolbarRow}>
-        <Pressable
-          style={[styles.tool, activeFilters > 0 && styles.toolOn]}
-          onPress={() => setFiltersOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={activeFilters > 0 ? `Filtros, ${activeFilters} ativo(s)` : "Filtros"}
-        >
-          <Text style={[styles.toolText, activeFilters > 0 && styles.toolTextOn]}>{activeFilters > 0 ? `Filtros (${activeFilters})` : "Filtros"}</Text>
-        </Pressable>
-        {canIndex && (
-          <Pressable style={styles.tool} onPress={() => setIndexOpen(true)} accessibilityRole="button" accessibilityLabel="Índice alfabético">
-            <Text style={styles.toolText}>A–Z</Text>
-          </Pressable>
-        )}
-        {onImport !== undefined && online && (
-          <>
-            <Pressable style={styles.tool} onPress={() => onImport("order_items")} accessibilityRole="button" accessibilityLabel="Importar itens">
-              <Text style={styles.toolText}>Importar itens</Text>
-            </Pressable>
-            <Pressable style={styles.tool} onPress={() => onImport("customers")} accessibilityRole="button" accessibilityLabel="Importar clientes">
-              <Text style={styles.toolText}>Importar clientes</Text>
-            </Pressable>
-          </>
-        )}
-      </View>
-      {portfolio.length > 0 && (
-        <View style={styles.indicators} accessibilityRole="summary">
-          {portfolio.map((item) => (
-            <Text key={item.key} style={styles.indicator} accessibilityLabel={`${item.label}: ${item.value ?? "indisponível"}`}>{`${item.label}: ${item.value ?? "—"}`}</Text>
-          ))}
-        </View>
-      )}
-      <FilterChips filters={filters} sellers={sellers} onChange={changeFilters} />
-      {startAt > 0 && (
-        <Pressable style={styles.jump} onPress={() => setStartAt(0)} accessibilityRole="button" accessibilityLabel="Voltar ao início da lista">
-          <Text style={styles.jumpText}>{`Começando em “${letters.find((entry) => entry.offset === startAt)?.letter ?? "…"}” · Voltar ao início`}</Text>
-        </Pressable>
-      )}
       <CustomerFiltersSheet
         visible={filtersOpen}
         filters={filters}
         sellers={sellers}
         onApply={(next) => {
-          changeFilters(next);
+          setFilters(next);
           setFiltersOpen(false);
         }}
         onClose={() => setFiltersOpen(false)}
       />
-      <CustomerIndexSheet
-        visible={indexOpen}
-        letters={letters}
-        activeOffset={startAt}
-        onPick={(entry) => {
-          setStartAt(entry === null ? 0 : entry.offset);
-          setIndexOpen(false);
-        }}
-        onClose={() => setIndexOpen(false)}
-      />
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title="Mais ações">
+        {importKinds.includes("order_items") && (
+          <Pressable
+            style={styles.menuItem}
+            onPress={() => {
+              setMenuOpen(false);
+              onImport?.("order_items");
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Importar itens"
+          >
+            <Text style={styles.menuItemText}>Importar itens</Text>
+          </Pressable>
+        )}
+      </Sheet>
     </View>
   );
+
+  const filterIcon = (
+    <Pressable
+      style={styles.filterIcon}
+      onPress={() => setFiltersOpen(true)}
+      accessibilityRole="button"
+      accessibilityLabel={activeFilters > 0 ? `Filtros, ${activeFilters} ativo(s)` : "Filtros"}
+    >
+      <Icon name="filter" color={activeFilters > 0 ? colors.red : colors.navy} />
+      {activeFilters > 0 && (
+        <View style={styles.filterBadge}>
+          <Text style={styles.filterBadgeText}>{activeFilters}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+
+  const menuButton = canImport ? (
+    <Pressable style={styles.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Mais ações">
+      <Text style={styles.menuGlyph}>⋯</Text>
+    </Pressable>
+  ) : undefined;
 
   return (
     <PagedListView<CustomerListItem, CustomerPageRequest>
       load={(request) => customers.list(request)}
       extra={extra}
-      onSearchChange={onSearchChange}
+      singleCard
+      searchTrailing={filterIcon}
+      {...(menuButton !== undefined ? { titleAction: menuButton } : {})}
       header={header}
       keyOf={(customer) => String(customer.code)}
       renderItem={(customer) => <CustomerRow customer={customer} onOpen={onOpen} {...(customerShare !== undefined ? { share: customerShare } : {})} {...(connectivity !== undefined ? { connectivity } : {})} {...(onDiscardPending !== undefined ? { onDiscard: onDiscardPending } : {})} />}
       title="Clientes"
-      describeCount={(total, searching) => {
-        const shown = startAt > 0 && letterTotal > 0 ? letterTotal : total;
-        const noun = searching || activeFilters > 0 ? (shown === 1 ? "resultado" : "resultados") : shown === 1 ? "cliente" : "clientes";
-        return `${shown} ${noun}${offlineSuffix}`;
-      }}
+      describeCount={(total) => `${total} ${total === 1 ? "cliente" : "clientes"}${offlineSuffix}`}
       searchLabel="Buscar cliente"
       searchPlaceholder="Buscar por nome, código ou documento"
       loadingText="Carregando clientes..."
@@ -257,15 +215,13 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: "700", color: colors.warning },
   statusBlocked: { color: colors.red },
   toolbar: { gap: spacing.sm },
-  indicators: { gap: 2 },
-  indicator: { fontSize: 13, color: colors.textMuted, fontWeight: "600" },
-  toolbarRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  tool: { minHeight: control.height, minWidth: 72, paddingHorizontal: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
-  jump: { minHeight: 44, justifyContent: "center" },
-  jumpText: { color: colors.navy, fontSize: 13, fontWeight: "700" },
-  toolOn: { backgroundColor: colors.navy },
-  primaryAction: { minHeight: 50, borderRadius: radius.md, backgroundColor: colors.red, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.lg },
-  primaryActionText: { color: colors.onNavy, fontWeight: "800", fontSize: 16 },
-  toolText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
-  toolTextOn: { color: colors.onNavy },
+  filterIcon: { width: control.height, height: control.height, alignItems: "center", justifyContent: "center" },
+  filterBadge: { position: "absolute", top: 4, right: 4, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, backgroundColor: colors.red, alignItems: "center", justifyContent: "center" },
+  filterBadgeText: { color: colors.onNavy, fontSize: 10, fontWeight: "800" },
+  menuButton: { width: control.height, height: control.height, alignItems: "center", justifyContent: "center" },
+  menuGlyph: { color: colors.navy, fontSize: 24, fontWeight: "800" },
+  menuItem: { minHeight: control.heightLarge, justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, paddingHorizontal: spacing.lg },
+  menuItemText: { color: colors.navy, fontWeight: "700", fontSize: 15 },
+  primaryAction: { minHeight: control.height, borderRadius: radius.md, backgroundColor: colors.red, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.lg },
+  primaryActionText: { color: colors.onNavy, fontWeight: "800", fontSize: 15 },
 });

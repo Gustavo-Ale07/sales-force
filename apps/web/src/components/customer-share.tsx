@@ -2,7 +2,8 @@ import type { ApiSchema } from "@salesforce/contracts/client";
 import { Button, Dialog, DialogClose, DialogContent, Input, StatusBadge, formatDateTime, toast, type Tone } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, ExternalLink, Mail, MessageCircle, Send } from "lucide-react";
+import { Check, Copy, ExternalLink, Mail, MessageCircle } from "lucide-react";
+import { PaperPlaneIcon } from "./paper-plane-icon";
 import { useState } from "react";
 import { createCustomerShareLink, revokeShareLink } from "../lib/api-mutations";
 import { customerShareLinksQueryOptions, queryKeys } from "../lib/api-queries";
@@ -117,7 +118,7 @@ export function CustomerShareControl({ customerCode, customerName, variant, clas
           className={className}
           loading={create.isPending}
           disabled={create.isPending}
-          leftIcon={<Send size={14} aria-hidden="true" />}
+          leftIcon={<PaperPlaneIcon size={14} />}
           onClick={generate}
         >
           Enviar para o cliente
@@ -130,7 +131,7 @@ export function CustomerShareControl({ customerCode, customerName, variant, clas
           className={className}
           loading={create.isPending}
           disabled={create.isPending}
-          aria-label={`Enviar para o cliente ${customerName}`}
+          aria-label="Enviar para o cliente"
           title="Enviar para o cliente"
           onClick={(event) => {
             event.stopPropagation();
@@ -138,7 +139,7 @@ export function CustomerShareControl({ customerCode, customerName, variant, clas
           }}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          {create.isPending ? null : <Send size={14} aria-hidden="true" />}
+          {create.isPending ? null : <PaperPlaneIcon size={16} />}
         </Button>
       )}
       <Dialog open={open} onOpenChange={onOpenChange}>

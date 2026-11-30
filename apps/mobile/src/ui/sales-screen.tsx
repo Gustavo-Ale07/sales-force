@@ -14,7 +14,8 @@ import type { OrderPdfPort } from "../offline/order-pdf";
 import { PagedListView } from "./paged-list-view";
 import { CustomerOrderSeal, SaleBadgeView, describeSaleValue } from "./sale-parts";
 import { SaleDetailScreen } from "./sale-detail-screen";
-import { SalesFilterChips, SalesFiltersSheet, countActiveSalesFilters } from "./sales-filters";
+import { SalesFiltersSheet, countActiveSalesFilters } from "./sales-filters";
+import { FilterButton } from "./filter-sheet";
 import { formatDateTime } from "./sync-status";
 
 /** One line under the customer: order number (or none yet), item count and the local creation date. */
@@ -179,24 +180,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           );
         })}
       </View>
-      <View style={styles.toolbarRow}>
-        <Pressable
-          style={[styles.tool, active > 0 && styles.toolOn]}
-          onPress={() => setFiltersOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={active > 0 ? `Filtros, ${active} ativo(s)` : "Filtros"}
-        >
-          <Icon name="filter" color={active > 0 ? colors.onNavy : colors.navy} size={20} />
-          <Text style={[styles.toolText, active > 0 && styles.toolTextOn]}>Filtros</Text>
-          {active > 0 && (
-            <View style={styles.toolBadge}>
-              <Text style={styles.toolBadgeText}>{active}</Text>
-            </View>
-          )}
-        </Pressable>
-        <Text style={styles.summary} numberOfLines={1}>{describeSummary(summary, filters.group)}</Text>
-      </View>
-      <SalesFilterChips filters={filters} onChange={setFilters} />
+      <Text style={styles.summary} numberOfLines={1}>{describeSummary(summary, filters.group)}</Text>
       <SalesFiltersSheet
         visible={filtersOpen}
         filters={filters}
@@ -225,6 +209,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
         <PagedListView<SalesRow, SalesRequest>
           load={load}
           extra={extra}
+          searchAside={<FilterButton count={active} onPress={() => setFiltersOpen(true)} />}
           onSearchChange={setSearch}
           header={header}
           hideCount

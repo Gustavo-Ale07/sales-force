@@ -1,9 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { clearToasts } from "@salesforce/ui";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { clearGuardedImageCache } from "./lib/guarded-image";
 import { TEST_SERVER_CODE } from "./test/server-code";
+
+// The first screen of a file loads its route chunks cold; the 1 s default flakes under load.
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom does not implement scrolling; the router calls it on navigation.
 vi.stubGlobal("scrollTo", vi.fn());

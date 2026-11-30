@@ -6,7 +6,6 @@ import {
   DrawerContent,
   EmptyState,
   FilterBar,
-  FilterChip,
   FilterField,
   KeyValue,
   KeyValueList,
@@ -31,7 +30,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { LayoutGrid, List } from "lucide-react";
 import { useState } from "react";
-import { GroupCascadeFilter, groupFilterValue, pathOfGroup } from "../components/group-cascade-filter";
+import { FilterSheet, countSelected, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
+import { NO_GROUP_VALUE, pathOfGroup } from "../components/group-cascade-filter";
 import { CustomerPicker } from "../components/customer-picker";
 import { PriceCell } from "../components/price-cell";
 import { ProductGrid } from "../components/product-grid";
@@ -128,13 +128,38 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
   const change = (patch: Partial<ProductsSearch>) => onSearchChange(compact({ ...params, page: undefined, ...patch }));
   const [searchText, setSearchText] = useSearchBox(params.search, (search) => change({ search }));
 
-  const groupPath = pathOfGroup(groups.data?.items ?? [], params.group);
-  const groupName = groups.data?.items.find((g) => g.code === params.group)?.name;
+  const groupItems = groups.data?.items ?? [];
+  const groupPath = pathOfGroup(groupItems, params.group);
+  // Grupo / Subgrupo sheet: one of each (the API filters by a single group code and expands it to its subtree).
+  const filterSections: FilterSheetSection[] = [
+    {
+      key: "group",
+      label: "Grupo",
+      mode: "single",
+      options: [
+        ...groupItems.filter((item) => item.parentCode === null).map((item) => ({ value: String(item.code), label: item.name })),
+        ...(groups.data?.hasUngrouped ? [{ value: NO_GROUP_VALUE, label: "Sem grupo" }] : []),
+      ],
+    },
+    {
+      key: "subgroup",
+      label: "Subgrupo",
+      mode: "single",
+      options: (draft) => {
+        const parent = draft.group?.[0];
+        return parent === undefined ? [] : groupItems.filter((item) => String(item.parentCode) === parent).map((item) => ({ value: String(item.code), label: item.name }));
+      },
+    },
+  ];
+  const sheetValue: FilterSheetValues = { group: groupPath.slice(0, 1), subgroup: groupPath.slice(1, 2) };
+  const applySheet = (next: FilterSheetValues) => {
+    const chosen = next.subgroup?.[0] ?? next.group?.[0];
+    change({ group: chosen === undefined ? undefined : Number(chosen) });
+  };
   const hasFilters =
     params.search !== undefined ||
     params.group !== undefined ||
     params.customerCode !== undefined;
-  const clearAll = () => onSearchChange(compact({ sort: params.sort, pageSize: params.pageSize }));
   const context = query.data?.priceContext;
   const filtersBeyondSearch = params.group !== undefined || params.customerCode !== undefined;
   const emptyTitle = params.search
@@ -156,15 +181,26 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
         grid
         activeCount={[params.search, params.group, params.customerCode].filter((value) => value !== undefined).length}
       >
-        <FilterField label="Busca" keepVisible className="lg:col-span-6">
-          <SearchInput
-            size="md"
-            value={searchText}
-            onValueChange={setSearchText}
-            placeholder="Buscar por código ou descrição"
-            aria-label="Buscar produto por descrição ou código"
-          />
-        </FilterField>
+        <div data-keep="" className="flex min-w-0 items-end gap-2 lg:col-span-6">
+          <FilterField label="Busca" keepVisible className="flex-1">
+            <SearchInput
+              size="md"
+              value={searchText}
+              onValueChange={setSearchText}
+              placeholder="Buscar por código ou descrição"
+              aria-label="Buscar produto por descrição ou código"
+            />
+          </FilterField>
+          {groupItems.length > 0 || groups.data?.hasUngrouped ? (
+            <FilterSheet
+              sections={filterSections}
+              value={sheetValue}
+              count={params.group === undefined ? 0 : Math.max(1, countSelected(sheetValue))}
+              onApply={applySheet}
+              buttonClassName="h-10 min-h-10"
+            />
+          ) : null}
+        </div>
         <div className="flex min-w-0 flex-col gap-1 lg:col-span-6">
           <span id="products-customer-label" className="text-xs font-medium text-fg-muted">
             Preços para o cliente
@@ -179,23 +215,7 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
             onSelect={(customer) => change({ customerCode: customer?.code })}
           />
         </div>
-        <div className="flex min-w-0 flex-wrap items-end gap-2 lg:col-span-12">
-          <GroupCascadeFilter path={groupPath} onChange={(next) => change({ group: groupFilterValue(next) })} />
-        </div>
       </FilterBar>
-
-      {hasFilters ? (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filtros ativos">
-          {params.search ? <FilterChip onRemove={() => change({ search: undefined })}>{`Busca: ${params.search}`}</FilterChip> : null}
-          {params.group !== undefined ? <FilterChip onRemove={() => change({ group: undefined })}>{`Grupo: ${groupName ?? params.group}`}</FilterChip> : null}
-          {params.customerCode !== undefined ? (
-            <FilterChip onRemove={() => change({ customerCode: undefined })}>{`Cliente: ${pricingCustomer.data?.name ?? params.customerCode}`}</FilterChip>
-          ) : null}
-          <button type="button" onClick={clearAll} className="text-xs text-accent hover:underline">
-            Limpar filtros
-          </button>
-        </div>
-      ) : null}
 
       {context?.source === "none" ? (
         <Alert tone="warning" title="Origem dos preços">

@@ -158,11 +158,11 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
             setToText("");
           }}
           accessibilityRole="button"
-          accessibilityLabel="Limpar seleção"
+          accessibilityLabel="Limpar"
         >
           <Text style={styles.secondaryText}>Limpar</Text>
         </Pressable>
-        <Pressable style={[styles.primary, (fromInvalid || toInvalid) && styles.primaryOff]} onPress={apply} accessibilityRole="button" accessibilityLabel="Aplicar filtros">
+        <Pressable style={[styles.primary, (fromInvalid || toInvalid) && styles.primaryOff]} onPress={apply} accessibilityRole="button" accessibilityLabel="Aplicar">
           <Text style={styles.primaryText}>Aplicar</Text>
         </Pressable>
       </View>
@@ -208,7 +208,7 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
 
 export function SalesFiltersSheet({ visible, onClose, ...body }: BodyProps & { visible: boolean; onClose: () => void }) {
   return (
-    <Sheet visible={visible} onClose={onClose} title="Filtros">
+    <Sheet visible={visible} onClose={onClose} title="Filtro">
       {visible && <Body {...body} />}
     </Sheet>
   );

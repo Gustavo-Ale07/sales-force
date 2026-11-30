@@ -69,7 +69,7 @@ describe("Enviar para o cliente", () => {
 
   it("Clientes: the paper plane icon of a customer generates the link", async () => {
     const { user, calls } = renderApp("/clientes", { handlers: handlers() });
-    const icon = await screen.findByRole("button", { name: /^Enviar para o cliente / });
+    const icon = await screen.findByRole("button", { name: "Enviar para o cliente" });
     await user.click(icon);
     await screen.findByRole("dialog", { name: "Enviar para o cliente" });
     expect(callsTo(calls, "POST", "/customers/1001/share-links")).toHaveLength(1);
@@ -79,7 +79,7 @@ describe("Enviar para o cliente", () => {
     const { user } = renderApp("/clientes", {
       handlers: handlers({ "POST /customers/:code/share-links": apiError(409, "conflict", "Limite de links ativos atingido.") }),
     });
-    await user.click(await screen.findByRole("button", { name: /^Enviar para o cliente / }));
+    await user.click(await screen.findByRole("button", { name: "Enviar para o cliente" }));
     expect(await screen.findByText("Limite de links ativos atingido.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Enviar para o cliente" })).not.toBeInTheDocument();
   });
@@ -100,7 +100,7 @@ describe("Enviar para o cliente", () => {
         },
       }),
     });
-    await user.click(await screen.findByRole("button", { name: /^Enviar para o cliente / }));
+    await user.click(await screen.findByRole("button", { name: "Enviar para o cliente" }));
     const dialog = await screen.findByRole("dialog", { name: "Enviar para o cliente" });
     const list = await within(dialog).findByRole("region", { name: "Links do cliente" });
     expect(await within(list).findByText("Aberto")).toBeInTheDocument();

@@ -25,6 +25,13 @@ export const PHASE1_NOTIFICATION_REF_TYPES = ["order", "customer_registration"] 
 /** Shell-level destinations a push or a notification can open; anything else goes to the Início. */
 export const PHASE1_HEADER_ACTIONS = ["notifications", "profile"] as const;
 
+/** Spreadsheet imports offered in the app. "customers" stays in the code and the server, hidden from the interface. */
+export const PHASE1_IMPORT_KINDS = ["order_items"] as const;
+
+export function showsImportKind(kind: string): boolean {
+  return (PHASE1_IMPORT_KINDS as readonly string[]).includes(kind);
+}
+
 export function isPhase1Panel(panel: string): panel is Phase1Panel {
   return (PHASE1_PANELS as readonly string[]).includes(panel);
 }

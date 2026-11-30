@@ -57,6 +57,8 @@ export type CustomerFinancial = ApiSchema<"CustomerFinancial">;
 export interface CustomerFilters {
   readonly sellerCode?: number;
   readonly hasPriceTable?: boolean;
+  /** Name order, "desc" = Z-A. Honored by the device cache only (the API has no sort). Absent = A-Z. */
+  readonly sort?: "asc" | "desc";
 }
 
 export interface CustomerPageRequest extends PageRequest {
@@ -98,6 +100,9 @@ export interface ProductFilters {
   readonly groupCodes?: readonly number[];
   /** The cascade selection (Grupo, Subgrupo, Linha) the codes came from; UI state, not sent to the repository's query. */
   readonly groupPath?: readonly number[];
+  /** Groups and subgroups ticked in the filter sheet (UI state; `groupCodes` is what the query uses). */
+  readonly groups?: readonly number[];
+  readonly subgroups?: readonly number[];
 }
 
 export interface ProductPageRequest extends PageRequest {

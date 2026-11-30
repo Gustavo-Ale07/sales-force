@@ -155,10 +155,16 @@ describe("Aguardando liberação: URL filters", () => {
     const { user, router, calls } = renderApp("/aguardando-liberacao?sellerCode=7", { handlers: base() });
     await screen.findByText("5001");
     expect(callsTo(calls, "GET", "/release-queue")[0]?.search.get("sellerCode")).toBe("7");
-    await user.click(await screen.findByRole("radio", { name: /^Pedidos \(1\)/ }));
+    await user.click(await screen.findByRole("button", { name: "Filtro" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    await user.click(within(sheet).getByRole("button", { name: /^Pedidos \(1\)/ }));
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(router.state.location.search).toMatchObject({ sector: "Pedidos", sellerCode: 7 }));
     await waitFor(() => expect(callsTo(calls, "GET", "/release-queue").some((c) => c.search.get("sector") === "Pedidos")).toBe(true));
-    await user.click(screen.getByRole("radio", { name: /^Todos \(3\)/ }));
+    await user.click(screen.getByRole("button", { name: "Filtro · 1" }));
+    const again = await screen.findByRole("dialog", { name: "Filtro" });
+    await user.click(within(again).getByRole("button", { name: "Limpar" }));
+    await user.click(within(again).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty("sector"));
     expect(router.state.location.search).toMatchObject({ sellerCode: 7 });
   });
@@ -166,7 +172,7 @@ describe("Aguardando liberação: URL filters", () => {
   it("hides the sector control when the caller sees a single sector", async () => {
     renderApp("/aguardando-liberacao", { handlers: base({ "GET /release-queue/count": { body: counts([{ sector: "Financeiro", count: 2 }]) } }) });
     await screen.findByText("5001");
-    expect(screen.queryByRole("radiogroup", { name: "Setor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Filtro" })).toBeNull();
   });
 
   it("the seller filter pushes sellerCode to the URL and resets the page", async () => {

@@ -1,4 +1,4 @@
-import { isPhase1NotificationRef, isPhase1Panel, phase1Notifications, showsHomeSection, showsSummaryTile } from "./phase1";
+import { isPhase1NotificationRef, isPhase1Panel, phase1Notifications, showsHomeSection, showsImportKind, showsSummaryTile } from "./phase1";
 
 describe("Phase 1 visible registry", () => {
   it("hides tasks everywhere and keeps order and customer notifications", () => {
@@ -6,6 +6,11 @@ describe("Phase 1 visible registry", () => {
     expect(isPhase1NotificationRef("order")).toBe(true);
     expect(isPhase1NotificationRef("customer_registration")).toBe(true);
     expect(phase1Notifications([{ refType: "task" }, { refType: "order" }])).toEqual([{ refType: "order" }]);
+  });
+
+  it("offers the items import and hides the customers import", () => {
+    expect(showsImportKind("order_items")).toBe(true);
+    expect(showsImportKind("customers")).toBe(false);
   });
 
   it("has no tasks panel, no tasks tile and no extra indicators", () => {

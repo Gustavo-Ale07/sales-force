@@ -108,115 +108,106 @@ describe("ProductsScreen (Catálogo)", () => {
     expect(await screen.findByText("Nenhum produto encontrado para “zzz”.")).toBeTruthy();
   });
 
-  /** Opens the level's list in the filter sheet and chooses an option by name. */
-  async function pick(level: string, option: string) {
-    await fireEvent.press(screen.getByRole("button", { name: new RegExp(`^${level}:`) }));
-    await fireEvent.press(screen.getByRole("radio", { name: option }));
-  }
+  const open = () => fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
+  const tick = (section: string, option: string) => fireEvent.press(screen.getByRole("checkbox", { name: `${section}: ${option}` }));
+  const apply = () => fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
 
-  it("filters by group (cascade), shows a chip and the filtered count, and sends the subtree to the repository", async () => {
-    const requests: ProductPageRequest[] = [];
-    await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
+  it("has the 'Filtro' button beside the search and no group chips row", async () => {
+    await render(<ProductsScreen products={catalog()} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
-    await pick("Grupo", "Tintas");
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-    expect(await screen.findByText("2 resultados")).toBeTruthy();
-    expect(screen.queryByText("Solvente 5L")).toBeNull();
-    expect(screen.getByRole("button", { name: "Remover filtro Grupo: Tintas" })).toBeTruthy();
-    expect(last(requests).filters).toEqual({ groupPath: [10], groupCodes: [10, 11] });
+    expect(screen.getByRole("button", { name: "Filtro" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Remover filtro/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Limpar filtros" })).toBeNull();
   });
 
-  it("Subgrupo is off until a group with children is chosen, and choosing a level clears the ones below", async () => {
+  it("opens the sheet with Grupo and Subgrupo, selects several groups, applies and shows the count on the button", async () => {
     const requests: ProductPageRequest[] = [];
     await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
-    expect(screen.getByRole("button", { name: "Subgrupo: Todos os subgrupos" }).props.accessibilityState.disabled).toBe(true);
-    await pick("Grupo", "Solventes");
-    expect(screen.getByRole("button", { name: "Subgrupo: Todos os subgrupos" }).props.accessibilityState.disabled).toBe(true);
-    await pick("Grupo", "Tintas");
-    expect(screen.getByRole("button", { name: "Subgrupo: Todos os subgrupos" }).props.accessibilityState.disabled).toBe(false);
-    await pick("Subgrupo", "Esmaltes");
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await open();
+    expect(screen.getByText("Grupo")).toBeTruthy();
+    expect(screen.getByText("Subgrupo")).toBeTruthy();
+    await tick("Grupo", "Tintas");
+    await tick("Grupo", "Solventes");
+    expect(screen.getByRole("checkbox", { name: "Grupo: Tintas" }).props.accessibilityState.checked).toBe(true);
+    await apply();
+    expect(await screen.findByRole("button", { name: "Filtro · 2" })).toBeTruthy();
+    expect(screen.getByText("Filtro · 2")).toBeTruthy();
+    expect(await screen.findByText("3 resultados")).toBeTruthy();
+    expect(screen.queryByText("Pincel 2in")).toBeNull();
+    expect(last(requests).filters?.groupCodes).toEqual(expect.arrayContaining([10, 11, 20]));
+  });
+
+  it("a ticked subgrupo narrows its group; Subgrupo lists only the subgroups of the ticked groups", async () => {
+    const requests: ProductPageRequest[] = [];
+    await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
+    await screen.findByText("Tinta Azul 18L");
+    await open();
+    await tick("Grupo", "Tintas");
+    await tick("Subgrupo", "Esmaltes");
+    await apply();
     expect(await screen.findByText("Nenhum produto com estes filtros.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remover filtro Subgrupo: Esmaltes" })).toBeTruthy();
-    expect(last(requests).filters).toEqual({ groupPath: [10, 11], groupCodes: [11] });
-
-    // Back to the Grupo level: the subgrupo is cleared.
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros, 1 ativo(s)" }));
-    await pick("Grupo", "Solventes");
-    expect(screen.getByRole("button", { name: "Subgrupo: Todos os subgrupos" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-    expect(last(requests).filters).toEqual({ groupPath: [20], groupCodes: [20] });
+    expect(screen.getByRole("button", { name: "Filtro · 2" })).toBeTruthy();
+    expect(last(requests).filters?.groupCodes).toEqual([11]);
   });
 
-  it("removing the chip of a subgrupo falls back to its group", async () => {
+  it("Limpar empties the draft and Aplicar then removes the filter", async () => {
     const requests: ProductPageRequest[] = [];
     await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
-    await pick("Grupo", "Tintas");
-    await pick("Subgrupo", "Esmaltes");
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Remover filtro Subgrupo: Esmaltes" }));
-    expect(await screen.findByRole("button", { name: "Remover filtro Grupo: Tintas" })).toBeTruthy();
-    expect(last(requests).filters).toEqual({ groupPath: [10], groupCodes: [10, 11] });
+    await open();
+    await tick("Grupo", "Solventes");
+    await apply();
+    await screen.findByRole("button", { name: "Filtro · 1" });
+    await open();
+    expect(screen.getByRole("checkbox", { name: "Grupo: Solventes" }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Limpar" }));
+    expect(screen.getByRole("checkbox", { name: "Grupo: Solventes" }).props.accessibilityState.checked).toBe(false);
+    await apply();
+    expect(await screen.findByRole("button", { name: "Filtro" })).toBeTruthy();
+    expect(await screen.findByText("4 produtos")).toBeTruthy();
+    expect(last(requests).filters).toBeUndefined();
   });
 
   it("offers 'Sem grupo' only when some product has no group, and filters by code 0", async () => {
     const requests: ProductPageRequest[] = [];
     await render(<ProductsScreen products={catalog(requests, CATALOG, { ...TREE, hasUngrouped: true })} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
-    await pick("Grupo", "Sem grupo");
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-    expect(await screen.findByRole("button", { name: "Remover filtro Grupo: Sem grupo" })).toBeTruthy();
-    expect(last(requests).filters).toEqual({ groupPath: [0], groupCodes: [0] });
+    await open();
+    await tick("Grupo", "Sem grupo");
+    await apply();
+    await screen.findByRole("button", { name: "Filtro · 1" });
+    expect(last(requests).filters?.groupCodes).toEqual([0]);
   });
 
   it("without a hierarchy it is the flat Grupo list (no Subgrupo)", async () => {
     const flat: ProductGroupTree = { hierarchical: false, hasUngrouped: false, items: [node(20, "Solventes", null, false, [20]), node(10, "Tintas", null, false, [10])] };
     await render(<ProductsScreen products={catalog([], CATALOG, flat)} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
-    expect(screen.queryByRole("button", { name: /^Subgrupo:/ })).toBeNull();
-    await pick("Grupo", "Tintas");
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await open();
+    expect(screen.queryByText("Subgrupo")).toBeNull();
+    await tick("Grupo", "Tintas");
+    await apply();
     expect(await screen.findByText("2 resultados")).toBeTruthy();
   });
 
-  it("cancels without applying", async () => {
+  it("combines search + group", async () => {
     const requests: ProductPageRequest[] = [];
     await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
-    await pick("Grupo", "Solventes");
-    await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.queryByRole("button", { name: "Remover filtro Grupo: Solventes" })).toBeNull();
-    expect(last(requests).filters).toBeUndefined();
-  });
-
-  it("combines search + group, and clears everything", async () => {
-    const requests: ProductPageRequest[] = [];
-    await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
-    await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
-    await pick("Grupo", "Tintas");
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await open();
+    await tick("Grupo", "Tintas");
+    await apply();
     await fireEvent.changeText(screen.getByPlaceholderText("Buscar por código ou descrição"), "verde");
     expect(await screen.findByText("1 resultado")).toBeTruthy();
-    expect(last(requests)).toMatchObject({ search: "verde", filters: { groupCodes: [10, 11] } });
-
-    await fireEvent.press(screen.getByRole("button", { name: "Limpar filtros" }));
-    expect(screen.queryByRole("button", { name: "Remover filtro Grupo: Tintas" })).toBeNull();
-    expect(last(requests).filters).toBeUndefined();
+    expect(last(requests)).toMatchObject({ search: "verde" });
+    expect(last(requests).filters?.groupCodes).toEqual(expect.arrayContaining([10, 11]));
   });
 
   it("has no price filter (owner 2026-11-13): only products with a price are in the catalog", async () => {
     await render(<ProductsScreen products={catalog()} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+    await open();
     expect(screen.queryByRole("radio", { name: "Com preço" })).toBeNull();
     expect(screen.queryByRole("radio", { name: "Sem preço" })).toBeNull();
   });
@@ -225,9 +216,9 @@ describe("ProductsScreen (Catálogo)", () => {
     const onlyTintas = catalog([], CATALOG.filter((item) => item.groupCode === 10));
     await render(<ProductsScreen products={onlyTintas} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
-    await pick("Grupo", "Solventes");
-    await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await open();
+    await tick("Grupo", "Solventes");
+    await apply();
     expect(await screen.findByText("Nenhum produto com estes filtros.")).toBeTruthy();
   });
 
@@ -320,7 +311,7 @@ describe("ProductsScreen (Catálogo)", () => {
   it("hides the filter button when the repository cannot filter", async () => {
     await render(<ProductsScreen products={fakeProducts({ list: async () => pageOf([CATALOG[0]!]) })} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    expect(screen.queryByRole("button", { name: "Filtros" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Filtro" })).toBeNull();
     expect(screen.getByRole("radio", { name: "Lista" })).toBeTruthy();
   });
 
