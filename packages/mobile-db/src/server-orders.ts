@@ -25,6 +25,8 @@ export interface ServerOrderSummary {
   readonly deliveryError: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** SHARE-1: absent (an older server) reads as `seller`. */
+  readonly origin?: "seller" | "customer_link";
 }
 
 export interface ServerOrdersSource {
@@ -154,12 +156,12 @@ export async function mergeServerOrders(
         await tx.execute(
           `INSERT INTO local_order_draft (local_id, owner_account_id, client_request_id, customer_code, customer_name, negotiation_type_code, top_code, carrier_code, freight_type, notes,
              status, remote_id, remote_version, remote_draft_number, estimated_total, created_at, updated_at, dataset_environment, dataset_id, eligibility,
-             send_state, send_code, send_error, erp_number)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, ?, ?, 'eligible', ?, ?, ?, ?)`,
+             send_state, send_code, send_error, erp_number, origin)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, ?, ?, 'eligible', ?, ?, ?, ?, ?)`,
           [
             localId, ownerAccountId, `server-${summary.id}`, detail.customerCode, detail.customerName, detail.negotiationTypeCode, detail.topCode, detail.carrierCode, detail.freightType ?? null,
             detail.notes, summary.id, summary.version, detail.draftNumber, detail.estimatedTotal, summary.createdAt, summary.updatedAt, confirmed.environment, confirmed.datasetId,
-            send.state, send.code, send.error, summary.erpNumber,
+            send.state, send.code, send.error, summary.erpNumber, summary.origin === "customer_link" ? "customer_link" : "seller",
           ],
         );
         await writeItems(tx, localId, detail);
@@ -191,8 +193,8 @@ export async function mergeServerOrders(
         await writeItems(tx, localId, detail);
       }
       await tx.execute(
-        "UPDATE local_order_draft SET send_state = ?, send_code = ?, send_error = ?, erp_number = COALESCE(?, erp_number), updated_at = ? WHERE local_id = ?",
-        [send.state, send.code, send.error, summary.erpNumber, summary.updatedAt, localId],
+        "UPDATE local_order_draft SET send_state = ?, send_code = ?, send_error = ?, erp_number = COALESCE(?, erp_number), origin = ?, updated_at = ? WHERE local_id = ?",
+        [send.state, send.code, send.error, summary.erpNumber, summary.origin === "customer_link" ? "customer_link" : "seller", summary.updatedAt, localId],
       );
       return true;
     });

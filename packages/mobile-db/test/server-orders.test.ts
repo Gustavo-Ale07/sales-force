@@ -76,6 +76,12 @@ describe("mergeServerOrders", () => {
     expect(await db.query("SELECT 1 FROM outbox")).toHaveLength(0);
   });
 
+  it("keeps the origin of a customer-link order and reads a missing origin as seller", async () => {
+    await run([summary("c-1", { origin: "customer_link" }), summary("s-1")]);
+    const byRemote = Object.fromEntries((await all()).rows.map((r) => [r.remoteId, r.origin]));
+    expect(byRemote).toEqual({ "c-1": "customer_link", "s-1": "seller" });
+  });
+
   it("is idempotent: the same server order twice never makes a second row, nor a second detail read", async () => {
     await run([summary("s-1")]);
     await run([summary("s-1")]);

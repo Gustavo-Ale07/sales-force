@@ -1,5 +1,5 @@
 import { ApiRequestError, callApi, type ApiClient } from "./api";
-import type { CustomerRepository, OrderRepository, ProductRepository, Repositories } from "./ports";
+import type { CustomerRepository, OrderRepository, ProductRepository, Repositories, ShareLinkRepository } from "./ports";
 
 /**
  * Online adapters of the repository ports over the scoped read endpoints. The server decides which rows the
@@ -81,6 +81,22 @@ export function createRemoteOrderRepository(api: ApiClient): OrderRepository {
     },
     async listCarriers() {
       return (await callApi(() => api.GET("/carriers"))).items;
+    },
+  };
+}
+
+/** SHARE-1 links of a customer: generate (token returned once, as `path`), list with state, revoke. Authorization is the server's. */
+export function createRemoteShareLinkRepository(api: ApiClient): ShareLinkRepository {
+  return {
+    async create(customerCode) {
+      const body = await callApi(() => api.POST("/customers/{code}/share-links", { params: { path: { code: customerCode } } }));
+      return { link: body.link, path: body.path };
+    },
+    async list(customerCode) {
+      return (await callApi(() => api.GET("/customers/{code}/share-links", { params: { path: { code: customerCode } } }))).items;
+    },
+    async revoke(id) {
+      return callApi(() => api.POST("/share-links/{id}/revoke", { params: { path: { id } } }));
     },
   };
 }

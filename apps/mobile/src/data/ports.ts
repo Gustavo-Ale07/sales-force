@@ -158,6 +158,19 @@ export interface OrderRepository {
   listCarriers(): Promise<readonly Carrier[]>;
 }
 
+export type ShareLinkView = ApiSchema<"ShareLinkView">;
+export type ShareLinkState = ApiSchema<"ShareLinkState">;
+
+/**
+ * "Enviar para o cliente" (SHARE-1), online only. `create` returns the one-use `path` (`/p/<token>`) ONCE: the token is held in memory
+ * only until the share sheet opens and is never logged, stored or put in an error. The list never carries it.
+ */
+export interface ShareLinkRepository {
+  create(customerCode: number): Promise<{ readonly link: ShareLinkView; readonly path: string }>;
+  list(customerCode: number): Promise<readonly ShareLinkView[]>;
+  revoke(id: string): Promise<ShareLinkView>;
+}
+
 export interface Repositories {
   readonly customers: CustomerRepository;
   readonly products: ProductRepository;

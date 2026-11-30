@@ -9,8 +9,10 @@ import { createOrderTemplatesPort, type OrderTemplatesPort } from "./data/order-
 import { createImportsPort, type ImportsPort } from "./data/imports";
 import { createExpoImportFile, type ImportFilePort } from "./offline/import-file-expo";
 import type { Repositories } from "./data/ports";
-import { createRemoteRepositories } from "./data/remote-repositories";
+import { createRemoteRepositories, createRemoteShareLinkRepository } from "./data/remote-repositories";
+import { createCustomerSharePort, type CustomerSharePort } from "./data/customer-share";
 import { createExpoImageFileSystem } from "./images/expo-image-fs";
+import { createLastChoiceStore, setLastChoiceStore } from "./data/last-choice";
 import { createExpoOrderPdf } from "./offline/order-pdf-expo";
 import type { OrderPdfPort } from "./offline/order-pdf";
 import { fetch as expoFetch } from "expo/fetch";
@@ -35,6 +37,8 @@ export interface AppDependencies {
   readonly profilePhoto?: ProfilePhotoService;
   /** Online edit of a customer (`PATCH /customers/{code}`). Absent in test setups: the edit entry point is then hidden. */
   readonly customerWrite?: CustomerWritePort;
+  /** "Enviar para o cliente" (SHARE-1): link generation, share list, link list and revoke, online. Absent in test setups: the entry points are then hidden. */
+  readonly customerShare?: CustomerSharePort;
   /** The site's Início counters, online. Absent in test setups: the section is then hidden. */
   readonly dashboard?: DashboardPort;
   /** The site's pedidos recorrentes (templates), online. Absent in test setups: the section is then hidden. */
@@ -64,6 +68,8 @@ export function createAppDependencies(baseUrl: string, db: SqlDatabase): AppDepe
   // Images (thumbnails, own photo) carry the code's key but a 401 there never counts as a rejected code.
   const mediaApi = createMobileApiClient(baseUrl, { quietRejection: true });
   const photoApi = createProfilePhotoApi(api, mediaApi);
+  // Last carrier / negotiation type / TOP the seller chose (codes only), kept in app-private storage.
+  setLastChoiceStore(createLastChoiceStore(createExpoImageFileSystem("preferences")));
   const profilePhoto = createProfilePhotoService({
     api: photoApi,
     store: createProfilePhotoStore({ fs: createExpoImageFileSystem("profile-photo"), fetchPhoto: (signal) => photoApi.fetch(signal) }),
@@ -73,6 +79,7 @@ export function createAppDependencies(baseUrl: string, db: SqlDatabase): AppDepe
     profilePhoto,
     customerWrite: createCustomerWritePort(api),
     dashboard: createDashboardPort(api),
+    customerShare: createCustomerSharePort(createRemoteShareLinkRepository(api), baseUrl),
     orderTemplates: createOrderTemplatesPort(api),
     push: createPushPort(api),
     imports: createImportsPort(api),

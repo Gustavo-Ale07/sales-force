@@ -70,4 +70,11 @@ export const taskMigrations: readonly Migration[] = [
       ) STRICT`,
     ],
   },
+  {
+    // SHARE-1: where an order came from. `customer_link` = the customer built it from the seller's link (a draft the seller completes).
+    // Expand-only (one column with a default): an older row and an older server read as `seller`.
+    version: 23,
+    name: "order_origin",
+    statements: [`ALTER TABLE local_order_draft ADD COLUMN origin TEXT NOT NULL DEFAULT 'seller' CHECK (origin IN ('seller', 'customer_link'))`],
+  },
 ];

@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import { useMemo, useRef } from "react";
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import type { OrderHeaderIssueCode } from "@salesforce/domain";
+import { sortByLabel } from "../data/option-search";
 import { sellableNegotiationTypes, topOptions } from "../data/order-header";
 import type { Carrier, OrderEntryConfiguration } from "../data/ports";
 import { colors, spacing } from "../theme";
+import { SearchSelectField } from "./search-field";
 
 export interface OrderHeaderOptionsProps {
   readonly sales: OrderEntryConfiguration["sales"];
@@ -34,16 +36,18 @@ const FREIGHT_OPTIONS: readonly { readonly value: FreightType; readonly label: s
   { value: "SEM_FRETE", label: "Sem frete" },
 ];
 
+/** Up to this many TOPs stay as buttons; more become the searchable field. */
+const TOP_BUTTONS_MAX = 6;
+
 /**
- * "Opções do pedido": the TOP (Pedido or Orçamento, D-A) and the negotiation type (D-B: only the sellable ones). A group
- * with nothing to choose is not drawn. What is eligible is decided by the server; this is only the picker.
+ * Negotiation step fields: TOP (D-A), negotiation type (D-B: only the sellable ones), freight and carrier. Type, TOP (when there
+ * are many) and carrier are searchable selection fields; freight is a simple choice. What is eligible is decided by the server.
  */
 export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopChange, onNegotiationChange, carriers, carrierCode, onCarrierChange, freightType, onFreightChange, missing = [], showMissing = false, onFieldOffset }: OrderHeaderOptionsProps) {
-  const [pickerOpen, setPickerOpen] = useState(false);
   const boxY = useRef(0);
   const isMissing = (code: OrderHeaderIssueCode) => showMissing && missing.includes(code);
   const groupProps = (code: OrderHeaderIssueCode) => ({
-    style: [styles.group, isMissing(code) && styles.groupMissing],
+    style: styles.group,
     onLayout: (event: LayoutChangeEvent) => onFieldOffset?.(code, boxY.current + event.nativeEvent.layout.y),
   });
   const caption = (label: string, code: OrderHeaderIssueCode) => (
@@ -54,10 +58,9 @@ export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopC
     </Text>
   );
   const tops = topOptions(sales.orderTops);
-  const negotiations = sellableNegotiationTypes(sales.negotiationTypes);
+  const negotiations = useMemo(() => sellableNegotiationTypes(sales.negotiationTypes), [sales.negotiationTypes]);
+  const carrierOptions = useMemo(() => sortByLabel((carriers ?? []).map((carrier) => ({ code: carrier.code, label: carrier.name }))), [carriers]);
   const currentTop = topCode ?? sales.orderTops.defaultTopCode;
-  const currentNegotiationHidden = negotiationTypeCode !== null && !negotiations.some((type) => type.code === negotiationTypeCode);
-  const currentCarrier = carrierCode === null ? null : (carriers?.find((carrier) => carrier.code === carrierCode)?.name ?? `Transportadora ${carrierCode}`);
   return (
     <View
       style={styles.box}
@@ -66,52 +69,54 @@ export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopC
         boxY.current = event.nativeEvent.layout.y;
       }}
     >
-      <Text style={styles.title}>Opções do pedido</Text>
       {tops.length > 0 && (
         <View {...groupProps("missing_top")}>
           {caption("Tipo de operação", "missing_top")}
-          <View style={styles.chips}>
-            {tops.map((option) => {
-              const selected = option.code === currentTop;
-              return (
-                <Pressable
-                  key={option.code}
-                  style={[styles.chip, selected && styles.chipActive]}
-                  onPress={() => onTopChange(option.code)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Operação ${option.label}`}
-                >
-                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>{option.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {tops.length > TOP_BUTTONS_MAX ? (
+            <SearchSelectField
+              emptyLabel="Escolher tipo de operação"
+              options={tops}
+              selectedCode={currentTop}
+              onSelect={onTopChange}
+              memoryKey="top"
+              searchLabel="Pesquisar tipo de operação"
+              optionPrefix="Operação"
+              missing={isMissing("missing_top")}
+            />
+          ) : (
+            <View style={styles.chips}>
+              {tops.map((option) => {
+                const selected = option.code === currentTop;
+                return (
+                  <Pressable
+                    key={option.code}
+                    style={[styles.chip, selected && styles.chipActive]}
+                    onPress={() => onTopChange(option.code)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`Operação ${option.label}`}
+                  >
+                    <Text style={[styles.chipText, selected && styles.chipTextActive]}>{option.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
         </View>
       )}
       {negotiations.length > 0 && (
         <View {...groupProps("missing_negotiation_type")}>
           {caption("Tipo de negociação", "missing_negotiation_type")}
-          <View style={styles.chips}>
-            {negotiations.map((type) => {
-              const selected = type.code === negotiationTypeCode;
-              return (
-                <Pressable
-                  key={type.code}
-                  style={[styles.chip, selected && styles.chipActive]}
-                  onPress={() => onNegotiationChange(type.code)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Negociação ${type.label}`}
-                >
-                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>{type.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          {currentNegotiationHidden && (
-            <Text style={styles.warning}>O tipo de negociação deste pedido não está mais disponível para venda. Escolha outro antes de salvar.</Text>
-          )}
+          <SearchSelectField
+            emptyLabel="Escolher tipo de negociação"
+            options={negotiations}
+            selectedCode={negotiationTypeCode !== null && negotiations.some((type) => type.code === negotiationTypeCode) ? negotiationTypeCode : null}
+            onSelect={onNegotiationChange}
+            memoryKey="negotiation"
+            searchLabel="Pesquisar tipo de negociação"
+            optionPrefix="Negociação"
+            missing={isMissing("missing_negotiation_type")}
+          />
         </View>
       )}
       <View {...groupProps("missing_freight_type")}>
@@ -136,67 +141,32 @@ export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopC
       </View>
       <View {...groupProps("missing_carrier")}>
         {caption("Transportadora", "missing_carrier")}
-        <Pressable
-          style={styles.chip}
-          onPress={() => setPickerOpen(true)}
-          disabled={carriers === null || (carriers.length === 0 && carrierCode === null)}
-          accessibilityRole="button"
-          accessibilityLabel="Escolher transportadora"
-        >
-          <Text style={styles.chipText}>{currentCarrier ?? "Escolher transportadora"}</Text>
-        </Pressable>
-        {carriers !== null && carriers.length === 0 && carrierCode === null && (
-          <Text style={styles.hint}>A lista de transportadoras não está disponível agora. Conecte-se para escolher uma.</Text>
-        )}
+        <SearchSelectField
+          emptyLabel="Escolher transportadora"
+          options={carrierOptions}
+          selectedCode={carrierCode}
+          fallbackLabel={carrierCode === null ? undefined : `Transportadora ${carrierCode}`}
+          onSelect={onCarrierChange}
+          memoryKey="carrier"
+          searchLabel="Pesquisar transportadora"
+          optionPrefix="Transportadora"
+          disabled={carriers === null}
+          missing={isMissing("missing_carrier")}
+        />
       </View>
-      <Modal visible={pickerOpen} transparent animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-        <View style={styles.backdrop}>
-          <View style={styles.sheet}>
-            <Text style={styles.title}>Transportadora</Text>
-            <ScrollView>
-              {(carriers ?? []).map((carrier) => (
-                <Pressable
-                  key={carrier.code}
-                  style={styles.option}
-                  onPress={() => {
-                    onCarrierChange(carrier.code);
-                    setPickerOpen(false);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Transportadora ${carrier.name}`}
-                  accessibilityState={{ selected: carrier.code === carrierCode }}
-                >
-                  <Text style={[styles.chipText, carrier.code === carrierCode && styles.optionActive]}>{carrier.name}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <Pressable style={styles.chip} onPress={() => setPickerOpen(false)} accessibilityRole="button" accessibilityLabel="Fechar">
-              <Text style={styles.chipText}>Fechar</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { margin: spacing.md, padding: spacing.md, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: spacing.sm },
-  title: { fontSize: 14, fontWeight: "700", color: colors.text },
-  group: { gap: spacing.xs },
-  groupMissing: { borderLeftWidth: 3, borderLeftColor: colors.warning, paddingLeft: spacing.sm },
+  box: { padding: spacing.md, gap: spacing.lg },
+  group: { gap: spacing.sm },
   captionMissing: { color: colors.warning, fontWeight: "700" },
   required: { color: colors.warning, fontWeight: "700" },
-  caption: { fontSize: 12, color: colors.textMuted },
+  caption: { fontSize: 13, fontWeight: "600", color: colors.textMuted },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  chip: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: 16, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: spacing.md, borderRadius: 22, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
   chipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.textMuted },
+  chipText: { fontSize: 14, fontWeight: "600", color: colors.textMuted },
   chipTextActive: { color: colors.onNavy },
-  warning: { fontSize: 12, color: colors.warning },
-  backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.4)" },
-  sheet: { maxHeight: "70%", backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.sm, borderTopLeftRadius: 12, borderTopRightRadius: 12 },
-  option: { minHeight: 44, justifyContent: "center", borderBottomWidth: 1, borderBottomColor: colors.border },
-  optionActive: { color: colors.navy, fontWeight: "800" },
-  hint: { fontSize: 12, color: colors.textMuted },
 });

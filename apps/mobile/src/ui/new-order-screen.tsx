@@ -43,6 +43,9 @@ import { mergeNewLines } from "../data/template-form";
 import { BulkEntryScreen } from "./bulk-entry-screen";
 import { ProductPicker } from "./product-picker";
 import type { ProductOrderActions } from "./product-views";
+import type { CustomerSharePort } from "../data/customer-share";
+import type { ConnectivityState } from "../connectivity/connectivity";
+import { ShareLabeledButton } from "./customer-share";
 import { registerBeforeReload } from "../update/ota-update";
 
 function blockedItemsMessage(count: number): string {
@@ -72,6 +75,9 @@ export interface NewOrderScreenProps {
   /** With `lines` (a duplicated sale) the cart opens pre-filled as a brand-new order; an order in progress is never replaced silently. */
   readonly startRequest?: { readonly nonce: number; readonly customer: PickedCustomer; readonly lines?: readonly EditorLine[]; readonly quotation?: boolean } | null;
   readonly onStartConsumed?: () => void;
+  /** SHARE-1: "Enviar para o cliente" once the customer is chosen (online). Absent = no button. */
+  readonly customerShare?: CustomerSharePort;
+  readonly connectivity?: ConnectivityState;
   /** Leaves the wizard back to the sales list. The order in progress stays on this screen (it is only hidden), so nothing is lost. */
   readonly onExit?: () => void;
   /** Filled with the wizard's handle (Back press, save-and-close on tab change); cleared on unmount. */
@@ -117,6 +123,8 @@ export function NewOrderScreen({
   onResumeConsumed,
   startRequest = null,
   onStartConsumed,
+  customerShare,
+  connectivity,
   onExit,
   controlRef,
   onViewOrder,
@@ -1244,6 +1252,11 @@ export function NewOrderScreen({
             {customer.overdue === true && <Text style={styles.selectedWarn}>Possui títulos vencidos (informativo)</Text>}
           </View>
         )}
+        {customer !== null && editingOrder === null && customerShare !== undefined && customer.code > 0 && (
+          <View style={styles.shareRow}>
+            <ShareLabeledButton customerCode={customer.code} port={customerShare} {...(connectivity === undefined ? {} : { connectivity })} />
+          </View>
+        )}
         {editingOrder !== null ? null : (
           <>
             <Text style={styles.stepTitle}>{customer === null ? "Selecione o cliente" : "Trocar de cliente"}</Text>
@@ -1256,7 +1269,12 @@ export function NewOrderScreen({
 
   function renderNegotiationStep() {
     return (
-      <ScrollView ref={negotiationScrollRef} style={styles.flex} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={negotiationScrollRef} style={styles.flex} contentContainerStyle={styles.negotiationContent} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {customer !== null && editingOrder === null && customerShare !== undefined && customer.code > 0 && (
+          <View style={styles.shareRowInline}>
+            <ShareLabeledButton customerCode={customer.code} port={customerShare} {...(connectivity === undefined ? {} : { connectivity })} />
+          </View>
+        )}
         {config.status === "loading" && <Text style={styles.lockedNote}>Carregando as opções do pedido…</Text>}
         {config.status === "error" && <Text style={styles.footerNotice}>{config.error.message}</Text>}
         {config.status === "ready" && (
@@ -1545,7 +1563,10 @@ const styles = StyleSheet.create({
   recurringText: { fontWeight: "700", fontSize: 14, textDecorationLine: "underline" },
   flex: { flex: 1 },
   scrollContent: { padding: spacing.md, gap: spacing.sm, paddingBottom: spacing.xl },
+  negotiationContent: { padding: spacing.md, gap: spacing.sm, paddingBottom: 96 },
   stepError: { fontSize: 13, fontWeight: "600", color: colors.text, backgroundColor: colors.errorBackground, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  shareRowInline: { marginBottom: spacing.sm },
+  shareRow: { marginHorizontal: spacing.md, marginTop: spacing.sm },
   selectedCustomer: { margin: spacing.md, marginBottom: 0, padding: spacing.md, borderRadius: 8, borderWidth: 2, borderColor: colors.navy, backgroundColor: colors.surface, gap: 2 },
   selectedCaption: { fontSize: 11, color: colors.textMuted },
   selectedName: { fontSize: 16, fontWeight: "800", color: colors.text },

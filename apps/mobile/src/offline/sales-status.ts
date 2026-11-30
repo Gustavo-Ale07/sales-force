@@ -115,6 +115,11 @@ export function saleBadge(view: StatusView): SaleBadge {
   }
 }
 
+/** SHARE-1: an order the customer built from the seller's link, still a draft (nothing sent to Sankhya yet): it shows the "Pedido do cliente" seal. */
+export function isCustomerOrderDraft(draft: Partial<Pick<DraftRecord, "origin" | "sendState">>): boolean {
+  return draft.origin === "customer_link" && (draft.sendState ?? null) === null;
+}
+
 /** Where the order is and what the seller should do, in plain words (detail screen). */
 export function saleExplanation(draft: Pick<DraftRecord, "status" | "remoteId" | "lastError"> & SendView & Partial<Pick<DraftRecord, "sendError">>): string | null {
   if (isCustomerUnavailable(draft)) {

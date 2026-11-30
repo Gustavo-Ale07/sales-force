@@ -26,7 +26,7 @@ describe("fetchServerOrders (GET /orders?mine=true, all pages)", () => {
         asked.push(init);
         return {
           data: {
-            items: [item("a"), item("b", { status: "rejected", erpDelivery: { errorClass: "validation", errorCode: "missing_freight_type" } }), item("c", { status: "sent", erpNumber: 900 })],
+            items: [item("a"), item("b", { status: "rejected", erpDelivery: { errorClass: "validation", errorCode: "missing_freight_type" } }), item("c", { status: "sent", erpNumber: 900, origin: "customer_link" })],
             page: 1,
             pageSize: 100,
             total: 3,
@@ -38,9 +38,9 @@ describe("fetchServerOrders (GET /orders?mine=true, all pages)", () => {
     const result = await createReferenceSource(api).fetchServerOrders!();
     expect(asked[0]?.params.query).toMatchObject({ mine: "true", page: 1, pageSize: 100 });
     expect(result).toEqual([
-      { id: "a", version: 2, status: "draft", erpNumber: null, deliveryError: null, createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-21T10:00:00.000Z" },
-      { id: "b", version: 2, status: "rejected", erpNumber: null, deliveryError: "Frete não informado", createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-21T10:00:00.000Z" },
-      { id: "c", version: 2, status: "sent", erpNumber: 900, deliveryError: null, createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-21T10:00:00.000Z" },
+      { id: "a", version: 2, status: "draft", erpNumber: null, deliveryError: null, createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-21T10:00:00.000Z", origin: "seller" },
+      { id: "b", version: 2, status: "rejected", erpNumber: null, deliveryError: "Frete não informado", createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-21T10:00:00.000Z", origin: "seller" },
+      { id: "c", version: 2, status: "sent", erpNumber: 900, deliveryError: null, createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-21T10:00:00.000Z", origin: "customer_link" },
     ]);
   });
 

@@ -12,6 +12,7 @@ import { colors, fontSize, radius, spacing } from "../theme";
 import { roleLabel } from "./account-labels";
 import { moneyText, percentText, positivationText } from "./goals-screen";
 import { formatTaskDateTime } from "./task-dates";
+import { showsHomeSection, showsSummaryTile } from "../phase1";
 
 /** Pending (open) local tasks due on the device's current day, late ones included. */
 export function tasksDueToday(items: readonly { status: string; dueAt: string }[], now: Date): number {
@@ -110,7 +111,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
   const online = connectivity !== "offline";
 
   useEffect(() => {
-    if (!active || !online || dashboard === undefined) return;
+    if (!active || !online || dashboard === undefined || !showsHomeSection("indicators")) return;
     let current = true;
     dashboard
       .load()
@@ -147,7 +148,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
   }, [active, online, goals, syncStatus.lastSyncedAt]);
 
   useEffect(() => {
-    if (!active || tasks === undefined) return;
+    if (!active || !showsSummaryTile("tasks") || tasks === undefined) return;
     let current = true;
     void tasks
       .list()
@@ -206,7 +207,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
         )}
       </View>
 
-      {dashboard !== undefined && (
+      {showsHomeSection("indicators") && dashboard !== undefined && (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Indicadores</Text>
           <View style={styles.grid}>
@@ -219,7 +220,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
         </View>
       )}
 
-      {goals !== undefined && (
+      {showsHomeSection("monthSummary") && goals !== undefined && (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Resumo do mês</Text>
           <Pressable onPress={onOpenGoals} disabled={onOpenGoals === undefined} accessibilityRole="button" accessibilityLabel="Abrir metas">
@@ -230,7 +231,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
               <TextTile label="Positivação" value={goalsSnapshot === null ? null : positivationText(goalsSnapshot.data.total.positivation)} />
               <TextTile label="Pedidos pendentes" value={String(syncStatus.pending)} />
               <TextTile label="Pedidos com erro" value={String(syncStatus.needsAttention)} />
-              {tasks !== undefined && <TextTile label="Tarefas do dia" value={tasksToday === null ? null : String(tasksToday)} />}
+              {showsSummaryTile("tasks") && tasks !== undefined && <TextTile label="Tarefas do dia" value={tasksToday === null ? null : String(tasksToday)} />}
             </View>
           </Pressable>
           {goalsSnapshot !== null && <Text style={styles.tileLabel}>{formatTaskDateTime(goalsSnapshot.fetchedAt)}</Text>}

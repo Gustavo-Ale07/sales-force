@@ -37,7 +37,7 @@ import { ProfileScreen } from "./profile-screen";
 import { Avatar, useProfilePhotoUri } from "./avatar";
 import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
-import { TasksScreen } from "./tasks-screen";
+import { isPhase1NotificationRef, type Phase1Panel } from "../phase1";
 import { NotificationsScreen } from "./notifications-screen";
 import { HeaderSyncStatus } from "./sync-status";
 import { SyncProgressOverlay } from "./sync-progress-overlay";
@@ -102,7 +102,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const orderControl = useRef<NewOrderControl | null>(null);
   const [resumeLocalId, setResumeLocalId] = useState<string | null>(null);
   const [quarantineOpen, setQuarantineOpen] = useState(false);
-  const [panel, setPanel] = useState<"tasks" | "notifications" | "goals" | null>(null);
+  const [panel, setPanel] = useState<Phase1Panel | null>(null);
   const [quarantinedCount, setQuarantinedCount] = useState(0);
   const [quarantineTick, setQuarantineTick] = useState(0);
   const [customerDetail, setCustomerDetail] = useState<CustomerListItem | null>(null);
@@ -171,7 +171,14 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     if (services === null || push === undefined || connectivityState === "offline") return;
     void push.register();
   }, [services, push, connectivityState]);
-  useEffect(() => (push === undefined ? undefined : push.onOpen((target) => setPanel(target.refType === "task" ? "tasks" : "notifications"))), [push]);
+  useEffect(() => (push === undefined ? undefined : push.onOpen((target) => {
+    // A target outside Phase 1 (e.g. a task) goes to the Início.
+    if (isPhase1NotificationRef(target.refType)) setPanel("notifications");
+    else {
+      setPanel(null);
+      setTab("home");
+    }
+  })), [push]);
   const closeQuarantine = useCallback(() => setQuarantineOpen(false), []);
   const quarantineChanged = useCallback(() => setQuarantineTick((n) => n + 1), []);
   const syncNow = useCallback(() => {
@@ -443,11 +450,6 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
         <BrandLogo height={24} />
         <View style={styles.headerSpacer} />
         {services !== null && <HeaderSyncStatus {...syncView} />}
-        {services?.tasks !== undefined && (
-          <Pressable onPress={() => setPanel("tasks")} accessibilityRole="button" accessibilityLabel="Abrir tarefas" hitSlop={8} testID="header-tasks">
-            <Icon name="check" color={colors.onNavy} size={22} />
-          </Pressable>
-        )}
         {services?.notifications !== undefined && (
           <Pressable onPress={() => setPanel("notifications")} accessibilityRole="button" accessibilityLabel="Abrir notificações" hitSlop={8} testID="header-notifications">
             <Icon name="alert" color={colors.onNavy} size={22} />
@@ -482,7 +484,6 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               }}
               {...(dependencies.dashboard !== undefined ? { dashboard: dependencies.dashboard } : {})}
               {...(services?.goals !== undefined ? { goals: services.goals, onOpenGoals: () => setPanel("goals") } : {})}
-              {...(services?.tasks !== undefined ? { tasks: services.tasks } : {})}
               {...(services === null ? {} : { onSyncNow: syncNow })}
             />
           </Pane>
@@ -495,6 +496,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 connectivity={connectivityState}
                 onOpen={setCustomerDetail}
                 {...(dependencies.dashboard !== undefined ? { dashboard: dependencies.dashboard } : {})}
+                {...(dependencies.customerShare !== undefined ? { customerShare: dependencies.customerShare } : {})}
                 {...(customerFlags.create && pendingCustomers !== null ? { onCreate: () => setCustomerForm({ kind: "create" }) } : {})}
                 {...(dependencies.imports !== undefined && dependencies.importFile !== undefined ? { onImport: (importKind: "order_items" | "customers") => setCustomerForm({ kind: "import", importKind }) } : {})}
                 {...(pendingCustomers !== null
@@ -518,6 +520,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 connectivity={connectivityState}
                 onBack={() => setCustomerDetail(null)}
                 onNewOrder={startOrderFor}
+                {...(dependencies.customerShare !== undefined ? { customerShare: dependencies.customerShare } : {})}
                 {...(pendingCustomers !== null && sellerChoices !== null && customerDetail.pending?.needsSeller === true
                   ? {
                       sellers: sellerChoices,
@@ -655,6 +658,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                       onOrderUpdated: () => setSalesRefresh((n) => n + 1),
                     })}
                 startRequest={startRequest}
+                connectivity={connectivityState}
+                {...(dependencies.customerShare !== undefined ? { customerShare: dependencies.customerShare } : {})}
                 onStartConsumed={clearStart}
                 editRequest={editRequest}
                 onEditConsumed={clearEdit}
@@ -711,17 +716,9 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               <GoalsScreen goals={services.goals} onBack={() => setPanel(null)} />
             </View>
           )}
-          {(panel === "tasks" || panel === "notifications") && services?.tasks !== undefined && services.notifications !== undefined && (
+          {panel === "notifications" && services?.notifications !== undefined && (
             <View style={styles.overlay}>
-              {panel === "tasks" ? (
-                <TasksScreen tasks={services.tasks} onBack={() => setPanel(null)} />
-              ) : (
-                <NotificationsScreen
-                  notifications={services.notifications}
-                  onBack={() => setPanel(null)}
-                  onOpenTarget={(target) => setPanel(target.refType === "task" ? "tasks" : null)}
-                />
-              )}
+              <NotificationsScreen notifications={services.notifications} onBack={() => setPanel(null)} onOpenTarget={() => setPanel(null)} />
             </View>
           )}
         </View>

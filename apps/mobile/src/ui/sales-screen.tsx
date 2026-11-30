@@ -12,7 +12,7 @@ import { colors, control, radius, spacing } from "../theme";
 import { Icon } from "./icons";
 import type { OrderPdfPort } from "../offline/order-pdf";
 import { PagedListView } from "./paged-list-view";
-import { SaleBadgeView, describeSaleValue } from "./sale-parts";
+import { CustomerOrderSeal, SaleBadgeView, describeSaleValue } from "./sale-parts";
 import { SaleDetailScreen } from "./sale-detail-screen";
 import { SalesFilterChips, SalesFiltersSheet, countActiveSalesFilters } from "./sales-filters";
 import { formatDateTime } from "./sync-status";
@@ -52,6 +52,7 @@ const SaleRowView = memo(function SaleRowView({ row, onOpen }: { row: SalesRow; 
       <Text style={styles.meta} numberOfLines={1}>{describeSaleMeta(draft)}</Text>
       <View style={styles.rowBottom}>
         <SaleBadgeView status={draft.status} remoteId={draft.remoteId} lastError={draft.lastError} sendState={draft.sendState} sendCode={draft.sendCode} erpStage={draft.erpStage} />
+        <CustomerOrderSeal draft={draft} />
         {value.partial && value.amount !== null && <Text style={styles.partial}>Valor parcial</Text>}
         {editable && <Text style={styles.edit}>Editar</Text>}
       </View>

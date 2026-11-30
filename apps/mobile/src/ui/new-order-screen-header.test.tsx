@@ -56,9 +56,15 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
     await openCart(fakeLocalOrders(), undefined, async () => {
       expect(screen.getByRole("radio", { name: "Operação Pedido (TOP 1001)" })).toBeTruthy();
       expect(screen.getByRole("radio", { name: "Operação Orçamento (TOP 1000)" })).toBeTruthy();
-      expect(screen.getByRole("radio", { name: "Negociação À vista" })).toBeTruthy();
-      expect(screen.getByRole("radio", { name: "Negociação 30 dias" })).toBeTruthy();
-      expect(screen.queryByRole("radio", { name: "Negociação Antigo" })).toBeNull();
+      // The negotiation types sit behind one searchable field: only its empty label shows until it is opened.
+      expect(screen.queryByLabelText("Negociação À vista")).toBeNull();
+      await pressAndSettle(screen.getByRole("button", { name: "Escolher tipo de negociação" }));
+      expect(screen.getByRole("button", { name: "Negociação À vista" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Negociação 30 dias" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Negociação Antigo" })).toBeNull();
+      await pressAndSettle(screen.getByRole("button", { name: "Negociação 30 dias" }));
+      expect(screen.queryByLabelText("Pesquisar tipo de negociação")).toBeNull();
+      expect(screen.getByText("30 dias")).toBeTruthy();
     });
   });
 
@@ -66,7 +72,8 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
     const save = jest.fn(async (input: { negotiationTypeCode: number | null }) => draftRecord({ negotiationTypeCode: input.negotiationTypeCode }));
     await openCart(fakeLocalOrders([], { save: save as never }), undefined, async () => {
       await pressAndSettle(screen.getByRole("radio", { name: "Operação Orçamento (TOP 1000)" }));
-      await pressAndSettle(screen.getByRole("radio", { name: "Negociação 30 dias" }));
+      await pressAndSettle(screen.getByRole("button", { name: "Escolher tipo de negociação" }));
+      await pressAndSettle(screen.getByRole("button", { name: "Negociação 30 dias" }));
     });
     await saveFromSummary();
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ topCode: 1000, negotiationTypeCode: 3, carrierCode: 7 }));
@@ -98,8 +105,9 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
     };
     await render(withModal(<NewOrderScreen repositories={repositories} onUnauthenticated={() => undefined} localOrders={fakeLocalOrders()} />));
     await pressAndSettle(await screen.findByText("Padaria Central"));
-    expect(screen.getByText(/lista de transportadoras não está disponível/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Escolher transportadora" }).props.accessibilityState?.disabled).toBe(true);
+    await pressAndSettle(screen.getByRole("button", { name: "Escolher transportadora" }));
+    expect(screen.getByText("Nenhum resultado encontrado.")).toBeTruthy();
+    await pressAndSettle(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.getByText(/Tipo de negociação.*obrigatório/)).toBeTruthy();
     expect(screen.getByText(/Frete.*obrigatório/)).toBeTruthy();
     expect(screen.getByText(/Transportadora.*obrigatório/)).toBeTruthy();

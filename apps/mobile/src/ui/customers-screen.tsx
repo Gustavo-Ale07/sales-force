@@ -7,6 +7,8 @@ import { formatDocument, titleCase } from "../data/display-format";
 import { canDiscardPending, describePendingBadge, hasNoSeller, isUnconfirmedCustomer } from "../data/pending-status";
 import { colors, control, radius, spacing } from "../theme";
 import { CustomerFiltersSheet, CustomerIndexSheet, FilterChips, countActiveFilters } from "./customer-filters";
+import type { CustomerSharePort } from "../data/customer-share";
+import { ShareIconButton } from "./customer-share";
 import { PagedListView } from "./paged-list-view";
 
 export function describeCustomerStatus(customer: Pick<CustomerListItem, "active" | "blocked"> & Pick<Partial<CustomerListItem>, "pending">): string | null {
@@ -17,15 +19,16 @@ export function describeCustomerStatus(customer: Pick<CustomerListItem, "active"
   return null;
 }
 
-function CustomerRow({ customer, onOpen, onDiscard }: { customer: CustomerListItem; onOpen: (customer: CustomerListItem) => void; onDiscard?: (customer: CustomerListItem) => void }) {
+function CustomerRow({ customer, onOpen, onDiscard, share, connectivity }: { customer: CustomerListItem; onOpen: (customer: CustomerListItem) => void; onDiscard?: (customer: CustomerListItem) => void; share?: CustomerSharePort; connectivity?: ConnectivityState }) {
   const status = describeCustomerStatus(customer);
   const noSeller = hasNoSeller(customer);
   const refusal = customer.pending?.state === "rejected" ? (customer.pending.rejectionReason ?? "Cadastro recusado.") : null;
   const discardable = onDiscard !== undefined && canDiscardPending(customer.pending);
   return (
     <View style={styles.rowWrap}>
+    <View style={styles.rowLine}>
     <Pressable
-      style={styles.row}
+      style={[styles.row, styles.rowGrow]}
       onPress={() => onOpen(customer)}
       accessibilityRole="button"
       accessibilityLabel={`${titleCase(customer.name)}${isUnconfirmedCustomer(customer) ? "" : `, código ${customer.code}`}${status !== null ? `, ${status}` : ""}${noSeller ? ", Sem vendedor" : ""}. Abrir ficha`}
@@ -40,6 +43,8 @@ function CustomerRow({ customer, onOpen, onDiscard }: { customer: CustomerListIt
       {refusal !== null && <Text style={styles.refusal}>{refusal}</Text>}
       {customer.sellerName !== null && <Text style={styles.seller} numberOfLines={1}>{`Vendedor: ${customer.sellerName}`}</Text>}
     </Pressable>
+    {share !== undefined && !isUnconfirmedCustomer(customer) && !noSeller && <ShareIconButton customerCode={customer.code} port={share} {...(connectivity === undefined ? {} : { connectivity })} />}
+    </View>
     {discardable && (
       <Pressable style={styles.discard} onPress={() => onDiscard(customer)} accessibilityRole="button" accessibilityLabel={`Descartar ${titleCase(customer.name)}`}>
         <Text style={styles.discardText}>Descartar</Text>
@@ -63,6 +68,8 @@ export interface CustomersScreenProps {
   readonly onDiscardPending?: (customer: CustomerListItem) => void;
   /** The site's "Carteira de clientes" counters above the list, read online. Absent = no counters. */
   readonly dashboard?: DashboardPort;
+  /** "Enviar para o cliente" (paper plane on each row), online. Absent = no icon. */
+  readonly customerShare?: CustomerSharePort;
 }
 
 const noopOpen = () => undefined;
@@ -72,7 +79,7 @@ const noopOpen = () => undefined;
  * alphabetical index when the repository can compute it locally. Whether this is "the seller's own portfolio" depends
  * on the installation configuration the app does not know, so the title never claims it.
  */
-export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, dashboard }: CustomersScreenProps) {
+export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, dashboard, customerShare }: CustomersScreenProps) {
   const [portfolio, setPortfolio] = useState<DashboardIndicators["portfolio"]>([]);
   const online = connectivity !== "offline";
   useEffect(() => {
@@ -206,7 +213,7 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
       onSearchChange={onSearchChange}
       header={header}
       keyOf={(customer) => String(customer.code)}
-      renderItem={(customer) => <CustomerRow customer={customer} onOpen={onOpen} {...(onDiscardPending !== undefined ? { onDiscard: onDiscardPending } : {})} />}
+      renderItem={(customer) => <CustomerRow customer={customer} onOpen={onOpen} {...(customerShare !== undefined ? { share: customerShare } : {})} {...(connectivity !== undefined ? { connectivity } : {})} {...(onDiscardPending !== undefined ? { onDiscard: onDiscardPending } : {})} />}
       title="Clientes"
       describeCount={(total, searching) => {
         const shown = startAt > 0 && letterTotal > 0 ? letterTotal : total;
@@ -236,6 +243,8 @@ const styles = StyleSheet.create({
     gap: 1,
     minHeight: 56,
   },
+  rowLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  rowGrow: { flex: 1 },
   rowWrap: { marginBottom: spacing.xs + 2 },
   refusal: { fontSize: 12, fontWeight: "700", color: colors.red },
   discard: { minHeight: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.red, borderRadius: radius.md, marginTop: spacing.xs, backgroundColor: colors.surface },

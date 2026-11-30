@@ -30,7 +30,7 @@ import { OrderTotals } from "./cart-view";
 import { ErpStageCard } from "./erp-stage-card";
 import { useAppModal } from "./app-modal";
 import { useErrorPopup } from "./use-error-popup";
-import { SaleBadgeView, describeSaleValue } from "./sale-parts";
+import { CustomerOrderSeal, SaleBadgeView, describeSaleValue } from "./sale-parts";
 import { formatDateTime } from "./sync-status";
 
 export interface SaleDetailScreenProps {
@@ -338,6 +338,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
           <Text style={styles.meta}>{`Cliente ${draft.customerCode}`}</Text>
           <View style={styles.statusLine}>
             <SaleBadgeView status={draft.status} remoteId={draft.remoteId} lastError={draft.lastError} sendState={draft.sendState} sendCode={draft.sendCode} erpStage={draft.erpStage} />
+            <CustomerOrderSeal draft={draft} />
             <Text style={styles.meta}>{orderIdentity(erpNumberOfDraft(draft), isQuotationView)}</Text>
           </View>
           {stage !== null ? <ErpStageCard stage={stage} /> : saleActionableExplanation(draft) !== null && <Text style={styles.explanation}>{saleActionableExplanation(draft)}</Text>}

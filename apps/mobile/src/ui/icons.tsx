@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 
-export type IconName = "home" | "customers" | "sales" | "catalog" | "profile" | "products" | "cart" | "check" | "close" | "select" | "plus" | "arrow" | "back" | "alert" | "filter" | "cloud" | "search";
+export type IconName = "home" | "customers" | "sales" | "catalog" | "profile" | "products" | "cart" | "check" | "close" | "select" | "plus" | "arrow" | "back" | "alert" | "filter" | "cloud" | "search" | "send";
 
 /** Small line icons drawn with plain views: no icon font or SVG dependency. All fit a 24 x 24 box. */
 export function Icon({ name, color, size = 24 }: { name: IconName; color: string; size?: number }) {
@@ -121,6 +121,14 @@ export function Icon({ name, color, size = 24 }: { name: IconName; color: string
           <View style={[styles.lensHandle, { backgroundColor: color }]} />
         </View>
       );
+    case "send":
+      // Paper plane: a right-pointing triangle with a notch line.
+      return (
+        <View style={[box, styles.center]} accessibilityElementsHidden>
+          <View style={[styles.plane, { borderLeftColor: color }]} />
+          <View style={[styles.planeFold, { backgroundColor: color }]} />
+        </View>
+      );
     case "cloud":
       return (
         <View style={[box, styles.center]} accessibilityElementsHidden>
@@ -145,6 +153,8 @@ const styles = StyleSheet.create({
   filterBar: { height: 2, borderRadius: 1, marginVertical: 2 },
   lensRing: { position: "absolute", top: 2, left: 2, width: 15, height: 15, borderRadius: 8 },
   lensHandle: { position: "absolute", bottom: 3, right: 3, width: 8, height: 2, borderRadius: 1, transform: [{ rotate: "45deg" }] },
+  plane: { width: 0, height: 0, borderTopWidth: 8, borderBottomWidth: 8, borderLeftWidth: 20, borderTopColor: "transparent", borderBottomColor: "transparent", marginLeft: 2 },
+  planeFold: { position: "absolute", width: 10, height: 2, left: 3, transform: [{ rotate: "-20deg" }] },
   cloudBody: { width: 20, height: 11, borderRadius: 6, marginTop: 6 },
   cloudPuff: { position: "absolute", top: 3, left: 6, width: 10, height: 10, borderRadius: 5, borderBottomColor: "transparent" },
   crate: { width: 18, height: 16, borderRadius: 3, justifyContent: "center" },

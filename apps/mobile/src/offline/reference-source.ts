@@ -272,6 +272,7 @@ export function createReferenceSource(api: ApiClient, timing: RefreshTiming = {}
               deliveryError: order.status === "rejected" ? deliveryErrorText(order.erpDelivery) : null,
               createdAt: order.createdAt,
               updatedAt: order.updatedAt,
+              origin: order.origin === "customer_link" ? "customer_link" : "seller",
             });
           }
           if (view.items.length === 0 || page * pageSize >= view.total) break;

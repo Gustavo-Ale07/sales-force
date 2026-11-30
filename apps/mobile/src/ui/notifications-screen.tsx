@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import type { LocalNotification } from "@salesforce/mobile-db";
 import type { NotificationsPort } from "../offline/tasks-service";
+import { phase1Notifications } from "../phase1";
 import { colors, radius, spacing } from "../theme";
 import { BackLink } from "./back-link";
 import { formatTaskDateTime } from "./task-dates";
@@ -17,9 +18,10 @@ export interface NotificationsScreenProps {
 export function NotificationsScreen({ notifications, onBack, onOpenTarget }: NotificationsScreenProps) {
   const [items, setItems] = useState<LocalNotification[]>([]);
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const load = useCallback(async () => setItems(await notifications.list()), [notifications]);
+  // Phase 1: notifications of a type outside the phase are neither listed nor counted (apps/mobile/src/phase1.ts).
+  const load = useCallback(async () => setItems(phase1Notifications(await notifications.list())), [notifications]);
   useEffect(() => {
-    void notifications.list().then(setItems);
+    void notifications.list().then((found) => setItems(phase1Notifications(found)));
     void notifications.refresh().then(load);
   }, [notifications, load]);
 

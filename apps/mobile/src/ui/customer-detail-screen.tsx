@@ -12,6 +12,8 @@ import { BackLink } from "./back-link";
 import { describeCustomerStatus } from "./customers-screen";
 import { SaleBadgeView, describeSaleValue } from "./sale-parts";
 import { describeSaleMeta } from "./sales-screen";
+import type { CustomerSharePort } from "../data/customer-share";
+import { ShareLinksSection } from "./customer-share";
 import { SellerPicker } from "./seller-picker";
 
 /** "1234.5" -> "R$ 1.234,50" without depending on Intl (not guaranteed on every Hermes build). */
@@ -73,6 +75,8 @@ export interface CustomerDetailScreenProps {
   readonly onRepeatLast?: (localId: string) => void;
   /** "Pedidos recorrentes" of the customer (the section is built by the shell). Absent = none. */
   readonly templatesSection?: ReactNode;
+  /** SHARE-1: "Enviar para o cliente" and the customer's links with state and revoke, online. Absent = neither. */
+  readonly customerShare?: CustomerSharePort;
 }
 
 /**
@@ -82,7 +86,7 @@ export interface CustomerDetailScreenProps {
  * BUSINESS_RULE_UNDEFINED: whether a blocked/inactive customer may start an order is not decided anywhere (domain
  * `blocked` is "not decided here"; BLOQUEAR semantics NEEDS VALIDATION), so the ficha shows the real status only and never blocks.
  */
-export function CustomerDetailScreen({ customer, customers, connectivity, onBack, onNewOrder, sellers, onAssignSeller, onEdit, localOrders, onRepeatLast, templatesSection }: CustomerDetailScreenProps) {
+export function CustomerDetailScreen({ customer, customers, connectivity, onBack, onNewOrder, sellers, onAssignSeller, onEdit, localOrders, onRepeatLast, templatesSection, customerShare }: CustomerDetailScreenProps) {
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [financial, setFinancial] = useState<CustomerFinancial | null>(null);
   const [orders, setOrders] = useState<readonly SalesRow[]>([]);
@@ -238,6 +242,8 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
         )}
 
         {!isUnconfirmedCustomer(customer) && templatesSection}
+
+        {customerShare !== undefined && !isPending && !noSeller && <ShareLinksSection customerCode={customer.code} port={customerShare} {...(connectivity === undefined ? {} : { connectivity })} />}
 
         {!online && <Text style={styles.note}>Sem conexão: dados salvos neste aparelho.</Text>}
       </ScrollView>

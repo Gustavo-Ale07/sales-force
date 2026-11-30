@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 import { formatBrl } from "../lib/money";
 import type { SalesRow } from "../offline/sales";
-import { saleBadge, type BadgeTone } from "../offline/sales-status";
+import { isCustomerOrderDraft, saleBadge, type BadgeTone } from "../offline/sales-status";
 import { colors, spacing } from "../theme";
 
 const TONE_COLOR: Record<BadgeTone, string> = { neutral: colors.textMuted, info: colors.navy, ok: colors.ok, warning: colors.warning, danger: colors.red };
@@ -11,6 +11,16 @@ export function SaleBadgeView({ status, remoteId, lastError, sendState, sendCode
   return (
     <View style={[styles.badge, { borderColor: TONE_COLOR[badge.tone] }]}>
       <Text style={[styles.badgeText, { color: TONE_COLOR[badge.tone] }]}>{badge.label}</Text>
+    </View>
+  );
+}
+
+/** SHARE-1 seal, same wording as the site; renders nothing for any other order. */
+export function CustomerOrderSeal({ draft }: { draft: Partial<Pick<SalesRow["draft"], "origin" | "sendState">> }) {
+  if (!isCustomerOrderDraft(draft)) return null;
+  return (
+    <View style={[styles.badge, { borderColor: colors.navy }]} accessibilityLabel="Pedido do cliente">
+      <Text style={[styles.badgeText, { color: colors.navy }]}>Pedido do cliente</Text>
     </View>
   );
 }

@@ -113,14 +113,20 @@ describe("HomeScreen", () => {
     expect(screen.getByLabelText("Clientes disponíveis: indisponível")).toBeTruthy();
   });
 
-  it("shows the site's five counters from the server, with \"—\" for what it did not deliver", async () => {
-    const dashboard = { load: async () => ({ customers: "1.250", products: "373", sellable: "300", openOrders: "4", unsentAmount: null, portfolio: [] }) };
-    await renderHome({ dashboard });
-    expect(await screen.findByLabelText("Clientes: 1.250")).toBeTruthy();
-    expect(screen.getByLabelText("Produtos: 373")).toBeTruthy();
-    expect(screen.getByLabelText("Vendáveis: 300")).toBeTruthy();
-    expect(screen.getByLabelText("Pedidos em aberto: 4")).toBeTruthy();
-    expect(screen.getByLabelText("R$ não enviados: indisponível")).toBeTruthy();
+  it("Phase 1: the site's extra counters (Indicadores) are not shown and not requested", async () => {
+    const load = jest.fn(async () => ({ customers: "1.250", products: "373", sellable: "300", openOrders: "4", unsentAmount: null, portfolio: [] }));
+    await renderHome({ dashboard: { load } });
+    expect(screen.queryByText("Indicadores")).toBeNull();
+    expect(screen.queryByLabelText("Vendáveis: 300")).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("Phase 1: the month summary has no tasks tile even when tasks exist", async () => {
+    const goals = { cached: async () => null, load: async () => null } as never;
+    const tasks = { list: async () => [] } as never;
+    await renderHome({ goals, tasks });
+    expect(screen.getByText("Resumo do mês")).toBeTruthy();
+    expect(screen.queryByText("Tarefas do dia")).toBeNull();
   });
 
   it("offline asks nothing and shows no explanatory note", async () => {
@@ -128,5 +134,6 @@ describe("HomeScreen", () => {
     await renderHome({ dashboard: { load }, connectivity: "offline" });
     expect(load).not.toHaveBeenCalled();
     expect(screen.queryByText(/Sem conexão: os indicadores voltam/)).toBeNull();
+    expect(screen.queryByText("Indicadores")).toBeNull();
   });
 });
