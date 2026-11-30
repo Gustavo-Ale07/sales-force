@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { account, customerShareLink, type CustomerShareLinkRow, type Database } from '@salesforce/db';
+import { account, accountSellerLink, customerShareLink, type CustomerShareLinkRow, type Database } from '@salesforce/db';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 
@@ -65,6 +65,20 @@ export class CustomerShareRepository {
   async ownerIsActive(accountId: string): Promise<boolean> {
     const [row] = await this.db.select({ status: account.status }).from(account).where(eq(account.id, accountId)).limit(1);
     return row?.status === 'active';
+  }
+
+  /** A seller still reaches the customer only while the customer sits in their own portfolio (P-21); other profiles keep their scope. */
+  async ownerStillReaches(accountId: string, customerSellerCode: number | null): Promise<boolean> {
+    const [row] = await this.db.select({ role: account.role }).from(account).where(eq(account.id, accountId)).limit(1);
+    if (row === undefined) return false;
+    if (row.role !== 'seller') return true;
+    if (customerSellerCode === null) return false;
+    const [link] = await this.db
+      .select({ sellerCode: accountSellerLink.sellerCode })
+      .from(accountSellerLink)
+      .where(and(eq(accountSellerLink.accountId, accountId), eq(accountSellerLink.sellerCode, customerSellerCode)))
+      .limit(1);
+    return link !== undefined;
   }
 
   async findById(id: string): Promise<CustomerShareLinkRow | null> {

@@ -13,6 +13,7 @@ import { Brand } from "./brand";
 import { CommandMenu } from "./command-menu";
 import { DevAuthBanner } from "./dev-auth-banner";
 import { GlobalActivity } from "./global-activity";
+import { PHASE1_SHOWS_INTEGRATION_PILL } from "../lib/phase1";
 import { ConnectedIntegrationPill } from "./integration-pill";
 import { navItemsFor } from "./nav-items";
 import { SyncIndicator } from "./sync-indicator";
@@ -197,7 +198,7 @@ export function AppShell({ user, onLogout, children }: AppShellProps) {
           <TopNav role={user?.role} />
         </div>
         <div className="flex shrink-0 items-center gap-1 md:gap-2">
-          {user && canSeeIntegration(user.role) ? <ConnectedIntegrationPill /> : null}
+          {PHASE1_SHOWS_INTEGRATION_PILL && user && canSeeIntegration(user.role) ?<ConnectedIntegrationPill /> : null}
           {user ? <SyncIndicator role={user.role} /> : null}
           <CommandMenu role={user?.role} />
           <UserMenu user={user} onLogout={onLogout ?? (() => undefined)} />

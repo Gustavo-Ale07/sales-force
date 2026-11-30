@@ -108,8 +108,8 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
         count={query.data ? query.data.total.toLocaleString("pt-BR") : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ExportButton resource="customers" query={{ search: params.search, sellerCode: params.sellerCode }} />
-            {canCreate ? (
+            {showsCustomerBlock("export") ? <ExportButton resource="customers" query={{ search: params.search, sellerCode: params.sellerCode }} /> : null}
+            {canCreate && showsCustomerBlock("import") ? (
               <Button variant="secondary" size="lg" onClick={() => setImporting(true)}>
                 Importar planilha
               </Button>
@@ -123,7 +123,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
         }
       />
       {canCreate ? <CustomerCreateDialog open={creating} onOpenChange={setCreating} /> : null}
-      {canCreate ? <ImportDialog open={importing} onOpenChange={setImporting} type="customers" /> : null}
+      {canCreate && showsCustomerBlock("import") ? <ImportDialog open={importing} onOpenChange={setImporting} type="customers" /> : null}
 
       {showsCustomerBlock("portfolioIndicators") && portfolio && portfolio.metrics.length > 0 ? (
         <section aria-label={portfolio.label} className="max-sm:hidden">

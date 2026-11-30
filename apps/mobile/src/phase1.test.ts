@@ -15,5 +15,7 @@ describe("Phase 1 visible registry", () => {
     expect(showsSummaryTile("tasks")).toBe(false);
     expect(showsHomeSection("indicators")).toBe(false);
     expect(showsHomeSection("monthSummary")).toBe(true);
+    expect(showsHomeSection("quickActions")).toBe(true);
+    expect(showsHomeSection("onDevice")).toBe(false);
   });
 });

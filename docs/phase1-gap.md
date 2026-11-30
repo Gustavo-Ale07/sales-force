@@ -159,6 +159,8 @@ Ocultado no site: Tarefas (menu, Ctrl K, rota `/tarefas`), Configuracoes (rota `
 
 Ocultado no app: icone e painel de Tarefas, tile "Tarefas do dia", secao "Indicadores" da Inicio, notificacoes de tarefa; push de tarefa leva a Inicio. A sincronizacao de tarefas continua rodando, invisivel.
 
-Duvidas deixadas visiveis: Aprovacoes, Limites de desconto, Integracao, aba Financeiro da ficha, Exportar/Importar planilha de clientes, filtros das listas (site); "Neste aparelho", contadores "Carteira" em Clientes, "Acoes rapidas" (app).
+Fechamento (2026-11-30, decisao do dono): fora da vista, pelo registro unico, sem apagar codigo — site: Aprovacoes (`/aprovacoes`), Integracao (`/integracao` e a pilula do topo), Exportar/Importar planilha de CLIENTES (a de pedido segue); app: bloco "Neste aparelho" do Inicio. Rotas ocultas redirecionam ao Inicio; o perfil tecnico cai no Inicio com aviso. Mantidos: aba Financeiro da ficha, contadores "Carteira" e "Acoes rapidas". "Limites de desconto" (`/limites-desconto`, niveis de aprovacao vendedor/gerente/diretor) NAO e Parametros > Descontos (regras por representante): segue visivel.
+
+Duvida restante visivel: filtros das listas (site).
 
 **Selecao com pesquisa na negociacao**: Transportadora, Tipo de negociacao e TOP (> 6 opcoes) em campo de selecao com pesquisa (lupa, sem acento/caixa, nome ou codigo, lista virtualizada, ultimo escolhido no topo), site (`SearchSelect` em `packages/ui`) e app (`SearchSelectField`). Frete segue simples (select no site, botoes no app: diferenca visual aceita).

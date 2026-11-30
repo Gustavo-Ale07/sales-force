@@ -237,43 +237,28 @@ describe("Integração é só do administrador", () => {
     expect(callsTo(calls, "GET", "/configuration")).toHaveLength(0);
   });
 
-  it("shows the menu entry, the pill and the page to an administrator", async () => {
-    renderApp("/integracao", { handlers: shellData, role: "admin" });
-    expect(await screen.findByText("Sincronização por entidade", { selector: "caption" })).toBeInTheDocument();
-    // The administrator reaches it from the avatar menu, not from the top bar.
-    expect(screen.queryByRole("link", { name: "Integração" })).not.toBeInTheDocument();
-    expect(await screen.findByText("Integração: não configurada")).toBeInTheDocument();
+  it("Phase 1: sends an administrator who types /integracao to the Início, with no pill and no menu entry", async () => {
+    const { router, user } = renderApp("/integracao", { handlers: shellData, role: "admin" });
+    expect(await screen.findByRole("heading", { name: "Início" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+    expect(screen.queryByText(/Integração:/)).not.toBeInTheDocument();
+    await openUserMenu(user);
+    expect(screen.queryByRole("menuitem", { name: "Integração" })).not.toBeInTheDocument();
+  });
+
+  it("Phase 1: the technical profile lands on the Início with a plain notice, no commercial request and no redirect loop", async () => {
+    const { router, calls } = renderApp("/aprovacoes", { handlers: shellData, role: "technical" });
+    expect(await screen.findByText("Sem área comercial")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+    expect(callsTo(calls, "GET", "/goals")).toHaveLength(0);
   });
 });
 
-describe("integration pill and dev banner in the shell", () => {
-  it("shows the integration state from /ready", async () => {
+describe("dev banner in the shell", () => {
+  it("shows the dev banner and no integration pill (Phase 1)", async () => {
     renderApp("/", { handlers: shellData, role: "admin" });
-    const banner = await screen.findByText(DEV_AUTH_NOTICE);
-    expect(banner).toBeInTheDocument();
-    expect(await screen.findByText("Integração: não configurada")).toBeInTheDocument();
-  });
-
-  it("shows the integration as unavailable when /ready fails", async () => {
-    renderApp("/", { role: "admin", handlers: { ...shellData, "GET /ready": apiError(503, "service_unavailable", "Fora do ar.") } });
-    expect(await screen.findByText("Integração: indisponível")).toBeInTheDocument();
-  });
-
-  it("shows the degraded state", async () => {
-    renderApp("/", {
-      role: "admin",
-      handlers: {
-        ...shellData,
-        "GET /ready": {
-          body: {
-            status: "degraded",
-            checks: { database: "ok", migrations: { status: "ok", applied: "1", expected: "1" } },
-            integration: { state: "degraded", gatewayMode: "live", lastSuccessAt: null, failingEntities: ["products"], message: null },
-          },
-        },
-      },
-    });
-    expect(await screen.findByText("Integração: degradada")).toBeInTheDocument();
+    expect(await screen.findByText(DEV_AUTH_NOTICE)).toBeInTheDocument();
+    expect(screen.queryByText(/Integração:/)).not.toBeInTheDocument();
   });
 
   it("does not render the dev banner outside the dev auth mode", async () => {

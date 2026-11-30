@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { DraftRecord, SyncStatus } from "@salesforce/mobile-db";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import { account, fakeLocalOrders, pageOf } from "../test-doubles";
@@ -72,10 +72,12 @@ describe("HomeScreen", () => {
       localOrders: localOrdersOf([draft("a", "Padaria Central", "local_only", "2026-09-30T10:00:00Z", 1)]),
       syncStatus: { ...idle, pending: 2, needsAttention: 1 },
     });
-    expect(await screen.findByLabelText("Clientes disponíveis: 250")).toBeTruthy();
-    expect(screen.getByLabelText("Produtos no aparelho: 373")).toBeTruthy();
-    expect(screen.getByLabelText("Pedidos locais: 1")).toBeTruthy();
-    expect(screen.getByLabelText("Pendências de sincronização: 3")).toBeTruthy();
+    expect(screen.getByText("Ações rápidas")).toBeTruthy();
+    expect(screen.queryByText("Neste aparelho")).toBeNull();
+    expect(screen.queryByLabelText(/Clientes disponíveis/)).toBeNull();
+    expect(screen.queryByLabelText(/Produtos no aparelho/)).toBeNull();
+    expect(screen.queryByLabelText(/Pedidos locais/)).toBeNull();
+    expect(screen.queryByLabelText(/Pendências de sincronização/)).toBeNull();
 
     await fireEvent.press(screen.getByRole("button", { name: "Novo pedido" }));
     expect(props.onNewOrder).toHaveBeenCalled();
@@ -85,32 +87,24 @@ describe("HomeScreen", () => {
 
   it("offers no Retomar pedido shortcut (Vendas lists the drafts), and never shows made-up performance numbers", async () => {
     await renderHome();
-    await screen.findByLabelText("Clientes disponíveis: 250");
     expect(screen.queryByRole("button", { name: "Retomar pedido" })).toBeNull();
     expect(screen.queryByText(/%/)).toBeNull();
   });
 
   it("says that syncing needs a connection instead of pretending to work offline", async () => {
     const { props } = await renderHome({ connectivity: "offline" });
-    await screen.findByLabelText("Clientes disponíveis: 250");
     expect(screen.getByText("Requer conexão com a internet")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Sincronizar agora" }));
     expect(props.onSyncNow).not.toHaveBeenCalled();
   });
 
-  it("shows a dash, not zero, for a counter that could not be read", async () => {
-    await renderHome({
-      repositories: {
-        customers: {
-          list: async () => {
-            throw new Error("boom");
-          },
-        },
-        products: { list: async () => pageOf([], 5) } as never,
-      },
-    });
-    await waitFor(() => expect(screen.getByLabelText("Produtos no aparelho: 5")).toBeTruthy());
-    expect(screen.getByLabelText("Clientes disponíveis: indisponível")).toBeTruthy();
+  it("Phase 1: the 'Neste aparelho' block is hidden and its local counters are not even read", async () => {
+    const customersList = jest.fn(async () => pageOf([], 250));
+    const productsList = jest.fn(async () => pageOf([], 373));
+    await renderHome({ repositories: { customers: { list: customersList }, products: { list: productsList } as never } });
+    expect(screen.queryByText("Neste aparelho")).toBeNull();
+    expect(customersList).not.toHaveBeenCalled();
+    expect(productsList).not.toHaveBeenCalled();
   });
 
   it("Phase 1: the site's extra counters (Indicadores) are not shown and not requested", async () => {

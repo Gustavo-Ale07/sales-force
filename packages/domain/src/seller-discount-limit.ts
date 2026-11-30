@@ -1,12 +1,12 @@
 import { compareDecimalStrings, isDecimalString, normalizeDecimalString, type DecimalString } from './money.js';
 
 /**
- * Per-seller discount limit (rules kept in the Force database, owner ruling 2026-11-27; TGFVEN.DESCMAX is no longer used). The same code runs on the
+ * Per-seller discount limit (rules kept in the Force database, owner ruling 2026-11-27; the ERP seller-level limit is no longer used). The same code runs on the
  * server (revalidation, P-08/P-21) and in web and mobile (editor, offline). Pure and deterministic (P-14); no cost or
  * margin is read or returned (P-20).
  *
  * Resolution, innermost first: product rule > rule of the nearest ancestor group of the product (child before parent,
- * any depth) > seller general rule > the product's own ERP ceiling (DESCMAX) > no limit.
+ * any depth) > seller general rule > the product's own ERP ceiling > no limit.
  */
 
 export type SellerDiscountRuleKind = 'general' | 'group' | 'subgroup' | 'product';
@@ -55,7 +55,7 @@ export function indexSellerDiscountRules(rules: readonly SellerDiscountRule[]): 
 export interface ResolveSellerDiscountLimitInput {
   readonly productCode: number;
   readonly groupCode: number | null;
-  /** DESCMAX of the product as mirrored; null, absent or unparseable = none registered. */
+  /** Maximum discount of the product as mirrored from the ERP; null, absent or unparseable = none registered. */
   readonly erpMaxPercent: string | null | undefined;
   readonly rules: SellerDiscountRuleIndex;
   /** Parent group code from the mirrored tree, `null` at the top. */

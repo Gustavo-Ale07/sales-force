@@ -297,6 +297,8 @@ export class CustomerShareService {
     }
     const customer = await this.mirror.findCustomer({ kind: 'all' }, link.customerCode, { includeHidden: true });
     if (customer === null) throw new AppError('not_found');
+    // The customer was reassigned away from the seller who generated the link: the link is dead (same neutral refusal).
+    if (!(await this.links.ownerStillReaches(link.createdByAccountId, customer.sellerCode ?? null))) throw new AppError('not_found');
     try {
       this.assertEligible(customer, enabled.configuration);
     } catch (error) {

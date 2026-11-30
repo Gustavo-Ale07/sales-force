@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPhase1NavRoute, isPhase1MenuRoute, isPhase1SearchSection, phase1Notifications, showsCustomerBlock, showsHomeSection, showsSummaryTile } from "./phase1";
+import { PHASE1_REMOVED_ROUTES, PHASE1_SHOWS_INTEGRATION_PILL, isPhase1NavRoute, isPhase1MenuRoute, isPhase1SearchSection, phase1Notifications, showsCustomerBlock, showsHomeSection, showsSummaryTile } from "./phase1";
 
 describe("Phase 1 registry (PAR-1)", () => {
   it("lists no Tarefas or old Configurações anywhere", () => {
@@ -8,6 +8,19 @@ describe("Phase 1 registry (PAR-1)", () => {
     expect(isPhase1MenuRoute("/configuracoes")).toBe(false);
     expect(isPhase1NavRoute("/clientes")).toBe(true);
     expect(isPhase1MenuRoute("/parametros")).toBe(true);
+  });
+
+  it("hides Aprovações, Integração and the customer spreadsheet import/export, and keeps Limites de desconto", () => {
+    for (const route of ["/aprovacoes", "/integracao"]) {
+      expect(isPhase1NavRoute(route)).toBe(false);
+      expect(isPhase1MenuRoute(route)).toBe(false);
+    }
+    expect(PHASE1_REMOVED_ROUTES).toEqual(expect.arrayContaining(["/aprovacoes", "/integracao"]));
+    expect(PHASE1_SHOWS_INTEGRATION_PILL).toBe(false);
+    expect(isPhase1MenuRoute("/limites-desconto")).toBe(true);
+    expect(showsCustomerBlock("import")).toBe(false);
+    expect(showsCustomerBlock("export")).toBe(false);
+    expect(showsCustomerBlock("create")).toBe(true);
   });
 
   it("keeps the Início to the quick action and the month summary, without the tasks tile or the old indicators", () => {

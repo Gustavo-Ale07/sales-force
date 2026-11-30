@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { canAdministerDiscountLimits, canDecideApprovals, canSeeIntegration, canUseCommercial } from "@salesforce/contracts";
+import { canAdministerDiscountLimits, canUseCommercial } from "@salesforce/contracts";
 import { toast } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -74,15 +74,15 @@ const appRoute = createRoute({
     if (!user) {
       throw redirect({ to: "/login", search: { redirect: safeRedirect(location.href) } });
     }
-    // ROLE-1: the technical profile has no commercial area; it lands on the integration page. Convenience only:
-    // the server denies every commercial route to it.
+    // ROLE-1: the technical profile has no commercial area; in Phase 1 (Integração hidden) it lands on the Início, which
+    // shows a plain notice for it. Convenience only: the server denies every commercial route to it.
     if (isOperationsRole(user.role)) {
       if (location.pathname !== OPERATIONS_HOME && location.pathname !== OPERATIONS_PROFILE) throw redirect({ to: OPERATIONS_HOME });
       return;
     }
-    const technicalPages = ["/integracao", "/perfil"];
+    const technicalPages = ["/", "/perfil"];
     if (!canUseCommercial(user.role) && !technicalPages.includes(location.pathname)) {
-      throw redirect({ to: "/integracao" });
+      throw redirect({ to: "/" });
     }
   },
 });
@@ -198,23 +198,9 @@ const profileRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/profile"), "ProfilePage"),
 });
 
-const integrationRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/integracao",
-  staticData: { crumb: "Integração" },
-  // Not a page for every profile: whoever may not see it lands on the start page, without a request for its data.
-  // The server (getConfiguration) is what enforces it; this only keeps the screen out of the way.
-  beforeLoad: async ({ context }) => {
-    const user = await context.queryClient.ensureQueryData(sessionQueryOptions(context.authClient));
-    if (!user || !canSeeIntegration(user.role)) throw redirect({ to: "/" });
-  },
-  component: lazyRouteComponent(() => import("./routes/integration"), "IntegrationPage"),
-});
-
 const LazyDiscountLimitsPage = lazyRouteComponent(() => import("./routes/discount-limits"), "DiscountLimitsPage");
 const LazyMetasPage = lazyRouteComponent(() => import("./routes/metas"), "MetasPage");
 const LazyNotificacoesPage = lazyRouteComponent(() => import("./routes/notificacoes"), "NotificacoesPage");
-const LazyApprovalsPage = lazyRouteComponent(() => import("./routes/approvals"), "ApprovalsPage");
 
 const discountLimitsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -283,22 +269,6 @@ const notificacoesRoute = createRoute({
   component: LazyNotificacoesPage,
 });
 
-const approvalsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/aprovacoes",
-  staticData: { crumb: "Aprovações" },
-  // Manager and administrator; the server (listApprovals, level pool) is what enforces it.
-  beforeLoad: async ({ context }) => {
-    const user = await context.queryClient.ensureQueryData(sessionQueryOptions(context.authClient));
-    if (!user || !canDecideApprovals(user.role)) throw redirect({ to: "/" });
-  },
-  component: () => (
-    <ForceModeGate>
-      <LazyApprovalsPage />
-    </ForceModeGate>
-  ),
-});
-
 /**
  * Dev-only kitchen sink with synthetic data. Registered only when `import.meta.env.DEV`, so it is absent from
  * production builds. Outside the session guard on purpose (it shows no user data) and rendered in the shell without a user.
@@ -330,12 +300,10 @@ const appChildren = [
   ordersRoute.addChildren([ordersIndexRoute, newOrderRoute, orderDetailRoute]),
   releaseQueueRoute,
   profileRoute,
-  integrationRoute,
   discountLimitsRoute,
   forceSettingsRoute,
   sellerDiscountRulesRoute,
   ...removedRoutes,
-  approvalsRoute,
   metasRoute,
   notificacoesRoute,
 ];

@@ -10,7 +10,7 @@ export interface OrderEditFacts {
   /** Confirmation status of the note ('A' = unconfirmed, 'L' = confirmed). */
   readonly statusnota: string | null;
   readonly ordemcarga: number | null;
-  /** Any release line (TSILIB) exists for the note. */
+  /** Any release line (ERP release record) exists for the note. */
   readonly hasReleaseLines: boolean;
   /** The note is linked to a sale note (invoicing link). */
   readonly hasInvoiceLink: boolean;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canEditFromStage, canEditOrder, evaluateOrderEdit, type OrderEditFacts } from './order-edit.js';
+import { canEditFromStage, canEditOrder, evaluateOrderEdit, type OrderEditFacts } from '../src/order-edit.js';
 
 const open: OrderEditFacts = { nunota: 2513, statusnota: 'A', ordemcarga: null, hasReleaseLines: false, hasInvoiceLink: false, hasDefinitiveFinancial: false };
 

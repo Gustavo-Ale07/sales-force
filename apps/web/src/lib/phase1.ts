@@ -4,16 +4,19 @@
  * name here when its phase starts. Not a feature-flag system: the sets are constants. Mirrors `apps/mobile/src/phase1.ts`.
  */
 
-/** Top-bar items (by route). Aprovações and Integração are kept on doubt (see the Phase 1 report); each is still role-gated in `nav-items.ts`. */
-export const PHASE1_NAV_ROUTES = ["/", "/clientes", "/pedidos", "/produtos", "/metas", "/notificacoes", "/aguardando-liberacao", "/aprovacoes", "/integracao"] as const;
+/** Top-bar items (by route); each is still role-gated in `nav-items.ts`. Aprovações and Integração are out of the view (owner, Phase 1). */
+export const PHASE1_NAV_ROUTES = ["/", "/clientes", "/pedidos", "/produtos", "/metas", "/notificacoes", "/aguardando-liberacao"] as const;
 export type Phase1NavRoute = (typeof PHASE1_NAV_ROUTES)[number];
 
-/** Avatar-menu items (by route). Limites de desconto and Integração are kept on doubt. */
-export const PHASE1_MENU_ROUTES = ["/perfil", "/parametros", "/limites-desconto", "/integracao"] as const;
+/** Avatar-menu items (by route). Limites de desconto (approval-level ceilings, not the Parâmetros > Descontos rules) is kept. */
+export const PHASE1_MENU_ROUTES = ["/perfil", "/parametros", "/limites-desconto"] as const;
 export type Phase1MenuRoute = (typeof PHASE1_MENU_ROUTES)[number];
 
 /** Former routes that are not part of Phase 1: they stay registered only to send the visitor to the Início. */
-export const PHASE1_REMOVED_ROUTES = ["/tarefas", "/configuracoes", "/aparelhos"] as const;
+export const PHASE1_REMOVED_ROUTES = ["/tarefas", "/configuracoes", "/aparelhos", "/aprovacoes", "/integracao"] as const;
+
+/** Whether the top bar shows the "Integração: ..." status pill (hidden in Phase 1). */
+export const PHASE1_SHOWS_INTEGRATION_PILL = false;
 
 /** Sections of the Início screen. */
 export const PHASE1_HOME_SECTIONS = ["quickActions", "monthSummary"] as const;
@@ -33,8 +36,8 @@ export const PHASE1_SEARCH_SECTIONS = ["Páginas", "Ações"] as const;
 export const PHASE1_FICHA_TABS = ["cadastro", "financeiro", "vendas"] as const;
 
 /** Blocks of the Clientes page. The portfolio indicator tiles (a dashboard extra) are not in the list. */
-export const PHASE1_CUSTOMER_BLOCKS = ["list", "search", "create", "import", "export"] as const;
-export type Phase1CustomerBlock = (typeof PHASE1_CUSTOMER_BLOCKS)[number] | "portfolioIndicators";
+export const PHASE1_CUSTOMER_BLOCKS = ["list", "search", "create"] as const;
+export type Phase1CustomerBlock = (typeof PHASE1_CUSTOMER_BLOCKS)[number] | "portfolioIndicators" | "import" | "export";
 
 const includes = (set: readonly string[], value: string): boolean => set.includes(value);
 

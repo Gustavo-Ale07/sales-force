@@ -315,10 +315,9 @@ describe("Aguardando liberação: menu item", () => {
   });
 
   it("is not even requested for the technical profile", async () => {
-    const { calls } = renderApp("/integracao", { handlers: base(), role: "technical" });
-    const nav = await mainNav();
-    await within(nav).findByRole("link", { name: /Integração/ });
-    expect(link(nav)).toBeNull();
+    const { calls } = renderApp("/", { handlers: base(), role: "technical" });
+    await screen.findByText("Sem área comercial");
+    expect(screen.queryByRole("link", { name: /Aguardando liberação/ })).toBeNull();
     expect(callsTo(calls, "GET", "/release-queue/count")).toHaveLength(0);
   });
 });

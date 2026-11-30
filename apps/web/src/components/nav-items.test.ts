@@ -40,9 +40,10 @@ describe("navItemsFor", () => {
     expect(navItemsFor("seller", false, true).map((item) => item.label)).toEqual([...sellerDaily, "Aguardando liberação"]);
     expect(navItemsFor("manager").map((item) => item.label)).toEqual(daily);
     expect(navItemsFor("admin").map((item) => item.label)).toEqual(daily);
-    expect(navItemsFor("manager", true, true).map((item) => item.label)).toEqual([...daily, "Aguardando liberação", "Aprovações"]);
-    expect(navItemsFor("admin", true, true).map((item) => item.label)).toEqual([...daily, "Aguardando liberação", "Aprovações"]);
-    expect(navItemsFor("technical", true, true).map((item) => item.label)).toEqual(["Integração"]);
+    // Aprovações and Integração are out of the Phase 1 view (registry), for every role.
+    expect(navItemsFor("manager", true, true).map((item) => item.label)).toEqual([...daily, "Aguardando liberação"]);
+    expect(navItemsFor("admin", true, true).map((item) => item.label)).toEqual([...daily, "Aguardando liberação"]);
+    expect(navItemsFor("technical", true, true).map((item) => item.label)).toEqual([]);
     for (const role of ["seller", "manager", "admin"]) {
       const labels = navItemsFor(role, true, true).map((item) => item.label);
       if (role !== "seller") expect(labels).not.toContain("Metas");
@@ -57,7 +58,7 @@ describe("navItemsFor", () => {
     expect(labels("seller")).toEqual(["Perfil"]);
     expect(labels("operations")).toEqual(["Perfil"]);
     expect(labels("manager", true)).toEqual(["Perfil", "Parâmetros"]);
-    expect(labels("admin", false)).toEqual(["Perfil", "Parâmetros", "Integração"]);
-    expect(labels("admin", true)).toEqual(["Perfil", "Parâmetros", "Limites de desconto", "Integração"]);
+    expect(labels("admin", false)).toEqual(["Perfil", "Parâmetros"]);
+    expect(labels("admin", true)).toEqual(["Perfil", "Parâmetros", "Limites de desconto"]);
   });
 });

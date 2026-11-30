@@ -2,12 +2,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   ORDER_ID,
-  configuration,
   customer,
   customerDetail,
   customerFinancial,
   customersPage,
-  integrationFake,
   noPriceList,
   orderEntryConfiguration,
   orderListItem,
@@ -412,37 +410,11 @@ describe("Rascunhos (orders)", () => {
   });
 });
 
-describe("Integração", () => {
-  it("shows the read-only configuration and marks fake-gateway data as demonstration", async () => {
-    renderApp("/integracao", { role: "admin" });
-    expect(await screen.findByText("Dados de demonstração")).toBeInTheDocument();
-    expect(screen.getByText("Demonstração (dados de exemplo)")).toBeInTheDocument();
-    expect(screen.getByText("Sincronização por entidade", { selector: "caption" })).toBeInTheDocument();
-    expect(screen.getByText("customers")).toBeInTheDocument();
-  });
-
-  it("shows failing entities when the integration is degraded", async () => {
-    renderApp("/integracao", {
-      role: "admin",
-      handlers: {
-        "GET /configuration": {
-          body: {
-            ...configuration,
-            gateway: { mode: "live" },
-            integration: { ...integrationFake, state: "degraded", gatewayMode: "live", failingEntities: ["products"] },
-            syncStates: [],
-          },
-        },
-      },
-    });
-    expect(await screen.findByText("Degradada")).toBeInTheDocument();
-    expect(screen.getByText("products")).toBeInTheDocument();
-    expect(screen.getByText("Sem sincronizações registradas")).toBeInTheDocument();
-    expect(screen.queryByText("Dados de demonstração")).not.toBeInTheDocument();
-  });
-
-  it("shows the error state", async () => {
-    renderApp("/integracao", { role: "admin", handlers: { "GET /configuration": apiError(500, "internal_error", "x", { requestId: "req-i-1" }) } });
-    expect(await screen.findByText("req-i-1")).toBeInTheDocument();
+describe("Integração (fora da vista na Fase 1)", () => {
+  it("sends the address to the Início without asking for the configuration", async () => {
+    const { router, calls } = renderApp("/integracao", { role: "admin" });
+    expect(await screen.findByRole("heading", { name: "Início" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+    expect(callsTo(calls, "GET", "/configuration")).toHaveLength(0);
   });
 });

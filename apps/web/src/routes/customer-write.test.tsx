@@ -139,6 +139,13 @@ describe("Clientes: cadastro (D-AR)", () => {
     expect(screen.queryByRole("button", { name: "Novo cliente" })).not.toBeInTheDocument();
   });
 
+  it("Phase 1: has no Exportar and no Importar planilha for customers, and keeps Novo cliente", async () => {
+    renderApp("/clientes", { handlers: { ...list, "GET /order-entry/configuration": configWith({ clientCreationEnabled: true }) } });
+    expect(await screen.findByRole("button", { name: "Novo cliente" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Exportar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Importar planilha" })).not.toBeInTheDocument();
+  });
+
   it("refuses an invalid CNPJ before sending", async () => {
     const { user, calls } = renderApp("/clientes", { handlers: { ...list, "GET /order-entry/configuration": configWith({ clientCreationEnabled: true }) } });
     await user.click(await screen.findByRole("button", { name: "Novo cliente" }));

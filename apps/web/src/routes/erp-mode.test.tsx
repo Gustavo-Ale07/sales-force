@@ -20,21 +20,19 @@ describe("modo erp (D-M)", () => {
     expect(screen.queryByRole("link", { name: "Limites de desconto" })).not.toBeInTheDocument();
   });
 
-  it("keeps both entries in force mode", async () => {
+  it("keeps Limites de desconto in force mode; Aprovações is out of the Phase 1 view", async () => {
     const { user } = renderApp("/", { handlers: forceHandlers, role: "admin" });
-    expect((await screen.findAllByRole("link", { name: "Aprovações" })).length).toBeGreaterThan(0);
+    await screen.findAllByRole("link", { name: "Vendas" });
+    expect(screen.queryByRole("link", { name: "Aprovações" })).not.toBeInTheDocument();
     await openUserMenu(user);
     expect(await screen.findByRole("menuitem", { name: "Limites de desconto" })).toBeInTheDocument();
   });
 
-  it("replaces the approvals and limits routes by an explanation, without loading their data", async () => {
-    for (const path of ["/aprovacoes", "/limites-desconto"]) {
-      const { calls, unmount } = renderApp(path, { handlers: erpHandlers, role: "admin" });
-      expect(await screen.findByText("Liberação feita no Sankhya")).toBeInTheDocument();
-      expect(callsTo(calls, "GET", "/approvals")).toHaveLength(0);
-      expect(callsTo(calls, "GET", "/discount-limits")).toHaveLength(0);
-      unmount();
-    }
+  it("replaces the limits route by an explanation, without loading its data", async () => {
+    const { calls } = renderApp("/limites-desconto", { handlers: erpHandlers, role: "admin" });
+    expect(await screen.findByText("Liberação feita no Sankhya")).toBeInTheDocument();
+    expect(callsTo(calls, "GET", "/approvals")).toHaveLength(0);
+    expect(callsTo(calls, "GET", "/discount-limits")).toHaveLength(0);
   });
 
   it("no longer shows the Sankhya release note in the order footer (J3)", async () => {

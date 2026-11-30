@@ -12,7 +12,7 @@ export const PHASE1_PANELS = ["notifications", "goals"] as const;
 export type Phase1Panel = (typeof PHASE1_PANELS)[number];
 
 /** Sections of the Início screen. */
-export const PHASE1_HOME_SECTIONS = ["quickActions", "monthSummary", "onDevice"] as const;
+export const PHASE1_HOME_SECTIONS = ["quickActions", "monthSummary"] as const;
 export type Phase1HomeSection = (typeof PHASE1_HOME_SECTIONS)[number];
 
 /** Tiles of the "Resumo do mês" panel. */
@@ -29,7 +29,7 @@ export function isPhase1Panel(panel: string): panel is Phase1Panel {
   return (PHASE1_PANELS as readonly string[]).includes(panel);
 }
 
-export function showsHomeSection(section: Phase1HomeSection | "indicators"): boolean {
+export function showsHomeSection(section: Phase1HomeSection | "indicators" | "onDevice"): boolean {
   return (PHASE1_HOME_SECTIONS as readonly string[]).includes(section);
 }
 

@@ -162,7 +162,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
   }, [active, tasks, syncStatus.dataRevision, syncStatus.lastSyncedAt]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || !showsHomeSection("onDevice")) return;
     let current = true;
     const one = { search: "", page: 1, pageSize: 1 };
     Promise.allSettled([
@@ -238,15 +238,17 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
         </View>
       )}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Neste aparelho</Text>
-        <View style={styles.grid}>
-          <StatTile label="Pedidos locais" value={summary.orders} />
-          <StatTile label="Pendências de sincronização" value={localOrders === null ? null : pendingTotal} />
-          <StatTile label="Clientes disponíveis" value={summary.customers} />
-          <StatTile label="Produtos no aparelho" value={summary.products} />
+      {showsHomeSection("onDevice") && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Neste aparelho</Text>
+          <View style={styles.grid}>
+            <StatTile label="Pedidos locais" value={summary.orders} />
+            <StatTile label="Pendências de sincronização" value={localOrders === null ? null : pendingTotal} />
+            <StatTile label="Clientes disponíveis" value={summary.customers} />
+            <StatTile label="Produtos no aparelho" value={summary.products} />
+          </View>
         </View>
-      </View>
+      )}
 
     </ScrollView>
   );
