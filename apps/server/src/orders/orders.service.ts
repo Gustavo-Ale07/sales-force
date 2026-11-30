@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  ConvertQuoteRequest,
   CreateOrderRequest,
   EditOrderRequest,
   CustomerOrderHabits,
@@ -14,8 +15,13 @@ import type {
   ReplaceOrderRequest,
 } from '@salesforce/contracts';
 import {
+  TOP_NAME_FALLBACK,
+  canConvertQuote,
   canEditFromStage,
+  convertTargetTopCodes,
   customerOrderBlock,
+  isQuoteTopCode,
+  topNameOf,
   datasetOriginForConfigurationSource,
   discountAuthorityModeOf,
   eligibleOrderTopCodesOf,
@@ -170,6 +176,28 @@ function headerNotEligibleError(issues: { path: string; code: string }[]): AppEr
   });
 }
 
+/**
+ * Owner 2026-11-30: the operation NAME the screens show instead of the TOP code, and "Transformar em pedido" (`canConvert`, with the
+ * accepted target TOPs on the detail). A quote converts while it is still editable: never sent and editable locally, or sent and
+ * `canEdit` (the same mirror hint as Editar; the worker still decides live).
+ */
+function withTopInfo<T extends { readonly canEdit?: boolean | undefined }>(
+  dto: T,
+  order: OrderRow,
+  sales: InstallationConfiguration['sales'],
+  includeTargets: boolean,
+): T & { topName: string | null; canConvert: boolean; convertTargets?: { code: number; name: string }[] } {
+  const targets = convertTargetTopCodes(sales);
+  const editable = (order.erpNumber === null && isOrderEditable(order.status as Parameters<typeof isOrderEditable>[0])) || dto.canEdit === true;
+  const canConvert = canConvertQuote({ isQuote: isQuoteTopCode(order.topCode, sales), canEdit: editable, targetCount: targets.length });
+  return {
+    ...dto,
+    topName: topNameOf(order.topCode, sales),
+    canConvert,
+    ...(canConvert && includeTargets ? { convertTargets: targets.map((code) => ({ code, name: topNameOf(code, sales) ?? TOP_NAME_FALLBACK })) } : {}),
+  };
+}
+
 /** RT-1: minimum time between two refresh requests of the same order. */
 export const ORDER_REFRESH_COOLDOWN_MS = 10_000;
 
@@ -263,7 +291,8 @@ export class OrdersService {
     const lines = await this.orders.lineTotalsOf(rows.map((row) => row.order.id));
     const codes = [...new Set([...lines.values()].flatMap((list) => list.map((line) => line.productCode)))];
     const lookup = codes.length === 0 ? { codes: new Map<number, number>(), rates: new Map() } : await this.mirror.ipiLookup(codes);
-    return rows.map((row) => toOrderListItem(row, listGrandTotal(lines.get(row.order.id) ?? [], lookup)));
+    const { configuration } = await this.installation.current();
+    return rows.map((row) => withTopInfo(toOrderListItem(row, listGrandTotal(lines.get(row.order.id) ?? [], lookup)), row.order, configuration.sales, false));
   }
 
   /* ---------- create (idempotent) ---------- */
@@ -862,33 +891,75 @@ export class OrdersService {
   }
 
   /**
-   * D-U (a): a quote that never reached Sankhya becomes an order in place: same record, TOP = the installation order TOP.
-   * Lines and prices are untouched; a pending approval is closed like after any edit (ORD-1). A document that already has
-   * a Sankhya number is converted natively by the worker instead (D-U b), never here.
+   * "Transformar em pedido" (owner 2026-11-30; replaces the D-U (a) fixed-TOP conversion). The target is chosen by the caller
+   * among the eligible TOPs that are not quotes. Lines and negotiation are the stored ones; the client sends none.
+   *  - quote with no Sankhya number (never sent, or refused/rejected before getting one) and editable locally: same record, TOP = the target; a pending approval is closed
+   *    like after any edit (ORD-1);
+   *  - quote that has a Sankhya number: the Editar path (EDIT-1): `edit_order` is queued with the stored lines and the
+   *    new TOP; the worker revalidates live (fail-closed), deletes the quote note and recreates it as the order with the same origin
+   *    (SNK-4) and the history of the old NUNOTA. Nothing here talks to Sankhya.
+   * Idempotent per `clientRequestId` on the sent path (outbox origin id); on the local path a repeat after success answers the order.
    */
-  async convertQuote(user: CurrentUser, id: string): Promise<OrderDetail> {
+  async convertQuote(user: CurrentUser, id: string, body: ConvertQuoteRequest): Promise<OrderDetail> {
+    assertDatasetMatches(this.dataset, body.expectedDataset);
     const context = await this.policy.accessContext(user);
     const current = await this.loadVisible(context.scope, id);
     const sales = context.configuration.sales;
-    const targetTop = sales.orderTopCode;
+    const targetTop = body.topCode;
+    // The same tap again after the edit was queued: the answer is the current state (the edit path replays by its key).
+    const recorded = await findEditCommandOrder(this.handle.db, body.clientRequestId);
+    if (recorded !== null) {
+      if (recorded !== id) throw new AppError('idempotency_conflict');
+      return this.detailOf(current, false, context.configuration);
+    }
+    if (!convertTargetTopCodes(sales).includes(targetTop)) {
+      throw new AppError('validation_failed', {
+        message: 'Escolha um tipo de operação de pedido para transformar o orçamento.',
+        details: { issues: [{ path: 'topCode', code: 'convert_target_not_allowed' }] },
+      });
+    }
+    if (!isQuoteTopCode(current.topCode, sales)) {
+      // A local conversion that already happened (same target, version moved by it) is a success, not a conflict.
+      if (current.erpNumber === null && current.topCode === targetTop && current.version === body.expectedVersion + 1) {
+        return this.detailOf(current, false, context.configuration);
+      }
+      throw new AppError('conflict', { message: 'Só é possível transformar um orçamento em pedido.', details: { reason: 'not_a_quotation' } });
+    }
+    const local = (order: OrderRow): boolean => order.erpNumber === null && isOrderEditable(order.status as Parameters<typeof isOrderEditable>[0]);
+    if (!local(current)) {
+      // Already in Sankhya (or refused after a send): same rules, same command and same worker as Editar, with the new TOP.
+      const items = await this.orders.itemsOf(id);
+      return this.edit(user, id, {
+        clientRequestId: body.clientRequestId,
+        expectedVersion: body.expectedVersion,
+        expectedDataset: body.expectedDataset,
+        customerCode: current.customerCode,
+        topCode: targetTop,
+        carrierCode: current.carrierCode,
+        freightType: freightTypeOf(current.freightType),
+        discountAboveLimitAccepted: current.discountAboveLimitAccepted,
+        negotiationTypeCode: current.negotiationTypeCode,
+        notes: current.notes,
+        items: items.map((item) => ({ productCode: item.productCode, quantity: normalizeDecimalString(item.quantity), discountPercent: normalizeDecimalString(item.discountPercent) })),
+      });
+    }
+    if (current.version !== body.expectedVersion) throw new AppError('version_conflict', { details: { currentVersion: current.version } });
     const check = (order: OrderRow): void => {
-      if (!isQuotationTopCode(order.topCode, sales) && !(order.topCode !== null && sales.quoteTopCodes?.includes(order.topCode) === true)) {
-        throw new AppError('conflict', { message: 'Só é possível converter um orçamento.', details: { reason: 'not_a_quotation' } });
+      if (!isQuoteTopCode(order.topCode, sales)) {
+        throw new AppError('conflict', { message: 'Só é possível transformar um orçamento em pedido.', details: { reason: 'not_a_quotation' } });
       }
-      if (order.erpNumber !== null) {
-        throw new AppError('conflict', { message: 'Este orçamento já está no Sankhya; a conversão é feita no próprio Sankhya.', details: { reason: 'already_in_sankhya' } });
-      }
-      if (!isOrderEditable(order.status as Parameters<typeof isOrderEditable>[0])) throw new AppError('order_not_editable');
-      if (targetTop === null) {
-        throw new AppError('conflict', { message: 'A instalação não tem um tipo de operação de pedido configurado.', details: { reason: 'order_top_not_configured' } });
-      }
+      if (!local(order)) throw new AppError('order_not_editable');
     };
     check(current);
+    // The same header check as sending (TOP x negotiation type) against the target TOP, so the answer is the send error.
+    const headerIssues = headerEligibilityIssues({ topCode: targetTop, negotiationTypeCode: current.negotiationTypeCode }, context.configuration);
+    if (headerIssues.length > 0) throw headerNotEligibleError(headerIssues);
     const at = this.clock();
     const updated = await this.orders.transaction(async (tx) => {
       const locked = await this.orders.findById(id, tx, true);
       this.assertInScope(context.scope, locked);
       check(locked);
+      if (locked.version !== body.expectedVersion) throw new AppError('version_conflict', { details: { currentVersion: locked.version } });
       const invalidated = await this.orders.invalidatePendingApproval(id, at, tx);
       const row = await this.orders.updateOrder(
         id,
@@ -1292,7 +1363,8 @@ export class OrdersService {
     }, images, toOrderApproval(approval), liberationEventLabels, ipiLookup, showExpedicao, lastDelivery, dryRun, convertedInto, erpStage, barcodes);
     // Owner ruling 2026-11-13: lines that would block sending right now (derived, never stored).
     const sendBlocks = await this.sendBlocksOf(order, configuration);
-    return sendBlocks.length === 0 ? detail : { ...detail, sendBlocks };
+    const withTop = withTopInfo(detail, order, configuration.sales, true);
+    return sendBlocks.length === 0 ? withTop : { ...withTop, sendBlocks };
   }
 
   /** Identifiers and counts only: no notes, no free text. */

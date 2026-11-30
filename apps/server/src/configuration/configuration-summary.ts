@@ -1,6 +1,6 @@
 import type { ConfigurationResponse, ConfigurationSummary, DatasetIdentity, OrderEntryConfiguration, SyncState } from '@salesforce/contracts';
 import type { syncState } from '@salesforce/db';
-import { discountAuthorityModeOf, eligibleOrderTopCodesOf, sellableNegotiationTypes, type InstallationConfiguration } from '@salesforce/domain';
+import { defaultNewDocumentTopCode, discountAuthorityModeOf, eligibleOrderTopCodesOf, orderTopOptions, sellableNegotiationTypes, type InstallationConfiguration } from '@salesforce/domain';
 import { summarizeIntegration } from '../platform/integration-summary.js';
 import { isReservedSyncEntity } from '../platform/worker-heartbeat.js';
 import type { CurrentConfiguration } from './configuration.service.js';
@@ -108,6 +108,8 @@ export function toOrderEntryConfiguration(
         quotationTopCode: configuration.sales.quotationTopCode,
         eligibleTopCodes: [...eligibleOrderTopCodesOf(configuration.sales)],
         quoteTopCodes: [...(configuration.sales.quoteTopCodes ?? [])],
+        options: orderTopOptions(configuration.sales).map((option) => ({ ...option })),
+        newDocumentTopCode: defaultNewDocumentTopCode(configuration.sales),
       },
     },
     products: {

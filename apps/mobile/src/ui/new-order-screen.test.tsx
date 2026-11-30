@@ -178,6 +178,7 @@ describe("NewOrderScreen", () => {
       customerCode: 10,
       negotiationTypeCode: 3,
       notes: null,
+      topCode: 1001,
       items: [{ productCode: 5, quantity: "1", discountPercent: "10" }],
     });
   });

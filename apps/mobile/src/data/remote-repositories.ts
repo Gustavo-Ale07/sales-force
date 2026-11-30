@@ -79,6 +79,9 @@ export function createRemoteOrderRepository(api: ApiClient): OrderRepository {
     async duplicateAsOrder(id, request) {
       return callApi(() => api.POST("/orders/{id}/duplicate-as-order", { params: { path: { id } }, body: request }));
     },
+    async convert(id, request) {
+      return callApi(() => api.POST("/orders/{id}/convert", { params: { path: { id } }, body: request }));
+    },
     async listCarriers() {
       return (await callApi(() => api.GET("/carriers"))).items;
     },

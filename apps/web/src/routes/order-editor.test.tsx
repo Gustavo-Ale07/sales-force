@@ -379,20 +379,32 @@ describe("Novo pedido", () => {
       expect(screen.getByRole("button", { name: "Carrinho (0)" })).toBeInTheDocument();
     });
 
-    it("D-U (a): an unsent quote offers 'Converter em pedido' and calls the conversion", async () => {
-      const quoteConfig = withOrderEntryConfiguration((config) => ({
-        ...config,
-        sales: { ...config.sales, orderTops: { defaultTopCode: 1001, quotationTopCode: 1002, eligibleTopCodes: [1001, 1002] } },
-      }));
+    it("a quote with canConvert offers 'Transformar em pedido', lists the targets by name and posts the chosen one", async () => {
       const { user, calls } = renderApp(`/pedidos/${ORDER_ID}`, {
         handlers: newOrderHandlers({
-          ...quoteConfig,
-          "GET /orders/:id": { body: orderDetail({ topCode: 1002, items: [orderItem()] }) },
-          "POST /orders/:id/convert": { body: orderDetail({ topCode: 1001, items: [orderItem()] }) },
+          "GET /orders/:id": {
+            body: orderDetail({
+              topCode: 1002,
+              topName: "ORÇAMENTO DE VENDA",
+              canConvert: true,
+              convertTargets: [{ code: 1001, name: "PEDIDO DE VENDA" }, { code: 1051, name: "PEDIDO DE VENDA - BONIFICAÇÃO" }],
+              items: [orderItem()],
+            }),
+          },
+          "POST /orders/:id/convert": { body: orderDetail({ topCode: 1051, items: [orderItem()] }) },
         }),
       });
-      await user.click(await screen.findByRole("button", { name: "Converter em pedido" }));
+      await user.click(await screen.findByRole("button", { name: "Transformar em pedido" }));
+      expect(screen.queryByText(/TOP/)).not.toBeInTheDocument();
+      await user.click(await screen.findByRole("option", { name: "PEDIDO DE VENDA - BONIFICAÇÃO" }));
       await waitFor(() => expect(callsTo(calls, "POST", "/orders/" + ORDER_ID + "/convert")).toHaveLength(1));
+      expect(callsTo(calls, "POST", "/orders/" + ORDER_ID + "/convert")[0]?.body).toMatchObject({ topCode: 1051, expectedVersion: expect.any(Number) });
+    });
+
+    it("an order that cannot be converted has no 'Transformar em pedido'", async () => {
+      renderApp(`/pedidos/${ORDER_ID}`, { handlers: newOrderHandlers({ "GET /orders/:id": { body: orderDetail({ topCode: 1001, items: [orderItem()] }) } }) });
+      await screen.findByRole("button", { name: /Duplicar/ });
+      expect(screen.queryByRole("button", { name: "Transformar em pedido" })).not.toBeInTheDocument();
     });
 
     it("D-Z: a draft shows when it was simulated and that nothing was sent", async () => {

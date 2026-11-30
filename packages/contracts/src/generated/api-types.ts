@@ -1040,8 +1040,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Convert a quote that never reached Sankhya into an order, in place (D-U a)
-         * @description The TOP becomes the installation order TOP on the same record (same id, number and lines); the version is bumped and a pending approval is invalidated. 409 not_a_quotation when the document is not a quote, already_in_sankhya when it has a Sankhya number (native conversion is a separate step), order_top_not_configured without an order TOP.
+         * Turn a quote (saved or already in Sankhya) into an order under the chosen TOP
+         * @description Owner 2026-11-30. `topCode` must be an eligible TOP that is not a quote (400 validation_failed, issue convert_target_not_allowed). A quote that never reached Sankhya takes the TOP in place (same record, lines and number; version bumped; a pending approval is invalidated). A quote already sent follows the Editar path (EDIT-1): the edit is queued (outbox edit_order) with the new TOP, the worker revalidates live, deletes the quote note and recreates it as the order with the same origin; the answer is the order in `queued`. Idempotent per `clientRequestId`. 409 not_a_quotation, version_conflict, dataset_mismatch, delivery_in_progress, not_editable_in_erp, erp_submission_disabled.
          */
         post: operations["convertQuote"];
         delete?: never;
@@ -1746,6 +1746,10 @@ export interface components {
                 topAllowlist?: number[];
                 negotiationTypeExclusions?: number[];
                 quoteTopCodes?: number[];
+                topLabels?: {
+                    code: number;
+                    label: string;
+                }[];
                 skipConfirmationTopCodes?: number[];
                 confirmationBehavior: components["schemas"]["ConfirmationBehavior"];
                 discountAuthorityMode: components["schemas"]["DiscountAuthorityMode"];
@@ -1824,6 +1828,13 @@ export interface components {
         };
         /** @enum {string} */
         ConfirmationBehavior: "manual" | "automatic" | "disabled";
+        ConvertQuoteRequest: {
+            /** Format: uuid */
+            clientRequestId: string;
+            expectedVersion: number;
+            expectedDataset: components["schemas"]["DatasetIdentity"];
+            topCode: number;
+        };
         CreateCustomerRequest: {
             /** Format: uuid */
             clientRequestId: string;
@@ -2403,6 +2414,8 @@ export interface components {
             /** @enum {string} */
             origin?: "seller" | "customer_link";
             topCode: number | null;
+            topName?: string | null;
+            canConvert?: boolean;
             carrierCode: number | null;
             freightType: components["schemas"]["FreightType"] | null;
             discountAboveLimitAccepted?: boolean;
@@ -2479,6 +2492,10 @@ export interface components {
             items: components["schemas"]["OrderItemDetail"][];
             totals: components["schemas"]["OrderTotals"];
             ipi?: components["schemas"]["OrderIpi"];
+            convertTargets?: {
+                code: number;
+                name: string;
+            }[];
             dryRun?: {
                 at: components["schemas"]["IsoTimestamp"];
                 payloadHash: string;
@@ -2517,6 +2534,12 @@ export interface components {
                     quotationTopCode: number | null;
                     eligibleTopCodes: number[];
                     quoteTopCodes?: number[];
+                    options?: {
+                        code: number;
+                        name: string;
+                        isQuote: boolean;
+                    }[];
+                    newDocumentTopCode?: number | null;
                 };
             };
             products: {
@@ -2579,6 +2602,8 @@ export interface components {
             /** @enum {string} */
             origin?: "seller" | "customer_link";
             topCode: number | null;
+            topName?: string | null;
+            canConvert?: boolean;
             carrierCode: number | null;
             freightType: components["schemas"]["FreightType"] | null;
             discountAboveLimitAccepted?: boolean;
@@ -2914,6 +2939,7 @@ export interface components {
             sellerName: string | null;
             estimatedTotal: components["schemas"]["DecimalString"];
             topCode: number | null;
+            topName?: string | null;
             orderedAt: components["schemas"]["IsoTimestamp"];
             waitingSince: components["schemas"]["IsoTimestamp"];
             waitingSinceSource: components["schemas"]["WaitingSinceSource"];
@@ -6705,7 +6731,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertQuoteRequest"];
+            };
+        };
         responses: {
             /** @description Orçamento convertido em pedido */
             200: {

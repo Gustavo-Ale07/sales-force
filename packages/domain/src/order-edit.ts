@@ -45,5 +45,6 @@ export function canEditOrder(facts: OrderEditFacts): boolean {
  */
 export function canEditFromStage(stage: { readonly code: string } | null, hasNunota: boolean, status: string): boolean {
   if (!hasNunota) return status === 'rejected';
-  return stage?.code === 'received';
+  // A quotation note skips the stage cascade (owner 2026-11-30: it stays editable like an untouched order; the worker still decides live).
+  return stage?.code === 'received' || stage?.code === 'quotation';
 }

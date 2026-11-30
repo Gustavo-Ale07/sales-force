@@ -109,6 +109,7 @@ describe("NewOrderScreen — reopening a saved draft for editing (PUT /orders/{i
         customerCode: 10,
         negotiationTypeCode: 3,
         notes: "Entrega pela manhã",
+        topCode: 1001,
         items: [{ productCode: 5, quantity: "2", discountPercent: "10" }],
       },
     });

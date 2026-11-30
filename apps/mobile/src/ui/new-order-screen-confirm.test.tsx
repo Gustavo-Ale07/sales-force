@@ -19,7 +19,7 @@ afterEach(async () => {
 
 const copo = product(5, { description: "Copo 200 ml", listPrice: { state: "priced", unitPrice: "10.00", tableCode: 1, versionId: 1 } });
 const base = orderEntryConfiguration();
-const config = orderEntryConfiguration({ sales: { ...base.sales, orderTops: { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1000, 1001] } } });
+const config = orderEntryConfiguration({ sales: { ...base.sales, orderTops: { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1000, 1001], options: [{ code: 1001, name: "PEDIDO DE VENDA", isQuote: false }, { code: 1000, name: "ORÇAMENTO DE VENDA", isQuote: true }] } } });
 
 /** Walks the wizard to the summary with a local store whose confirm answers `outcome`; returns the spies. */
 async function toSummary(
@@ -58,7 +58,10 @@ async function toSummary(
     ),
   );
   await pressAndSettle(await screen.findByText("Padaria Central"));
-  if (quotation) await pressAndSettle(screen.getByRole("radio", { name: "Operação Orçamento (TOP 1000)" }));
+  if (quotation) {
+    await pressAndSettle(screen.getByRole("button", { name: "Escolher tipo de operação" }));
+    await pressAndSettle(screen.getByRole("button", { name: "Operação ORÇAMENTO DE VENDA" }));
+  }
   await fillMandatoryHeader();
   await pressAndSettle(screen.getByRole("button", { name: "Próximo" }));
   await pressAndSettle(await screen.findByRole("button", { name: "Adicionar Copo 200 ml ao carrinho" }));

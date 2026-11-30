@@ -32,7 +32,7 @@ const config = orderEntryConfiguration({
       { code: 2, label: "Antigo", sellable: false },
       { code: 3, label: "30 dias" },
     ],
-    orderTops: { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1000, 1001] },
+    orderTops: { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1000, 1001], newDocumentTopCode: 1000, options: [{ code: 1001, name: "PEDIDO DE VENDA", isQuote: false }, { code: 1000, name: "ORÇAMENTO DE VENDA", isQuote: true }] },
   },
 });
 
@@ -52,10 +52,15 @@ async function openCart(localOrders = fakeLocalOrders(), carriers: readonly { co
 }
 
 describe("NewOrderScreen order options (D-A, D-B)", () => {
-  it("offers the TOPs and only the sellable negotiation types", async () => {
+  it("offers every enabled operation by name, starting on the quotation, and only the sellable negotiation types", async () => {
     await openCart(fakeLocalOrders(), undefined, async () => {
-      expect(screen.getByRole("radio", { name: "Operação Pedido (TOP 1001)" })).toBeTruthy();
-      expect(screen.getByRole("radio", { name: "Operação Orçamento (TOP 1000)" })).toBeTruthy();
+      expect(screen.getByText("ORÇAMENTO DE VENDA")).toBeTruthy();
+      expect(screen.queryByText(/TOP/)).toBeNull();
+      await pressAndSettle(screen.getByRole("button", { name: "Escolher tipo de operação" }));
+      expect(screen.getByRole("button", { name: "Operação PEDIDO DE VENDA" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Operação ORÇAMENTO DE VENDA" })).toBeTruthy();
+      expect(screen.queryByLabelText("Pesquisar tipo de operação")).toBeNull();
+      await pressAndSettle(screen.getByRole("button", { name: "Fechar" }));
       // The negotiation types sit behind one searchable field: only its empty label shows until it is opened.
       expect(screen.queryByLabelText("Negociação À vista")).toBeNull();
       await pressAndSettle(screen.getByRole("button", { name: "Escolher tipo de negociação" }));
@@ -68,22 +73,23 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
     });
   });
 
-  it("saves the chosen TOP and negotiation type on the local draft", async () => {
+  it("saves the chosen operation and negotiation type on the local draft", async () => {
     const save = jest.fn(async (input: { negotiationTypeCode: number | null }) => draftRecord({ negotiationTypeCode: input.negotiationTypeCode }));
     await openCart(fakeLocalOrders([], { save: save as never }), undefined, async () => {
-      await pressAndSettle(screen.getByRole("radio", { name: "Operação Orçamento (TOP 1000)" }));
+      await pressAndSettle(screen.getByRole("button", { name: "Escolher tipo de operação" }));
+      await pressAndSettle(screen.getByRole("button", { name: "Operação PEDIDO DE VENDA" }));
       await pressAndSettle(screen.getByRole("button", { name: "Escolher tipo de negociação" }));
       await pressAndSettle(screen.getByRole("button", { name: "Negociação 30 dias" }));
     });
     await saveFromSummary();
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ topCode: 1000, negotiationTypeCode: 3, carrierCode: 7 }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ topCode: 1001, negotiationTypeCode: 3, carrierCode: 7 }));
   });
 
   it("saves the header chosen on the mandatory step (nothing is preselected)", async () => {
     const save = jest.fn(async () => draftRecord());
     await openCart(fakeLocalOrders([], { save: save as never }));
     await saveFromSummary();
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ negotiationTypeCode: 1, freightType: "CIF", carrierCode: 7 }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ topCode: 1000, negotiationTypeCode: 1, freightType: "CIF", carrierCode: 7 }));
   });
 
   it("saves the chosen carrier; the sheet offers real carriers only, no 'Nenhuma'", async () => {
@@ -108,15 +114,13 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
     await pressAndSettle(screen.getByRole("button", { name: "Escolher transportadora" }));
     expect(screen.getByText("Nenhum resultado encontrado.")).toBeTruthy();
     await pressAndSettle(screen.getByRole("button", { name: "Fechar" }));
-    expect(screen.getByText(/Tipo de negociação.*obrigatório/)).toBeTruthy();
-    expect(screen.getByText(/Frete.*obrigatório/)).toBeTruthy();
-    expect(screen.getByText(/Transportadora.*obrigatório/)).toBeTruthy();
+    expect(screen.queryByText(/obrigatório/)).toBeNull();
     expect(screen.getByRole("button", { name: "Próximo" }).props.accessibilityState?.disabled).toBe(true);
     expect(screen.getByLabelText("Etapa 2 de 4: Negociação")).toBeTruthy();
   });
 
   // Online path (no local store): the save button and the success title follow the TOP, never a literal code.
-  async function toSummaryOnline(topRadio: string | null) {
+  async function toSummaryOnline(topName: string | null) {
     const create = jest.fn(async () => orderDetail({ draftNumber: 9, customerCode: 10, customerName: "Padaria Central", estimatedTotal: "10.00" }));
     const repositories = {
       customers: { list: async () => pageOf([customer(10, { name: "Padaria Central" })]) },
@@ -125,7 +129,10 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
     };
     await render(withModal(<NewOrderScreen repositories={repositories} onUnauthenticated={() => undefined} />));
     await pressAndSettle(await screen.findByText("Padaria Central"));
-    if (topRadio !== null) await pressAndSettle(screen.getByRole("radio", { name: topRadio }));
+    if (topName !== null) {
+      await pressAndSettle(screen.getByRole("button", { name: "Escolher tipo de operação" }));
+      await pressAndSettle(screen.getByRole("button", { name: `Operação ${topName}` }));
+    }
     await fillMandatoryHeader();
     await pressAndSettle(screen.getByRole("button", { name: "Próximo" }));
     await pressAndSettle(screen.getByRole("button", { name: "Adicionar Copo 200 ml ao carrinho" }));
@@ -134,7 +141,7 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
   }
 
   it("online path: one 'Confirmar' button, never a second save button, and the success follows the quotation TOP", async () => {
-    const create = await toSummaryOnline("Operação Orçamento (TOP 1000)");
+    const create = await toSummaryOnline(null);
     expect(screen.queryByRole("button", { name: /^Salvar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Enviar" })).toBeNull();
     await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
@@ -143,7 +150,7 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
   });
 
   it("online path: the same single 'Confirmar' and an 'Pedido' success for the default (order) TOP", async () => {
-    await toSummaryOnline(null);
+    await toSummaryOnline("PEDIDO DE VENDA");
     expect(screen.queryByRole("button", { name: /^Salvar/ })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Confirmar" })).toHaveLength(1);
     await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));

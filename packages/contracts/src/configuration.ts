@@ -228,6 +228,8 @@ const SalesSchema = z.strictObject({
   topAllowlist: z.array(codeInt()).optional(),
   negotiationTypeExclusions: z.array(codeInt()).optional(),
   quoteTopCodes: z.array(codeInt()).optional(),
+  /** Names (ERP operation description) of the enabled order TOPs, read from Sankhya at every configuration sync. */
+  topLabels: z.array(z.strictObject({ code: codeInt(), label: z.string().min(1).max(200) })).optional(),
   skipConfirmationTopCodes: z.array(codeInt()).optional(),
   confirmationBehavior: ConfirmationBehaviorSchema,
   /** Absent = discount authority not configured: discounts are refused (fail closed). Not sent to clients. */
@@ -446,6 +448,13 @@ export const OrderEntryConfigurationSchema = named(
         eligibleTopCodes: z.array(codeInt()),
         /** J3: TOPs of the quote group; a document under one of them is a "orçamento" (labels follow). Absent = only the quotation TOP. */
         quoteTopCodes: z.array(codeInt()).optional(),
+        /**
+         * Owner 2026-11-30: every eligible TOP with the name Sankhya gives it and whether it is a quote. The screens list THESE (the
+         * name, never the code). Additive; absent on an older server.
+         */
+        options: z.array(z.strictObject({ code: codeInt(), name: z.string(), isQuote: z.boolean() })).optional(),
+        /** Owner 2026-11-30: the TOP every new sale starts with (the quote when the installation has one). `null` = none configured. Additive. */
+        newDocumentTopCode: codeInt().nullable().optional(),
       }),
     }),
     products: z.strictObject({

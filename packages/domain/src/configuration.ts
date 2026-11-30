@@ -205,6 +205,8 @@ export interface InstallationConfiguration {
     readonly topAllowlist?: readonly number[];
     readonly negotiationTypeExclusions?: readonly number[];
     readonly quoteTopCodes?: readonly number[];
+    /** Names (TGFTOP.DESCROPER) of the enabled order TOPs, read from Sankhya at every configuration sync; never typed by hand. */
+    readonly topLabels?: readonly { readonly code: number; readonly label: string }[];
     readonly skipConfirmationTopCodes?: readonly number[];
     readonly confirmationBehavior: ConfirmationBehavior;
     /** Absent = the provisional 5/15/30 limits apply (Q11, `PROVISIONAL_DISCOUNT_AUTHORITY`). */

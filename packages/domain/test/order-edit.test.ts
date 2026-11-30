@@ -30,6 +30,7 @@ describe('evaluateOrderEdit', () => {
 describe('canEditFromStage', () => {
   it('is true only for the received stage or a rejected order without a note', () => {
     expect(canEditFromStage({ code: 'received' }, true, 'queued')).toBe(true);
+    expect(canEditFromStage({ code: 'quotation' }, true, 'sent')).toBe(true);
     expect(canEditFromStage({ code: 'in_dispatch' }, true, 'queued')).toBe(false);
     expect(canEditFromStage(null, true, 'queued')).toBe(false);
     expect(canEditFromStage(null, false, 'rejected')).toBe(true);

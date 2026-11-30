@@ -1,8 +1,8 @@
 import { useMemo, useRef } from "react";
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import type { OrderHeaderIssueCode } from "@salesforce/domain";
 import { sortByLabel } from "../data/option-search";
-import { sellableNegotiationTypes, topOptions } from "../data/order-header";
+import { TOP_FALLBACK_LABEL, newDocumentTop, sellableNegotiationTypes, topOptions } from "../data/order-header";
 import type { Carrier, OrderEntryConfiguration } from "../data/ports";
 import { colors, spacing } from "../theme";
 import { SearchSelectField } from "./search-field";
@@ -30,14 +30,14 @@ export interface OrderHeaderOptionsProps {
 
 type FreightType = "CIF" | "FOB" | "SEM_FRETE";
 
-const FREIGHT_OPTIONS: readonly { readonly value: FreightType; readonly label: string }[] = [
-  { value: "CIF", label: "CIF" },
-  { value: "FOB", label: "FOB" },
-  { value: "SEM_FRETE", label: "Sem frete" },
+const FREIGHT_OPTIONS: readonly { readonly code: number; readonly value: FreightType; readonly label: string }[] = [
+  { code: 1, value: "CIF", label: "CIF" },
+  { code: 2, value: "FOB", label: "FOB" },
+  { code: 3, value: "SEM_FRETE", label: "Sem frete" },
 ];
 
-/** Up to this many TOPs stay as buttons; more become the searchable field. */
-const TOP_BUTTONS_MAX = 6;
+/** Up to this many options the sheet is a plain list; more become searchable. */
+const LIST_PLAIN_MAX = 6;
 
 /**
  * Negotiation step fields: TOP (D-A), negotiation type (D-B: only the sellable ones), freight and carrier. Type, TOP (when there
@@ -54,13 +54,12 @@ export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopC
     <Text style={[styles.caption, isMissing(code) && styles.captionMissing]}>
       {label}
       <Text style={styles.required}> *</Text>
-      {isMissing(code) ? " — obrigatório" : ""}
     </Text>
   );
   const tops = topOptions(sales.orderTops);
   const negotiations = useMemo(() => sellableNegotiationTypes(sales.negotiationTypes), [sales.negotiationTypes]);
   const carrierOptions = useMemo(() => sortByLabel((carriers ?? []).map((carrier) => ({ code: carrier.code, label: carrier.name }))), [carriers]);
-  const currentTop = topCode ?? sales.orderTops.defaultTopCode;
+  const currentTop = topCode ?? newDocumentTop(sales.orderTops);
   return (
     <View
       style={styles.box}
@@ -72,36 +71,17 @@ export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopC
       {tops.length > 0 && (
         <View {...groupProps("missing_top")}>
           {caption("Tipo de operação", "missing_top")}
-          {tops.length > TOP_BUTTONS_MAX ? (
-            <SearchSelectField
-              emptyLabel="Escolher tipo de operação"
-              options={tops}
-              selectedCode={currentTop}
-              onSelect={onTopChange}
-              memoryKey="top"
-              searchLabel="Pesquisar tipo de operação"
-              optionPrefix="Operação"
-              missing={isMissing("missing_top")}
-            />
-          ) : (
-            <View style={styles.chips}>
-              {tops.map((option) => {
-                const selected = option.code === currentTop;
-                return (
-                  <Pressable
-                    key={option.code}
-                    style={[styles.chip, selected && styles.chipActive]}
-                    onPress={() => onTopChange(option.code)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={`Operação ${option.label}`}
-                  >
-                    <Text style={[styles.chipText, selected && styles.chipTextActive]}>{option.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
+          <SearchSelectField
+            emptyLabel="Escolher tipo de operação"
+            options={tops}
+            selectedCode={currentTop}
+            fallbackLabel={TOP_FALLBACK_LABEL}
+            onSelect={onTopChange}
+            plainUpTo={LIST_PLAIN_MAX}
+            searchLabel="Pesquisar tipo de operação"
+            optionPrefix="Operação"
+            missing={isMissing("missing_top")}
+          />
         </View>
       )}
       {negotiations.length > 0 && (
@@ -121,23 +101,19 @@ export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopC
       )}
       <View {...groupProps("missing_freight_type")}>
         {caption("Frete", "missing_freight_type")}
-        <View style={styles.chips}>
-          {FREIGHT_OPTIONS.map((option) => {
-            const selected = option.value === freightType;
-            return (
-              <Pressable
-                key={option.value}
-                style={[styles.chip, selected && styles.chipActive]}
-                onPress={() => onFreightChange(option.value)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`Frete ${option.label}`}
-              >
-                <Text style={[styles.chipText, selected && styles.chipTextActive]}>{option.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SearchSelectField
+          emptyLabel="Escolher frete"
+          options={FREIGHT_OPTIONS}
+          selectedCode={freightType === null ? null : (FREIGHT_OPTIONS.find((option) => option.value === freightType)?.code ?? null)}
+          onSelect={(code) => {
+            const picked = FREIGHT_OPTIONS.find((option) => option.code === code);
+            if (picked !== undefined) onFreightChange(picked.value);
+          }}
+          plainUpTo={LIST_PLAIN_MAX}
+          searchLabel="Pesquisar frete"
+          optionPrefix="Frete"
+          missing={isMissing("missing_freight_type")}
+        />
       </View>
       <View {...groupProps("missing_carrier")}>
         {caption("Transportadora", "missing_carrier")}

@@ -61,6 +61,8 @@ export const ReleaseQueueItemSchema = named(
     /** Estimate from the Force order lines (list prices); the ERP computes the final value. */
     estimatedTotal: DecimalStringSchema,
     topCode: codeInt().nullable(),
+    /** Owner 2026-11-30: the operation name (ERP operation description) the screens show instead of the code. Additive. */
+    topName: z.string().nullable().optional(),
     /** When the order was made in the Force. */
     orderedAt: IsoTimestampSchema,
     /** Waiting since: the TSILIB request time when validated and read, else the order time (see `waitingSinceSource`). */

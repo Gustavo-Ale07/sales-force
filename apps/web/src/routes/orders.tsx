@@ -364,6 +364,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
                   <TableRow key={order.id} interactive onActivate={() => onOpenOrder(order.id)}>
                     <TableCell label="Pedido">
                       <span className="font-medium">{orderReference(order)}</span>
+                      {order.topName ? <span className="block text-xs text-fg-muted">{order.topName}</span> : null}
                     </TableCell>
                     <TableCell wrap card="title" className="min-w-[10rem] max-sm:order-first">
                       {titleCase(order.customerName)}

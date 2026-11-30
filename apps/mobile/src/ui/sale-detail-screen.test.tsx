@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import type { LocalOrdersPort } from "../offline/local-orders";
+import { ApiRequestError } from "../data/api";
 import { draftRecord, fakeLocalOrders, fakeOrders, orderDetail, orderEntryConfiguration } from "../test-doubles";
 import { SaleDetailScreen } from "./sale-detail-screen";
 import { renderWithModal } from "./test-modal-wrapper";
@@ -148,50 +149,60 @@ describe("SaleDetailScreen Editar (EDIT-1)", () => {
   });
 });
 
-describe("SaleDetailScreen Duplicar como pedido (D-B)", () => {
+describe("SaleDetailScreen Transformar em pedido", () => {
   const base = orderEntryConfiguration();
-  const config = orderEntryConfiguration({ sales: { ...base.sales, orderTops: { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1000, 1001] } } });
+  const config = orderEntryConfiguration({
+    dataset: { environment: "prod", datasetId: "d1" },
+    sales: { ...base.sales, orderTops: { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1000, 1001], options: [{ code: 1001, name: "PEDIDO DE VENDA", isQuote: false }, { code: 1000, name: "ORÇAMENTO DE VENDA", isQuote: true }] } },
+  });
   const quotation = draftRecord({ localId: "x", status: "synced", remoteId: "r-x", topCode: 1000, remoteDraftNumber: 4 });
-  const orders = fakeOrders({ getEntryConfiguration: async () => config, get: async () => orderDetail({ id: "r-x", topCode: 1000 }) });
-  const show = (draft: typeof quotation, localOrders: Partial<LocalOrdersPort>, connectivity: "online" | "offline" = "online", onContinue = noop) =>
-    renderWithModal(<SaleDetailScreen localId="x" localOrders={fakeLocalOrders([draft], { open: async () => ({ draft, lines: [] }), ...localOrders })} connectivity={connectivity} orders={orders} onBack={noop} onChanged={noop} onContinue={onContinue} onDuplicate={noop} onSyncNow={noop} />);
+  const targets = [{ code: 1001, name: "PEDIDO DE VENDA" }, { code: 2209, name: "PEDIDO DE VENDA - ZFM" }];
+  const quoteDetail = orderDetail({ id: "r-x", topCode: 1000, topName: "ORÇAMENTO DE VENDA", canConvert: true, convertTargets: targets, version: 3 });
+  const show = (orders: ReturnType<typeof fakeOrders>, connectivity: "online" | "offline" = "online", draft = quotation) =>
+    renderWithModal(<SaleDetailScreen localId="x" localOrders={fakeLocalOrders([draft], { open: async () => ({ draft, lines: [] }) })} connectivity={connectivity} orders={orders} onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onSyncNow={noop} />);
 
-  it("is offered for a sent quotation, labels the operation, and opens the new order", async () => {
-    const onContinue = jest.fn();
-    const duplicateAsOrder = jest.fn(async () => ({ ok: true as const, localId: "new-1", skippedLines: [] }));
-    await show(quotation, { duplicateAsOrder }, "online", onContinue);
-    expect(await screen.findByText("Operação: Orçamento (TOP 1000)")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Duplicar como pedido" }));
-    await waitFor(() => expect(onContinue).toHaveBeenCalledWith("new-1"));
-    expect(duplicateAsOrder).toHaveBeenCalledWith("x");
+  it("shows the operation by name, lists the targets by name and converts with the detail's version and dataset", async () => {
+    const convert = jest.fn(async () => orderDetail({ id: "r-x", topCode: 2209, topName: "PEDIDO DE VENDA - ZFM" }));
+    await show(fakeOrders({ getEntryConfiguration: async () => config, get: async () => quoteDetail, convert }));
+    expect(await screen.findByText("Operação: ORÇAMENTO DE VENDA")).toBeTruthy();
+    expect(screen.queryByText(/TOP/)).toBeNull();
+    fireEvent.press(await screen.findByRole("button", { name: "Transformar em pedido" }));
+    expect(await screen.findByRole("button", { name: "Operação PEDIDO DE VENDA" })).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Operação PEDIDO DE VENDA - ZFM" }));
+    await waitFor(() => expect(convert).toHaveBeenCalledWith("r-x", { clientRequestId: expect.any(String), expectedVersion: 3, expectedDataset: { environment: "prod", datasetId: "d1" }, topCode: 2209 }));
   });
 
-  it("reports the lines left out before opening the new order", async () => {
-    await show(quotation, { duplicateAsOrder: async () => ({ ok: true as const, localId: "new-1", skippedLines: [{ lineNo: 1, productCode: 12, reason: "no_price" }] }) });
-    fireEvent.press(await screen.findByRole("button", { name: "Duplicar como pedido" }));
-    expect(await screen.findByText("Pedido criado com itens a menos")).toBeTruthy();
-    expect(screen.getByText(/Produto 12 \(sem preço\)/)).toBeTruthy();
+  it("shows the refusal text and keeps the quotation", async () => {
+    const convert = async () => {
+      throw new ApiRequestError({ status: 409, code: "conflict", message: "x", reason: "version_conflict" });
+    };
+    await show(fakeOrders({ getEntryConfiguration: async () => config, get: async () => quoteDetail, convert }));
+    fireEvent.press(await screen.findByRole("button", { name: "Transformar em pedido" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Operação PEDIDO DE VENDA" }));
+    expect(await screen.findByText("Não foi possível transformar em pedido")).toBeTruthy();
+    expect(screen.getByText(/alterado em outro lugar/)).toBeTruthy();
   });
 
-  it("shows the refusal text and stays on the quotation", async () => {
-    const onContinue = jest.fn();
-    await show(quotation, { duplicateAsOrder: async () => ({ ok: false as const, failure: { title: "Não foi possível duplicar como pedido", message: "O orçamento foi cancelado e não pode ser duplicado.", skipped: [] } }) }, "online", onContinue);
-    fireEvent.press(await screen.findByRole("button", { name: "Duplicar como pedido" }));
-    expect(await screen.findByText("Não foi possível duplicar como pedido")).toBeTruthy();
-    expect(screen.getByText("O orçamento foi cancelado e não pode ser duplicado.")).toBeTruthy();
-    expect(onContinue).not.toHaveBeenCalled();
+  it("says 'Sem conexão' instead of converting while offline", async () => {
+    const convert = jest.fn();
+    const orders = fakeOrders({ getEntryConfiguration: async () => config, get: async () => quoteDetail, convert });
+    const { rerender } = await show(orders);
+    await screen.findByRole("button", { name: "Transformar em pedido" });
+    rerender(<SaleDetailScreen localId="x" localOrders={fakeLocalOrders([quotation], { open: async () => ({ draft: quotation, lines: [] }) })} connectivity="offline" orders={orders} onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onSyncNow={noop} />);
+    fireEvent.press(await screen.findByRole("button", { name: "Transformar em pedido" }));
+    expect(await screen.findByText("Sem conexão")).toBeTruthy();
+    expect(convert).not.toHaveBeenCalled();
   });
 
-  it("is disabled with a hint while offline and absent for a regular order", async () => {
-    await show(quotation, {}, "offline");
-    expect(await screen.findByText("Conecte-se à internet para duplicar o orçamento como pedido.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Duplicar como pedido" }).props.accessibilityState.disabled).toBe(true);
-  });
-
-  it("is not offered for an order that is not a quotation", async () => {
+  it("is not offered when the server does not say canConvert, and the operation never shows a code", async () => {
     const regular = { ...quotation, topCode: 1001 };
-    await renderWithModal(<SaleDetailScreen localId="x" localOrders={fakeLocalOrders([regular], { open: async () => ({ draft: regular, lines: [] }) })} connectivity="online" orders={fakeOrders({ getEntryConfiguration: async () => config, get: async () => orderDetail({ id: "r-x", topCode: 1001 }) })} onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onSyncNow={noop} />);
-    expect(await screen.findByText("Operação: Pedido (TOP 1001)")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Duplicar como pedido" })).toBeNull();
+    await show(fakeOrders({ getEntryConfiguration: async () => config, get: async () => orderDetail({ id: "r-x", topCode: 1001, topName: "PEDIDO DE VENDA" }) }), "online", regular);
+    expect(await screen.findByText("Operação: PEDIDO DE VENDA")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Transformar em pedido" })).toBeNull();
+  });
+
+  it("falls back to 'Tipo de operação' when no name is known", async () => {
+    await show(fakeOrders({ getEntryConfiguration: async () => orderEntryConfiguration(), get: async () => orderDetail({ id: "r-x", topCode: 1000 }) }));
+    expect(await screen.findByText("Operação: Tipo de operação")).toBeTruthy();
   });
 });

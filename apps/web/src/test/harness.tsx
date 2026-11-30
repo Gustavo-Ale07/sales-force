@@ -144,7 +144,7 @@ export async function fillOrderHeader(user: ReturnType<typeof userEvent.setup>) 
   const negotiation = await screen.findByLabelText(/Tipo de negociação/, undefined, { timeout: 8000 });
   if (negotiation.textContent?.startsWith("Escolher")) await pickSearchOption(user, negotiation, undefined);
   const freight = await screen.findByLabelText(/^Frete/);
-  if ((freight as HTMLSelectElement).value === "") await user.selectOptions(freight, "CIF");
+  if (freight.textContent?.startsWith("Selecione")) await pickSearchOption(user, freight, "CIF");
   const carrier = await screen.findByLabelText(/^Transportadora/);
   if (carrier.textContent?.startsWith("Escolher")) await pickSearchOption(user, carrier, undefined);
 }

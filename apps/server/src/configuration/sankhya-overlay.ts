@@ -287,6 +287,21 @@ export function overlayConfigurationFacts(input: {
   } else {
     apply('sales.eligibleOrderTopCodes', fromQuery(q3Source, 'TGFTOP', 'AD_MOBILIDADE'), eligible);
   }
+  // ---- TOP names (Q3, DESCROPER): the screens show the name, never the code (owner 2026-11-30) -----------------------
+  if (topGuard.keepPrevious) {
+    const kept = getPath(previousDraft, 'sales.topLabels');
+    if (kept !== undefined) setPath(draft, 'sales.topLabels', structuredClone(kept));
+  } else {
+    const topLabels = tops
+      .filter((top) => top.description !== null && top.description.trim() !== '')
+      .map((top) => ({ code: top.topCode, label: (top.description ?? '').trim().slice(0, 200) }))
+      .sort((a, b) => a.code - b.code);
+    const withoutName = eligible.filter((code) => !topLabels.some((entry) => entry.code === code));
+    if (withoutName.length > 0) {
+      warn('top_name_missing', 'sales.topLabels', `TOPs without a description (DESCROPER) in Sankhya; a neutral name is shown: ${withoutName.join(', ')}.`);
+    }
+    if (topLabels.length > 0) apply('sales.topLabels', fromQuery(q3Source, 'TGFTOP', 'DESCROPER'), topLabels);
+  }
   const eligibleSummary = {
     read: tops.length,
     notOrderTops: tops.length - tops.filter((top) => top.movementType === 'P').length,

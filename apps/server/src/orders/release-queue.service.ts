@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ReleaseQueueCountQuery, ReleaseQueueCountResponse, ReleaseQueueQuery, ReleaseQueueResponse } from '@salesforce/contracts';
-import { normalizeDecimalString, releaseQueueSectors, resolveOrderStageRules, visibleReleaseQueueSectors } from '@salesforce/domain';
+import { normalizeDecimalString, releaseQueueSectors, resolveOrderStageRules, topNameOf, visibleReleaseQueueSectors } from '@salesforce/domain';
 import { InstallationConfigurationService } from '../configuration/configuration.service.js';
 import { AppError } from '../http/app-error.js';
 import type { CurrentUser } from '../iam/current-user.js';
@@ -61,6 +61,7 @@ export class ReleaseQueueService {
           sellerName: row.sellerName,
           estimatedTotal: normalizeDecimalString(row.estimatedTotal),
           topCode: row.topCode,
+          topName: topNameOf(row.topCode, configuration.sales),
           orderedAt: row.orderedAt.toISOString(),
           waitingSince: waitingSince.toISOString(),
           waitingSinceSource: row.requestedAt === null ? ('order_time' as const) : ('sankhya_request' as const),

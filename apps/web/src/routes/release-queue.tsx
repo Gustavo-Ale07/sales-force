@@ -174,7 +174,7 @@ export function ReleaseQueuePage({ params, onSearchChange }: ReleaseQueuePagePro
               <TableHead>Cliente</TableHead>
               <TableHead>Vendedor</TableHead>
               <TableHead numeric>Valor</TableHead>
-              <TableHead>TOP</TableHead>
+              <TableHead>Tipo de operação</TableHead>
               <TableHead>Pedido feito em</TableHead>
               <TableHead>Aguardando há</TableHead>
               <TableHead>Responsável</TableHead>
@@ -209,7 +209,7 @@ export function ReleaseQueuePage({ params, onSearchChange }: ReleaseQueuePagePro
                   <TableCell numeric label="Valor">
                     <Money value={item.estimatedTotal} />
                   </TableCell>
-                  <TableCell label="TOP">{item.topCode ?? "—"}</TableCell>
+                  <TableCell label="Tipo de operação">{item.topName ?? "—"}</TableCell>
                   <TableCell label="Pedido feito em">
                     <DateText value={item.orderedAt} withTime timeZone={TZ} />
                   </TableCell>

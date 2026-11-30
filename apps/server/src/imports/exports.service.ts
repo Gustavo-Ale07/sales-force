@@ -83,9 +83,9 @@ export class ExportsService {
     );
     const table: Table = {
       sheet: 'Pedidos',
-      headers: ['Rascunho', 'Pedido ERP', 'Código do cliente', 'Cliente', 'Código do vendedor', 'Status', 'TOP', 'Itens', 'Total estimado'],
-      rows: rows.map((row) => [row.draftNumber, row.erpNumber, row.customerCode, row.customerName, row.sellerCode, row.status, row.topCode, row.itemCount, row.estimatedTotal]),
-      widths: [10, 12, 12, 40, 12, 18, 8, 8, 16],
+      headers: ['Rascunho', 'Pedido ERP', 'Código do cliente', 'Cliente', 'Código do vendedor', 'Status', 'Tipo de operação', 'Itens', 'Total estimado'],
+      rows: rows.map((row) => [row.draftNumber, row.erpNumber, row.customerCode, row.customerName, row.sellerCode, row.status, row.topName ?? '', row.itemCount, row.estimatedTotal]),
+      widths: [10, 12, 12, 40, 12, 18, 28, 8, 16],
     };
     return this.finish(user, 'orders', query.format, table, rows.length);
   }

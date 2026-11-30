@@ -59,6 +59,15 @@ describe('overlay base (+) Sankhya facts (CFG-8)', () => {
     expect(snapshot.sales.eligibleOrderTopCodes).toEqual([1000, 1001]);
   });
 
+  it('persists the operation names (DESCROPER) of the enabled TOPs, never the code (owner 2026-11-30)', () => {
+    const labels = (snapshot.sales as any).topLabels as { code: number; label: string }[];
+    expect(labels.length).toBeGreaterThan(0);
+    for (const code of snapshot.sales.eligibleOrderTopCodes) {
+      const entry = labels.find((l) => l.code === code);
+      expect(entry?.label.trim().length).toBeGreaterThan(0);
+    }
+  });
+
   it('without an allowlist the whole Sankhya order list is eligible', () => {
     const out = overlayConfigurationFacts({
       base: baseConfiguration((c) => {

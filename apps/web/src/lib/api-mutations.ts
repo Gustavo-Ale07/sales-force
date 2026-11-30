@@ -34,8 +34,8 @@ export function deleteOrder(api: ApiClient, id: string) {
 }
 
 /** D-U (a): a quote that never reached Sankhya becomes an order in place (same record, order TOP). */
-export function convertQuote(api: ApiClient, id: string) {
-  return callApi(() => api.POST("/orders/{id}/convert", { params: { path: { id } } }));
+export function convertQuote(api: ApiClient, id: string, body: ApiSchema<"ConvertQuoteRequest">) {
+  return callApi(() => api.POST("/orders/{id}/convert", { params: { path: { id } }, body }));
 }
 
 /** Always ends in `erp_submission_disabled` (409) until the ERP write-safety gates close. Never treated as success. */

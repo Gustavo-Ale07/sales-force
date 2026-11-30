@@ -24,6 +24,8 @@ export interface SearchSelectProps {
   searchLabel?: string;
   /** When set, the last value chosen is remembered per field (localStorage, value only) and listed first. */
   rememberKey?: string;
+  /** `false` hides the search box (short lists): same field, plain list; the keyboard stays on the list. Default true. */
+  searchable?: boolean;
   disabled?: boolean;
   className?: string;
   // Wiring received from FormField.
@@ -68,6 +70,7 @@ export function SearchSelect({
   placeholder = "Escolher",
   searchLabel = "Pesquisar",
   rememberKey,
+  searchable = true,
   disabled,
   className,
   ...aria
@@ -114,7 +117,7 @@ export function SearchSelect({
     reveal(next);
   };
 
-  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onSearchKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
@@ -184,9 +187,10 @@ export function SearchSelect({
         className="w-[var(--radix-popover-trigger-width)] min-w-[260px] rounded-md border border-line-strong p-2"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          (event.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input")?.focus();
+          (event.currentTarget as HTMLElement).querySelector<HTMLElement>("input, [role=listbox]")?.focus();
         }}
       >
+        {searchable ? (
         <SearchInput
           role="combobox"
           aria-label={searchLabel}
@@ -205,6 +209,7 @@ export function SearchSelect({
           }}
           onKeyDown={onSearchKeyDown}
         />
+        ) : null}
         {rows.length === 0 ? (
           <EmptyState compact title="Nenhum resultado encontrado." />
         ) : (
@@ -213,7 +218,10 @@ export function SearchSelect({
             id={listId}
             role="listbox"
             aria-label={searchLabel}
-            className="relative mt-2 overflow-y-auto"
+            tabIndex={searchable ? undefined : 0}
+            aria-activedescendant={!searchable && rows[activeIndex] ? `${listId}-${activeIndex}` : undefined}
+            onKeyDown={searchable ? undefined : onSearchKeyDown}
+            className={cn("relative overflow-y-auto outline-none", searchable && "mt-2")}
             style={{ maxHeight: VIEW_ROWS * ROW_HEIGHT }}
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
           >

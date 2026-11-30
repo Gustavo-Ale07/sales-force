@@ -151,7 +151,7 @@ export function describeDuplicateAsOrderError(error: unknown): TemplateErrorDesc
     if (error.reason === ORDER_TOP_NOT_CONFIGURED) {
       return {
         title: "Tipo de operação do pedido não configurado",
-        description: "Esta instalação ainda não tem o tipo de operação (TOP) padrão de pedido. Nenhum pedido foi criado.",
+        description: "Esta instalação ainda não tem o tipo de operação padrão de pedido. Nenhum pedido foi criado.",
         correlationId,
       };
     }

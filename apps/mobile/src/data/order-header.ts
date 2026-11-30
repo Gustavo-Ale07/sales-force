@@ -17,18 +17,23 @@ export interface TopOption {
   readonly label: string;
 }
 
-/** "Pedido (TOP 1001)" for the default order TOP, "Orçamento (TOP 1000)" for the quotation TOP, "TOP n" otherwise. */
-export function topLabel(code: number, tops: SalesConfiguration["orderTops"]): string {
-  if (code === tops.quotationTopCode) return `Orçamento (TOP ${code})`;
-  if (code === tops.defaultTopCode) return `Pedido (TOP ${code})`;
-  return `TOP ${code}`;
+/** Shown when the operation name is unknown (a configuration saved before names existed); never the code. */
+export const TOP_FALLBACK_LABEL = "Tipo de operação";
+
+/** The operation's name from the stored options (or the server's own name when given); never the code. */
+export function topLabel(code: number, tops: SalesConfiguration["orderTops"] | null, serverName?: string | null): string {
+  if (serverName !== undefined && serverName !== null && serverName !== "") return serverName;
+  return tops?.options?.find((option) => option.code === code)?.name ?? TOP_FALLBACK_LABEL;
 }
 
-/** The TOPs the seller may pick, default first. Empty when there is nothing to choose (fewer than two eligible TOPs). */
+/** Every enabled operation, by name. Empty when the configuration carries no names yet. */
 export function topOptions(tops: SalesConfiguration["orderTops"]): TopOption[] {
-  if (tops.eligibleTopCodes.length < 2) return [];
-  const rank = (code: number) => (code === tops.defaultTopCode ? 0 : code === tops.quotationTopCode ? 1 : 2);
-  return [...tops.eligibleTopCodes].sort((a, b) => rank(a) - rank(b) || a - b).map((code) => ({ code, label: topLabel(code, tops) }));
+  return (tops.options ?? []).map((option) => ({ code: option.code, label: option.name }));
+}
+
+/** The operation a new sale starts with: the quotation the server pre-selects, else the default order operation. */
+export function newDocumentTop(tops: SalesConfiguration["orderTops"]): number | null {
+  return tops.newDocumentTopCode ?? tops.defaultTopCode;
 }
 
 /** True when `topCode` is the installation's quotation TOP. */
@@ -54,6 +59,35 @@ export interface DuplicateFailure {
   readonly title: string;
   readonly message: string;
   readonly skipped: readonly string[];
+}
+
+/** User-facing text for a failed "Transformar em pedido" (400/409 reasons of the convert endpoint, network, session). */
+export function describeConvertFailure(error: unknown): DuplicateFailure {
+  const title = "Não foi possível transformar em pedido";
+  if (error instanceof ApiRequestError) {
+    if (error.isNetwork) return { title, message: "Sem conexão com o servidor. Conecte-se e tente novamente.", skipped: [] };
+    const reason = error.reason ?? error.code;
+    if (error.status === 400) return { title, message: "Esta operação não pode ser usada para transformar o orçamento em pedido.", skipped: [] };
+    if (error.status === 409) {
+      switch (reason) {
+        case "not_a_quotation":
+          return { title, message: "Este documento já é um pedido.", skipped: [] };
+        case "version_conflict":
+          return { title, message: "Este orçamento foi alterado em outro lugar. Atualize e tente novamente.", skipped: [] };
+        case "dataset_mismatch":
+          return { title, message: "Os dados do servidor mudaram. Atualize o aplicativo e tente novamente.", skipped: [] };
+        case "delivery_in_progress":
+          return { title, message: "O envio ao Sankhya está em andamento. Tente novamente em instantes.", skipped: [] };
+        case "not_editable_in_erp":
+          return { title, message: "Este orçamento não pode mais ser alterado no Sankhya.", skipped: [] };
+        case "erp_submission_disabled":
+          return { title, message: "O envio ao Sankhya está desativado no momento.", skipped: [] };
+      }
+    }
+    if (error.status === 404) return { title, message: "Este orçamento não está mais disponível.", skipped: [] };
+    if (error.status === 403) return { title, message: "Seu perfil não tem permissão para esta operação.", skipped: [] };
+  }
+  return { title, message: "Tente novamente em instantes.", skipped: [] };
 }
 
 /** User-facing text for a failed "Duplicar como pedido" (409 reasons of D-B, dataset change, network, session). */

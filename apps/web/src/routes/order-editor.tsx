@@ -19,7 +19,9 @@ import {
   Money,
   PageHeader,
   SearchSelect,
-  Select,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   SkeletonLines,
   StatusBadge,
   Table,
@@ -111,12 +113,26 @@ const CART_VIEW_ID = "order-view-cart";
 
 type ItemsView = "produtos" | "carrinho";
 
-/** Seller-facing name of an order TOP: the configured default is the order, the quotation TOP is the quotation (D-A, D-B). */
-function topLabel(code: number, tops: { defaultTopCode: number | null; quotationTopCode: number | null } | undefined): string {
-  if (code === tops?.quotationTopCode) return `Orçamento (TOP ${code})`;
-  if (code === tops?.defaultTopCode) return `Pedido (TOP ${code})`;
-  return `TOP ${code}`;
+/** Operation types the seller may pick: the name Sankhya gives each one, exactly as the server sent it (never the code). */
+function topSelectOptions(
+  tops: { options?: readonly { code: number; name: string }[] } | undefined,
+  current: { topCode?: number | null; topName?: string | null } | null,
+): { value: string; label: string }[] {
+  const listed = (tops?.options ?? []).map((option) => ({ value: String(option.code), label: option.name }));
+  if (current?.topCode != null && current.topName && !listed.some((option) => option.value === String(current.topCode))) {
+    return [{ value: String(current.topCode), label: current.topName }, ...listed];
+  }
+  return listed;
 }
+
+const FREIGHT_OPTIONS: readonly { value: FreightType; label: string }[] = [
+  { value: "CIF", label: "CIF" },
+  { value: "FOB", label: "FOB" },
+  { value: "SEM_FRETE", label: "Sem frete" },
+];
+
+/** Same rule as the other fields: a long list gets the search box, a short one stays a plain list in the same field. */
+const SEARCH_FROM_OPTIONS = 7;
 
 function newUuid(): string {
   return globalThis.crypto.randomUUID();
@@ -327,7 +343,8 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   }, [searchFocusRequest]);
 
   const orderTops = config.data?.sales.orderTops;
-  const orderTopCode = topChoice ?? orderTops?.defaultTopCode ?? null;
+  // Every new document starts on the quotation; the last choice is never remembered for this field.
+  const orderTopCode = topChoice ?? orderTops?.newDocumentTopCode ?? orderTops?.defaultTopCode ?? null;
   // J3: the header TOP decides whether this is an order or a quote, and the texts follow.
   const docKind = documentKindOf(orderTopCode, { quoteTopCodes: orderTops?.quoteTopCodes, quotationTopCode: orderTops?.quotationTopCode });
   const vocab = documentVocabulary(docKind, order ? (order.erpNumber ?? null) : null);
@@ -505,16 +522,31 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
     },
   });
 
+  const [convertOpen, setConvertOpen] = useState(false);
   const convert = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (topCode: number) => {
       if (!order) throw new Error("O orçamento precisa estar salvo antes da conversão.");
-      return convertQuote(api, order.id);
+      return convertQuote(api, order.id, { clientRequestId: newUuid(), expectedVersion: order.version, expectedDataset: requireDataset(loadedDataset), topCode });
     },
     onSuccess: async (converted) => {
       queryClient.setQueryData(queryKeys.order(converted.id), converted);
       await queryClient.invalidateQueries({ queryKey: queryKeys.ordersAll });
       await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
-      toast({ title: "Orçamento convertido em pedido", description: orderReference(converted, "order"), tone: "success" });
+      toast({ title: "Orçamento transformado em pedido", description: orderReference(converted, "order"), tone: "success" });
+    },
+    onError: (error) => {
+      const code = error instanceof ApiRequestError ? error.code : undefined;
+      const text: Record<string, string> = {
+        not_a_quotation: "Este documento já é um pedido. Recarregue a página.",
+        version_conflict: "O orçamento foi alterado em outro lugar. Recarregue para ver a versão atual.",
+        delivery_in_progress: "O envio ao Sankhya está em andamento. Aguarde terminar e tente de novo.",
+        not_editable_in_erp: "Este orçamento não pode mais ser alterado no Sankhya.",
+        erp_submission_disabled: SUBMIT_DISABLED_MESSAGE,
+        validation_failed: "Este tipo de operação não está disponível para transformar. Escolha outro.",
+      };
+      const description = (code && text[code]) || describeApiError(error, "Não foi possível transformar em pedido").description;
+      if (code === "version_conflict" || code === "not_a_quotation" || code === "not_editable_in_erp" || code === "dataset_mismatch") reload();
+      toast({ title: "Não foi possível transformar em pedido", description, tone: "danger" });
     },
   });
 
@@ -782,7 +814,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   // Return types (`sellable: false`, e.g. 23/24) are never offered (D-B); absent = sellable.
   const negotiationTypes = (config.data?.sales.negotiationTypes ?? []).filter((type) => type.sellable !== false);
   const isQuotation = order !== null && orderTops?.quotationTopCode != null && order.topCode === orderTops.quotationTopCode;
-  const topOptions = orderTops?.eligibleTopCodes ?? [];
+  const topOptions = topSelectOptions(orderTops, order);
   const carrierItems = carriers.data?.items ?? [];
   const carrierUnlisted = carrierChoice !== null && !carrierItems.some((carrier) => carrier.code === carrierChoice);
   const submitFailure = sendFailure;
@@ -814,10 +846,33 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
           order ? (
             <>
               <PrintOrderButton orderId={order.id} order={order} label={orderReference(order, docKind)} disabled={dirty || order.items.length === 0} />
-              {isQuotation && order.erpNumber == null && !readOnly && orderTops?.defaultTopCode != null ? (
-                <Button type="button" variant="secondary" loading={convert.isPending} disabled={dirty || convert.isPending} onClick={() => convert.mutate()}>
-                  Converter em pedido
-                </Button>
+              {order.canConvert === true && (order.convertTargets?.length ?? 0) > 0 ? (
+                <Popover open={convertOpen} onOpenChange={setConvertOpen}>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="secondary" loading={convert.isPending} disabled={dirty || convert.isPending} aria-haspopup="listbox">
+                      Transformar em pedido
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" sideOffset={4} className="w-72 rounded-md border border-line-strong p-2">
+                    <div role="listbox" aria-label="Tipo de operação do pedido" className="flex flex-col">
+                      {(order.convertTargets ?? []).map((target) => (
+                        <button
+                          key={target.code}
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          className="flex h-11 items-center rounded-sm px-2.5 text-left text-sm hover:bg-accent-weak focus-visible:bg-accent-weak"
+                          onClick={() => {
+                            setConvertOpen(false);
+                            convert.mutate(target.code);
+                          }}
+                        >
+                          <span className="min-w-0 flex-1 truncate">{target.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
               ) : null}
               {order.canEdit === true && !editing ? (
                 <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
@@ -904,31 +959,15 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
             </FormField>
             {topOptions.length > 0 ? (
               <FormField label="Tipo de operação" required id="order-top" error={headerError("missing_top")}>
-                {topOptions.length > 6 ? (
-                  <SearchSelect
-                    disabled={readOnly}
-                    rememberKey="top"
-                    placeholder="Escolher tipo de operação"
-                    searchLabel="Pesquisar tipo de operação"
-                    options={topOptions.map((code) => ({ value: String(code), label: topLabel(code, orderTops) }))}
-                    value={orderTopCode === null ? null : String(orderTopCode)}
-                    onValueChange={(next) => setTopChoice(Number(next))}
-                  />
-                ) : (
-                  <Select
-                    size="md"
-                    disabled={readOnly}
-                    value={orderTopCode ?? ""}
-                    onChange={(event) => setTopChoice(event.target.value === "" ? undefined : Number(event.target.value))}
-                  >
-                    {orderTopCode === null || !topOptions.includes(orderTopCode) ? <option value="">Padrão da instalação</option> : null}
-                    {topOptions.map((code) => (
-                      <option key={code} value={code}>
-                        {topLabel(code, orderTops)}
-                      </option>
-                    ))}
-                  </Select>
-                )}
+                <SearchSelect
+                  disabled={readOnly}
+                  searchable={topOptions.length >= SEARCH_FROM_OPTIONS}
+                  placeholder="Escolher tipo de operação"
+                  searchLabel="Pesquisar tipo de operação"
+                  options={topOptions}
+                  value={orderTopCode === null ? null : String(orderTopCode)}
+                  onValueChange={(next) => setTopChoice(Number(next))}
+                />
               </FormField>
             ) : null}
             <FormField
@@ -949,17 +988,15 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               />
             </FormField>
             <FormField label="Frete" required id="order-freight" error={headerError("missing_freight_type")}>
-              <Select
-                size="md"
+              <SearchSelect
                 disabled={readOnly}
-                value={freightType ?? ""}
-                onChange={(event) => setFreightChoice(event.target.value === "" ? null : (event.target.value as FreightType))}
-              >
-                <option value="">Selecione…</option>
-                <option value="CIF">CIF</option>
-                <option value="FOB">FOB</option>
-                <option value="SEM_FRETE">Sem frete</option>
-              </Select>
+                searchable={false}
+                placeholder="Selecione…"
+                searchLabel="Frete"
+                options={FREIGHT_OPTIONS}
+                value={freightType}
+                onValueChange={(next) => setFreightChoice(next as FreightType)}
+              />
             </FormField>
             <FormField
               label="Transportadora"

@@ -27,6 +27,52 @@ export function isQuotationTopCode(topCode: number | null, sales: SalesConfigura
   return topCode !== null && sales.quotationTopCode !== null && topCode === sales.quotationTopCode;
 }
 
+/** Shown when Sankhya gave no description for a TOP: never the numeric code (owner 2026-11-30). */
+export const TOP_NAME_FALLBACK = 'Tipo de operação';
+
+/** The TOP's description as read from Sankhya (trimmed); null only when the order has no TOP. */
+export function topNameOf(topCode: number | null, sales: SalesConfiguration): string | null {
+  if (topCode === null) return null;
+  const label = sales.topLabels?.find((entry) => entry.code === topCode)?.label.trim();
+  return label === undefined || label === '' ? TOP_NAME_FALLBACK : label;
+}
+
+/** A quote TOP: the quotation TOP or any TOP of the quote group (both from configuration). */
+export function isQuoteTopCode(topCode: number | null, sales: SalesConfiguration): boolean {
+  if (topCode === null) return false;
+  return isQuotationTopCode(topCode, sales) || sales.quoteTopCodes?.includes(topCode) === true;
+}
+
+export interface OrderTopOption {
+  readonly code: number;
+  readonly name: string;
+  readonly isQuote: boolean;
+}
+
+/** Every TOP a document may carry, with its Sankhya name and quote mark, in the configured order. */
+export function orderTopOptions(sales: SalesConfiguration): readonly OrderTopOption[] {
+  return eligibleOrderTopCodesOf(sales).map((code) => ({ code, name: topNameOf(code, sales) ?? TOP_NAME_FALLBACK, isQuote: isQuoteTopCode(code, sales) }));
+}
+
+/** The TOP a new document starts with: the quote when the installation has an eligible one, else the configured default. */
+export function defaultNewDocumentTopCode(sales: SalesConfiguration): number | null {
+  const quotes = orderTopOptions(sales).filter((option) => option.isQuote);
+  const preferred = quotes.find((option) => option.code === sales.quotationTopCode) ?? quotes[0];
+  return preferred === undefined ? sales.orderTopCode : preferred.code;
+}
+
+/** TOPs a quote may be converted into: eligible and not a quote. */
+export function convertTargetTopCodes(sales: SalesConfiguration): readonly number[] {
+  return orderTopOptions(sales)
+    .filter((option) => !option.isQuote)
+    .map((option) => option.code);
+}
+
+/** "Transformar em pedido" is offered for a quote that can still be edited (same rule as Editar) when there is somewhere to go. */
+export function canConvertQuote(facts: { readonly isQuote: boolean; readonly canEdit: boolean; readonly targetCount: number }): boolean {
+  return facts.isQuote && facts.canEdit && facts.targetCount > 0;
+}
+
 /** Negotiation types a draft can use and an API list can show (D-B). */
 export function sellableNegotiationTypes(sales: SalesConfiguration): readonly NegotiationType[] {
   return sales.negotiationTypes.filter((type) => type.sellable !== false);

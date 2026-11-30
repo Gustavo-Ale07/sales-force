@@ -1,5 +1,5 @@
 import { ApiRequestError } from "./api";
-import { describeDuplicateFailure, describeSkippedLines, isQuotationTop, sellableNegotiationTypes, topLabel, topOptions } from "./order-header";
+import { describeConvertFailure, describeDuplicateFailure, describeSkippedLines, isQuotationTop, newDocumentTop, sellableNegotiationTypes, topLabel, topOptions } from "./order-header";
 
 const tops = { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1000, 1001, 1002] };
 
@@ -14,20 +14,36 @@ describe("sellableNegotiationTypes", () => {
   });
 });
 
-describe("TOP options", () => {
-  it("labels the default order TOP, the quotation TOP and any other", () => {
-    expect(topLabel(1001, tops)).toBe("Pedido (TOP 1001)");
-    expect(topLabel(1000, tops)).toBe("Orçamento (TOP 1000)");
-    expect(topLabel(1002, tops)).toBe("TOP 1002");
+describe("operation options", () => {
+  const named = {
+    ...tops,
+    newDocumentTopCode: 1000,
+    options: [
+      { code: 1001, name: "PEDIDO DE VENDA", isQuote: false },
+      { code: 1000, name: "ORÇAMENTO DE VENDA", isQuote: true },
+    ],
+  };
+
+  it("names the operation from the stored options, never the code", () => {
+    expect(topLabel(1001, named)).toBe("PEDIDO DE VENDA");
+    expect(topLabel(1000, named)).toBe("ORÇAMENTO DE VENDA");
+    expect(topLabel(1002, named)).toBe("Tipo de operação");
+    expect(topLabel(1001, tops)).toBe("Tipo de operação");
+    expect(topLabel(1001, null)).toBe("Tipo de operação");
   });
 
-  it("lists the default first, then the quotation, then the rest", () => {
-    expect(topOptions(tops).map((o) => o.code)).toEqual([1001, 1000, 1002]);
+  it("prefers the name the server sent with the order", () => {
+    expect(topLabel(1001, named, "PEDIDO DE VENDA - ZFM")).toBe("PEDIDO DE VENDA - ZFM");
   });
 
-  it("offers no choice when fewer than two TOPs are eligible", () => {
-    expect(topOptions({ ...tops, eligibleTopCodes: [1001] })).toEqual([]);
-    expect(topOptions({ ...tops, eligibleTopCodes: [] })).toEqual([]);
+  it("lists every enabled operation by name, and nothing for a configuration saved before names existed", () => {
+    expect(topOptions(named)).toEqual([{ code: 1001, label: "PEDIDO DE VENDA" }, { code: 1000, label: "ORÇAMENTO DE VENDA" }]);
+    expect(topOptions(tops)).toEqual([]);
+  });
+
+  it("starts a new sale on the quotation the server pre-selects, else the default operation", () => {
+    expect(newDocumentTop(named)).toBe(1000);
+    expect(newDocumentTop(tops)).toBe(1001);
   });
 
   it("recognizes the quotation TOP, never when it is not configured", () => {
@@ -65,6 +81,28 @@ describe("describeDuplicateFailure", () => {
     for (const reason of ["not_a_quotation", "source_cancelled", "order_top_not_configured", "no_usable_lines", "dataset_mismatch"]) {
       expect(JSON.stringify(describeDuplicateFailure(conflict(reason)))).not.toMatch(/ERP/);
     }
+  });
+});
+
+describe("describeConvertFailure", () => {
+  const api = (status: number, reason?: string) => new ApiRequestError({ status, code: "x", message: "x", ...(reason === undefined ? {} : { reason }) });
+
+  it.each([
+    [409, "not_a_quotation", /já é um pedido/],
+    [409, "version_conflict", /alterado em outro lugar/],
+    [409, "dataset_mismatch", /Atualize o aplicativo/],
+    [409, "delivery_in_progress", /em andamento/],
+    [409, "not_editable_in_erp", /não pode mais ser alterado/],
+    [409, "erp_submission_disabled", /desativado/],
+    [400, "validation_failed", /não pode ser usada/],
+    [404, undefined, /não está mais disponível/],
+  ])("explains %s %s", (status, reason, pattern) => {
+    expect(describeConvertFailure(api(status, reason)).message).toMatch(pattern);
+  });
+
+  it("explains network failures and never says TOP or ERP", () => {
+    expect(describeConvertFailure(new ApiRequestError({ status: 0, message: "x" })).message).toMatch(/Sem conexão/);
+    for (const reason of ["not_a_quotation", "erp_submission_disabled", "not_editable_in_erp"]) expect(JSON.stringify(describeConvertFailure(api(409, reason)))).not.toMatch(/TOP|ERP/);
   });
 });
 

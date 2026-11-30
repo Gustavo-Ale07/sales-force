@@ -144,3 +144,60 @@ describe('POST /orders/{id}/edit', () => {
     expect(response.status).toBe(409);
   });
 });
+
+describe('Transformar em pedido a quote already sent (owner 2026-11-30)', () => {
+  async function sentQuote(stage: string): Promise<Json> {
+    const created = await ctx.call('seller1', 'POST', '/orders', body({ notes: null, topCode: 9001 }));
+    expect(created.status).toBe(201);
+    erpSeq += 1;
+    const pool = ctx.database.handle.pool;
+    await pool.query(`UPDATE sales_order SET status = 'sent', erp_number = $2 WHERE id = $1`, [created.body.id, erpSeq]);
+    await pool.query(
+      `INSERT INTO sales_order_erp_stage (order_id, nunota, stage, label, content_hash, updated_at, checked_at) VALUES ($1, $2, $3, 'x', 'h', now(), now())`,
+      [created.body.id, erpSeq, stage],
+    );
+    return (await ctx.call('seller1', 'GET', `/orders/${created.body.id}`)).body;
+  }
+
+  it('offers the conversion, queues one edit_order with the stored lines, and a repeat does not queue a second', async () => {
+    const quote = await sentQuote('quotation');
+    expect(quote.canConvert).toBe(true);
+    expect(quote.convertTargets).toEqual([{ code: 9000, name: expect.any(String) }]);
+    const request = { clientRequestId: randomUUID(), expectedVersion: quote.version, topCode: 9000 };
+    const first = await ctx.call('seller1', 'POST', `/orders/${quote.id}/convert`, request);
+    expect(first.status).toBe(200);
+    expect(first.body.status).toBe('queued');
+    const db = ctx.database.handle.db;
+    const rows = await db.select().from(integrationOutbox).where(and(eq(integrationOutbox.aggregateId, quote.id), eq(integrationOutbox.operation, 'edit_order')));
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows[0]?.payload ?? {})).toContain('9000');
+    const again = await ctx.call('seller1', 'POST', `/orders/${quote.id}/convert`, request);
+    expect(again.status).toBe(200);
+    const after = await db.select().from(integrationOutbox).where(and(eq(integrationOutbox.aggregateId, quote.id), eq(integrationOutbox.operation, 'edit_order')));
+    expect(after).toHaveLength(1);
+  });
+
+  it('refuses a quote the ERP already moved past, and another seller sees nothing', async () => {
+    const moved = await sentQuote('in_invoicing');
+    const refused = await ctx.call('seller1', 'POST', `/orders/${moved.id}/convert`, { clientRequestId: randomUUID(), expectedVersion: moved.version, topCode: 9000 });
+    expect(refused.status).toBe(409);
+    const quote = await sentQuote('quotation');
+    const other = await ctx.call('seller2', 'POST', `/orders/${quote.id}/convert`, { clientRequestId: randomUUID(), expectedVersion: quote.version, topCode: 9000 });
+    expect(other.status).toBe(404);
+  });
+});
+
+describe('orders export (owner 2026-11-30)', () => {
+  it('has the "Tipo de operação" column and never the old TOP header', async () => {
+    await ctx.call('seller1', 'POST', '/orders', body());
+    const response = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/exports/orders?format=csv',
+      headers: { origin: 'http://localhost:5173', cookie: ctx.cookies.manager },
+    });
+    expect(response.statusCode).toBe(200);
+    const header = response.body.split(/\r?\n/)[0] ?? '';
+    expect(header).toContain('Tipo de operação');
+    expect(header).not.toMatch(/\bTOP\b/);
+  });
+});

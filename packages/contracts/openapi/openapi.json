@@ -4601,8 +4601,8 @@
         "tags": [
           "orders"
         ],
-        "summary": "Convert a quote that never reached Sankhya into an order, in place (D-U a)",
-        "description": "The TOP becomes the installation order TOP on the same record (same id, number and lines); the version is bumped and a pending approval is invalidated. 409 not_a_quotation when the document is not a quote, already_in_sankhya when it has a Sankhya number (native conversion is a separate step), order_top_not_configured without an order TOP.",
+        "summary": "Turn a quote (saved or already in Sankhya) into an order under the chosen TOP",
+        "description": "Owner 2026-11-30. `topCode` must be an eligible TOP that is not a quote (400 validation_failed, issue convert_target_not_allowed). A quote that never reached Sankhya takes the TOP in place (same record, lines and number; version bumped; a pending approval is invalidated). A quote already sent follows the Editar path (EDIT-1): the edit is queued (outbox edit_order) with the new TOP, the worker revalidates live, deletes the quote note and recreates it as the order with the same origin; the answer is the order in `queued`. Idempotent per `clientRequestId`. 409 not_a_quotation, version_conflict, dataset_mismatch, delivery_in_progress, not_editable_in_erp, erp_submission_disabled.",
         "parameters": [
           {
             "name": "id",
@@ -4615,6 +4615,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertQuoteRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Orçamento convertido em pedido",
@@ -7964,6 +7974,28 @@
                   "minimum": 0
                 }
               },
+              "topLabels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "skipConfirmationTopCodes": {
                 "type": "array",
                 "items": {
@@ -8342,6 +8374,34 @@
           "automatic",
           "disabled"
         ]
+      },
+      "ConvertQuoteRequest": {
+        "type": "object",
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expectedDataset": {
+            "$ref": "#/components/schemas/DatasetIdentity"
+          },
+          "topCode": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "expectedVersion",
+          "expectedDataset",
+          "topCode"
+        ],
+        "additionalProperties": false
       },
       "CreateCustomerRequest": {
         "type": "object",
@@ -11329,6 +11389,15 @@
               }
             ]
           },
+          "topName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canConvert": {
+            "type": "boolean"
+          },
           "carrierCode": {
             "anyOf": [
               {
@@ -11792,6 +11861,26 @@
           "ipi": {
             "$ref": "#/components/schemas/OrderIpi"
           },
+          "convertTargets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
           "dryRun": {
             "anyOf": [
               {
@@ -12022,6 +12111,41 @@
                       "type": "integer",
                       "minimum": 0
                     }
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "isQuote": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "name",
+                        "isQuote"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "newDocumentTopCode": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -12343,6 +12467,15 @@
                 "type": "null"
               }
             ]
+          },
+          "topName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canConvert": {
+            "type": "boolean"
           },
           "carrierCode": {
             "anyOf": [
@@ -14137,6 +14270,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "topName": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "orderedAt": {

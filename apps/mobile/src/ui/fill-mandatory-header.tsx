@@ -12,15 +12,16 @@ async function press(element: unknown, delayMs = 60) {
  * so a test that walks the wizard picks them before "Próximo". Touches only what is still empty.
  */
 export async function fillMandatoryHeader(): Promise<void> {
-  // The searchable fields show their empty label while nothing is chosen; the sheet lists the options.
-  await screen.findByLabelText("Frete CIF");
+  // The selection fields show their empty label while nothing is chosen; the sheet lists the options.
+  await screen.findByLabelText("Escolher frete");
   if (screen.queryByText("Escolher tipo de negociação") !== null) {
     await press(screen.getByLabelText("Escolher tipo de negociação"));
     await press((await screen.findAllByLabelText(/^Negociação /))[0]);
   }
-  const cif = screen.getByLabelText("Frete CIF");
-  const anyFreight = ["Frete CIF", "Frete FOB", "Frete Sem frete"].some((label) => screen.getByLabelText(label).props.accessibilityState?.selected === true);
-  if (!anyFreight) await press(cif);
+  if (screen.queryByText("Escolher frete") !== null) {
+    await press(screen.getByLabelText("Escolher frete"));
+    await press(await screen.findByLabelText("Frete CIF"));
+  }
   if (screen.queryByText("Escolher transportadora") !== null) {
     await press(await screen.findByLabelText("Escolher transportadora"));
     await press((await screen.findAllByLabelText(/^Transportadora Transportes/))[0]);

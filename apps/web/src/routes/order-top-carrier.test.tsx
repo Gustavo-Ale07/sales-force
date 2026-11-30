@@ -16,7 +16,16 @@ const config: ApiSchema<"OrderEntryConfiguration"> = {
       { code: 24, label: "Troca", sellable: false },
     ],
     defaultNegotiationTypeCode: 2,
-    orderTops: { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1001, 1000] },
+    orderTops: {
+      defaultTopCode: 1001,
+      quotationTopCode: 1000,
+      eligibleTopCodes: [1001, 1000],
+      options: [
+        { code: 1000, name: "ORÇAMENTO DE VENDA", isQuote: true },
+        { code: 1001, name: "PEDIDO DE VENDA", isQuote: false },
+      ],
+      newDocumentTopCode: 1000,
+    },
   },
 };
 const carriers = { items: [{ code: 7, name: "Transportes Alfa" }, { code: 9, name: "Beta Cargas" }] };
@@ -32,12 +41,18 @@ const base = (extra: Handlers = {}): Handlers => ({
 describe("TOP do pedido e transportadora (D-A, D-C)", () => {
   beforeEach(() => window.localStorage.removeItem("sf:last:carrier"));
 
-  it("offers only the eligible TOPs with the default selected, and sellable negotiation types", async () => {
+  it("lists the enabled operations by name with the quotation always preselected (no remembered choice), and sellable negotiation types", async () => {
+    window.localStorage.setItem("sf:last:top", "1001");
     const ctx = renderApp("/pedidos/novo?customer=1001", { handlers: base() });
     const top = await screen.findByLabelText(/Tipo de operação/, undefined, { timeout: 5000 });
-    await waitFor(() => expect(top).toHaveValue("1001"));
-    expect(within(top).getAllByRole("option").map((o) => o.textContent)).toEqual(["Pedido (TOP 1001)", "Orçamento (TOP 1000)"]);
+    await waitFor(() => expect(top).toHaveTextContent("ORÇAMENTO DE VENDA"));
+    expect(screen.queryByText(/TOP/)).not.toBeInTheDocument();
     const { user } = ctx;
+    await user.click(top);
+    const topList = await screen.findByRole("listbox");
+    expect(screen.queryByRole("combobox", { name: "Pesquisar tipo de operação" })).not.toBeInTheDocument();
+    expect(within(topList).getAllByRole("option").map((o) => o.textContent)).toEqual(["ORÇAMENTO DE VENDA", "PEDIDO DE VENDA"]);
+    await user.keyboard("{Escape}");
     const negotiation = screen.getByLabelText(/Tipo de negociação/);
     await waitFor(() => expect(negotiation).toBeEnabled());
     await user.click(negotiation);
@@ -77,14 +92,22 @@ describe("TOP do pedido e transportadora (D-A, D-C)", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  it("keeps the plain select for up to 6 TOPs and switches to the search-select above that", async () => {
+  it("shows the search box only above 6 operations", async () => {
     const many: ApiSchema<"OrderEntryConfiguration"> = {
       ...config,
-      sales: { ...config.sales, orderTops: { defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1001, 1000, 1002, 1003, 1004, 1005, 1006] } },
+      sales: {
+        ...config.sales,
+        orderTops: {
+          ...config.sales.orderTops,
+          options: [1000, 1001, 1002, 1003, 1004, 1005, 1006].map((code) => ({ code, name: `Operação ${code}`, isQuote: code === 1000 })),
+        },
+      },
     };
-    renderApp("/pedidos/novo?customer=1001", { handlers: base({ "GET /order-entry/configuration": { body: many } }) });
+    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: base({ "GET /order-entry/configuration": { body: many } }) });
     const top = await screen.findByLabelText(/Tipo de operação/, undefined, { timeout: 5000 });
-    await waitFor(() => expect(top.tagName).toBe("BUTTON"));
+    await waitFor(() => expect(top).toHaveTextContent("Operação 1000"));
+    await user.click(top);
+    expect(await screen.findByRole("combobox", { name: "Pesquisar tipo de operação" })).toBeInTheDocument();
   });
 
   it("sends topCode and carrierCode (none by default, null) when creating", async () => {
@@ -93,16 +116,14 @@ describe("TOP do pedido e transportadora (D-A, D-C)", () => {
     });
     const carrier = await screen.findByLabelText(/^Transportadora/);
     expect(carrier).toHaveTextContent("Escolher");
-    await user.selectOptions(screen.getByLabelText(/Tipo de operação/), "1000");
+    await pickSearchOption(user, screen.getByLabelText(/Tipo de operação/), "PEDIDO DE VENDA");
     await pickSearchOption(user, carrier, "Beta Cargas");
     await fillOrderHeader(user);
     await user.click(await screen.findByRole("button", { name: "Produtos" }));
     await user.click(await screen.findByRole("button", { name: /^Adicionar .*Balão/ }));
-    // J3: with a quote TOP selected the button says "orçamento".
-    expect(screen.queryByRole("button", { name: "Confirmar pedido" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirmar orçamento" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
     await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
-    expect(callsTo(calls, "POST", "/orders")[0]?.body).toMatchObject({ topCode: 1000, carrierCode: 9 });
+    expect(callsTo(calls, "POST", "/orders")[0]?.body).toMatchObject({ topCode: 1001, carrierCode: 9 });
   });
 
   it("starts with negotiation, freight and carrier empty and blocks the save, marking what is missing", async () => {
@@ -111,11 +132,11 @@ describe("TOP do pedido e transportadora (D-A, D-C)", () => {
     });
     const negotiation = await screen.findByLabelText(/Tipo de negociação/);
     expect(negotiation).toHaveTextContent("Escolher");
-    expect(screen.getByLabelText(/^Frete/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Frete/)).toHaveTextContent("Selecione");
     expect(await screen.findByLabelText(/^Transportadora/)).toHaveTextContent("Escolher");
     await user.click(await screen.findByRole("button", { name: "Produtos" }));
     await user.click(await screen.findByRole("button", { name: /^Adicionar .*Balão/ }));
-    await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar orçamento" }));
     expect((await screen.findAllByText("Obrigatório")).length).toBe(3);
     expect(callsTo(calls, "POST", "/orders")).toHaveLength(0);
   });
@@ -127,10 +148,10 @@ describe("TOP do pedido e transportadora (D-A, D-C)", () => {
     expect(await screen.findByLabelText(/^Transportadora/)).toHaveTextContent("Escolher");
     const negotiation = await screen.findByLabelText(/Tipo de negociação/);
     await pickSearchOption(user, negotiation, "30 dias");
-    await user.selectOptions(screen.getByLabelText(/^Frete/), "CIF");
+    await pickSearchOption(user, screen.getByLabelText(/^Frete/), "CIF");
     await user.click(await screen.findByRole("button", { name: "Produtos" }));
     await user.click(await screen.findByRole("button", { name: /^Adicionar .*Balão/ }));
-    await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar orçamento" }));
     expect(await screen.findAllByText("Obrigatório")).toHaveLength(1);
     expect(callsTo(calls, "POST", "/orders")).toHaveLength(0);
   });
@@ -144,7 +165,7 @@ describe("TOP do pedido e transportadora (D-A, D-C)", () => {
     await fillOrderHeader(user);
     await user.click(await screen.findByRole("button", { name: "Produtos" }));
     await user.click(await screen.findByRole("button", { name: /^Adicionar .*Balão/ }));
-    await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar orçamento" }));
     expect(await screen.findByText("Transportadora inválida ou inativa.")).toBeInTheDocument();
   });
 });

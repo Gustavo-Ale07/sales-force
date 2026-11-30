@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { filterOptions, type SearchOption } from "../data/option-search";
 import { useLastChoice } from "../data/last-choice";
@@ -35,13 +35,17 @@ export interface SearchSelectFieldProps {
   readonly fallbackLabel?: string;
   readonly onSelect: (code: number) => void;
   /** Where the last choice is remembered ("carrier"). */
-  readonly memoryKey: string;
+  readonly memoryKey?: string;
+  /** With this many options or fewer the sheet is a plain list (no search box); more become searchable. */
+  readonly plainUpTo?: number;
   /** Accessibility label of the search box and title of the sheet's search ("Pesquisar transportadora"). */
   readonly searchLabel: string;
   /** Prefix of each row's accessibility label ("Transportadora" gives "Transportadora Fulano"). */
   readonly optionPrefix: string;
   readonly disabled?: boolean;
   readonly missing?: boolean;
+  /** Replaces the field with a caller's control (a button); it receives the function that opens the sheet. */
+  readonly trigger?: (open: () => void) => ReactNode;
 }
 
 const ROW_HEIGHT = control.height + spacing.xs;
@@ -50,13 +54,14 @@ const ROW_HEIGHT = control.height + spacing.xs;
  * Selection field with search: shows only the chosen value (or `emptyLabel`); a tap opens a bottom sheet with the search box on
  * top (focused) and a virtualized list below. The last code the seller chose comes first. One tap on a row chooses and closes.
  */
-export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackLabel, onSelect, memoryKey, searchLabel, optionPrefix, disabled = false, missing = false }: SearchSelectFieldProps) {
+export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackLabel, onSelect, memoryKey, plainUpTo, searchLabel, optionPrefix, disabled = false, missing = false, trigger }: SearchSelectFieldProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [last, remember] = useLastChoice(memoryKey);
+  const [last, remember] = useLastChoice(memoryKey ?? "");
+  const plain = plainUpTo !== undefined && options.length <= plainUpTo;
   const window = useWindowDimensions();
   const insets = useInsets();
-  const shown = useMemo(() => filterOptions(options, query, last), [options, query, last]);
+  const shown = useMemo(() => (plain ? options : filterOptions(options, query, memoryKey === undefined ? null : last)), [plain, options, query, last, memoryKey]);
   const chosen = selectedCode === null ? null : (options.find((option) => option.code === selectedCode)?.label ?? fallbackLabel ?? String(selectedCode));
   const close = () => {
     setOpen(false);
@@ -64,22 +69,26 @@ export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackL
   };
   return (
     <>
-      <Pressable
-        style={[styles.field, missing && styles.fieldMissing]}
-        onPress={() => setOpen(true)}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={emptyLabel}
-        accessibilityValue={chosen === null ? {} : { text: chosen }}
-      >
-        <Text style={[styles.fieldText, chosen === null && styles.fieldEmpty]} numberOfLines={1}>{chosen ?? emptyLabel}</Text>
-        <Text style={styles.chevron}>▾</Text>
-      </Pressable>
+      {trigger !== undefined ? (
+        trigger(() => setOpen(true))
+      ) : (
+        <Pressable
+          style={[styles.field, missing && styles.fieldMissing]}
+          onPress={() => setOpen(true)}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel={emptyLabel}
+          accessibilityValue={chosen === null ? {} : { text: chosen }}
+        >
+          <Text style={[styles.fieldText, chosen === null && styles.fieldEmpty]} numberOfLines={1}>{chosen ?? emptyLabel}</Text>
+          <Text style={styles.chevron}>▾</Text>
+        </Pressable>
+      )}
       <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
         <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <Pressable style={styles.dismiss} onPress={close} accessibilityLabel="Fechar" accessibilityRole="button" />
           <View style={[styles.sheet, { height: Math.round(window.height * 0.7), paddingBottom: spacing.md + insets.bottom }]}>
-            <SearchBox value={query} onChange={setQuery} label={searchLabel} autoFocus />
+            {!plain && <SearchBox value={query} onChange={setQuery} label={searchLabel} autoFocus />}
             <FlatList
               data={shown}
               keyExtractor={(option) => String(option.code)}
@@ -97,7 +106,7 @@ export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackL
                   <Pressable
                     style={[styles.row, on && styles.rowOn]}
                     onPress={() => {
-                      remember(item.code);
+                      if (memoryKey !== undefined) remember(item.code);
                       onSelect(item.code);
                       close();
                     }}

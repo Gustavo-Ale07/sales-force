@@ -92,9 +92,9 @@ export function resolveHeader(order: DeliveryOrder, config: InstallationConfigur
   const companyCode = config.general.defaultCompanyCode ?? null;
   if (companyCode === null) return fail('missing_company', 'general.defaultCompanyCode is not configured.');
   const topCode = order.topCode ?? config.sales.orderTopCode;
-  if (topCode === null) return fail('missing_top', 'The order has no TOP and sales.orderTopCode is not configured.');
+  if (topCode === null) return fail('missing_top', 'The order has no operation type and sales.orderTopCode is not configured.');
   const eligible = config.sales.eligibleOrderTopCodes;
-  if (eligible !== undefined && !eligible.includes(topCode)) return fail('top_not_eligible', 'The order TOP is not in sales.eligibleOrderTopCodes.');
+  if (eligible !== undefined && !eligible.includes(topCode)) return fail('top_not_eligible', 'The order operation type is not in sales.eligibleOrderTopCodes.');
   const stockLocationCode = config.sales.orderStockLocationCode ?? null;
   if (stockLocationCode === null) return fail('missing_stock_location', 'sales.orderStockLocationCode is not configured.');
   return {

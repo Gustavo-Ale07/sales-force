@@ -142,6 +142,7 @@ export function fakeOrders(overrides: Partial<OrderRepository> = {}): OrderRepos
     duplicateAsOrder: async () => {
       throw new Error("unused");
     },
+    convert: async (id: string) => orderDetail({ id, topCode: 1001, topName: "PEDIDO DE VENDA", status: "queued" }),
     listCarriers: async () => [{ code: 7, name: "Transportes Alfa" }],
     ...overrides,
   };

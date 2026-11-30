@@ -127,9 +127,6 @@ describe("NewOrderScreen as a 4-step wizard", () => {
     await pressAndSettle(await screen.findByText("Padaria Central"));
     expect(screen.getByLabelText("Etapa 2 de 4: Negociação")).toBeTruthy();
     // Nothing is preselected: every mandatory field is highlighted and Próximo is off.
-    expect(screen.getByText(/Tipo de negociação.*obrigatório/)).toBeTruthy();
-    expect(screen.getByText(/Frete.*obrigatório/)).toBeTruthy();
-    expect(screen.getByText(/Transportadora.*obrigatório/)).toBeTruthy();
     expect(next().props.accessibilityState.disabled).toBe(true);
     await pressAndSettle(next());
     expect(screen.getByLabelText("Etapa 2 de 4: Negociação")).toBeTruthy();

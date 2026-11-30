@@ -62,7 +62,17 @@ describe('GET /api/v1/order-entry/configuration (getOrderEntryConfiguration)', (
           ],
           orderBehavior: { allowDraftWithoutPrice: false },
           discountAuthorityMode: 'erp',
-          orderTops: { defaultTopCode: 9000, quotationTopCode: 9001, eligibleTopCodes: [9000, 9001], quoteTopCodes: [] },
+          orderTops: {
+            defaultTopCode: 9000,
+            quotationTopCode: 9001,
+            eligibleTopCodes: [9000, 9001],
+            quoteTopCodes: [],
+            options: [
+              { code: 9000, name: 'Tipo de operação', isQuote: false },
+              { code: 9001, name: 'Tipo de operação', isQuote: true },
+            ],
+            newDocumentTopCode: 9001,
+          },
         },
         products: { productWithoutPrice: { orderable: false } },
       });

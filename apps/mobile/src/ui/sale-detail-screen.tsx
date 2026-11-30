@@ -3,7 +3,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import type { DraftRecord } from "@salesforce/mobile-db";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import { lineAmountsOf, previewDraft, type EditorLine } from "../data/order-draft";
-import { describeSkippedLines, isQuotationTop, topLabel } from "../data/order-header";
+import { describeConvertFailure, isQuotationTop, topLabel } from "../data/order-header";
+import { newClientRequestId } from "../lib/uuid";
+import { datasetIdentityOf } from "../offline/reference-source";
+import { SearchSelectField } from "./search-field";
 import type { CustomerRepository, OrderEntryConfiguration, OrderRepository } from "../data/ports";
 import { formatBrl } from "../lib/money";
 import type { LocalOrdersPort } from "../offline/local-orders";
@@ -38,7 +41,7 @@ export interface SaleDetailScreenProps {
   readonly localOrders: LocalOrdersPort;
   readonly connectivity: ConnectivityState;
   /** Online read of the server's order, to show the discount approval state read-only (M-14). Optional: without it the card is simply absent. */
-  readonly orders?: Pick<OrderRepository, "get"> & Partial<Pick<OrderRepository, "getEntryConfiguration" | "listCarriers">>;
+  readonly orders?: Pick<OrderRepository, "get"> & Partial<Pick<OrderRepository, "getEntryConfiguration" | "listCarriers" | "convert">>;
   /** Local customer cache: the registry data (address, phone, e-mail) the PDF prints. Absent = those lines print as a dash. */
   readonly customers?: Pick<CustomerRepository, "cached">;
   /** Share-sheet PDF (PLAC template, from the local data, works offline). Absent = no button. */
@@ -122,7 +125,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
     };
   }, [localOrders, localId, reloads]);
 
-  const [fetched, setFetched] = useState<{ readonly remoteId: string; readonly view: ApprovalView | null; readonly topCode: number | null; readonly canEdit: boolean } | null>(null);
+  const [fetched, setFetched] = useState<{ readonly remoteId: string; readonly view: ApprovalView | null; readonly topCode: number | null; readonly topName: string | null; readonly canEdit: boolean; readonly version: number; readonly convertTargets: readonly { readonly code: number; readonly name: string }[] } | null>(null);
   // The TOPs come from the configuration the device already holds, so the quotation label works offline.
   const [tops, setTops] = useState<OrderEntryConfiguration["sales"]["orderTops"] | null>(null);
   const [negotiationTypes, setNegotiationTypes] = useState<OrderEntryConfiguration["sales"]["negotiationTypes"] | null>(null);
@@ -142,6 +145,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
     };
   }, [orders]);
   const [duplicating, setDuplicating] = useState(false);
+  const convertRequest = useRef<{ key: string; id: string } | null>(null);
   const remoteId = loaded?.draft.remoteId ?? null;
   useEffect(() => {
     if (orders === undefined || remoteId === null || offline) return;
@@ -152,7 +156,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
         ? Promise.resolve("force")
         : orders.getEntryConfiguration().then((config) => config.sales.discountAuthorityMode, () => "force" as const);
     Promise.all([orders.get(remoteId), mode])
-      .then(([order, authority]) => current && setFetched({ remoteId, view: approvalViewOf(order, authority), topCode: order.topCode, canEdit: order.canEdit === true }))
+      .then(([order, authority]) => current && setFetched({ remoteId, view: approvalViewOf(order, authority), topCode: order.topCode, topName: order.topName ?? null, canEdit: order.canEdit === true, version: order.version, convertTargets: order.canConvert === true ? (order.convertTargets ?? []) : [] }))
       // The state is a courtesy read: when it fails the card is just absent, the local view is unaffected.
       .catch(() => undefined);
     return () => {
@@ -164,6 +168,9 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   const canEdit = fetched !== null && fetched.remoteId === remoteId && fetched.canEdit;
   // The server's TOP wins when it was read just now; otherwise what this device stored.
   const effectiveTop = fetched !== null && fetched.remoteId === remoteId && !offline ? fetched.topCode : (loaded?.draft.topCode ?? null);
+  const effectiveTopName = fetched !== null && fetched.remoteId === remoteId && !offline && fetched.topCode === effectiveTop ? fetched.topName : null;
+  // Only the server says an order can be turned into a sale (`canConvert`); the last read keeps the button while offline, where the action says "Sem conexão".
+  const convertTargets = fetched !== null && fetched.remoteId === remoteId ? fetched.convertTargets : [];
 
   const act = useCallback(
     async (work: () => Promise<void>, failure = "Tente novamente quando houver conexão.") => {
@@ -272,29 +279,43 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
 
   const negotiationLabel = negotiationTypes?.find((type) => type.code === draft.negotiationTypeCode)?.label;
   const release = releaseViewOf(draft.serverSnapshot);
-  const canDuplicateAsOrder = draft.status === "synced" && draft.remoteId !== null && tops !== null && isQuotationTop(effectiveTop, tops);
+  const canConvert = draft.remoteId !== null && convertTargets.length > 0 && orders?.convert !== undefined;
 
-  async function duplicateAsOrder() {
-    if (duplicating) return;
+  function askConvert(open: () => void) {
+    if (offline) {
+      modal.show({ variant: "error", title: "Sem conexão", message: "Conecte-se à internet para transformar o orçamento em pedido." });
+      return;
+    }
+    open();
+  }
+
+  async function convertQuote(topCode: number) {
+    if (duplicating || orders?.convert === undefined || draft.remoteId === null || fetched === null) return;
     setDuplicating(true);
-    const result = await localOrders.duplicateAsOrder(draft.localId);
-    setDuplicating(false);
-    if (!result.ok) {
-      const { failure } = result;
-      modal.show({ variant: "error", title: failure.title, message: [failure.message, ...failure.skipped].join("\n") });
-      return;
+    try {
+      let expectedDataset = draft.dataset === null ? null : { environment: draft.dataset.environment, datasetId: draft.dataset.datasetId };
+      if (orders.getEntryConfiguration !== undefined) {
+        const current = datasetIdentityOf(await orders.getEntryConfiguration().catch(() => null));
+        if (current !== null) expectedDataset = { environment: current.environment, datasetId: current.datasetId };
+      }
+      if (expectedDataset === null) {
+        modal.show({ variant: "error", title: "Não foi possível transformar em pedido", message: "Os dados do servidor mudaram. Atualize o aplicativo e tente novamente." });
+        return;
+      }
+      const key = `${draft.remoteId}:${fetched.version}:${topCode}`;
+      if (convertRequest.current?.key !== key) convertRequest.current = { key, id: newClientRequestId() };
+      await orders.convert(draft.remoteId, { clientRequestId: convertRequest.current.id, expectedVersion: fetched.version, expectedDataset, topCode });
+      convertRequest.current = null;
+      onChanged();
+      setReloads((n) => n + 1);
+    } catch (error) {
+      const failure = describeConvertFailure(error);
+      const status = (error as { status?: number }).status;
+      if (typeof status === "number" && status >= 400 && status < 500 && status !== 429) convertRequest.current = null;
+      modal.show({ variant: "error", title: failure.title, message: failure.message });
+    } finally {
+      setDuplicating(false);
     }
-    onChanged();
-    if (result.skippedLines.length > 0) {
-      modal.show({
-        variant: "info",
-        title: "Pedido criado com itens a menos",
-        message: `Estes itens do orçamento não foram copiados:\n${describeSkippedLines(result.skippedLines).join("\n")}`,
-        buttons: [{ label: "Abrir pedido", role: "primary", onPress: () => onContinue(result.localId) }],
-      });
-      return;
-    }
-    onContinue(result.localId);
   }
 
   function editSent() {
@@ -355,7 +376,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
           <Text style={styles.meta}>{`Última alteração ${formatDateTime(draft.updatedAt)}`}</Text>
           {effectiveTop !== null && (
             <Text style={styles.meta} accessibilityLabel="Operação do pedido">
-              {`Operação: ${tops === null ? `TOP ${effectiveTop}` : topLabel(effectiveTop, tops)}`}
+              {`Operação: ${topLabel(effectiveTop, tops, effectiveTopName)}`}
             </Text>
           )}
           {draft.negotiationTypeCode !== null && <Text style={styles.meta}>{negotiationLabel === undefined ? `Negociação (código): ${draft.negotiationTypeCode}` : `Negociação: ${negotiationLabel}`}</Text>}
@@ -485,20 +506,28 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
               <Text style={styles.secondaryText}>{sharing ? "Gerando PDF..." : "Compartilhar PDF"}</Text>
             </Pressable>
           )}
-          {canDuplicateAsOrder && (
-            <>
-              <Pressable
-                style={[styles.primary, (offline || duplicating) && styles.off]}
-                disabled={offline || duplicating}
-                onPress={() => void duplicateAsOrder()}
-                accessibilityRole="button"
-                accessibilityLabel="Duplicar como pedido"
-                accessibilityState={{ disabled: offline || duplicating, busy: duplicating }}
-              >
-                <Text style={styles.primaryText}>{duplicating ? "Duplicando..." : "Duplicar como pedido"}</Text>
-              </Pressable>
-              {offline && <Text style={styles.meta}>Conecte-se à internet para duplicar o orçamento como pedido.</Text>}
-            </>
+          {canConvert && (
+            <SearchSelectField
+              emptyLabel="Transformar em pedido"
+              options={convertTargets.map((target) => ({ code: target.code, label: target.name }))}
+              selectedCode={null}
+              onSelect={(code) => void convertQuote(code)}
+              plainUpTo={6}
+              searchLabel="Pesquisar tipo de operação"
+              optionPrefix="Operação"
+              trigger={(open) => (
+                <Pressable
+                  style={[styles.primary, duplicating && styles.off]}
+                  disabled={duplicating}
+                  onPress={() => askConvert(open)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Transformar em pedido"
+                  accessibilityState={{ disabled: duplicating, busy: duplicating }}
+                >
+                  <Text style={styles.primaryText}>{duplicating ? "Transformando..." : "Transformar em pedido"}</Text>
+                </Pressable>
+              )}
+            />
           )}
           {actions.duplicate && (
             <Pressable style={styles.secondary} onPress={() => onDuplicate(draft.localId)} accessibilityRole="button" accessibilityLabel="Duplicar pedido">

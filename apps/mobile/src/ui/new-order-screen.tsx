@@ -31,7 +31,7 @@ import { useAppModal } from "./app-modal";
 import { useErrorPopup } from "./use-error-popup";
 import { OrderHeaderOptions } from "./order-header-options";
 import { NOTES_MAX, NotesField, SummaryBlock, SummaryRow, WIZARD_STEPS, WizardFooter, WizardProgress, type WizardStep } from "./order-wizard-parts";
-import { isQuotationTop, topLabel } from "../data/order-header";
+import { isQuotationTop, newDocumentTop, topLabel } from "../data/order-header";
 import { describeListPrice } from "../lib/money";
 import { colors, control, radius, spacing } from "../theme";
 import { Icon } from "./icons";
@@ -473,7 +473,8 @@ export function NewOrderScreen({
   }, [wantQuotation, config]);
 
   const savedTopCode = localDraft?.topCode ?? editingOrder?.topCode ?? null;
-  const topCode = choice.top !== undefined ? choice.top : savedTopCode;
+  // Every new sale starts on the quotation the server pre-selects, whatever the seller chose last time.
+  const topCode = choice.top !== undefined ? choice.top : (savedTopCode ?? (config.status === "ready" ? newDocumentTop(config.value.sales.orderTops) : null));
   const savedNegotiation =
     localDraft !== null
       ? localDraft.negotiationTypeCode
@@ -1431,7 +1432,7 @@ export function NewOrderScreen({
         </SummaryBlock>
 
         <SummaryBlock title="Negociação" editLabel="Editar negociação" onEdit={() => goToStep("negotiation")}>
-          {sales !== null && effectiveTop !== null && <SummaryRow label="Operação" value={topLabel(effectiveTop, sales.orderTops)} />}
+          {sales !== null && effectiveTop !== null && <SummaryRow label="Operação" value={topLabel(effectiveTop, sales.orderTops, editingOrder !== null && editingOrder.topCode === effectiveTop ? editingOrder.topName : undefined)} />}
           <SummaryRow label="Negociação" value={negotiationName ?? "Não informada"} />
           <SummaryRow label="Frete" value={freightLabel ?? "Não informado"} />
           <SummaryRow label="Transportadora" value={carrierName ?? "Não informada"} />

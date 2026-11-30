@@ -27,6 +27,7 @@ const item = (overrides: Partial<Item> = {}): Item => ({
   sellerName: "VERA VENDEDORA",
   estimatedTotal: "250.00",
   topCode: 1010,
+  topName: "PEDIDO DE VENDA - ZFM",
   orderedAt: "2026-11-20T13:00:00.000Z",
   waitingSince: "2026-11-20T13:00:00.000Z",
   waitingSinceSource: "order_time",
@@ -99,11 +100,11 @@ describe("Aguardando liberação: states", () => {
     expect(screen.queryByText("5001")).toBeNull();
   });
 
-  it("renders the row data: value, TOP, waiting time, formatted dates", async () => {
+  it("renders the row data: value, operation name, waiting time, formatted dates", async () => {
     renderApp("/aguardando-liberacao", { handlers: base() });
     expect(await screen.findByText("5001")).toBeInTheDocument();
     expect(screen.getByText("2 h 15 min")).toBeInTheDocument();
-    expect(screen.getByText("1010")).toBeInTheDocument();
+    expect(screen.getByText("PEDIDO DE VENDA - ZFM")).toBeInTheDocument();
     expect(screen.getByText(/250,00/)).toBeInTheDocument();
     expect(screen.getByText(/20\/11\/2026/)).toBeInTheDocument();
     expect(screen.getByTestId("release-queue-checked-at")).toHaveTextContent("atualizado em 23/11/2026");

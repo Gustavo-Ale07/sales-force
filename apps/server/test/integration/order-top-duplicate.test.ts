@@ -27,6 +27,7 @@ const configuration: InstallationConfiguration = {
     orderTopCode: 1001,
     quotationTopCode: 1000,
     eligibleOrderTopCodes: [1001, 1000],
+    topLabels: [{ code: 1001, label: 'Pedido de venda' }, { code: 1000, label: 'Orçamento' }],
     defaultNegotiationTypeCode: null,
     negotiationTypes: [
       { code: 2, label: 'A VISTA' },
@@ -183,7 +184,14 @@ describe('negotiation types are only the sellable ones', () => {
   it('order-entry configuration and summary list no return type', async () => {
     const entry = await app.call('seller1', 'GET', '/order-entry/configuration');
     expect(entry.body.sales.negotiationTypes.map((t: Json) => t.code)).toEqual([2, 3]);
-    expect(entry.body.sales.orderTops).toEqual({ defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1001, 1000], quoteTopCodes: [] });
+    expect(entry.body.sales.orderTops).toEqual({ defaultTopCode: 1001, quotationTopCode: 1000, eligibleTopCodes: [1001, 1000],
+      quoteTopCodes: [],
+      options: [
+        { code: 1001, name: 'Pedido de venda', isQuote: false },
+        { code: 1000, name: 'Orçamento', isQuote: true },
+      ],
+      newDocumentTopCode: 1000,
+    });
     const summary = await app.call('admin', 'GET', '/configuration');
     expect(summary.body.configuration.sales.negotiationTypes.map((t: Json) => t.code)).toEqual([2, 3]);
   });
@@ -260,37 +268,75 @@ describe('order carrier (D-C)', () => {
   });
 });
 
-describe('D-U (a): convert a not-yet-sent quote in place', () => {
-  const convert = (id: string, who: 'seller1' | 'seller2' | 'manager' = 'seller1') => app.call(who, 'POST', `/orders/${id}/convert`);
+describe('Transformar em pedido (owner 2026-11-30): the caller chooses the target TOP', () => {
+  const convert = (id: string, extra: Record<string, unknown>, who: 'seller1' | 'seller2' | 'manager' = 'seller1') =>
+    app.call(who, 'POST', `/orders/${id}/convert`, { clientRequestId: randomUUID(), ...extra });
 
-  it('changes the TOP to the order TOP on the same record, bumps the version and audits it', async () => {
+  it('exposes canConvert, the target TOPs with names and topName on the detail; the list has canConvert and topName', async () => {
+    const quotation = await create({ topCode: 1000 });
+    const detail = OrderDetailSchema.parse((await app.call('seller1', 'GET', `/orders/${quotation.body.id}`)).body);
+    expect(detail.canConvert).toBe(true);
+    expect(detail.convertTargets?.map((t) => t.code)).toEqual([1001]);
+    expect(detail.convertTargets?.[0]?.name).not.toMatch(/\d{4}/);
+    expect(detail.topName).not.toMatch(/\d{4}/);
+    const listed = (await app.call('seller1', 'GET', '/orders?pageSize=100')).body.items.find((o: Json) => o.id === quotation.body.id);
+    expect(listed.canConvert).toBe(true);
+    const order = await create({ topCode: 1001 });
+    const orderDetail = (await app.call('seller1', 'GET', `/orders/${order.body.id}`)).body;
+    expect(orderDetail.canConvert).toBe(false);
+    expect(orderDetail.convertTargets).toBeUndefined();
+  });
+
+  it('changes the TOP to the chosen one on the same record, bumps the version and audits it', async () => {
     const quotation = await create({ topCode: 1000 });
     expect(quotation.status).toBe(201);
-    const converted = await convert(quotation.body.id);
+    const converted = await convert(quotation.body.id, { topCode: 1001, expectedVersion: quotation.body.version });
     expect(converted.status).toBe(200);
     const detail = OrderDetailSchema.parse(converted.body);
     expect(detail.id).toBe(quotation.body.id);
     expect(detail.topCode).toBe(1001);
     expect(detail.version).toBe(quotation.body.version + 1);
     expect(detail.items).toHaveLength(2);
+    expect(detail.canConvert).toBe(false);
     const audits = (await app.database.handle.db.select().from(auditLog)).filter((a) => a.action === 'order.converted');
     expect(audits.some((a) => (a.detail as Json).orderId === quotation.body.id)).toBe(true);
   });
 
+  it('a repeat after success answers the order (idempotent)', async () => {
+    const quotation = await create({ topCode: 1000 });
+    const request = { topCode: 1001, expectedVersion: quotation.body.version };
+    expect((await convert(quotation.body.id, request)).status).toBe(200);
+    const again = await convert(quotation.body.id, request);
+    expect(again.status).toBe(200);
+    expect(again.body.version).toBe(quotation.body.version + 1);
+  });
+
+  it('refuses a target that is not an enabled non-quote TOP (400) and a stale version (409)', async () => {
+    const quotation = await create({ topCode: 1000 });
+    const quoteTarget = await convert(quotation.body.id, { topCode: 1000, expectedVersion: quotation.body.version });
+    expect(quoteTarget.status).toBe(400);
+    expect(JSON.stringify(quoteTarget.body)).toContain('convert_target_not_allowed');
+    expect((await convert(quotation.body.id, { topCode: 4242, expectedVersion: quotation.body.version })).status).toBe(400);
+    const stale = await convert(quotation.body.id, { topCode: 1001, expectedVersion: quotation.body.version + 5 });
+    expect(stale.status).toBe(409);
+  });
+
   it('refuses what is not a quote, and a quote outside the caller scope looks missing', async () => {
     const order = await create({ topCode: 1001 });
-    const refused = await convert(order.body.id);
+    const refused = await convert(order.body.id, { topCode: 1001, expectedVersion: order.body.version });
     expect(refused.status).toBe(409);
     expect(JSON.stringify(refused.body)).toContain('not_a_quotation');
     const quotation = await create({ topCode: 1000 });
-    expect((await convert(quotation.body.id, 'seller2')).status).toBe(404);
+    expect((await convert(quotation.body.id, { topCode: 1001, expectedVersion: quotation.body.version }, 'seller2')).status).toBe(404);
   });
 
-  it('refuses a quote that already has a Sankhya number (native conversion is a separate step)', async () => {
+  it('a quote that already has a Sankhya number goes through the edit path and never converts silently', async () => {
     const quotation = await create({ topCode: 1000 });
     await app.database.handle.db.update(salesOrder).set({ erpNumber: 777001 }).where(eq(salesOrder.id, quotation.body.id));
-    const refused = await convert(quotation.body.id);
-    expect(refused.status).toBe(409);
-    expect(JSON.stringify(refused.body)).toContain('already_in_sankhya');
+    const refused = await convert(quotation.body.id, { topCode: 1001, expectedVersion: quotation.body.version });
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(refused.status).toBeLessThan(500);
+    const [stored] = await app.database.handle.db.select().from(salesOrder).where(eq(salesOrder.id, quotation.body.id));
+    expect(stored?.topCode).toBe(1000);
   });
 });

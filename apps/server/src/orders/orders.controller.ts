@@ -98,7 +98,7 @@ export class OrdersController {
     @CurrentUserParam() user: CurrentUser,
     @Contract() contract: RequestContract<typeof routes.convertQuote>,
   ): Promise<OrderDetail> {
-    return this.orders.convertQuote(user, contract.params.id);
+    return this.orders.convertQuote(user, contract.params.id, contract.body);
   }
 
   /** Awaiting approval (200), `discount_blocked` or `erp_submission_disabled` (409): see `OrdersService.submit`. */

@@ -203,6 +203,16 @@ export const OrderListItemSchema = named(
     origin: z.enum(['seller', 'customer_link']).optional(),
     /** TOP the order carries (D-A): the eligible order TOP or the quotation TOP. `null` on drafts saved before it existed. */
     topCode: codeInt().nullable(),
+    /**
+     * Owner 2026-11-30: the screens never show the TOP code, they show this name (ERP operation description read from Sankhya at every
+     * configuration sync; a neutral text when Sankhya gave none). `null` only when `topCode` is `null`. Additive.
+     */
+    topName: z.string().nullable().optional(),
+    /**
+     * Owner 2026-11-30 ("Transformar em pedido"): true when the document is a quote (saved or already sent) that can still be edited
+     * (same rule as `canEdit` for a sent one) and the installation has a non-quote TOP to turn it into. Absent = false. Additive.
+     */
+    canConvert: z.boolean().optional(),
     /** Optional carrier chosen on the order (D-C), or `null`. */
     carrierCode: codeInt().nullable(),
     /** Freight chosen on the order, or `null` while the draft has none (required to send). */
@@ -448,6 +458,8 @@ export const OrderDetailSchema = named(
     totals: OrderTotalsSchema,
     /** Estimated IPI of the order (D-D, additive). */
     ipi: OrderIpiSchema.optional(),
+    /** Owner 2026-11-30: the TOPs "Transformar em pedido" accepts (eligible, not quotes), with their Sankhya names. Present only when `canConvert`. */
+    convertTargets: z.array(z.strictObject({ code: codeInt(), name: z.string() })).optional(),
     /** D-Z: the last simulated (dry-run) delivery of a draft: when and the payload hash. Nothing was sent. */
     dryRun: z.object({ at: IsoTimestampSchema, payloadHash: z.string() }).nullable().optional(),
     /** D-AA: the order created from this quotation ("Duplicar como pedido"). Force-only link; Sankhya has no ERP link for it. */
@@ -559,6 +571,22 @@ export const EditOrderRequestSchema = named(
   }),
 );
 export type EditOrderRequest = z.infer<typeof EditOrderRequestSchema>;
+
+/**
+ * `POST /orders/{id}/convert` (owner 2026-11-30): turn a quote (saved or already sent to Sankhya) into an order under the chosen TOP.
+ * Same lines and negotiation; the server reads them from the stored order, the client sends none. `topCode` must be an eligible TOP
+ * that is not a quote (`OrderDetail.convertTargets`).
+ */
+export const ConvertQuoteRequestSchema = named(
+  'ConvertQuoteRequest',
+  z.strictObject({
+    clientRequestId: UuidSchema,
+    expectedVersion: z.number().int().min(1),
+    expectedDataset: expectedDatasetField,
+    topCode: codeInt(),
+  }),
+);
+export type ConvertQuoteRequest = z.infer<typeof ConvertQuoteRequestSchema>;
 
 /**
  * `POST /customers/{code}/orders/repeat-last`. One `clientRequestId` per user action (it becomes the
