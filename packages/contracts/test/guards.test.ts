@@ -41,6 +41,13 @@ const ALLOWED = [
   { location: '#/components/schemas/UnregisterPushDeviceRequest/properties', key: 'token' },
 ];
 
+// SHARE-1: the link token is a bearer by design: it is the public path parameter of /public/share/* and the one-time answer of createCustomerShareLink. Nothing else may carry it.
+function isShareToken(f: { location: string; key: string }): boolean {
+  if (f.key.startsWith('/public/share/') && f.location === '#/paths') return true;
+  if (f.key === 'token' && f.location.startsWith('#/paths//public/share/')) return true;
+  return f.key === 'token' && f.location === '#/components/schemas/CreateShareLinkResponse/properties';
+}
+
 describe('sensitive-field guard (P-20, P-22)', () => {
   const doc = buildOpenApiDocument();
 
@@ -54,7 +61,7 @@ describe('sensitive-field guard (P-20, P-22)', () => {
   });
 
   it('the generated OpenAPI document has no such key except the login password', () => {
-    expect(findForbiddenKeys(doc)).toEqual(ALLOWED);
+    expect(findForbiddenKeys(doc).filter((f) => !isShareToken(f))).toEqual(ALLOWED);
   });
 
   it('the password exists only in the login request', () => {
@@ -70,7 +77,7 @@ describe('sensitive-field guard (P-20, P-22)', () => {
   it('no registry route or component id carries a forbidden name', () => {
     for (const route of routeList) {
       expect(route.operationId).not.toMatch(FORBIDDEN);
-      expect(route.path).not.toMatch(FORBIDDEN);
+      if (!route.path.startsWith('/public/share/')) expect(route.path).not.toMatch(FORBIDDEN);
     }
     const schemas = (doc['components'] as { schemas: Record<string, unknown> }).schemas;
     for (const id of Object.keys(schemas)) expect(id).not.toMatch(FORBIDDEN);
