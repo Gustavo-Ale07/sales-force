@@ -1038,3 +1038,9 @@ Kept for traceability. The binding text lives in the entry named in "Recorded in
 | V-14 | Real data volumes: portfolio size per representative, prices per customer, item history (R12) | SYNC-3 sizing, spec §13 targets | Phase 1 gate (with S7) |
 | V-15 | Final PostgreSQL major: newest mature version supported cleanly by the selected provider, Drizzle, backup tooling and required extensions (18 preferred, 17 acceptable, 16 floor) | DATA-1 | After V-04, before the Phase 0 skeleton |
 | V-16 | pg-boss compatibility with the selected managed PostgreSQL (connection poolers, direct endpoint availability for the worker, required privileges) | STACK-6, OPS-1 | With provider selection (V-04) |
+
+### 3.24 APPROVED — SHARE-1: enviar para o cliente (owner ruling 2026-11-30)
+
+Representante, gerente e administrador geram link unico para cliente do proprio escopo; o cliente abre `/p/<token>` sem login, ve fotos e preco da propria tabela, monta e envia o pedido. Token de 32 bytes (base64url), so SHA-256 no banco, comparacao em tempo constante; 7 dias; um envio por link; no maximo 10 links ativos por cliente; estados gerado/aberto/respondido/expirado/revogado; gerar exige internet. O servidor refaz preco, vendabilidade, pacote e quantidade; envio idempotente (link marcado como usado e pedido criado na mesma transacao). O pedido nasce como rascunho `origin=customer_link` (selo "Pedido do cliente", sem novo estado na maquina), dono = quem gerou o link, itens sem desconto; segue o fluxo normal ate o Sankhya. Link invalido = resposta neutra unica. Migracao 0067 (expand-only). Seguranca em `security-model.md` §10.2.
+
+**Decisoes do coordenador (a rodada, sem perguntar):** selecao com pesquisa para Transportadora, Tipo de negociacao e TOP > 6 (ultimo escolhido por campo guardado localmente, so o codigo); escopo da Fase 1 por registro unico por lado, sem flags (`phase1-gap.md`); itens em duvida ficam visiveis.

@@ -148,3 +148,17 @@ Esta secao prevalece sobre as tabelas acima onde divergirem (elas sao da auditor
 - Bloqueio de desconto no servidor so audita (decisao: CFG-9).
 - Aparelho: conferir se o wipe de revogacao limpa `offlineMaxDays` e a tabela padrao.
 - Ainda FALTA (sem mudanca): GOL-3 comissoes, e os demais itens nao citados acima.
+
+## Atualizacao 2026-11-30 (SHARE-1, selecao com pesquisa, escopo da Fase 1)
+
+**Enviar para o cliente (SHARE-1, `decisions.md` §3.24)**: link unico por cliente, pagina publica `/p/<token>`, pedido volta como "Pedido do cliente" (rascunho, `origin=customer_link`). Site e app (PAR-1). Compartilhar no app por `Share.share` (OTA, sem modulo nativo).
+
+**Escopo da Fase 1 na interface (site e app)**: um registro unico de itens visiveis, `apps/web/src/lib/phase1.ts` e `apps/mobile/src/phase1.ts` (constantes tipadas, sem flags). Nada foi apagado (codigo, tabelas, migracoes, servidor, contratos); so saiu da vista.
+
+Ocultado no site: Tarefas (menu, Ctrl K, rota `/tarefas`), Configuracoes (rota `/configuracoes` e item de menu), `/aparelhos`, notificacoes de tarefa, cards antigos da Inicio e indicadores da carteira em Clientes, abas "Analise do cliente" e "Engajamento". Inicio ganhou o "Resumo do mes" (meta, realizado, atingido, positivacao, pedidos pendentes e com erro). Rotas removidas redirecionam para o Inicio.
+
+Ocultado no app: icone e painel de Tarefas, tile "Tarefas do dia", secao "Indicadores" da Inicio, notificacoes de tarefa; push de tarefa leva a Inicio. A sincronizacao de tarefas continua rodando, invisivel.
+
+Duvidas deixadas visiveis: Aprovacoes, Limites de desconto, Integracao, aba Financeiro da ficha, Exportar/Importar planilha de clientes, filtros das listas (site); "Neste aparelho", contadores "Carteira" em Clientes, "Acoes rapidas" (app).
+
+**Selecao com pesquisa na negociacao**: Transportadora, Tipo de negociacao e TOP (> 6 opcoes) em campo de selecao com pesquisa (lupa, sem acento/caixa, nome ou codigo, lista virtualizada, ultimo escolhido no topo), site (`SearchSelect` em `packages/ui`) e app (`SearchSelectField`). Frete segue simples (select no site, botoes no app: diferenca visual aceita).

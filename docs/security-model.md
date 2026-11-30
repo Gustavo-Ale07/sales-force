@@ -324,3 +324,9 @@ Changes in these areas require a `security-reviewer` pass before completion:
 - new third-party processors or data sent to them;
 - database network topology (private networking, any allow-listed endpoint fallback), hosting provider selection and backup locations;
 - worker/API secret placement and job payloads that could carry personal or Sankhya data.
+
+### 10.2 Public share surface (SHARE-1)
+
+First unauthenticated surface: `/api/v1/public/share/*` (read link, product image by token, send order) and the SPA page `/p/*`. Authorised by the token alone; exempt from the server-code guard only for `getPublicShareLink`, `getPublicShareProductImage`, `submitPublicShareOrder` (enumeration test proves no other route is exempt). Controls: hash-only storage, constant-time compare, 7-day TTL, single use claimed atomically with the order, throttle per IP and per token (429 without body), neutral 404 for unknown/used/expired/revoked, strict zod bodies (max 64 KiB), server-side repricing, no cookies, `no-store`, `noindex`, `no-referrer`, token masked in API logs and absent from Caddy/nginx access logs and from audit (link id only), image served only for products the link customer can buy.
+
+Accepted risks (SHARE-1): the customer name appears in the "Pedido do cliente" notification body (like other notifications); `/p/*` and `/public/share/*` have no access log at the edge (trade-off for keeping the token out of logs); throttle buckets are shared across clients behind one NAT; 400 (bad token format) vs 404 is distinguishable; a link created by a user later deactivated still works until expiry or revocation; the Caddyfile change was not validated by a local binary (checked at deploy).
