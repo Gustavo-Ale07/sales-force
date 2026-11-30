@@ -88,7 +88,7 @@ async function main(): Promise<void> {
 
     // Actor: a real, active seller account with a seller link (the order is then in its own scope, as for a seller using the site).
     const sellerAccounts = await q<{ id: string; username: string; display_name: string }>(
-      "select id, username, display_name from account where role = 'seller' and status = 'active' order by created_at",
+      "select id, email as username, display_name from account where role = 'seller' and status = 'active' order by created_at",
     );
     let actor: CurrentUser | null = null;
     for (const row of sellerAccounts) {
