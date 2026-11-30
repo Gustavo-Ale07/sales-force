@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import PAPER_PLANE from "../../assets/icons/paper-plane-send.png";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { CustomerSharePort } from "../data/customer-share";
 import type { ShareLinkState, ShareLinkView } from "../data/ports";
 import { colors, control, radius, spacing } from "../theme";
 import { useAppModal } from "./app-modal";
-import { Icon } from "./icons";
 import { useErrorPopup } from "./use-error-popup";
 
 export const SHARE_LABEL = "Enviar para o cliente";
+
+/** Paper plane (monochrome PNG, transparent background, 24/48/72 px) tinted navy; decorative, the button carries the label. */
+export const SHARE_ICON_SIZE = 24;
+function SharePlane() {
+  return <Image source={PAPER_PLANE} style={styles.plane} tintColor={colors.navy} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="share-plane" />;
+}
 
 /** Labels of the link states (SHARE-1); only states, no explanation. */
 export const SHARE_STATE_LABEL: Record<ShareLinkState, string> = {
@@ -76,7 +82,7 @@ export function ShareIconButton({ customerCode, port, connectivity }: { customer
       accessibilityLabel={SHARE_LABEL}
       accessibilityState={{ disabled: busy, busy }}
     >
-      {busy ? <ActivityIndicator color={colors.navy} /> : <Icon name="send" color={colors.navy} />}
+      {busy ? <ActivityIndicator color={colors.navy} /> : <SharePlane />}
     </Pressable>
   );
 }
@@ -93,7 +99,7 @@ export function ShareLabeledButton({ customerCode, port, connectivity }: { custo
       accessibilityLabel={SHARE_LABEL}
       accessibilityState={{ disabled: busy, busy }}
     >
-      {busy ? <ActivityIndicator color={colors.navy} /> : <Icon name="send" color={colors.navy} />}
+      {busy ? <ActivityIndicator color={colors.navy} /> : <SharePlane />}
       <Text style={styles.labeledText}>{SHARE_LABEL}</Text>
     </Pressable>
   );
@@ -170,6 +176,7 @@ export function ShareLinksSection({ customerCode, port, connectivity }: { custom
 
 const styles = StyleSheet.create({
   iconButton: { width: control.height, height: control.height, alignItems: "center", justifyContent: "center" },
+  plane: { width: SHARE_ICON_SIZE, height: SHARE_ICON_SIZE },
   labeled: { minHeight: control.height, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, backgroundColor: colors.surface },
   labeledText: { color: colors.navy, fontWeight: "800", fontSize: 15 },
   disabled: { opacity: 0.5 },

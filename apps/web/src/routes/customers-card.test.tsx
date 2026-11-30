@@ -49,7 +49,12 @@ describe("Clientes: cartão único", () => {
     await screen.findByText("Comercial Alfa Ltda");
     const buttons = screen.getAllByRole("button", { name: "Enviar para o cliente" });
     expect(buttons).toHaveLength(3);
-    expect(buttons[0]?.querySelector('svg[data-icon="paper-plane"]')).not.toBeNull();
+    const svg = buttons[0]?.querySelector('svg[data-icon="paper-plane"]');
+    expect(svg).not.toBeNull();
+    expect(svg?.getAttribute("viewBox")).toBe("0 0 32 32");
+    expect(svg?.getAttribute("fill")).toBe("currentColor");
+    expect(svg?.getAttribute("aria-hidden")).toBe("true");
+    expect(svg?.querySelector("path")?.getAttribute("d")).toMatch(/^M29\.3,2\.6c/);
   });
 
   it("shows the paper plane as a borderless 44 px button", async () => {

@@ -2,6 +2,7 @@ import { StyleSheet } from "react-native";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { CustomerPageRequest, CustomerRepository } from "../data/ports";
 import { customer, networkError, pageOf } from "../test-doubles";
+import { colors } from "../theme";
 import { AppModalProvider } from "./app-modal";
 import { CustomersScreen } from "./customers-screen";
 
@@ -261,7 +262,13 @@ describe("CustomersScreen", () => {
       const customerShare = { shareLink: jest.fn(), list: jest.fn(), revoke: jest.fn() } as never;
       await render(<AppModalProvider><CustomersScreen customers={customers} onUnauthenticated={noop} customerShare={customerShare} /></AppModalProvider>);
       await screen.findByText("Açúcar");
-      expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
+      const plane = screen.getByRole("button", { name: "Enviar para o cliente" });
+      expect(plane).toBeTruthy();
+      expect(StyleSheet.flatten(plane.props.style)).toMatchObject({ width: 44, height: 44 });
+      expect(StyleSheet.flatten(plane.props.style).borderWidth).toBeUndefined();
+      const image = screen.getByTestId("share-plane", { hidden: true });
+      expect(image.props.tintColor).toBe(colors.navy);
+      expect(StyleSheet.flatten(image.props.style)).toMatchObject({ width: 24, height: 24 });
       expect(screen.queryByText("Vendedor: Ana")).toBeNull();
     });
 

@@ -1,7 +1,9 @@
+import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { CustomerSharePort } from "../data/customer-share";
 import { customer, fakeOrders, fakeProducts, pageOf } from "../test-doubles";
 import { withModal } from "../test-render";
+import { colors } from "../theme";
 import { CustomersScreen } from "./customers-screen";
 import { NewOrderScreen } from "./new-order-screen";
 
@@ -48,6 +50,9 @@ describe("Enviar para o cliente in the screens", () => {
     });
     // Choosing the customer moves to the negotiation step (start of the sale), where the button is.
     expect(screen.queryByLabelText("Etapa 2 de 4: Negociação")).toBeTruthy();
+    const image = screen.getByTestId("share-plane", { hidden: true });
+    expect(image.props.tintColor).toBe(colors.navy);
+    expect(StyleSheet.flatten(image.props.style)).toMatchObject({ width: 24, height: 24 });
     await fireEvent.press(screen.getByRole("button", { name: "Enviar para o cliente" }));
     await settle();
     expect(share.shareLink).toHaveBeenCalledWith(10);

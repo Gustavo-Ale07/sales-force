@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 
-export type IconName = "home" | "customers" | "sales" | "catalog" | "profile" | "products" | "cart" | "check" | "close" | "select" | "plus" | "arrow" | "back" | "alert" | "filter" | "cloud" | "search" | "send";
+export type IconName = "home" | "customers" | "sales" | "catalog" | "profile" | "products" | "cart" | "check" | "close" | "select" | "plus" | "arrow" | "back" | "alert" | "filter" | "cloud" | "search";
 
 /** Small line icons drawn with plain views: no icon font or SVG dependency. All fit a 24 x 24 box. */
 export function Icon({ name, color, size = 24 }: { name: IconName; color: string; size?: number }) {
@@ -121,26 +121,6 @@ export function Icon({ name, color, size = 24 }: { name: IconName; color: string
           <View style={[styles.lensHandle, { backgroundColor: color }]} />
         </View>
       );
-    case "send":
-      // Paper plane: one solid triangle pointing to the upper right (a single shape, so it never renders broken).
-      return (
-        <View style={[box, styles.center]} accessibilityElementsHidden>
-          <View style={styles.planeTilt}>
-            <View
-              style={{
-                width: 0,
-                height: 0,
-                borderTopWidth: Math.round(size * 0.36),
-                borderBottomWidth: Math.round(size * 0.36),
-                borderLeftWidth: Math.round(size * 0.8),
-                borderTopColor: "transparent",
-                borderBottomColor: "transparent",
-                borderLeftColor: color,
-              }}
-            />
-          </View>
-        </View>
-      );
     case "cloud":
       return (
         <View style={[box, styles.center]} accessibilityElementsHidden>
@@ -166,7 +146,6 @@ const styles = StyleSheet.create({
   lensRing: { position: "absolute", top: 2, left: 2, width: 15, height: 15, borderRadius: 8 },
   lensHandle: { position: "absolute", bottom: 3, right: 3, width: 8, height: 2, borderRadius: 1, transform: [{ rotate: "45deg" }] },
   plane: { width: 0, height: 0, borderTopWidth: 8, borderBottomWidth: 8, borderLeftWidth: 20, borderTopColor: "transparent", borderBottomColor: "transparent", marginLeft: 2 },
-  planeTilt: { transform: [{ rotate: "-35deg" }], alignItems: "center", justifyContent: "center" },
   planeWing: { width: 0, height: 0, borderTopWidth: 0, borderBottomWidth: 9, borderLeftWidth: 22, borderTopColor: "transparent", borderBottomColor: "transparent" },
   planeKeel: { width: 0, height: 0, borderTopWidth: 5, borderBottomWidth: 0, borderLeftWidth: 11, borderTopColor: "transparent", borderBottomColor: "transparent", marginLeft: 3 },
   planeFold: { position: "absolute", width: 10, height: 2, left: 3, transform: [{ rotate: "-20deg" }] },
