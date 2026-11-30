@@ -75,7 +75,7 @@ export class IamModule {
         { provide: APP_GUARD, useClass: ServerCodeGuard },
         { provide: APP_GUARD, useClass: AccessGuard },
       ],
-      exports: [AuthService, AccountService, PolicyService, AuditService, ServerCodeService],
+      exports: [AuthService, AccountService, PolicyService, AuditService, ServerCodeService, ThrottleRepository],
     };
   }
 }

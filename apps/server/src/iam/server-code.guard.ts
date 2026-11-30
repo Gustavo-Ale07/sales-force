@@ -6,8 +6,17 @@ import { ServerCodeRejection } from '../http/server-code-rejection.js';
 import { throttleAddress } from './client-address.js';
 import { ServerCodeService } from './server-code.service.js';
 
-/** Probes the deploy uses before any client holds a code. Nothing else is exempt. */
-export const SERVER_CODE_EXEMPT_OPERATIONS: ReadonlySet<string> = new Set(['getHealth', 'getReady']);
+/**
+ * Probes the deploy uses before any client holds a code, plus the three public customer-link operations (SHARE-1: the customer
+ * has no server code; they are authorised by the link token alone and throttled per address and token). Nothing else is exempt.
+ */
+export const SERVER_CODE_EXEMPT_OPERATIONS: ReadonlySet<string> = new Set([
+  'getHealth',
+  'getReady',
+  'getPublicShareLink',
+  'getPublicShareProductImage',
+  'submitPublicShareOrder',
+]);
 
 /**
  * Global guard, registered BEFORE the access guard: nothing (login, session renewal, sync, reads) is reached without the right

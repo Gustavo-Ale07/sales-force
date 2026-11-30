@@ -4,6 +4,110 @@
  */
 
 export interface paths {
+    "/customers/{code}/share-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Links of a customer with their state (SHARE-1)
+         * @description Newest first. Never carries the token (only its hash is stored).
+         */
+        get: operations["listCustomerShareLinks"];
+        put?: never;
+        /**
+         * Generate a one-use order link for a customer (SHARE-1)
+         * @description Seller (own portfolio), manager and administrator (team). The token is returned once, never again. 409 conflict at 10 active links for the customer; 404 for a customer outside the scope.
+         */
+        post: operations["createCustomerShareLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share-links/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a link (SHARE-1)
+         * @description Idempotent. A link outside the actor scope is 404.
+         */
+        post: operations["revokeShareLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/share/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public: customer page data by token (SHARE-1)
+         * @description PUBLIC, authorised by the token alone; no cookie, no server code. Unknown, expired, revoked or used links answer the same 404 (same body). 429 has no body. `Cache-Control: no-store`, `X-Robots-Tag: noindex`.
+         */
+        get: operations["getPublicShareLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/share/{token}/products/{code}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public: product image scoped to the token (SHARE-1)
+         * @description PUBLIC. Serves only an image of a product that link customer can buy; anything else (and any bad token) is the same 404. 429 has no body.
+         */
+        get: operations["getPublicShareProductImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/share/{token}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Public: send the customer order (SHARE-1)
+         * @description PUBLIC. One send per link: the link is marked used and the order created in one transaction; repeating the send answers the same 200 without a second order. Price always comes from the server; any invalid item refuses the whole send (400 validation_failed, details.issues path items[n]). Invalid/expired/revoked/unknown token: the same 404. 429 has no body.
+         */
+        post: operations["submitPublicShareOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1779,6 +1883,11 @@ export interface components {
             targetCode: number | null;
             maxPercent: string;
         };
+        CreateShareLinkResponse: {
+            link: components["schemas"]["ShareLinkView"];
+            token: string;
+            path: string;
+        };
         CreateTaskRequest: {
             /** Format: uuid */
             id: string;
@@ -2291,6 +2400,8 @@ export interface components {
             customerName: string;
             sellerCode: number | null;
             status: components["schemas"]["OrderStatus"];
+            /** @enum {string} */
+            origin?: "seller" | "customer_link";
             topCode: number | null;
             carrierCode: number | null;
             freightType: components["schemas"]["FreightType"] | null;
@@ -2465,6 +2576,8 @@ export interface components {
             customerName: string;
             sellerCode: number | null;
             status: components["schemas"]["OrderStatus"];
+            /** @enum {string} */
+            origin?: "seller" | "customer_link";
             topCode: number | null;
             carrierCode: number | null;
             freightType: components["schemas"]["FreightType"] | null;
@@ -2906,6 +3019,41 @@ export interface components {
         SetCustomerRegistrationSellerRequest: {
             sellerCode: number;
         };
+        ShareLinkPage: {
+            customerName: string;
+            sellerName: string;
+            groups: components["schemas"]["ProductGroup"][];
+            items: components["schemas"]["ShareProduct"][];
+            expiresAt: components["schemas"]["IsoTimestamp"];
+        };
+        /** @enum {string} */
+        ShareLinkState: "generated" | "opened" | "answered" | "expired" | "revoked";
+        ShareLinkView: {
+            /** Format: uuid */
+            id: string;
+            customerCode: number;
+            state: components["schemas"]["ShareLinkState"];
+            createdAt: components["schemas"]["IsoTimestamp"];
+            expiresAt: components["schemas"]["IsoTimestamp"];
+            openedAt: components["schemas"]["IsoTimestamp"] | null;
+            usedAt: components["schemas"]["IsoTimestamp"] | null;
+            revokedAt: components["schemas"]["IsoTimestamp"] | null;
+            orderId: string | null;
+        };
+        ShareLinksResponse: {
+            items: components["schemas"]["ShareLinkView"][];
+        };
+        ShareProduct: {
+            code: number;
+            description: string;
+            unit: string;
+            groupCode: number | null;
+            groupName: string | null;
+            quantityStep: string | null;
+            unitPrice: components["schemas"]["DecimalString"];
+            ipi?: components["schemas"]["IpiRef"];
+            hasImage: boolean;
+        };
         SkippedTemplateLine: {
             lineNo: number;
             productCode: number;
@@ -2937,6 +3085,17 @@ export interface components {
         };
         StreetsResponse: {
             items: components["schemas"]["Street"][];
+        };
+        SubmitShareOrderRequest: {
+            items: {
+                productCode: number;
+                quantity: components["schemas"]["DecimalString"];
+            }[];
+            notes?: string;
+        };
+        SubmitShareOrderResponse: {
+            /** @constant */
+            received: true;
         };
         SyncRefresh: {
             /** Format: uuid */
@@ -3082,6 +3241,347 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listCustomerShareLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinksResponse"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createCustomerShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link criado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateShareLinkResponse"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflito de estado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Muitas tentativas */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    revokeShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link revogado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkView"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPublicShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página do cliente */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkPage"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Muitas tentativas */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPublicShareProductImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                code: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Imagem */
+            200: {
+                headers: {
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    /** @description inline */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Muitas tentativas */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Serviço indisponível */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    submitPublicShareOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitShareOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Pedido recebido */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmitShareOrderResponse"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Muitas tentativas */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;

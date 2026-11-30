@@ -115,8 +115,15 @@ export async function createApiApp(options: CreateApiAppOptions): Promise<NestFa
   });
   // Every API response: no MIME sniffing, never cached by browsers or intermediaries. Responses can
   // carry session state or scoped business data, and the error and cookie responses must not be stored.
-  fastify.addHook('onSend', (_request, reply, payload, done) => {
+  fastify.addHook('onSend', (request, reply, payload, done) => {
     void reply.header('x-content-type-options', 'nosniff');
+    // SHARE-1: the only public surface. Never stored or indexed, never leaks the token through Referer, never sets a cookie.
+    if (/\/public\/share\//.test(request.url.split('?')[0] ?? '')) {
+      void reply.header('cache-control', 'no-store');
+      void reply.header('x-robots-tag', 'noindex, nofollow');
+      void reply.header('referrer-policy', 'no-referrer');
+      void reply.removeHeader('set-cookie');
+    }
     // A route may set its own policy (private product images); every other response is never stored.
     if (!reply.hasHeader('cache-control')) void reply.header('cache-control', 'no-store');
     done(null, payload);

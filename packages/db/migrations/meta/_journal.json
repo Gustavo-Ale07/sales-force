@@ -470,6 +470,13 @@
       "when": 1795800644189,
       "tag": "0066_erp_customer_registry",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796036084805,
+      "tag": "0067_customer_share_link",
+      "breakpoints": true
     }
   ]
 }

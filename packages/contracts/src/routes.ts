@@ -89,6 +89,18 @@ import {
   UpdateForceSettingsRequestSchema,
   UpdateSellerDiscountRuleRequestSchema,
 } from './force-config.js';
+import {
+  CreateShareLinkResponseSchema,
+  CustomerShareLinksPathSchema,
+  ShareLinkPageSchema,
+  ShareLinkPathSchema,
+  ShareLinksResponseSchema,
+  ShareLinkViewSchema,
+  ShareProductPathSchema,
+  ShareTokenPathSchema,
+  SubmitShareOrderRequestSchema,
+  SubmitShareOrderResponseSchema,
+} from './customer-share.js';
 import { SessionAppConfigSchema } from './app-config.js';
 import { ErpSubmissionDisabledErrorSchema, type ErrorStatus } from './errors.js';
 import { HealthResponseSchema, ReadyResponseSchema } from './health.js';
@@ -183,6 +195,89 @@ function defineRoute<const R extends RouteDefinition>(route: R): R {
 }
 
 export const routes = {
+  createCustomerShareLink: defineRoute({
+    operationId: 'createCustomerShareLink',
+    method: 'post',
+    path: '/customers/{code}/share-links',
+    tags: ['customer-share'],
+    summary: 'Generate a one-use order link for a customer (SHARE-1)',
+    description:
+      'Seller (own portfolio), manager and administrator (team). The token is returned once, never again. 409 conflict at 10 active links for the customer; 404 for a customer outside the scope.',
+    auth: 'session',
+    request: { params: CustomerShareLinksPathSchema },
+    responses: { 201: { description: 'Link criado', schema: CreateShareLinkResponseSchema } },
+    errors: [400, 401, 403, 404, 409, 429],
+  }),
+  listCustomerShareLinks: defineRoute({
+    operationId: 'listCustomerShareLinks',
+    method: 'get',
+    path: '/customers/{code}/share-links',
+    tags: ['customer-share'],
+    summary: 'Links of a customer with their state (SHARE-1)',
+    description: 'Newest first. Never carries the token (only its hash is stored).',
+    auth: 'session',
+    request: { params: CustomerShareLinksPathSchema },
+    responses: { 200: { description: 'Links', schema: ShareLinksResponseSchema } },
+    errors: [400, 401, 403, 404],
+  }),
+  revokeShareLink: defineRoute({
+    operationId: 'revokeShareLink',
+    method: 'post',
+    path: '/share-links/{id}/revoke',
+    tags: ['customer-share'],
+    summary: 'Revoke a link (SHARE-1)',
+    description: 'Idempotent. A link outside the actor scope is 404.',
+    auth: 'session',
+    request: { params: ShareLinkPathSchema },
+    responses: { 200: { description: 'Link revogado', schema: ShareLinkViewSchema } },
+    errors: [400, 401, 403, 404],
+  }),
+  getPublicShareLink: defineRoute({
+    operationId: 'getPublicShareLink',
+    method: 'get',
+    path: '/public/share/{token}',
+    tags: ['public-share'],
+    summary: 'Public: customer page data by token (SHARE-1)',
+    description:
+      'PUBLIC, authorised by the token alone; no cookie, no server code. Unknown, expired, revoked or used links answer the same 404 (same body). 429 has no body. `Cache-Control: no-store`, `X-Robots-Tag: noindex`.',
+    auth: 'public',
+    request: { params: ShareTokenPathSchema },
+    responses: { 200: { description: 'Página do cliente', schema: ShareLinkPageSchema } },
+    errors: [404, 429],
+  }),
+  getPublicShareProductImage: defineRoute({
+    operationId: 'getPublicShareProductImage',
+    method: 'get',
+    path: '/public/share/{token}/products/{code}/image',
+    tags: ['public-share'],
+    summary: 'Public: product image scoped to the token (SHARE-1)',
+    description:
+      'PUBLIC. Serves only an image of a product that link customer can buy; anything else (and any bad token) is the same 404. 429 has no body.',
+    auth: 'public',
+    request: { params: ShareProductPathSchema },
+    responses: {
+      200: {
+        description: 'Imagem',
+        binary: { contentTypes: ['image/png', 'image/jpeg', 'image/webp'] },
+        headers: { 'Cache-Control': 'no-store', 'Content-Disposition': 'inline' },
+      },
+    },
+    errors: [404, 429, 503],
+  }),
+  submitPublicShareOrder: defineRoute({
+    operationId: 'submitPublicShareOrder',
+    method: 'post',
+    path: '/public/share/{token}/order',
+    tags: ['public-share'],
+    summary: 'Public: send the customer order (SHARE-1)',
+    description:
+      'PUBLIC. One send per link: the link is marked used and the order created in one transaction; repeating the send answers the same 200 without a second order. Price always comes from the server; any invalid item refuses the whole send (400 validation_failed, details.issues path items[n]). Invalid/expired/revoked/unknown token: the same 404. 429 has no body.',
+    auth: 'public',
+    request: { params: ShareTokenPathSchema, body: SubmitShareOrderRequestSchema },
+    maxBodyBytes: 65536,
+    responses: { 200: { description: 'Pedido recebido', schema: SubmitShareOrderResponseSchema } },
+    errors: [400, 404, 429],
+  }),
   getHealth: defineRoute({
     operationId: 'getHealth',
     method: 'get',

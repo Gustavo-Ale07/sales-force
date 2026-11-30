@@ -118,6 +118,10 @@ listCustomerRegistrations: { admin: 'allow', manager: 'allow', seller: 'allow', 
   markNotificationsRead: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   registerPushDevice: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   unregisterPushDevice: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  // SHARE-1: seller (own portfolio), manager and admin (team); technical and operations never. Row scope: customer-share.test.ts.
+  createCustomerShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  listCustomerShareLinks: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  revokeShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
 };
 
 /**

@@ -1,0 +1,120 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { account, customerShareLink, type CustomerShareLinkRow, type Database } from '@salesforce/db';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { DATABASE } from '../platform/tokens.js';
+
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+/** The database or an open transaction. */
+export type ShareExecutor = Database | Transaction;
+
+/** Advisory-lock namespace of the per-customer active-link ceiling ('SH'). */
+const LINK_LOCK_NAMESPACE = 0x5348;
+
+/**
+ * Persistence of `customer_share_link` (SHARE-1). The token is never here: only its SHA-256. Every state change that
+ * must happen once is a conditional UPDATE (`... WHERE used_at IS NULL RETURNING`), so concurrent calls cannot both win.
+ */
+@Injectable()
+export class CustomerShareRepository {
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.db.transaction(work);
+  }
+
+  /**
+   * Inserts a link unless the customer already has `maxActive` active ones (not used, not revoked, not expired). The
+   * count and the insert run under a per-customer advisory lock, so two requests cannot both take the last slot.
+   */
+  async insertWithinLimit(
+    row: typeof customerShareLink.$inferInsert,
+    now: Date,
+    maxActive: number,
+    writeAudit: (tx: Transaction) => Promise<void>,
+  ): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${LINK_LOCK_NAMESPACE}, ${row.customerCode})`);
+      const [counted] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(customerShareLink)
+        .where(
+          and(
+            eq(customerShareLink.customerCode, row.customerCode),
+            isNull(customerShareLink.usedAt),
+            isNull(customerShareLink.revokedAt),
+            gt(customerShareLink.expiresAt, now),
+          ),
+        );
+      if ((counted?.n ?? 0) >= maxActive) return false;
+      await tx.insert(customerShareLink).values(row);
+      await writeAudit(tx);
+      return true;
+    });
+  }
+
+  async listByCustomer(customerCode: number): Promise<CustomerShareLinkRow[]> {
+    return this.db
+      .select()
+      .from(customerShareLink)
+      .where(eq(customerShareLink.customerCode, customerCode))
+      .orderBy(desc(customerShareLink.createdAt), desc(customerShareLink.id))
+      .limit(100);
+  }
+
+  /** The generating seller can still act: the links of a disabled account stop working (same neutral refusal). */
+  async ownerIsActive(accountId: string): Promise<boolean> {
+    const [row] = await this.db.select({ status: account.status }).from(account).where(eq(account.id, accountId)).limit(1);
+    return row?.status === 'active';
+  }
+
+  async findById(id: string): Promise<CustomerShareLinkRow | null> {
+    const [row] = await this.db.select().from(customerShareLink).where(eq(customerShareLink.id, id)).limit(1);
+    return row ?? null;
+  }
+
+  async findByHash(tokenHash: string): Promise<CustomerShareLinkRow | null> {
+    const [row] = await this.db.select().from(customerShareLink).where(eq(customerShareLink.tokenHash, tokenHash)).limit(1);
+    return row ?? null;
+  }
+
+  /** First read of the page: true only for the call that stamped `opened_at`. */
+  async markOpened(id: string, now: Date, executor: ShareExecutor): Promise<boolean> {
+    const rows = await executor
+      .update(customerShareLink)
+      .set({ openedAt: now })
+      .where(and(eq(customerShareLink.id, id), isNull(customerShareLink.openedAt)))
+      .returning({ id: customerShareLink.id });
+    return rows.length > 0;
+  }
+
+  /** The one-use claim: true only for the call that marked the (still valid) link as used. */
+  async claimUse(id: string, now: Date, executor: ShareExecutor): Promise<boolean> {
+    const rows = await executor
+      .update(customerShareLink)
+      .set({ usedAt: now })
+      .where(
+        and(
+          eq(customerShareLink.id, id),
+          isNull(customerShareLink.usedAt),
+          isNull(customerShareLink.revokedAt),
+          gt(customerShareLink.expiresAt, now),
+        ),
+      )
+      .returning({ id: customerShareLink.id });
+    return rows.length > 0;
+  }
+
+  async setOrder(id: string, orderId: string, executor: ShareExecutor): Promise<void> {
+    await executor.update(customerShareLink).set({ orderId }).where(eq(customerShareLink.id, id));
+  }
+
+  /** Revokes an unused, unrevoked link: true only for the call that did it. */
+  async revoke(id: string, now: Date, executor: ShareExecutor): Promise<boolean> {
+    const rows = await executor
+      .update(customerShareLink)
+      .set({ revokedAt: now })
+      .where(and(eq(customerShareLink.id, id), isNull(customerShareLink.usedAt), isNull(customerShareLink.revokedAt)))
+      .returning({ id: customerShareLink.id });
+    return rows.length > 0;
+  }
+}

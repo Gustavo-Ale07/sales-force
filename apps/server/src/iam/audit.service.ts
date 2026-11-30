@@ -128,6 +128,14 @@ export const AUDIT_ACTIONS = {
   importCompleted: 'import.completed',
   /** RF-DSH-6: a spreadsheet export was produced (resource, format and row count; never the content). */
   dataExported: 'data.exported',
+  /** SHARE-1: a seller generated a customer link (link id, customer code and expiry only; never the token). */
+  shareLinkCreated: 'share_link.created',
+  /** SHARE-1: the customer opened the link for the first time (link id only; no address, no personal data). */
+  shareLinkOpened: 'share_link.opened',
+  /** SHARE-1: the customer sent the order (link id, order id and item count only). `actorAccountId` is null (public). */
+  shareLinkOrderReceived: 'share_link.order_received',
+  /** SHARE-1: the seller (or a manager/admin) revoked the link (link id only). */
+  shareLinkRevoked: 'share_link.revoked',
   /** Owner ruling 2026-11-27: the server code was rotated (every session revoked; count only, never the code). `actorAccountId` is null for the operator script. */
   serverCodeRotated: 'config.server_code_rotated',
 } as const;

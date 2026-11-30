@@ -2,6 +2,7 @@
 // nothing sends an order to the ERP in this slice (SNK-4, SNK-5 unresolved).
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   check,
   index,
   boolean,
@@ -47,6 +48,10 @@ export type PriceState = (typeof priceStates)[number];
 export const discountAuthorityStatuses = ['not_evaluated', 'within_authority', 'needs_manager', 'needs_director', 'blocked'] as const;
 export type DiscountAuthorityStatus = (typeof discountAuthorityStatuses)[number];
 
+/** Who built the order: the seller in the Force, or the customer from a shared link (SHARE-1). Stored only in the Force, never sent to Sankhya. */
+export const orderOrigins = ['seller', 'customer_link'] as const;
+export type OrderOrigin = (typeof orderOrigins)[number];
+
 export const salesOrder = pgTable(
   'sales_order',
   {
@@ -82,6 +87,10 @@ export const salesOrder = pgTable(
     discountAboveLimitAccepted: boolean('discount_above_limit_accepted').notNull().default(false),
     expedicao: boolean('expedicao').notNull().default(false),
     notes: text('notes'),
+    /** SHARE-1: `customer_link` = created by the customer from a shared link (a draft owned by the seller who generated it). */
+    origin: text('origin').notNull().default('seller'),
+    /** The link that produced the order (null for a seller order); set only together with `origin = 'customer_link'`. */
+    customerShareLinkId: uuid('customer_share_link_id').references((): AnyPgColumn => customerShareLink.id, { onDelete: 'set null' }),
     /** Estimate from list prices only (sum of priced lines); the ERP computes the final value. */
     estimatedTotal: numeric('estimated_total', { precision: 14, scale: 2 }).notNull().default('0'),
     /** Discount authority routing computed by the server from the stored lines and the saving account's role (DISC-2). */
@@ -127,6 +136,8 @@ export const salesOrder = pgTable(
     check('sales_order_erp_number_chk', sql`${t.erpNumber} is null or (${t.erpNumber} > 0 and ${t.erpNumber} <= 2147483647)`),
     check('sales_order_estimated_total_chk', sql`${t.estimatedTotal} >= 0`),
     check('sales_order_version_chk', sql`${t.version} >= 1`),
+    check('sales_order_origin_chk', sql`${t.origin} in (${inList(orderOrigins)})`),
+    check('sales_order_origin_link_chk', sql`${t.origin} <> 'customer_link' or ${t.customerShareLinkId} is not null`),
     // Idempotent creation. Serves: POST /orders replay lookup.
     uniqueIndex('sales_order_client_request_id_uq').on(t.clientRequestId),
     // Multiple NULLs allowed; a non-null origin id can never be reused (SNK-4).
@@ -371,3 +382,46 @@ export const salesOrderApproval = pgTable(
     index('sales_order_approval_queue_idx').on(t.requestedLevel, t.decision, t.requestedAt),
   ],
 );
+
+/**
+ * "Enviar para o cliente" (SHARE-1): one row per link a seller generated for a customer of the portfolio. Only the SHA-256 (hex)
+ * of the 32-byte token is stored; the token is shown once at creation. A link is answered once (`used_at`, set in the same transaction
+ * that creates the order), expires 7 days after creation and can be revoked. The state shown to the seller is derived from the
+ * timestamps (generated, opened, answered, expired, revoked); nothing here carries personal data of the customer.
+ */
+export const customerShareLink = pgTable(
+  'customer_share_link',
+  {
+    id: uuid('id').primaryKey(),
+    /** SHA-256 of the token, lower-case hex (64 chars). */
+    tokenHash: text('token_hash').notNull(),
+    customerCode: integer('customer_code').notNull(),
+    /** The seller account that generated the link: owner of the order the customer sends. */
+    createdByAccountId: uuid('created_by_account_id')
+      .notNull()
+      .references(() => account.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** First time the customer page was read. */
+    openedAt: timestamp('opened_at', { withTimezone: true }),
+    /** When the customer sent the order (one send per link). */
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    /** The order the customer sent; null until sent (and after that order is deleted). */
+    orderId: uuid('order_id').references(() => salesOrder.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    check('customer_share_link_hash_chk', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    check('customer_share_link_expiry_chk', sql`${t.expiresAt} > ${t.createdAt}`),
+    check('customer_share_link_order_used_chk', sql`${t.orderId} is null or ${t.usedAt} is not null`),
+    // Serves: public lookup by token hash (and guarantees a hash is never reused).
+    uniqueIndex('customer_share_link_token_hash_uq').on(t.tokenHash),
+    // Serves: links of a customer, newest first, and the active-link count (10 per customer).
+    index('customer_share_link_customer_idx').on(t.customerCode, t.createdAt.desc()),
+    // Serves: the order -> link lookup of the "Pedido do cliente" badge.
+    index('customer_share_link_order_idx').on(t.orderId),
+    index('customer_share_link_created_by_idx').on(t.createdByAccountId),
+  ],
+);
+export type CustomerShareLinkRow = typeof customerShareLink.$inferSelect;
+export type NewCustomerShareLinkRow = typeof customerShareLink.$inferInsert;

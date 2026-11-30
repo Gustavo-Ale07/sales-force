@@ -182,6 +182,10 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   markNotificationsRead: { roles: ['seller', 'manager', 'admin'] },
   registerPushDevice: { roles: ['seller', 'manager', 'admin'] },
   unregisterPushDevice: { roles: ['seller', 'manager', 'admin'] },
+  // SHARE-1 "Enviar para o cliente": seller (own portfolio), manager and admin (team); the row scope (404 outside it) is the customer scope, never this table.
+  createCustomerShareLink: { roles: EVERY_ROLE },
+  listCustomerShareLinks: { roles: EVERY_ROLE },
+  revokeShareLink: { roles: EVERY_ROLE },
 };
 
 export type PolicyDenial = 'channel_not_permitted' | 'no_policy' | 'role_not_permitted';

@@ -12,6 +12,7 @@ export * from './address.js';
 export * from './cnpj.js';
 export * from './customers.js';
 export * from './customer-write.js';
+export * from './customer-share.js';
 export * from './imports.js';
 export * from './orders.js';
 export * from './discount-limits.js';

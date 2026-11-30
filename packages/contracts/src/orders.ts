@@ -199,6 +199,8 @@ export const OrderListItemSchema = named(
     customerName: z.string(),
     sellerCode: codeInt().nullable(),
     status: OrderStatusSchema,
+    /** Additive (SHARE-1): `customer_link` = the customer built it from a shared link (shown as "Pedido do cliente" while a draft). Absent = `seller`. */
+    origin: z.enum(['seller', 'customer_link']).optional(),
     /** TOP the order carries (D-A): the eligible order TOP or the quotation TOP. `null` on drafts saved before it existed. */
     topCode: codeInt().nullable(),
     /** Optional carrier chosen on the order (D-C), or `null`. */

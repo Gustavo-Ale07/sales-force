@@ -30,6 +30,11 @@ export function toOrderApproval(found: ApprovalWithDecider | null): OrderApprova
   };
 }
 
+/** SHARE-1: `origin` is sent only for an order the customer built from a shared link (absent = seller; additive). */
+export function originOf(order: { readonly origin: string }): { origin?: 'customer_link' } {
+  return order.origin === 'customer_link' ? { origin: 'customer_link' } : {};
+}
+
 /** Display name when the customer is no longer in the mirror (never an empty name in a list). */
 export function customerNameOrFallback(name: string | null | undefined, code: number): string {
   return name ?? `Cliente ${code}`;
@@ -218,6 +223,7 @@ export function toOrderListItem(row: OrderListRow, grandTotalEstimated?: string)
     customerName: customerNameOrFallback(row.customerName, order.customerCode),
     sellerCode: order.sellerCode,
     status: order.status as OrderStatus,
+    ...originOf(order),
     topCode: order.topCode,
     carrierCode: order.carrierCode,
     freightType: freightTypeOf(order.freightType),
@@ -293,6 +299,7 @@ export function toOrderDetail(
     customerName: customerNameOrFallback(customer.customerName, order.customerCode),
     sellerCode: order.sellerCode,
     status: order.status as OrderStatus,
+    ...originOf(order),
     topCode: order.topCode,
     carrierCode: order.carrierCode,
     freightType: freightTypeOf(order.freightType),

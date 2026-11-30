@@ -159,11 +159,17 @@ export interface CreateLoggerOptions {
   readonly destination?: DestinationStream;
 }
 
+/** SHARE-1: the token of a public link is a bearer secret; the path is logged with the segment replaced. */
+export function maskShareToken(path: string): string {
+  return path.replace(/^(\/(?:[^/]+\/)*?public\/share\/)[^/]+/, `$1${REDACTED_PLACEHOLDER}`);
+}
+
 /** The request as logged: method and path only (no query string, headers or body). */
 function serializeRequest(request: { method?: string; url?: string; id?: string }) {
   const url = request.url ?? '';
   const queryStart = url.indexOf('?');
-  return { method: request.method, url: queryStart === -1 ? url : url.slice(0, queryStart) };
+  const path = queryStart === -1 ? url : url.slice(0, queryStart);
+  return { method: request.method, url: maskShareToken(path) };
 }
 
 /**

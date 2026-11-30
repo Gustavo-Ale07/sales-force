@@ -74,6 +74,20 @@ export interface CreateHooks {
   readonly afterInsert?: (tx: Executor, order: { readonly id: string; readonly itemCount: number }) => Promise<void>;
 }
 
+/** Input of `createFromCustomerLink` (SHARE-1). */
+export interface CustomerLinkOrderInput {
+  readonly configuration: InstallationConfiguration;
+  readonly configVersionId: string;
+  readonly customer: CustomerRow;
+  readonly linkId: string;
+  /** The account that generated the link: owner of the draft. */
+  readonly ownerAccountId: string;
+  readonly items: readonly { readonly productCode: number; readonly quantity: string }[];
+  readonly notes: string | null;
+  readonly claim: (tx: Executor) => Promise<boolean>;
+  readonly afterInsert: (tx: Executor, order: { readonly id: string; readonly itemCount: number }) => Promise<void>;
+}
+
 export interface CreateResult {
   readonly order: OrderDetail;
   /** True when the request id had already created this very order (served as 200, not 201). */
@@ -323,6 +337,78 @@ export class OrdersService {
       return { order: await this.replayOf(winner, user, fingerprint, context.scope), replayed: true };
     }
     return { order: await this.detailOf(created), replayed: false };
+  }
+
+  /**
+   * SHARE-1: the draft a customer built from a shared link. No signed-in actor: the owner is the seller who generated the
+   * link, the customer was already checked by the caller, the prices are the server's (never the customer's) and every
+   * line is revalidated by the same draft builder (closed pack, sellable, priced). No discount, no header fields: the seller
+   * completes them. `claim` runs first in the transaction and returns false when the link was already used (a concurrent send);
+   * then nothing is written and `null` is returned. Throws `validation_failed` with the failing `items[n]` paths.
+   */
+  async createFromCustomerLink(input: CustomerLinkOrderInput): Promise<OrderRow | null> {
+    const { configuration, customer } = input;
+    const outcome = await this.builder.build(
+      {
+        customer: { code: customer.code, sellerCode: customer.sellerCode, priceTableCode: customer.priceTableCode },
+        negotiationTypeCode: null,
+        notes: input.notes,
+        items: input.items.map((item) => ({ productCode: item.productCode, quantity: item.quantity, discountPercent: '0' })),
+      },
+      configuration,
+    );
+    if (!outcome.ok) {
+      throw new AppError('validation_failed', {
+        details: { issues: outcome.issues.map((issue) => ({ path: issue.path, code: issue.code })) },
+      });
+    }
+    const top = resolveOrderTopCode(undefined, configuration.sales);
+    const at = this.clock();
+    const origin = datasetOriginForConfigurationSource(configuration.source.kind);
+    return this.orders.transaction(async (tx) => {
+      if (!(await input.claim(tx))) return null;
+      const id = uuidv7(at.getTime());
+      const row = await this.orders.insertOrder(
+        {
+          id,
+          customerCode: customer.code,
+          sellerCode: customer.sellerCode,
+          createdByAccountId: input.ownerAccountId,
+          status: 'draft',
+          origin: 'customer_link',
+          customerShareLinkId: input.linkId,
+          negotiationTypeCode: null,
+          topCode: top.ok ? top.value : null,
+          carrierCode: null,
+          freightType: null,
+          discountAboveLimitAccepted: false,
+          expedicao: configuration.sales.expedicaoDefault === 'S',
+          sourceOrderId: null,
+          notes: input.notes,
+          estimatedTotal: outcome.totals.estimatedTotal,
+          discountAuthority: this.discountAuthorityOf('seller', outcome.draft.items, configuration),
+          version: 1,
+          // One order per link: the link id is the idempotency key (the unique index also stops a double insert).
+          clientRequestId: input.linkId,
+          clientRequestHash: null,
+          configVersionId: input.configVersionId,
+          datasetOrigin: origin,
+          erpEnvironment: origin === 'sankhya' ? (this.dataset?.environment ?? null) : null,
+          createdAt: at,
+          updatedAt: at,
+        },
+        tx,
+      );
+      // The claim already marked the link used: an order that was not inserted must roll the claim back, never commit it alone.
+      if (row === null) throw new Error('customer link order was not inserted');
+      await this.orders.insertItems(id, outcome.draft.items, () => uuidv7(at.getTime()), tx);
+      await this.audit.record(
+        { action: AUDIT_ACTIONS.orderCreated, actorAccountId: input.ownerAccountId, detail: this.auditDetail(row, outcome.draft.items.length) },
+        tx,
+      );
+      await input.afterInsert(tx, { id: row.id, itemCount: outcome.draft.items.length });
+      return row;
+    });
   }
 
   /** Negotiation type most used in the customer's Sales Force orders. Same scope rule as every customer read (404 outside it). */

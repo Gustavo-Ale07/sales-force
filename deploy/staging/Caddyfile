@@ -51,6 +51,11 @@
 		reverse_proxy web:8080
 	}
 
+	# SHARE-1: the link token is a bearer secret in the PATH (/p/<token>, /api/v1/public/share/<token>...). Those requests are never
+	# access-logged here: dropping the query string below does not hide a path. The API logs them with the token masked.
+	@sharetoken path /p/* /api/v1/public/share/*
+	log_skip @sharetoken
+
 	log {
 		output stdout
 		# Never log credentials: Caddy's default access log includes request headers (Cookie, Authorization).
@@ -59,6 +64,8 @@
 			request>headers>Authorization delete
 			request>headers>Proxy-Authorization delete
 			request>headers>X-Token delete
+			# The Referer of a page opened from a link could carry the token in its path.
+			request>headers>Referer delete
 			response>headers>Set-Cookie delete
 			# Path only: the whole query string (tokens, reset codes, search terms) is dropped, not just `token`.
 			request>uri regexp `\?.*$` ""
