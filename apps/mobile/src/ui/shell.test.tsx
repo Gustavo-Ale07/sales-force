@@ -430,7 +430,7 @@ describe("Shell", () => {
     );
     await fireEvent.press(await screen.findByRole("tab", { name: "Catálogo" }));
     await screen.findByText("Copo 200 ml");
-    await fireEvent.changeText(screen.getByPlaceholderText("Buscar por código ou descrição"), "copo");
+    await fireEvent.changeText(screen.getByPlaceholderText("Buscar"), "copo");
     await fireEvent.press(screen.getByRole("radio", { name: "Lista" }));
     await fireEvent.press(screen.getByRole("tab", { name: "Perfil" }));
     await fireEvent.press(screen.getByRole("tab", { name: "Catálogo" }));

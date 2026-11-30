@@ -9,6 +9,7 @@ import { formatDocument, titleCase } from "../data/display-format";
 import { canDiscardPending, describePendingBadge, hasNoSeller, isUnconfirmedCustomer } from "../data/pending-status";
 import { colors, control, radius, spacing } from "../theme";
 import { CustomerFiltersSheet, Sheet, countActiveFilters } from "./customer-filters";
+import { FilterButton } from "./filter-sheet";
 import type { CustomerSharePort } from "../data/customer-share";
 import { ShareIconButton } from "./customer-share";
 import { PagedListView } from "./paged-list-view";
@@ -28,7 +29,7 @@ export function sameName(a: string, b: string): boolean {
   return plain(a) === plain(b);
 }
 
-function CustomerRow({ customer, onOpen, onDiscard, share, connectivity }: { customer: CustomerListItem; onOpen: (customer: CustomerListItem) => void; onDiscard?: (customer: CustomerListItem) => void; share?: CustomerSharePort; connectivity?: ConnectivityState }) {
+function CustomerRow({ customer, onOpen, onDiscard, share, connectivity, showSeller }: { customer: CustomerListItem; onOpen: (customer: CustomerListItem) => void; onDiscard?: (customer: CustomerListItem) => void; share?: CustomerSharePort; connectivity?: ConnectivityState; showSeller: boolean }) {
   const status = describeCustomerStatus(customer);
   const noSeller = hasNoSeller(customer);
   const refusal = customer.pending?.state === "rejected" ? (customer.pending.rejectionReason ?? "Cadastro recusado.") : null;
@@ -47,10 +48,10 @@ function CustomerRow({ customer, onOpen, onDiscard, share, connectivity }: { cus
         {status !== null && <Text style={[styles.status, customer.blocked && customer.pending === undefined && styles.statusBlocked]}>{status}</Text>}
       </View>
       {customer.tradeName !== null && !sameName(customer.tradeName, customer.name) && <Text style={styles.meta} numberOfLines={1}>{titleCase(customer.tradeName)}</Text>}
-      <Text style={styles.meta} numberOfLines={1}>{isUnconfirmedCustomer(customer) ? (customer.document !== null ? formatDocument(customer.document) : "") : `Código ${customer.code}${customer.document !== null ? ` · ${formatDocument(customer.document)}` : ""}`}</Text>
+      <Text style={styles.meta} numberOfLines={1}>{isUnconfirmedCustomer(customer) ? (customer.document !== null ? formatDocument(customer.document) : "") : `${customer.code}${customer.document !== null ? ` · ${formatDocument(customer.document)}` : ""}`}</Text>
       {noSeller && <Text style={styles.noSeller}>Sem vendedor</Text>}
       {refusal !== null && <Text style={styles.refusal}>{refusal}</Text>}
-      {customer.sellerName !== null && <Text style={styles.seller} numberOfLines={1}>{`Vendedor: ${customer.sellerName}`}</Text>}
+      {showSeller && customer.sellerName !== null && <Text style={styles.seller} numberOfLines={1}>{`Vendedor: ${customer.sellerName}`}</Text>}
     </Pressable>
     {share !== undefined && !isUnconfirmedCustomer(customer) && !noSeller && <ShareIconButton customerCode={customer.code} port={share} {...(connectivity === undefined ? {} : { connectivity })} />}
     </View>
@@ -79,6 +80,8 @@ export interface CustomersScreenProps {
   readonly dashboard?: DashboardPort;
   /** "Enviar para o cliente" (paper plane on each row), online. Absent = no icon. */
   readonly customerShare?: CustomerSharePort;
+  /** The "Vendedor" line on each card: only for who sees the team (manager, administrator). */
+  readonly showSeller?: boolean;
 }
 
 const noopOpen = () => undefined;
@@ -88,7 +91,7 @@ const noopOpen = () => undefined;
  * alphabetical index when the repository can compute it locally. Whether this is "the seller's own portfolio" depends
  * on the installation configuration the app does not know, so the title never claims it.
  */
-export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare }: CustomersScreenProps) {
+export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false }: CustomersScreenProps) {
   const online = connectivity !== "offline";
   const offlineSuffix = connectivity === "offline" ? " · dados salvos neste aparelho" : "";
   const [filters, setFilters] = useState<CustomerFilters>({});
@@ -111,11 +114,6 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
 
   const header = (
     <View style={styles.toolbar}>
-      {onCreate !== undefined && (
-        <Pressable style={styles.primaryAction} onPress={onCreate} accessibilityRole="button" accessibilityLabel="Novo cliente">
-          <Text style={styles.primaryActionText}>Novo cliente</Text>
-        </Pressable>
-      )}
       <CustomerFiltersSheet
         visible={filtersOpen}
         filters={filters}
@@ -144,42 +142,36 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
     </View>
   );
 
-  const filterIcon = (
-    <Pressable
-      style={styles.filterIcon}
-      onPress={() => setFiltersOpen(true)}
-      accessibilityRole="button"
-      accessibilityLabel={activeFilters > 0 ? `Filtros, ${activeFilters} ativo(s)` : "Filtros"}
-    >
-      <Icon name="filter" color={activeFilters > 0 ? colors.red : colors.navy} />
-      {activeFilters > 0 && (
-        <View style={styles.filterBadge}>
-          <Text style={styles.filterBadgeText}>{activeFilters}</Text>
-        </View>
-      )}
-    </Pressable>
-  );
-
-  const menuButton = canImport ? (
-    <Pressable style={styles.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Mais ações">
-      <Text style={styles.menuGlyph}>⋯</Text>
-    </Pressable>
-  ) : undefined;
+  const titleActions =
+    onCreate !== undefined || canImport ? (
+      <View style={styles.actions}>
+        {onCreate !== undefined && (
+          <Pressable style={styles.createPill} onPress={onCreate} accessibilityRole="button" accessibilityLabel="Novo cliente">
+            <Icon name="plus" color={colors.onNavy} size={18} />
+            <Text style={styles.createText} numberOfLines={1}>Novo cliente</Text>
+          </Pressable>
+        )}
+        {canImport && (
+          <Pressable style={styles.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Mais ações">
+            <Text style={styles.menuGlyph}>⋯</Text>
+          </Pressable>
+        )}
+      </View>
+    ) : undefined;
 
   return (
     <PagedListView<CustomerListItem, CustomerPageRequest>
       load={(request) => customers.list(request)}
       extra={extra}
-      singleCard
-      searchTrailing={filterIcon}
-      {...(menuButton !== undefined ? { titleAction: menuButton } : {})}
+      searchAside={<FilterButton count={activeFilters} onPress={() => setFiltersOpen(true)} />}
+      {...(titleActions !== undefined ? { titleAction: titleActions } : {})}
       header={header}
       keyOf={(customer) => String(customer.code)}
-      renderItem={(customer) => <CustomerRow customer={customer} onOpen={onOpen} {...(customerShare !== undefined ? { share: customerShare } : {})} {...(connectivity !== undefined ? { connectivity } : {})} {...(onDiscardPending !== undefined ? { onDiscard: onDiscardPending } : {})} />}
+      renderItem={(customer) => <CustomerRow customer={customer} onOpen={onOpen} showSeller={showSeller}{...(customerShare !== undefined ? { share: customerShare } : {})} {...(connectivity !== undefined ? { connectivity } : {})} {...(onDiscardPending !== undefined ? { onDiscard: onDiscardPending } : {})} />}
       title="Clientes"
       describeCount={(total) => `${total} ${total === 1 ? "cliente" : "clientes"}${offlineSuffix}`}
       searchLabel="Buscar cliente"
-      searchPlaceholder="Buscar por nome, código ou documento"
+      searchPlaceholder="Buscar"
       loadingText="Carregando clientes..."
       emptyText="Nenhum cliente disponível"
       {...(activeFilters > 0 ? { filteredEmptyText: "Nenhum cliente com estes filtros." } : {})}
@@ -193,17 +185,14 @@ const styles = StyleSheet.create({
   row: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    marginBottom: spacing.xs + 2,
-    gap: 1,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    gap: 2,
     minHeight: 56,
   },
-  rowLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  rowLine: { flexDirection: "row", alignItems: "center", gap: spacing.xs, backgroundColor: colors.surface, borderRadius: radius.md, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   rowGrow: { flex: 1 },
-  rowWrap: { marginBottom: spacing.xs + 2 },
+  rowWrap: { marginBottom: spacing.md },
   refusal: { fontSize: 12, fontWeight: "700", color: colors.red },
   discard: { minHeight: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.red, borderRadius: radius.md, marginTop: spacing.xs, backgroundColor: colors.surface },
   discardText: { color: colors.red, fontWeight: "700", fontSize: 14 },
@@ -215,9 +204,9 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: "700", color: colors.warning },
   statusBlocked: { color: colors.red },
   toolbar: { gap: spacing.sm },
-  filterIcon: { width: control.height, height: control.height, alignItems: "center", justifyContent: "center" },
-  filterBadge: { position: "absolute", top: 4, right: 4, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, backgroundColor: colors.red, alignItems: "center", justifyContent: "center" },
-  filterBadgeText: { color: colors.onNavy, fontSize: 10, fontWeight: "800" },
+  actions: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexShrink: 0 },
+  createPill: { height: control.height, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: colors.red },
+  createText: { color: colors.onNavy, fontWeight: "800", fontSize: 14 },
   menuButton: { width: control.height, height: control.height, alignItems: "center", justifyContent: "center" },
   menuGlyph: { color: colors.navy, fontSize: 24, fontWeight: "800" },
   menuItem: { minHeight: control.heightLarge, justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, paddingHorizontal: spacing.lg },

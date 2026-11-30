@@ -6,12 +6,10 @@ import {
   DrawerContent,
   EmptyState,
   FilterBar,
-  FilterField,
   KeyValue,
   KeyValueList,
   PageHeader,
   Pagination,
-  SearchInput,
   SegmentedControl,
   StatusDot,
   SkeletonLines,
@@ -30,6 +28,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { LayoutGrid, List } from "lucide-react";
 import { useState } from "react";
+import { SearchFilterRow, SearchPill } from "../components/search-pill";
 import { FilterSheet, countSelected, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
 import { NO_GROUP_VALUE, pathOfGroup } from "../components/group-cascade-filter";
 import { CustomerPicker } from "../components/customer-picker";
@@ -176,31 +175,20 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
         actions={<ExportButton resource="products" query={{ search: params.search, group: params.group }} />}
       />
 
-      <FilterBar
-        aria-label="Filtros do catálogo"
-        grid
-        activeCount={[params.search, params.group, params.customerCode].filter((value) => value !== undefined).length}
-      >
-        <div data-keep="" className="flex min-w-0 items-end gap-2 lg:col-span-6">
-          <FilterField label="Busca" keepVisible className="flex-1">
-            <SearchInput
-              size="md"
-              value={searchText}
-              onValueChange={setSearchText}
-              placeholder="Buscar por código ou descrição"
-              aria-label="Buscar produto por descrição ou código"
-            />
-          </FilterField>
-          {groupItems.length > 0 || groups.data?.hasUngrouped ? (
-            <FilterSheet
-              sections={filterSections}
-              value={sheetValue}
-              count={params.group === undefined ? 0 : Math.max(1, countSelected(sheetValue))}
-              onApply={applySheet}
-              buttonClassName="h-10 min-h-10"
-            />
-          ) : null}
-        </div>
+      <SearchFilterRow label="Busca do catálogo">
+        <SearchPill value={searchText} onValueChange={setSearchText} aria-label="Buscar produto por descrição ou código" />
+        {groupItems.length > 0 || groups.data?.hasUngrouped ? (
+          <FilterSheet
+            sections={filterSections}
+            value={sheetValue}
+            count={params.group === undefined ? 0 : Math.max(1, countSelected(sheetValue))}
+            onApply={applySheet}
+            buttonClassName="rounded-full px-4"
+          />
+        ) : null}
+      </SearchFilterRow>
+
+      <FilterBar aria-label="Filtros do catálogo" grid>
         <div className="flex min-w-0 flex-col gap-1 lg:col-span-6">
           <span id="products-customer-label" className="text-xs font-medium text-fg-muted">
             Preços para o cliente

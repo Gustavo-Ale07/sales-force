@@ -216,7 +216,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           keyOf={(row) => row.draft.localId}
           renderItem={(row) => <SaleRowView row={row} onOpen={openSale} />}
           searchLabel="Buscar venda"
-          searchPlaceholder="Buscar por cliente, código ou nº do pedido"
+          searchPlaceholder="Buscar"
           emptyText={unsent ? "Nenhuma venda pendente." : "Nenhuma venda enviada ainda."}
           {...(active > 0 ? { filteredEmptyText: "Nenhuma venda encontrada com esses filtros." } : {})}
           noResultText={(text) => `Nenhuma venda encontrada para “${text}”.`}
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   toolText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
   toolTextOn: { color: colors.onNavy },
   summary: { flex: 1, fontSize: 13, color: colors.textMuted },
-  row: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.xs, marginBottom: spacing.sm },
+  row: { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.lg, gap: spacing.xs, marginBottom: spacing.md, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   rowSaved: { borderColor: colors.navy, borderWidth: 2 },
   edit: { marginLeft: "auto", color: colors.red, fontSize: 14, fontWeight: "800" },
   rowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: spacing.sm },

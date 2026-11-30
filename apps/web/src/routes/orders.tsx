@@ -34,6 +34,7 @@ import { CustomerPicker } from "../components/customer-picker";
 import { ExportButton } from "../components/export-button";
 import { ImportDialog } from "../components/import-dialog";
 import { DeleteOrderDialog } from "../components/delete-order-dialog";
+import { SearchFilterRow, SearchPill } from "../components/search-pill";
 import { FilterSheet, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
 import { OrderProductFilter, PRODUCT_MATCH_OPTIONS } from "../components/order-product-filter";
 import { ErpStageChip, stageText } from "../components/order-stage";
@@ -245,28 +246,20 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
       />
       <ImportDialog open={importing} onOpenChange={setImporting} type="order_items" />
 
+      <SearchFilterRow label="Busca de pedidos">
+        <SearchPill value={searchText} onValueChange={setSearchText} aria-label="Buscar venda" />
+        <FilterSheet sections={sheetSections} value={sheetValue} count={sheetCount} onApply={applySheet} buttonClassName="rounded-full px-4" />
+      </SearchFilterRow>
+
       <FilterBar
         aria-label="Filtros de pedidos"
         grid
         activeCount={
-          [params.search, params.status, stageFilter, params.customerCode].filter((value) => value !== undefined).length +
+          [params.status, stageFilter, params.customerCode].filter((value) => value !== undefined).length +
           (hasPeriod ? 1 : 0) +
           (selectedProducts.length > 0 || params.productSearch !== undefined ? 1 : 0)
         }
       >
-        <FilterField label="Buscar venda" keepVisible className="lg:col-span-8">
-          <div className="flex items-center gap-2">
-            <SearchInput
-              size="md"
-              value={searchText}
-              onValueChange={setSearchText}
-              placeholder="Buscar por cliente, código ou nº do pedido"
-              aria-label="Buscar venda"
-              wrapperClassName="min-w-0 flex-1"
-            />
-            <FilterSheet sections={sheetSections} value={sheetValue} count={sheetCount} onApply={applySheet} buttonClassName="h-10 min-h-10" />
-          </div>
-        </FilterField>
         <FilterField label="Cliente" className="lg:col-span-8">
           <CustomerFilter code={params.customerCode} onChange={(customerCode) => change({ customerCode })} />
         </FilterField>

@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, Tex
 import type { Page, PageRequest } from "../data/ports";
 import { usePagedList } from "../data/use-paged-list";
 import { colors, control, fontSize, radius, spacing } from "../theme";
+import { Icon } from "./icons";
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -107,6 +108,9 @@ export function PagedListView<T, R extends PageRequest = PageRequest>({
       <View style={[styles.topBlock, singleCard && styles.card]}>
       <View style={styles.searchRow}>
         <View style={styles.searchField}>
+          <View style={styles.lens} pointerEvents="none">
+            <Icon name="search" color={colors.textMuted} size={20} />
+          </View>
           <TextInput
             style={[styles.search, searchTrailing !== undefined && styles.searchWithTrailing]}
             value={text}
@@ -186,10 +190,11 @@ const styles = StyleSheet.create({
   // Search and filters stay fixed over a solid background; the list scrolls under a subtle divider.
   topBlock: { gap: spacing.sm, backgroundColor: colors.background, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: spacing.md },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
-  titleText: { flex: 1 },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, minHeight: control.height },
+  titleText: { flex: 1, minWidth: 0 },
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  searchField: { flex: 1 },
+  searchField: { flex: 1, minWidth: 0, justifyContent: "center" },
+  lens: { position: "absolute", left: spacing.md, zIndex: 1 },
   searchWithTrailing: { paddingRight: 52 },
   trailing: { position: "absolute", right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   title: { fontSize: fontSize.title, fontWeight: "800", color: colors.navy },
@@ -197,10 +202,12 @@ const styles = StyleSheet.create({
   search: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    minHeight: control.height,
+    paddingLeft: spacing.md + 20 + spacing.sm,
+    paddingRight: spacing.md,
+    paddingVertical: 0,
+    height: control.height,
     fontSize: 16,
     color: colors.text,
   },

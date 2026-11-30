@@ -18,8 +18,8 @@ export interface TableProps extends ComponentProps<"table"> {
 }
 
 const CARD_CLASSES = [
-  "max-sm:block max-sm:[&_thead]:hidden max-sm:[&_tbody]:block max-sm:[&_tbody]:space-y-2 max-sm:[&_tbody]:p-3 max-sm:[&_tr]:block",
-  "max-sm:[&_tr[data-card-row]]:flex max-sm:[&_tr[data-card-row]]:flex-col max-sm:[&_tr[data-card-row]]:rounded-lg max-sm:[&_tr[data-card-row]]:border max-sm:[&_tr[data-card-row]]:border-line max-sm:[&_tr[data-card-row]]:bg-surface max-sm:[&_tr[data-card-row]]:px-3 max-sm:[&_tr[data-card-row]]:py-2.5",
+  "max-sm:block max-sm:[&_thead]:hidden max-sm:[&_tbody]:block max-sm:[&_tbody]:p-0 max-sm:[&_tr]:block",
+  "max-sm:[&_tr[data-card-row]]:flex max-sm:[&_tr[data-card-row]]:flex-col max-sm:[&_tr[data-card-row]]:border-b max-sm:[&_tr[data-card-row]]:border-line max-sm:[&_tr[data-card-row]]:bg-surface max-sm:[&_tr[data-card-row]]:px-4 max-sm:[&_tr[data-card-row]]:py-3 max-sm:[&_tr[data-card-row]:last-child]:border-b-0",
   "max-sm:[&_td]:block max-sm:[&_td]:h-auto max-sm:[&_td]:border-0 max-sm:[&_td]:px-0 max-sm:[&_td]:py-0.5 max-sm:[&_td]:whitespace-normal max-sm:[&_td]:text-left",
   "max-sm:[&_td[data-label]]:flex max-sm:[&_td[data-label]]:items-baseline max-sm:[&_td[data-label]]:justify-between max-sm:[&_td[data-label]]:gap-3",
   "max-sm:[&_td[data-label]]:before:content-[attr(data-label)] max-sm:[&_td[data-label]]:before:text-xs max-sm:[&_td[data-label]]:before:text-fg-muted max-sm:[&_td[data-label]]:before:shrink-0",

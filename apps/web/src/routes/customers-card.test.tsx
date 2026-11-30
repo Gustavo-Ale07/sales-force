@@ -11,19 +11,19 @@ const handlers = {
 };
 
 describe("Clientes: cartão único", () => {
-  it("keeps search, filter icon, Novo cliente, list title and list in one card, with the count only in the title", async () => {
+  it("keeps the pill search and Filtro outside the card; Novo cliente sits in the list title row, with the count only in the title", async () => {
     renderApp("/clientes", { handlers });
     const search = await screen.findByRole("searchbox", { name: "Buscar cliente" }, { timeout: 5000 });
-    const card = search.closest("section, div[class*='rounded']") as HTMLElement;
     const heading = await screen.findByRole("heading", { level: 2, name: "4 clientes" });
     const root = heading.closest("[aria-busy]") as HTMLElement;
-    expect(root).toContainElement(search);
+    expect(root).not.toContainElement(search);
     expect(root).toContainElement(screen.getByRole("button", { name: "Novo cliente" }));
-    expect(root).toContainElement(screen.getByRole("button", { name: "Filtros" }));
+    expect(root).not.toContainElement(screen.getByRole("button", { name: "Filtro" }));
     expect(root).toContainElement(screen.getByRole("table"));
-    expect(card).toBeTruthy();
-    // The filter button is inside the search field (same wrapper).
-    expect(search.parentElement).toContainElement(screen.getByRole("button", { name: "Filtros" }));
+    expect(search).toHaveAttribute("placeholder", "Buscar");
+    // The filter button sits beside the search field, not inside it.
+    expect(search.parentElement).not.toContainElement(screen.getByRole("button", { name: "Filtro" }));
+    expect(heading.parentElement).toContainElement(screen.getByRole("button", { name: "Novo cliente" }));
     expect(screen.queryByText("Clientes na carteira")).not.toBeInTheDocument();
     expect(screen.queryByText("Clientes sem tabela de preço")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "A-Z" })).not.toBeInTheDocument();
@@ -52,6 +52,14 @@ describe("Clientes: cartão único", () => {
     expect(buttons[0]?.querySelector('svg[data-icon="paper-plane"]')).not.toBeNull();
   });
 
+  it("shows the paper plane as a borderless 44 px button", async () => {
+    renderApp("/clientes", { handlers });
+    await screen.findByText("Comercial Alfa Ltda");
+    const button = screen.getAllByRole("button", { name: "Enviar para o cliente" })[0] as HTMLElement;
+    expect(button.className).toMatch(/size-11/);
+    expect(button.className).toMatch(/border-0/);
+  });
+
   it("shows the trade name only when it differs from the legal name (ignoring case and accents)", async () => {
     renderApp("/clientes", { handlers });
     const alfa = (await screen.findByText("Comercial Alfa Ltda")).closest("tr") as HTMLElement;
@@ -66,8 +74,8 @@ describe("Clientes: cartão único", () => {
     const { user, calls, router } = renderApp("/clientes", { handlers });
     await screen.findByRole("heading", { level: 2, name: "4 clientes" });
     expect(screen.queryByRole("combobox", { name: /Tabela de preço/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Filtros" }));
-    const sheet = await screen.findByRole("dialog", { name: "Filtros" });
+    await user.click(screen.getByRole("button", { name: "Filtro" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
     expect(within(sheet).getByRole("button", { name: "A-Z" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(sheet).getByRole("button", { name: "Z-A" }));
     await user.click(within(sheet).getByRole("checkbox", { name: "Sem tabela de preço" }));
@@ -83,6 +91,6 @@ describe("Clientes: cartão único", () => {
     expect(last?.get("sort")).toBe("-name");
     expect(last?.get("sellerCode")).toBe("8");
     expect(router.state.location.search).toMatchObject({ sort: "-name", hasPriceTable: "false", sellerCode: 8 });
-    expect(await screen.findByRole("button", { name: "Filtros · 3" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Filtro · 3" })).toBeInTheDocument();
   });
 });

@@ -122,12 +122,22 @@ export function Icon({ name, color, size = 24 }: { name: IconName; color: string
         </View>
       );
     case "send":
-      // Paper plane (as in the usual "send" icon): an upper wing and a lower keel, apart by a gap, tilted toward the upper right.
+      // Paper plane: one solid triangle pointing to the upper right (a single shape, so it never renders broken).
       return (
         <View style={[box, styles.center]} accessibilityElementsHidden>
           <View style={styles.planeTilt}>
-            <View style={[styles.planeWing, { borderLeftColor: color }]} />
-            <View style={[styles.planeKeel, { borderLeftColor: color }]} />
+            <View
+              style={{
+                width: 0,
+                height: 0,
+                borderTopWidth: Math.round(size * 0.36),
+                borderBottomWidth: Math.round(size * 0.36),
+                borderLeftWidth: Math.round(size * 0.8),
+                borderTopColor: "transparent",
+                borderBottomColor: "transparent",
+                borderLeftColor: color,
+              }}
+            />
           </View>
         </View>
       );
@@ -156,7 +166,7 @@ const styles = StyleSheet.create({
   lensRing: { position: "absolute", top: 2, left: 2, width: 15, height: 15, borderRadius: 8 },
   lensHandle: { position: "absolute", bottom: 3, right: 3, width: 8, height: 2, borderRadius: 1, transform: [{ rotate: "45deg" }] },
   plane: { width: 0, height: 0, borderTopWidth: 8, borderBottomWidth: 8, borderLeftWidth: 20, borderTopColor: "transparent", borderBottomColor: "transparent", marginLeft: 2 },
-  planeTilt: { transform: [{ rotate: "-28deg" }], alignItems: "flex-start", gap: 2 },
+  planeTilt: { transform: [{ rotate: "-35deg" }], alignItems: "center", justifyContent: "center" },
   planeWing: { width: 0, height: 0, borderTopWidth: 0, borderBottomWidth: 9, borderLeftWidth: 22, borderTopColor: "transparent", borderBottomColor: "transparent" },
   planeKeel: { width: 0, height: 0, borderTopWidth: 5, borderBottomWidth: 0, borderLeftWidth: 11, borderTopColor: "transparent", borderBottomColor: "transparent", marginLeft: 3 },
   planeFold: { position: "absolute", width: 10, height: 2, left: 3, transform: [{ rotate: "-20deg" }] },

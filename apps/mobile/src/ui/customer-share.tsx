@@ -169,7 +169,7 @@ export function ShareLinksSection({ customerCode, port, connectivity }: { custom
 }
 
 const styles = StyleSheet.create({
-  iconButton: { minWidth: control.height, minHeight: control.height, alignItems: "center", justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, backgroundColor: colors.surface },
+  iconButton: { width: control.height, height: control.height, alignItems: "center", justifyContent: "center" },
   labeled: { minHeight: control.height, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, backgroundColor: colors.surface },
   labeledText: { color: colors.navy, fontWeight: "800", fontSize: 15 },
   disabled: { opacity: 0.5 },

@@ -20,7 +20,7 @@ export function usePendingRegistrations(enabled: boolean): Registration[] {
 }
 
 /** Rows of the customer table for customers saved and not yet in Sankhya: discreet "Envio pendente", "Novo pedido" off until the code arrives. */
-export function PendingCustomerRows({ items }: { items: readonly Registration[] }) {
+export function PendingCustomerRows({ items, showSeller = true }: { items: readonly Registration[]; showSeller?: boolean }) {
   const api = useApi();
   const { authClient } = useAppServices();
   const queryClient = useQueryClient();
@@ -40,37 +40,42 @@ export function PendingCustomerRows({ items }: { items: readonly Registration[] 
         const sellerName = activeSellers.find((seller) => seller.code === item.sellerCode)?.name;
         return (
           <TableRow key={item.registrationId} data-testid="pending-customer">
-            <TableCell label="Código" className="text-fg-faint">
+            <TableCell card="hide" className="text-fg-faint">
               —
             </TableCell>
             <TableCell wrap card="title" className="min-w-[12rem] max-sm:order-first">
               <span className="flex items-center gap-2">
-                <Avatar name={titleCase(item.name)} seed={item.registrationId} size="sm" />
-                <span className="block font-semibold">{titleCase(item.name)}</span>
+                <Avatar name={titleCase(item.name)} seed={item.registrationId} size="sm" className="max-sm:hidden" />
+                <span className="min-w-0">
+                  <span className="block font-semibold">{titleCase(item.name)}</span>
+                  <span className="mt-0.5 block text-sm font-normal tabular-nums text-fg-muted sm:hidden">{formatDocument(item.document)}</span>
+                </span>
               </span>
             </TableCell>
-            <TableCell label="Documento">{formatDocument(item.document)}</TableCell>
-            <TableCell label="Situação">
+            <TableCell card="hide">{formatDocument(item.document)}</TableCell>
+            <TableCell>
               <StatusBadge tone="warning">{customerStateLabel("awaiting_send")}</StatusBadge>
             </TableCell>
-            <TableCell label="Vendedor">
-              {item.sellerCode !== null ? (
-                (sellerName ?? <span className="text-fg-faint">—</span>)
-              ) : manages ? (
-                <SellerPicker
-                  size="sm"
-                  aria-label={`Vendedor de ${titleCase(item.name)}`}
-                  sellers={activeSellers}
-                  value={null}
-                  disabled={sellers.isPending || setSeller.isPending}
-                  onChange={(code) => {
-                    if (code !== null) setSeller.mutate({ registrationId: item.registrationId, sellerCode: code });
-                  }}
-                />
-              ) : (
-                <StatusBadge tone="warning">Sem vendedor</StatusBadge>
-              )}
-            </TableCell>
+            {showSeller ? (
+              <TableCell label="Vendedor">
+                {item.sellerCode !== null ? (
+                  (sellerName ?? <span className="text-fg-faint">—</span>)
+                ) : manages ? (
+                  <SellerPicker
+                    size="sm"
+                    aria-label={`Vendedor de ${titleCase(item.name)}`}
+                    sellers={activeSellers}
+                    value={null}
+                    disabled={sellers.isPending || setSeller.isPending}
+                    onChange={(code) => {
+                      if (code !== null) setSeller.mutate({ registrationId: item.registrationId, sellerCode: code });
+                    }}
+                  />
+                ) : (
+                  <StatusBadge tone="warning">Sem vendedor</StatusBadge>
+                )}
+              </TableCell>
+            ) : null}
             <TableCell card="hide">
               <span className="text-fg-faint">—</span>
             </TableCell>

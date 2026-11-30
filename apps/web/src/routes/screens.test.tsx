@@ -112,11 +112,22 @@ describe("Carteira (customers)", () => {
 
   it("seals a customer without a seller as 'Sem vendedor' and does not seal one with a seller", async () => {
     renderApp("/clientes", {
+      role: "manager",
       handlers: { "GET /customers": { body: customersPage([customer(), customer({ code: 1003, name: "Gama Ltda", sellerCode: null, sellerName: null })]) } },
     });
     const gama = (await screen.findByText("Gama Ltda")).closest("tr");
     expect(gama).toHaveTextContent("Sem vendedor");
     expect(screen.getByText("Comercial Alfa Ltda").closest("tr")).not.toHaveTextContent("Sem vendedor");
+  });
+
+  it("hides the seller column and the seller line from the representative", async () => {
+    renderApp("/clientes", {
+      role: "seller",
+      handlers: { "GET /customers": { body: customersPage([customer(), customer({ code: 1003, name: "Gama Ltda", sellerCode: null, sellerName: null })]) } },
+    });
+    await screen.findByText("Gama Ltda");
+    expect(screen.queryByRole("columnheader", { name: "Vendedor" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Sem vendedor")).not.toBeInTheDocument();
   });
 
   it("offers a new order for the customer straight from the row, without opening the customer", async () => {

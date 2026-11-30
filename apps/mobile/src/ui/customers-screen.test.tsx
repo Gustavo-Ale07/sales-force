@@ -1,3 +1,4 @@
+import { StyleSheet } from "react-native";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { CustomerPageRequest, CustomerRepository } from "../data/ports";
 import { customer, networkError, pageOf } from "../test-doubles";
@@ -13,9 +14,9 @@ describe("CustomersScreen", () => {
     };
     await render(<CustomersScreen customers={customers} onUnauthenticated={noop} />);
     expect(await screen.findByText("Padaria Central")).toBeTruthy();
-    expect(screen.getByPlaceholderText("Buscar por nome, código ou documento")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Buscar")).toBeTruthy();
     expect(screen.getByText("250 clientes")).toBeTruthy();
-    expect(screen.getByText("Código 10 · 12.345.678/0001-90")).toBeTruthy();
+    expect(screen.getByText("10 · 12.345.678/0001-90")).toBeTruthy();
   });
 
   it("marks a customer without a seller with the 'Sem vendedor' seal (and only that one)", async () => {
@@ -69,7 +70,7 @@ describe("CustomersScreen", () => {
     await render(<CustomersScreen customers={customers} onUnauthenticated={noop} />);
     expect(await screen.findByText("Nenhum cliente disponível")).toBeTruthy();
 
-    await fireEvent.changeText(screen.getByPlaceholderText("Buscar por nome, código ou documento"), "zzz");
+    await fireEvent.changeText(screen.getByPlaceholderText("Buscar"), "zzz");
     expect(await screen.findByText("Nenhum cliente encontrado para “zzz”.")).toBeTruthy();
   });
 
@@ -113,19 +114,19 @@ describe("CustomersScreen", () => {
       const requests: CustomerPageRequest[] = [];
       await render(<CustomersScreen customers={repo(requests)} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
-      await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Bia" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       expect(await screen.findByText("1 cliente")).toBeTruthy();
       expect(screen.queryByText("Açúcar")).toBeNull();
-      expect(screen.getByRole("button", { name: "Filtros, 1 ativo(s)" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeTruthy();
       expect(last(requests).filters).toEqual({ sellerCode: 9 });
     });
 
     it("offers no status filter: customers are always active and unblocked", async () => {
       await render(<CustomersScreen customers={repo()} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
-      await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
       expect(screen.queryByText("Situação")).toBeNull();
       expect(screen.queryByRole("radio", { name: "Bloqueados" })).toBeNull();
       expect(screen.queryByRole("radio", { name: "Inativos" })).toBeNull();
@@ -135,19 +136,19 @@ describe("CustomersScreen", () => {
       const requests: CustomerPageRequest[] = [];
       await render(<CustomersScreen customers={repo(requests)} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
-      await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
       expect(screen.getByRole("radio", { name: "A-Z" }).props.accessibilityState.checked).toBe(true);
       await fireEvent.press(screen.getByRole("radio", { name: "Z-A" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Sem tabela de preço" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Ana" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-      await screen.findByRole("button", { name: "Filtros, 3 ativo(s)" });
+      await screen.findByRole("button", { name: "Filtro · 3" });
       expect(last(requests).filters).toEqual({ hasPriceTable: false, sellerCode: 7, sort: "desc" });
 
-      await fireEvent.press(screen.getByRole("button", { name: "Filtros, 3 ativo(s)" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Filtro · 3" }));
       await fireEvent.press(screen.getByRole("button", { name: "Limpar seleção" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
-      expect(await screen.findByRole("button", { name: "Filtros" })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Filtro" })).toBeTruthy();
       expect(last(requests).filters).toEqual({});
       expect(await screen.findByText("2 clientes")).toBeTruthy();
     });
@@ -155,7 +156,7 @@ describe("CustomersScreen", () => {
     it("has no chips row and no loose A-Z button", async () => {
       await render(<CustomersScreen customers={repo()} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
-      await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Bia" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       await screen.findByText("1 cliente");
@@ -169,7 +170,7 @@ describe("CustomersScreen", () => {
       await render(<CustomersScreen customers={{ list: async () => pageOf([customer(1, { name: "Açúcar" })]) }} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
       expect(screen.queryByRole("button", { name: "Índice alfabético" })).toBeNull();
-      await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
       expect(screen.queryByText("Vendedor")).toBeNull();
       expect(screen.getByText("Tabela de preço")).toBeTruthy();
     });
@@ -178,7 +179,7 @@ describe("CustomersScreen", () => {
       const customers: CustomerRepository = { list: async (request) => pageOf(request.filters?.hasPriceTable === false ? [] : [customer(1, { name: "Açúcar" })]) };
       await render(<CustomersScreen customers={customers} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
-      await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Sem tabela de preço" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       expect(await screen.findByText("Nenhum cliente com estes filtros.")).toBeTruthy();
@@ -188,7 +189,7 @@ describe("CustomersScreen", () => {
       const customers: CustomerRepository = { list: async (request) => pageOf(request.filters?.hasPriceTable === false || request.search === "zzz" ? [] : [customer(1, { name: "Açúcar" })]) };
       await render(<CustomersScreen customers={customers} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
-      await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
       await fireEvent.press(screen.getByRole("radio", { name: "Sem tabela de preço" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       await fireEvent.changeText(screen.getByPlaceholderText(/Buscar/), "zzz");
@@ -213,26 +214,22 @@ describe("CustomersScreen", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("one card holds the search with the filter icon inside, and the compact 'Novo cliente'", async () => {
+  it("the search is a pill ('Buscar') with the Filtro button beside it, outside the field; 'Novo cliente' sits in the title row", async () => {
     const onCreate = jest.fn();
     await render(<CustomersScreen customers={{ list: async () => pageOf([customer(1, { name: "Açúcar" })]) }} onUnauthenticated={noop} onCreate={onCreate} />);
     await screen.findByText("Açúcar");
-    const search = screen.getByPlaceholderText("Buscar por nome, código ou documento");
-    const card = (node: { parent: unknown }) => {
-      let current = node as { parent: { props?: { style?: unknown } } | null };
-      while (current.parent !== null) {
-        const flat = ([] as unknown[]).concat(current.parent.props?.style ?? []).flat(2) as Array<{ borderWidth?: number; padding?: number } | undefined>;
-        if (flat.some((style) => style?.borderWidth === 1 && style.padding !== undefined)) return current.parent;
-        current = current.parent as never;
-      }
-      return null;
-    };
-    const holder = card(search as never);
-    expect(holder).not.toBeNull();
-    const inside = (text: string) => within(holder as never).queryByRole("button", { name: text });
-    expect(inside("Filtros")).toBeTruthy();
-    expect(inside("Novo cliente")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Novo cliente" }));
+    const search = screen.getByPlaceholderText("Buscar");
+    const flat = StyleSheet.flatten(search.props.style) as { borderRadius: number; height: number };
+    expect(flat.borderRadius).toBeGreaterThanOrEqual(44 / 2);
+    expect(flat.height).toBeGreaterThanOrEqual(44);
+    const filter = screen.getByRole("button", { name: "Filtro" });
+    expect(within(search.parent as never).queryByRole("button", { name: "Filtro" })).toBeNull();
+    expect(filter.parent).toBe(search.parent?.parent);
+    const create = screen.getByRole("button", { name: "Novo cliente" });
+    const title = screen.getByRole("header", { name: "Clientes" });
+    expect(create.parent?.parent).toBe(title.parent?.parent);
+    expect((StyleSheet.flatten(create.props.style) as { height: number }).height).toBeGreaterThanOrEqual(44);
+    await fireEvent.press(create);
     expect(onCreate).toHaveBeenCalled();
   });
 
@@ -265,7 +262,13 @@ describe("CustomersScreen", () => {
       await render(<AppModalProvider><CustomersScreen customers={customers} onUnauthenticated={noop} customerShare={customerShare} /></AppModalProvider>);
       await screen.findByText("Açúcar");
       expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
-      expect(screen.getByText("Vendedor: Ana")).toBeTruthy();
+      expect(screen.queryByText("Vendedor: Ana")).toBeNull();
+    });
+
+    it("the seller line shows only for manager and administrator (showSeller)", async () => {
+      const customers: CustomerRepository = { list: async () => pageOf([customer(1, { name: "Açúcar", sellerCode: 7, sellerName: "Ana" })]) };
+      await render(<CustomersScreen customers={customers} onUnauthenticated={noop} showSeller />);
+      expect(await screen.findByText("Vendedor: Ana")).toBeTruthy();
     });
 
     it("one line when the trade name equals the legal name (case, accent, spacing), two lines otherwise", async () => {

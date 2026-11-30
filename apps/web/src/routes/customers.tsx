@@ -10,7 +10,6 @@ import {
   EmptyState,
   PageHeader,
   Pagination,
-  SearchInput,
   Skeleton,
   StatusBadge,
   StatusDot,
@@ -47,7 +46,9 @@ import { showsCustomerBlock } from "../lib/phase1";
 import { QueryError } from "../components/query-error";
 import { customerLettersQueryOptions,
   customersQueryOptions, dashboardQueryOptions, sellersQueryOptions, type CustomersParams } from "../lib/api-queries";
-import { useApi } from "../lib/app-context";
+import { useApi, useAppServices } from "../lib/app-context";
+import { sessionQueryOptions } from "../lib/auth-client";
+import { SearchFilterRow, SearchPill } from "../components/search-pill";
 import { type CustomersSearch } from "../lib/route-search";
 import { compact } from "../lib/search-params";
 import { useSearchBox } from "../lib/use-search-box";
@@ -57,8 +58,6 @@ export interface CustomersPageProps {
   onSearchChange: (next: CustomersSearch) => void;
   onOpenCustomer: (code: number) => void;
 }
-
-const COLUMNS = 7;
 
 /** Same name once case, accents and repeated spaces are ignored (trade name equal to the legal name shows on one line). */
 export function sameName(a: string, b: string): boolean {
@@ -100,6 +99,10 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   const change = (patch: Partial<CustomersSearch>) => onSearchChange(compact({ ...params, page: undefined, ...patch }));
   const [searchText, setSearchText] = useSearchBox(params.search, (search) => change({ search }));
 
+  const { authClient } = useAppServices();
+  const session = useQuery(sessionQueryOptions(authClient));
+  const showSeller = session.data?.role === "manager" || session.data?.role === "admin";
+  const columns = showSeller ? 7 : 6;
   const sellerOptions = sellers.data?.items ?? [];
   const withSellers = sellerOptions.length > 1;
   const hasFilters =
@@ -183,33 +186,27 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
         </section>
       ) : null}
 
-      <Card aria-busy={query.isFetching}>
-      <div role="search" aria-label="Filtros da carteira" className="flex flex-wrap items-center gap-2 p-3">
-        <SearchInput
-          size="md"
-          value={searchText}
-          onValueChange={setSearchText}
-          placeholder="Buscar por nome, código ou documento"
-          aria-label="Buscar cliente"
-          wrapperClassName="min-w-[15rem] flex-1"
-          trailing={<FilterSheet title="Filtros" variant="icon" sections={sheetSections} value={sheetValue} count={sheetCount} onApply={applySheet} />}
-        />
-        {canCreate ? (
-          <Button variant="primary" leftIcon={<Plus size={16} aria-hidden="true" />} onClick={() => setCreating(true)}>
-            Novo cliente
-          </Button>
-        ) : null}
-      </div>
+      <SearchFilterRow label="Filtros da carteira">
+        <SearchPill value={searchText} onValueChange={setSearchText} aria-label="Buscar cliente" />
+        <FilterSheet sections={sheetSections} value={sheetValue} count={sheetCount} onApply={applySheet} buttonClassName="rounded-full px-4" />
+      </SearchFilterRow>
 
-        <div className="flex items-center justify-between gap-2 border-y border-line px-3 py-1.5">
+      <Card aria-busy={query.isFetching}>
+        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
           {query.data ? (
             <h2 className="m-0 text-sm font-semibold">{`${query.data.total.toLocaleString("pt-BR")} ${query.data.total === 1 ? "cliente" : "clientes"}`}</h2>
           ) : (
             <Skeleton className="h-4 w-24" />
           )}
+          <div className="flex items-center gap-1">
+          {canCreate ? (
+            <Button variant="primary" size="sm" className="min-h-9 rounded-full px-3.5" leftIcon={<Plus size={16} aria-hidden="true" />} onClick={() => setCreating(true)}>
+              Novo cliente
+            </Button>
+          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" aria-label="Mais opções da lista" className="size-8 px-0">
+              <Button variant="ghost" size="sm" aria-label="Mais opções da lista" className="size-9 px-0">
                 <MoreHorizontal size={18} aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
@@ -217,6 +214,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
               <DropdownMenuItem onSelect={() => setImportingItems(true)}>Importar itens</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </div>
         <Table label="Clientes" cards>
           <TableCaption>Clientes</TableCaption>
@@ -236,7 +234,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
               </SortableHead>
               <TableHead>Documento</TableHead>
               <TableHead>Situação</TableHead>
-              <TableHead>Vendedor</TableHead>
+              {showSeller ? <TableHead>Vendedor</TableHead> : null}
               <TableHead>Tabela de preço</TableHead>
               <TableHead>
                 <span className="sr-only">Ações</span>
@@ -244,15 +242,15 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
             </TableRow>
           </TableHeader>
           <TableBody>
-            <PendingCustomerRows items={pending} />
+            <PendingCustomerRows items={pending} showSeller={showSeller} />
             {query.isPending ? (
-              <TableLoadingRows columns={COLUMNS} />
+              <TableLoadingRows columns={columns} />
             ) : query.isError ? (
-              <TableMessageRow colSpan={COLUMNS}>
+              <TableMessageRow colSpan={columns}>
                 <QueryError error={query.error} onRetry={() => void query.refetch()} retrying={query.isRefetching} compact />
               </TableMessageRow>
             ) : query.data.items.length === 0 && pending.length === 0 ? (
-              <TableMessageRow colSpan={COLUMNS}>
+              <TableMessageRow colSpan={columns}>
                 <EmptyState
                   compact
                   title={
@@ -273,28 +271,33 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
               </TableMessageRow>
             ) : (
               query.data.items.map((customer) => (
-                <TableRow key={customer.code} interactive className="group" onActivate={() => onOpenCustomer(customer.code)}>
-                  <TableCell label="Código" className="tabular-nums text-fg-muted">{customer.code}</TableCell>
-                  <TableCell wrap card="title" className="min-w-[12rem] max-sm:order-first">
+                <TableRow key={customer.code} interactive className="group max-sm:relative" onActivate={() => onOpenCustomer(customer.code)}>
+                  <TableCell card="hide" className="tabular-nums text-fg-muted">{customer.code}</TableCell>
+                  <TableCell wrap card="title" className="min-w-[12rem] max-sm:order-first max-sm:!pr-24">
                     <span className="flex items-center gap-2">
-                      <Avatar name={titleCase(customer.name)} seed={String(customer.code)} size="sm" />
+                      <Avatar name={titleCase(customer.name)} seed={String(customer.code)} size="sm" className="max-sm:hidden" />
                       <span className="min-w-0">
                         <span className="block font-semibold">{titleCase(customer.name)}</span>
-                        {customer.tradeName && sameName(customer.tradeName, customer.name) === false ? <span className="block text-xs text-fg-muted">{titleCase(customer.tradeName)}</span> : null}
+                        <span className="mt-0.5 block text-sm font-normal tabular-nums text-fg-muted sm:hidden">
+                          {`${customer.code} · ${formatDocument(customer.document)}`}
+                        </span>
+                        {customer.tradeName && sameName(customer.tradeName, customer.name) === false ? <span className="block text-xs font-normal text-fg-muted">{titleCase(customer.tradeName)}</span> : null}
                       </span>
                     </span>
                   </TableCell>
-                  <TableCell label="Documento">{formatDocument(customer.document)}</TableCell>
-                  <TableCell label="Situação">
+                  <TableCell card="hide">{formatDocument(customer.document)}</TableCell>
+                  <TableCell>
                     <CustomerStatus active={customer.active} blocked={customer.blocked} overdue={customer.overdue === true} />
                   </TableCell>
-                  <TableCell label="Vendedor">
-                    {customer.sellerCode === null ? (
-                      <StatusBadge tone="warning">Sem vendedor</StatusBadge>
-                    ) : (
-                      (customer.sellerName ?? <span className="text-fg-faint">—</span>)
-                    )}
-                  </TableCell>
+                  {showSeller ? (
+                    <TableCell label="Vendedor">
+                      {customer.sellerCode === null ? (
+                        <StatusBadge tone="warning">Sem vendedor</StatusBadge>
+                      ) : (
+                        (customer.sellerName ?? <span className="text-fg-faint">—</span>)
+                      )}
+                    </TableCell>
+                  ) : null}
                   <TableCell card="hide">
                     {customer.priceTableCode === null ? (
                       <span className="text-fg-faint">Sem tabela</span>
@@ -302,7 +305,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                       `Tabela ${customer.priceTableCode}`
                     )}
                   </TableCell>
-                  <TableCell card="action">
+                  <TableCell card="action" className="max-sm:absolute max-sm:right-1 max-sm:top-1 max-sm:!p-0">
                     <div className="flex items-center justify-end gap-1.5">
                     <CustomerShareControl customerCode={customer.code} customerName={titleCase(customer.name)} variant="icon" />
                     {/* Straight to a new order for this customer; the click must not also open the customer. */}
@@ -311,7 +314,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                       asChild
                       size="sm"
                       variant="secondary"
-                      className="transition-opacity duration-[var(--sf-dur-fast)] [@media(hover:hover)]:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+                      className="transition-opacity duration-[var(--sf-dur-fast)] max-sm:size-11 max-sm:rounded-full max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:text-[var(--sf-navy)] [@media(hover:hover)]:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
                     >
                       <Link
                         to="/pedidos/novo"
@@ -319,8 +322,8 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                         aria-label={`Novo pedido para ${titleCase(customer.name)}`}
                         onClick={(event) => event.stopPropagation()}
                       >
-                        <Plus size={12} aria-hidden="true" />
-                        Novo pedido
+                        <Plus size={12} aria-hidden="true" className="max-sm:size-5" />
+                        <span className="max-sm:sr-only">Novo pedido</span>
                       </Link>
                     </Button>
                     </div>

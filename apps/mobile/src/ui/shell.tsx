@@ -495,6 +495,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 onUnauthenticated={expire}
                 connectivity={connectivityState}
                 onOpen={setCustomerDetail}
+                showSeller={session.account.role === "manager" || session.account.role === "admin"}
                 {...(dependencies.dashboard !== undefined ? { dashboard: dependencies.dashboard } : {})}
                 {...(dependencies.customerShare !== undefined ? { customerShare: dependencies.customerShare } : {})}
                 {...(customerFlags.create && pendingCustomers !== null ? { onCreate: () => setCustomerForm({ kind: "create" }) } : {})}

@@ -126,6 +126,13 @@ describe("SalesScreen — groups", () => {
 });
 
 describe("SalesScreen — search and filters", () => {
+  it("has the 'Buscar' pill and the Filtro button beside it, outside the field", async () => {
+    await renderSales([ana]);
+    await screen.findByText("Ana Mercearia");
+    const search = screen.getByPlaceholderText("Buscar");
+    expect(screen.getByRole("button", { name: "Filtro" }).parent).toBe(search.parent?.parent);
+  });
+
   it("searches by customer and explains a search without results, without dangerous fuzzy matching", async () => {
     await renderSales([ana, bia]);
     await screen.findByText("Ana Mercearia");

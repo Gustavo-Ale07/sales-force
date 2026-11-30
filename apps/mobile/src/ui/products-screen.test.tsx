@@ -66,7 +66,8 @@ describe("ProductsScreen (Catálogo)", () => {
     expect(await screen.findByText("Tinta Azul 18L")).toBeTruthy();
     expect(screen.getByText("Catálogo")).toBeTruthy();
     expect(screen.getByText("4 produtos")).toBeTruthy();
-    expect(screen.getByPlaceholderText("Buscar por código ou descrição")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Buscar")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filtro" })).toBeTruthy();
     expect(screen.getByText("Cód. 1 · UN")).toBeTruthy();
     expect(screen.getByText("R$ 120,50")).toBeTruthy();
   });
@@ -82,7 +83,7 @@ describe("ProductsScreen (Catálogo)", () => {
     const requests: ProductPageRequest[] = [];
     await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    await fireEvent.changeText(screen.getByPlaceholderText("Buscar por código ou descrição"), "tinta");
+    await fireEvent.changeText(screen.getByPlaceholderText("Buscar"), "tinta");
     expect(await screen.findByText("2 resultados")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("radio", { name: "Lista" }));
@@ -99,7 +100,7 @@ describe("ProductsScreen (Catálogo)", () => {
   it("searches by description and by code, and says so when nothing matches", async () => {
     await render(<ProductsScreen products={catalog()} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
-    const box = screen.getByPlaceholderText("Buscar por código ou descrição");
+    const box = screen.getByPlaceholderText("Buscar");
     await fireEvent.changeText(box, "4");
     await waitFor(() => expect(screen.queryByText("Tinta Azul 18L")).toBeNull());
     // findBy, not getBy: while the debounced search reloads, the old rows can disappear before the new ones are painted.
@@ -198,7 +199,7 @@ describe("ProductsScreen (Catálogo)", () => {
     await open();
     await tick("Grupo", "Tintas");
     await apply();
-    await fireEvent.changeText(screen.getByPlaceholderText("Buscar por código ou descrição"), "verde");
+    await fireEvent.changeText(screen.getByPlaceholderText("Buscar"), "verde");
     expect(await screen.findByText("1 resultado")).toBeTruthy();
     expect(last(requests)).toMatchObject({ search: "verde" });
     expect(last(requests).filters?.groupCodes).toEqual(expect.arrayContaining([10, 11]));

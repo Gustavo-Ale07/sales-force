@@ -122,7 +122,7 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
           }
         : {})}
       searchLabel="Buscar produto por descrição ou código"
-      searchPlaceholder="Buscar por código ou descrição"
+      searchPlaceholder="Buscar"
       loadingText="Carregando catálogo..."
       emptyText="Nenhum produto disponível"
       {...(active > 0 ? { filteredEmptyText: "Nenhum produto com estes filtros." } : {})}

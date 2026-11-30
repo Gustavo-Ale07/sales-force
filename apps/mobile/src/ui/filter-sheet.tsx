@@ -102,7 +102,7 @@ export function MultiFilterSheet({ visible, onClose, title = "Filtro", ...body }
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: control.height, minWidth: 96, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, backgroundColor: colors.surface },
+  button: { height: control.height, flexShrink: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, paddingHorizontal: spacing.lg, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.navy, backgroundColor: colors.surface },
   buttonOn: { backgroundColor: colors.navy },
   buttonText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
   buttonTextOn: { color: colors.onNavy },
