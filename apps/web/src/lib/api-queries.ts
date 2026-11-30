@@ -42,6 +42,7 @@ export const queryKeys = {
   customer: (code: number) => ["customers", "detail", code] as const,
   customerFinancial: (code: number) => ["customers", "financial", code] as const,
   customerOrderHabits: (code: number) => ["customers", "order-habits", code] as const,
+  customerShareLinks: (code: number) => ["customers", "share-links", code] as const,
   productGroups: ["product-groups"] as const,
   products: (params: ProductsParams) => ["products", "list", params] as const,
   product: (code: number, customerCode?: number) => ["products", "detail", code, customerCode ?? null] as const,
@@ -258,6 +259,15 @@ export function customerOrderHabitsQueryOptions(api: ApiClient, code: number) {
   return queryOptions({
     queryKey: queryKeys.customerOrderHabits(code),
     queryFn: () => callApi(() => api.GET("/customers/{code}/order-habits", { params: { path: { code } } })),
+    retry: false,
+  });
+}
+
+/** SHARE-1: links the seller generated for a customer, newest first, with their state. Never carries the token. */
+export function customerShareLinksQueryOptions(api: ApiClient, code: number) {
+  return queryOptions({
+    queryKey: queryKeys.customerShareLinks(code),
+    queryFn: () => callApi(() => api.GET("/customers/{code}/share-links", { params: { path: { code } } })),
     retry: false,
   });
 }

@@ -24,6 +24,7 @@ import { safeRedirect } from "./lib/safe-redirect";
 import { asInt } from "./lib/search-params";
 import { LoginPage } from "./routes/login";
 import { parseParametersSearch } from "./routes/parameters";
+import { PHASE1_REMOVED_ROUTES } from "./lib/phase1";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -79,7 +80,7 @@ const appRoute = createRoute({
       if (location.pathname !== OPERATIONS_HOME && location.pathname !== OPERATIONS_PROFILE) throw redirect({ to: OPERATIONS_HOME });
       return;
     }
-    const technicalPages = ["/integracao", "/configuracoes", "/perfil"];
+    const technicalPages = ["/integracao", "/perfil"];
     if (!canUseCommercial(user.role) && !technicalPages.includes(location.pathname)) {
       throw redirect({ to: "/integracao" });
     }
@@ -108,6 +109,14 @@ const downloadsRoute = createRoute({
   path: "/downloads",
   staticData: { crumb: "Aplicativo" },
   component: lazyRouteComponent(() => import("./routes/downloads"), "DownloadsPage"),
+});
+
+/** Public customer page (SHARE-1): outside the session guard and the server-code gate; authorised by the link token alone. */
+const publicShareRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/p/$token",
+  staticData: { crumb: "Pedido" },
+  component: lazyRouteComponent(() => import("./routes/public-share"), "PublicSharePage"),
 });
 
 const dashboardRoute = createRoute({
@@ -202,20 +211,7 @@ const integrationRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/integration"), "IntegrationPage"),
 });
 
-const settingsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/configuracoes",
-  staticData: { crumb: "Configurações" },
-  // W-38: administrator and technical only (CFG-7); the server (getConfiguration) is what enforces it.
-  beforeLoad: async ({ context }) => {
-    const user = await context.queryClient.ensureQueryData(sessionQueryOptions(context.authClient));
-    if (!user || !canSeeIntegration(user.role)) throw redirect({ to: "/" });
-  },
-  component: lazyRouteComponent(() => import("./routes/settings"), "SettingsPage"),
-});
-
 const LazyDiscountLimitsPage = lazyRouteComponent(() => import("./routes/discount-limits"), "DiscountLimitsPage");
-const LazyTarefasPage = lazyRouteComponent(() => import("./routes/tarefas"), "TarefasPage");
 const LazyMetasPage = lazyRouteComponent(() => import("./routes/metas"), "MetasPage");
 const LazyNotificacoesPage = lazyRouteComponent(() => import("./routes/notificacoes"), "NotificacoesPage");
 const LazyApprovalsPage = lazyRouteComponent(() => import("./routes/approvals"), "ApprovalsPage");
@@ -254,21 +250,19 @@ const sellerDiscountRulesRoute = createRoute({
   },
 });
 
-/** Device approval no longer exists (server code replaced it). */
-const devicesRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/aparelhos",
-  beforeLoad: () => {
-    throw redirect({ to: "/" });
-  },
-});
-
-const tarefasRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/tarefas",
-  staticData: { crumb: "Tarefas" },
-  component: LazyTarefasPage,
-});
+/**
+ * Routes outside Phase 1 (registry `PHASE1_REMOVED_ROUTES`: Tarefas, the old Configurações, device approval that the
+ * server code replaced): the screens stay in the code, the address only sends the visitor to the Início.
+ */
+const removedRoutes = PHASE1_REMOVED_ROUTES.map((path) =>
+  createRoute({
+    getParentRoute: () => appRoute,
+    path,
+    beforeLoad: () => {
+      throw redirect({ to: "/" });
+    },
+  }),
+);
 
 const metasRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -337,13 +331,11 @@ const appChildren = [
   releaseQueueRoute,
   profileRoute,
   integrationRoute,
-  settingsRoute,
   discountLimitsRoute,
   forceSettingsRoute,
   sellerDiscountRulesRoute,
-  devicesRoute,
+  ...removedRoutes,
   approvalsRoute,
-  tarefasRoute,
   metasRoute,
   notificacoesRoute,
 ];
@@ -351,6 +343,7 @@ const appChildren = [
 const routeTree = rootRoute.addChildren([
   loginRoute,
   downloadsRoute,
+  publicShareRoute,
   appRoute.addChildren(appChildren),
   ...devRoutes,
 ]);

@@ -37,17 +37,20 @@ import { errorStatus } from "../lib/http-error";
 import { orderReference } from "../lib/labels";
 import { OrderStatusBadge } from "./order-status-badges";
 import { CustomerStatus } from "../routes/customers";
+import { PHASE1_FICHA_TABS } from "../lib/phase1";
 import { QueryError } from "./query-error";
 
 export type FichaTab = "cadastro" | "financeiro" | "analise" | "engajamento" | "vendas";
 
-const tabs = [
+const allTabs = [
   { value: "cadastro", label: "Dados principais" },
   { value: "financeiro", label: "Financeiro" },
   { value: "analise", label: "Análise do cliente" },
   { value: "engajamento", label: "Engajamento" },
   { value: "vendas", label: "Vendas" },
 ] as const satisfies readonly { value: FichaTab; label: string }[];
+/** Phase 1 registry: Análise do cliente and Engajamento are placeholders of later phases and are not shown. */
+const tabs = allTabs.filter((tab) => (PHASE1_FICHA_TABS as readonly string[]).includes(tab.value));
 
 const ORDERS_PAGE_SIZE = 10;
 
@@ -297,10 +300,6 @@ function FinanceTab({ customerCode }: { customerCode: number }) {
   );
 }
 
-function UnavailableTab({ title, description }: { title: string; description: string }) {
-  return <EmptyState compact title={title} description={description} />;
-}
-
 export interface CustomerFichaTabsProps {
   customerCode: number;
   /** Tab open on first render. */
@@ -323,12 +322,6 @@ export function CustomerFichaTabs({ customerCode, initialTab = "cadastro" }: Cus
       </TabsContent>
       <TabsContent value="financeiro">
         <FinanceTab customerCode={customerCode} />
-      </TabsContent>
-      <TabsContent value="analise">
-        <UnavailableTab title="Análise do cliente" description="O conteúdo desta aba ainda não foi definido." />
-      </TabsContent>
-      <TabsContent value="engajamento">
-        <UnavailableTab title="Engajamento indisponível" description="A regra de engajamento e positivação ainda não foi definida." />
       </TabsContent>
       <TabsContent value="vendas">
         <CustomerOrders customerCode={customerCode} />

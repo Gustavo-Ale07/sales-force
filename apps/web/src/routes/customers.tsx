@@ -33,12 +33,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { CustomerShareControl } from "../components/customer-share";
 import { CustomerCreateDialog } from "../components/customer-create-dialog";
 import { ExportButton } from "../components/export-button";
 import { ImportDialog } from "../components/import-dialog";
 import { PendingCustomerRows, usePendingRegistrations } from "../components/customer-pending-rows";
 import { useCustomerWriteFlags } from "../lib/use-customer-write";
 import { MetricValueText, METRIC_VISUALS } from "../components/metric-value";
+import { showsCustomerBlock } from "../lib/phase1";
 import { QueryError } from "../components/query-error";
 import { customerLettersQueryOptions,
   customersQueryOptions, dashboardQueryOptions, sellersQueryOptions, type CustomersParams } from "../lib/api-queries";
@@ -81,7 +83,8 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   );
   const letters = lettersQuery.data?.letters ?? [];
   const sellers = useQuery(sellersQueryOptions(api));
-  const dashboard = useQuery(dashboardQueryOptions(api));
+  // Phase 1 registry: the portfolio indicator tiles are a dashboard extra and are neither fetched nor shown.
+  const dashboard = useQuery({ ...dashboardQueryOptions(api), enabled: showsCustomerBlock("portfolioIndicators") });
   const portfolio = dashboard.data?.groups.find((group) => group.key === "portfolio");
 
   const change = (patch: Partial<CustomersSearch>) => onSearchChange(compact({ ...params, page: undefined, ...patch }));
@@ -122,7 +125,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
       {canCreate ? <CustomerCreateDialog open={creating} onOpenChange={setCreating} /> : null}
       {canCreate ? <ImportDialog open={importing} onOpenChange={setImporting} type="customers" /> : null}
 
-      {portfolio && portfolio.metrics.length > 0 ? (
+      {showsCustomerBlock("portfolioIndicators") && portfolio && portfolio.metrics.length > 0 ? (
         <section aria-label={portfolio.label} className="max-sm:hidden">
           <StatGrid className="sm:grid-cols-2">
               {portfolio.metrics.map((metric) => {
@@ -299,6 +302,8 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                     )}
                   </TableCell>
                   <TableCell card="action">
+                    <div className="flex items-center justify-end gap-1.5">
+                    <CustomerShareControl customerCode={customer.code} customerName={titleCase(customer.name)} variant="icon" />
                     {/* Straight to a new order for this customer; the click must not also open the customer. */}
                     {/* On hover-capable screens the action shows on row hover/focus; touch screens keep it visible. */}
                     <Button
@@ -317,6 +322,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                         Novo pedido
                       </Link>
                     </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))

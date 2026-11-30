@@ -5,12 +5,12 @@ import { useState } from "react";
 import { QueryError } from "../components/query-error";
 import { markNotificationsRead, notificationKeys, notificationsQueryOptions, type NotificationView } from "../lib/api-tasks";
 import { useApi } from "../lib/app-context";
+import { phase1Notifications } from "../lib/phase1";
 import { describeApiError } from "../lib/error-message";
 
 /** Where a notification leads. The server only creates notifications for records inside the recipient's scope (P-21). */
 export function notificationTarget(item: Pick<NotificationView, "refType" | "refId">): { to: string; params?: Record<string, string> } {
   if (item.refType === "order") return { to: "/pedidos/$orderId", params: { orderId: item.refId } };
-  if (item.refType === "task") return { to: "/tarefas" };
   return { to: "/clientes" };
 }
 
@@ -28,6 +28,9 @@ export function NotificacoesPage() {
       await queryClient.invalidateQueries({ queryKey: notificationKeys.all });
     },
   });
+  // Phase 1 registry: notifications of a type outside the phase (tarefa) are neither listed nor counted.
+  const items = phase1Notifications(query.data?.items ?? []);
+  const unreadIds = items.filter((item) => item.readAt === null).map((item) => item.id);
   const failure = mark.isError ? describeApiError(mark.error, "Não foi possível marcar como lida") : null;
   const open = (item: NotificationView) => {
     if (item.readAt === null) mark.mutate([item.id]);
@@ -39,7 +42,7 @@ export function NotificacoesPage() {
       <PageHeader
         title="Notificações"
         actions={
-          <Button variant="secondary" disabled={mark.isPending || (query.data?.unreadCount ?? 0) === 0} onClick={() => mark.mutate(undefined)}>
+          <Button variant="secondary" disabled={mark.isPending || unreadIds.length === 0} onClick={() => mark.mutate(unreadIds.slice(0, 200))}>
             Marcar todas como lidas
           </Button>
         }
@@ -59,13 +62,13 @@ export function NotificacoesPage() {
         <Card>
           <QueryError error={query.error} onRetry={() => void query.refetch()} retrying={query.isRefetching} title="Não foi possível carregar as notificações" />
         </Card>
-      ) : query.data.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState title="Nenhuma notificação." />
       ) : (
         <Card>
           <CardBody>
             <ul className="divide-y divide-border">
-              {query.data.items.map((item) => (
+              {items.map((item) => (
                 <li key={item.id} className="flex items-start justify-between gap-3 py-3">
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => open(item)}>
                     <span className={item.readAt === null ? "block font-semibold" : "block"}>{item.title}</span>

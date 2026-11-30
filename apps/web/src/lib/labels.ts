@@ -20,14 +20,18 @@ export const orderStatusLabels: Record<ApiSchema<"OrderStatus">, { label: string
   unknown: { label: "Conferindo envio", tone: "info" },
 };
 
+export const customerOrderView: { label: string; tone: Tone } = { label: "Pedido do cliente", tone: "accent" };
+
 /**
  * D-AA: label, tone and hint of an order as the seller sees it. A delivery pending for more than 2 minutes reads
  * "Aguardando envio — será reenviado automaticamente"; the word "fila" never reaches the seller.
  */
 export function orderStatusView(
-  order: { status: ApiSchema<"OrderStatus">; erpNumber?: number | null; updatedAt?: string },
+  order: { status: ApiSchema<"OrderStatus">; erpNumber?: number | null; updatedAt?: string; origin?: "seller" | "customer_link" },
   now: number = Date.now(),
 ): { label: string; tone: Tone } {
+  // SHARE-1: a draft the customer built from a shared link; every draft action stays, and the normal flow follows.
+  if (order.status === "draft" && order.origin === "customer_link") return customerOrderView;
   const base = orderStatusLabels[order.status];
   if (order.status === "queued" && isDeliveryOverdue({ updatedAt: order.updatedAt, now })) {
     return { label: "Aguardando envio", tone: "warning" };

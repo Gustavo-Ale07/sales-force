@@ -1,6 +1,6 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { StatusBadge, StatusDot, type Tone } from "@salesforce/ui";
-import { Ban, CheckCircle2, CircleHelp, Clock, FilePen, FileCheck2, Hourglass, PackageCheck, Send, ShieldCheck, ShieldX, XCircle, type LucideIcon } from "lucide-react";
+import { Ban, CheckCircle2, CircleHelp, Clock, FilePen, FileCheck2, Hourglass, PackageCheck, Send, ShieldCheck, ShieldX, UserRound, XCircle, type LucideIcon } from "lucide-react";
 import { erpBillingLabels, erpReleaseLabels, orderStatusView } from "../lib/labels";
 
 /**
@@ -67,13 +67,18 @@ export function OrderStatusBadge({
   variant = "badge",
   className,
 }: {
-  order: { status: OrderStatus; erpNumber?: number | null; updatedAt?: string };
+  order: { status: OrderStatus; erpNumber?: number | null; updatedAt?: string; origin?: "seller" | "customer_link" };
   variant?: Variant;
   className?: string;
 }) {
   const view = orderStatusView(order);
   // An overdue queued delivery is shown as "waiting" (amber), so it gets the clock instead of the paper plane.
-  const icon = order.status === "queued" && view.tone === "warning" ? Clock : orderStatusIcons[order.status];
+  const icon =
+    order.status === "draft" && order.origin === "customer_link"
+      ? UserRound
+      : order.status === "queued" && view.tone === "warning"
+        ? Clock
+        : orderStatusIcons[order.status];
   return <Shown presentation={{ label: view.label, tone: view.tone, icon }} variant={variant} className={className} />;
 }
 

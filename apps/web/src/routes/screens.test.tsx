@@ -7,7 +7,6 @@ import {
   customerDetail,
   customerFinancial,
   customersPage,
-  dashboard,
   integrationFake,
   noPriceList,
   orderEntryConfiguration,
@@ -24,61 +23,76 @@ import { stubGuardedImages } from "../test/images";
 
 const FORBIDDEN_TERMS = /custo|margem|cost|margin/i;
 
-describe("Início (dashboard)", () => {
-  it("shows a loading state, then the metrics with unavailable values marked as such", async () => {
+const goalsBody = {
+  month: "2026-11",
+  goalsSyncedAt: "2026-11-26T10:00:00Z",
+  salesSyncedAt: "2026-11-26T11:00:00Z",
+  total: {
+    revenue: { target: "100000.00", realized: "62500.00", percent: "62.5" },
+    quantity: { target: null, realized: null, percent: null },
+    positivation: { positivated: 18, total: 40, percent: "45.0" },
+  },
+  bySeller: [],
+};
+const ordersByFilter = (_request: unknown) => ({ body: ordersPage([], 4) });
+
+describe("Início (Fase 1: Resumo do mês)", () => {
+  it("shows a loading state, then the month summary and the two order counters, with no extra indicators", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    renderApp("/", {
+    const { calls } = renderApp("/", {
       handlers: {
-        "GET /dashboard": async () => {
+        "GET /goals": async () => {
           await gate;
-          return { body: dashboard() };
+          return { body: goalsBody };
         },
+        "GET /orders": ordersByFilter,
       },
     });
-    expect(await screen.findByText("Carregando indicadores…")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando o resumo do mês…")).toBeInTheDocument();
     release();
-    // The KPI grid shows the compact tile labels (per the Início redesign), not each metric's own long label.
-    expect(await screen.findByText("1.250")).toBeInTheDocument();
-    expect(screen.queryByText("Pedidos recentes")).toBeNull();
-    expect(screen.queryByText("Atenção necessária")).toBeNull();
-    expect(screen.queryByText("Outros indicadores")).toBeNull();
-    expect(screen.queryByText(/Escopo:/)).toBeNull();
+    expect(await screen.findByText("Meta do mês")).toBeInTheDocument();
+    for (const label of ["Realizado", "Atingido", "Positivação", "Pedidos pendentes", "Pedidos com erro"]) expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText("62,5%")).toBeInTheDocument();
+    expect(screen.getByText("18 de 40 (45,0%)")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText("4")).toHaveLength(2));
+    // Outside Phase 1: the old indicators, tasks and any dashboard request.
+    for (const label of ["Clientes", "Produtos", "Vendáveis", "Pedidos em aberto", "R$ não enviados", "Tarefas do dia"]) expect(within(screen.getByRole("main")).queryByText(label)).toBeNull();
+    expect(callsTo(calls, "GET", "/dashboard")).toHaveLength(0);
     expect(await screen.findByText("Olá, Ana Souza")).toBeInTheDocument();
   });
 
-  it("marks demonstration data", async () => {
-    const data = dashboard();
-    const [group] = data.groups;
-    renderApp("/", { handlers: { "GET /dashboard": { body: { ...data, groups: group ? [{ ...group, demo: true }] : [] } } } });
-    expect(await screen.findByText("Dados de demonstração")).toBeInTheDocument();
-  });
-
-  it("shows the empty state when there is nothing to show", async () => {
-    renderApp("/", { handlers: { "GET /dashboard": { body: dashboard({ groups: [], recentOrders: [] }) } } });
-    expect(await screen.findByText("Sem indicadores ainda")).toBeInTheDocument();
+  it("counts pending orders by the queued status and failed ones by the send_error stage", async () => {
+    const { calls } = renderApp("/", { handlers: { "GET /goals": { body: goalsBody }, "GET /orders": ordersByFilter } });
+    await screen.findByText("Meta do mês");
+    await waitFor(() => {
+      const queries = callsTo(calls, "GET", "/orders").map((call) => call.search.toString());
+      expect(queries.some((q) => q.includes("status=queued"))).toBe(true);
+      expect(queries.some((q) => q.includes("stage=send_error"))).toBe(true);
+    });
   });
 
   it("shows a recoverable error with the correlation id and retries", async () => {
     let attempts = 0;
     const { user } = renderApp("/", {
       handlers: {
-        "GET /dashboard": () => {
+        "GET /goals": () => {
           attempts += 1;
-          return attempts === 1 ? apiError(503, "service_unavailable", "x", { requestId: "req-dash-1" }) : { body: dashboard() };
+          return attempts === 1 ? apiError(503, "service_unavailable", "x", { requestId: "req-dash-1" }) : { body: goalsBody };
         },
+        "GET /orders": ordersByFilter,
       },
     });
     expect(await screen.findByText("Servidor indisponível")).toBeInTheDocument();
     expect(screen.getByText("req-dash-1")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Tentar de novo/ }));
-    expect(await screen.findByText("1.250")).toBeInTheDocument();
+    expect(await screen.findByText("Meta do mês")).toBeInTheDocument();
   });
 
   it("shows the forbidden state on 403", async () => {
-    renderApp("/", { handlers: { "GET /dashboard": apiError(403, "forbidden", "x") } });
+    renderApp("/", { handlers: { "GET /goals": apiError(403, "forbidden", "x"), "GET /orders": ordersByFilter } });
     expect(await screen.findByText("Sem permissão")).toBeInTheDocument();
   });
 });

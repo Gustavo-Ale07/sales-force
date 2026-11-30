@@ -1,12 +1,11 @@
+import { normalizeSearch } from "@salesforce/ui";
+
+export { normalizeSearch };
+
 export interface SearchableSeller {
   code: number;
   name: string;
   active?: boolean;
-}
-
-/** Lower case, no accents, trimmed: what the seller search compares. */
-export function normalizeSearch(text: string): string {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("pt-BR").trim();
 }
 
 /** Active sellers whose name contains the typed text, alphabetical (pt-BR, accent/case-insensitive). */

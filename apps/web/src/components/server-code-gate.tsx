@@ -5,7 +5,7 @@ import { hasStoredServerCode, subscribeServerCode } from "../lib/server-code";
 import { AddServerPage } from "../routes/add-server";
 
 /** Pages that work without a server code: the public downloads center. */
-const OPEN_PATHS = ["/downloads", "/_design"];
+const OPEN_PATHS = ["/downloads", "/_design", "/p"];
 
 /**
  * Root of every route: without a stored server code the only screen is "Adicionar servidor" (no sign-in). Losing the

@@ -5,11 +5,14 @@ import type { ReactNode } from "react";
 import { orderEntryConfigurationQueryOptions, customerOrderHabitsQueryOptions, customerQueryOptions } from "../lib/api-queries";
 import { useApi } from "../lib/app-context";
 import { CustomerStatus } from "../routes/customers";
+import { CustomerShareControl } from "./customer-share";
 
 export interface CustomerContextBarProps {
   customerCode: number;
   customerName: string;
   onOpenFicha: () => void;
+  /** SHARE-1: shows "Enviar para o cliente" (start of a new sale, once the customer is chosen). */
+  canShare?: boolean;
 }
 
 function BarField({ label, children }: { label: string; children: ReactNode }) {
@@ -28,7 +31,7 @@ function BarField({ label, children }: { label: string; children: ReactNode }) {
  * negotiation comes from the orders recorded in Sales Force (so it says so) and shows only when there is one. Fields that
  * have no source (fiscal classification, "never bought": the ERP order history is not mirrored) are not shown rather than invented.
  */
-export function CustomerContextBar({ customerCode, customerName, onOpenFicha }: CustomerContextBarProps) {
+export function CustomerContextBar({ customerCode, customerName, onOpenFicha, canShare = false }: CustomerContextBarProps) {
   const api = useApi();
   const query = useQuery({ ...customerQueryOptions(api, customerCode), staleTime: 30_000 });
   const habits = useQuery({ ...customerOrderHabitsQueryOptions(api, customerCode), staleTime: 30_000 });
@@ -69,9 +72,12 @@ export function CustomerContextBar({ customerCode, customerName, onOpenFicha }: 
           <CustomerStatus active={detail.active} blocked={detail.blocked} />
         </dl>
       ) : null}
-      <Button type="button" variant="secondary" size="sm" leftIcon={<IdCard size={14} aria-hidden="true" />} onClick={onOpenFicha} className="shrink-0">
-        Ficha do cliente
-      </Button>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {canShare ? <CustomerShareControl customerCode={customerCode} customerName={customerName} variant="button" /> : null}
+        <Button type="button" variant="secondary" size="sm" leftIcon={<IdCard size={14} aria-hidden="true" />} onClick={onOpenFicha}>
+          Ficha do cliente
+        </Button>
+      </div>
     </section>
   );
 }

@@ -1,19 +1,34 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
-import { Badge, Button, Card, EmptyState, PageHeader, LoadingPanel, StatGrid, StatTile } from "@salesforce/ui";
+import { Button, Card, DateText, LoadingPanel, Money, PageHeader, StatGrid, StatTile } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BadgeCheck, FilePen, Package, Plus, Users, Wallet } from "lucide-react";
+import { AlertTriangle, Clock, Percent, Plus, Target, TrendingUp, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { findMetric, MetricValueOrUnavailable } from "../components/metric-value";
 import { QueryError } from "../components/query-error";
-import { dashboardQueryOptions } from "../lib/api-queries";
+import { goalsQueryOptions, ordersQueryOptions } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
+import { showsHomeSection, showsSummaryTile } from "../lib/phase1";
+import { monthLabel } from "./metas";
 
-type MetricGroup = ApiSchema<"MetricGroup">;
+type Positivation = ApiSchema<"PositivationFigure">;
 
-/** One clickable KPI tile: the whole card is the link, focus-visible ring stands in for hover on keyboard nav. */
-function KpiLink({ to, search, children }: { to: string; search?: Record<string, unknown>; children: ReactNode }) {
+const NONE = "—";
+
+function percentText(percent: string | null): string {
+  return percent === null ? NONE : `${percent.replace(".", ",")}%`;
+}
+
+function positivationText(figure: Positivation | null): string {
+  return figure === null ? NONE : `${figure.positivated} de ${figure.total} (${percentText(figure.percent)})`;
+}
+
+function MoneyOrNone({ value }: { value: string | null }) {
+  return value === null ? <span>{NONE}</span> : <Money value={value} />;
+}
+
+/** One clickable tile: the whole card is the link, a focus ring stands in for hover on keyboard navigation. */
+function TileLink({ to, search, children }: { to: string; search?: Record<string, unknown>; children: ReactNode }) {
   return (
     <Link
       to={to as never}
@@ -25,25 +40,30 @@ function KpiLink({ to, search, children }: { to: string; search?: Record<string,
   );
 }
 
-function DemoBadge({ groups, keys }: { groups: readonly MetricGroup[]; keys: readonly string[] }) {
-  const demoLabels = groups.filter((g) => keys.includes(g.key) && g.demo).map((g) => g.label);
-  if (demoLabels.length === 0) return null;
-  return <Badge tone="warning" title={demoLabels.join(", ")}>Dados de demonstração</Badge>;
+/** Orders waiting to be delivered to Sankhya, and orders whose delivery failed: totals of the orders list, nothing is counted here. */
+function useOrderCounts() {
+  const api = useApi();
+  const pending = useQuery(ordersQueryOptions(api, { status: "queued", pageSize: 1 }));
+  const failed = useQuery(ordersQueryOptions(api, { stage: "send_error", pageSize: 1 }));
+  return { pending, failed };
 }
 
-/** Início, as the app: greeting with the name, then the quick actions and the counters. Recent orders, attention and other indicators are not on the app and are not here. */
+function CountValue({ query }: { query: { isPending: boolean; isError: boolean; data?: { total: number } } }) {
+  if (query.isPending) return <span aria-busy="true">…</span>;
+  if (query.isError || query.data === undefined) return <span>{NONE}</span>;
+  return <span>{query.data.total.toLocaleString("pt-BR")}</span>;
+}
+
+/**
+ * Início of Phase 1 (same content as the app): greeting, the quick action and the "Resumo do mês" (goal, realized,
+ * reached, positivation, pending orders and orders with error). Everything else is outside the phase (`lib/phase1.ts`).
+ */
 export function DashboardPage() {
   const api = useApi();
   const { authClient } = useAppServices();
-  const query = useQuery(dashboardQueryOptions(api));
+  const goals = useQuery(goalsQueryOptions(api));
   const session = useQuery(sessionQueryOptions(authClient));
-
-  const groups = query.data?.groups ?? [];
-  const customersTotal = findMetric(groups, "portfolio", "customers_total");
-  const productsVisible = findMetric(groups, "catalog", "products_visible");
-  const productsSellable = findMetric(groups, "catalog", "products_sellable");
-  const drafts = findMetric(groups, "orders", "drafts");
-  const draftsEstimatedTotal = findMetric(groups, "orders", "drafts_estimated_total");
+  const counts = useOrderCounts();
 
   return (
     <>
@@ -53,45 +73,70 @@ export function DashboardPage() {
           <span className="flex flex-col gap-0.5">
             {session.data ? <span>{`Olá, ${session.data.name}`}</span> : null}
             {session.data ? <span>{session.data.roleLabel ?? session.data.role}</span> : null}
-            <DemoBadge groups={groups} keys={["portfolio", "catalog", "orders", "credit", "positivation"]} />
           </span>
         }
         actions={
-          <Button asChild variant="primary" leftIcon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />}>
-            <Link to="/pedidos/novo">Novo pedido</Link>
-          </Button>
+          showsHomeSection("quickActions") ? (
+            <Button asChild variant="primary" leftIcon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />}>
+              <Link to="/pedidos/novo">Novo pedido</Link>
+            </Button>
+          ) : undefined
         }
       />
 
-      {query.isPending ? (
-        <LoadingPanel title="Carregando indicadores…" lines={6} />
-      ) : query.isError ? (
-        <Card>
-          <QueryError error={query.error} onRetry={() => void query.refetch()} retrying={query.isRefetching} />
-        </Card>
-      ) : query.data.groups.length === 0 ? (
-        <Card>
-          <EmptyState title="Sem indicadores ainda" />
-        </Card>
-      ) : (
-        <StatGrid variant="tiles" className="sm:grid-cols-3">
-          <KpiLink to="/clientes">
-            <StatTile label="Clientes" icon={<Users size={16} aria-hidden="true" />} tone="accent" value={<MetricValueOrUnavailable metric={customersTotal} />} />
-          </KpiLink>
-          <KpiLink to="/produtos">
-            <StatTile label="Produtos" icon={<Package size={16} aria-hidden="true" />} tone="info" value={<MetricValueOrUnavailable metric={productsVisible} />} />
-          </KpiLink>
-          <KpiLink to="/produtos">
-            <StatTile label="Vendáveis" icon={<BadgeCheck size={16} aria-hidden="true" />} tone="success" value={<MetricValueOrUnavailable metric={productsSellable} />} />
-          </KpiLink>
-          <KpiLink to="/pedidos" search={{ status: "draft" }}>
-            <StatTile label="Pedidos em aberto" icon={<FilePen size={16} aria-hidden="true" />} tone="warning" value={<MetricValueOrUnavailable metric={drafts} />} />
-          </KpiLink>
-          <KpiLink to="/pedidos" search={{ status: "draft" }}>
-            <StatTile label="R$ não enviados" icon={<Wallet size={16} aria-hidden="true" />} tone="neutral" value={<MetricValueOrUnavailable metric={draftsEstimatedTotal} />} />
-          </KpiLink>
-        </StatGrid>
-      )}
+      {showsHomeSection("monthSummary") ? (
+        <section aria-label="Resumo do mês" className="flex flex-col gap-3">
+          <h2 className="m-0 text-base font-semibold text-fg">
+            Resumo do mês{goals.data ? <span className="font-normal text-fg-muted">{` · ${monthLabel(goals.data.month)}`}</span> : null}
+          </h2>
+          {goals.isPending ? (
+            <LoadingPanel title="Carregando o resumo do mês…" lines={4} />
+          ) : goals.isError ? (
+            <Card>
+              <QueryError error={goals.error} onRetry={() => void goals.refetch()} retrying={goals.isRefetching} title="Não foi possível carregar o resumo do mês" />
+            </Card>
+          ) : (
+            <>
+              <StatGrid variant="tiles" className="sm:grid-cols-3">
+                {showsSummaryTile("goal") ? (
+                  <TileLink to="/metas">
+                    <StatTile label="Meta do mês" icon={<Target size={16} aria-hidden="true" />} tone="accent" value={<MoneyOrNone value={goals.data.total.revenue.target} />} />
+                  </TileLink>
+                ) : null}
+                {showsSummaryTile("realized") ? (
+                  <TileLink to="/metas">
+                    <StatTile label="Realizado" icon={<TrendingUp size={16} aria-hidden="true" />} tone="success" value={<MoneyOrNone value={goals.data.total.revenue.realized} />} />
+                  </TileLink>
+                ) : null}
+                {showsSummaryTile("reached") ? (
+                  <TileLink to="/metas">
+                    <StatTile label="Atingido" icon={<Percent size={16} aria-hidden="true" />} tone="info" value={percentText(goals.data.total.revenue.percent)} />
+                  </TileLink>
+                ) : null}
+                {showsSummaryTile("positivation") ? (
+                  <TileLink to="/metas">
+                    <StatTile label="Positivação" icon={<Users size={16} aria-hidden="true" />} tone="neutral" value={positivationText(goals.data.total.positivation)} />
+                  </TileLink>
+                ) : null}
+                {showsSummaryTile("pendingOrders") ? (
+                  <TileLink to="/pedidos" search={{ status: "queued" }}>
+                    <StatTile label="Pedidos pendentes" icon={<Clock size={16} aria-hidden="true" />} tone="warning" value={<CountValue query={counts.pending} />} />
+                  </TileLink>
+                ) : null}
+                {showsSummaryTile("failedOrders") ? (
+                  <TileLink to="/pedidos" search={{ stage: "send_error" }}>
+                    <StatTile label="Pedidos com erro" icon={<AlertTriangle size={16} aria-hidden="true" />} tone="danger" value={<CountValue query={counts.failed} />} />
+                  </TileLink>
+                ) : null}
+              </StatGrid>
+              <p className="m-0 text-xs text-fg-muted">
+                Metas atualizadas em <DateText value={goals.data.goalsSyncedAt} withTime fallback="nunca" /> · Vendas em{" "}
+                <DateText value={goals.data.salesSyncedAt} withTime fallback="nunca" />
+              </p>
+            </>
+          )}
+        </section>
+      ) : null}
     </>
   );
 }

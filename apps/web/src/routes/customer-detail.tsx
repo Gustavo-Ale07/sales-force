@@ -5,6 +5,7 @@ import { Pencil, Plus, RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 import { CustomerEditDialog } from "../components/customer-edit-dialog";
 import { useCustomerWriteFlags } from "../lib/use-customer-write";
+import { CustomerShareControl } from "../components/customer-share";
 import { CustomerFichaTabs } from "../components/customer-ficha";
 import { OrderTemplatesCard } from "../components/order-templates-card";
 import { QueryError } from "../components/query-error";
@@ -155,6 +156,7 @@ export function CustomerDetailPage({ code }: { code: number }) {
               </Link>
             </Button>
             <RepeatLastOrderButton mutation={repeatLast} />
+            <CustomerShareControl customerCode={customer.code} customerName={titleCase(customer.name)} variant="button" />
             {canEdit ? (
               <Button variant="secondary" leftIcon={<Pencil size={14} aria-hidden="true" />} onClick={() => setEditing(true)}>
                 Editar cliente

@@ -16,6 +16,8 @@ describe("tarefas helpers", () => {
   });
   it("routes a notification to its record", () => {
     expect(notificationTarget({ refType: "order", refId: "abc" })).toEqual({ to: "/pedidos/$orderId", params: { orderId: "abc" } });
-    expect(notificationTarget({ refType: "task", refId: "t" }).to).toBe("/tarefas");
+    expect(notificationTarget({ refType: "customer_registration", refId: "c" }).to).toBe("/clientes");
+    // Tarefas is outside Phase 1: a task notification never leads to the removed screen.
+    expect(notificationTarget({ refType: "task", refId: "t" }).to).not.toBe("/tarefas");
   });
 });

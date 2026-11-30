@@ -91,6 +91,15 @@ export function deleteProfilePhoto(api: ApiClient) {
   return callApi(() => api.DELETE("/me/photo"));
 }
 
+/** SHARE-1: generates a one-use order link; the token comes back in this response only. */
+export function createCustomerShareLink(api: ApiClient, customerCode: number) {
+  return callApi(() => api.POST("/customers/{code}/share-links", { params: { path: { code: customerCode } } }));
+}
+
+export function revokeShareLink(api: ApiClient, id: string) {
+  return callApi(() => api.POST("/share-links/{id}/revoke", { params: { path: { id } } }));
+}
+
 export const ERP_SUBMISSION_DISABLED = "erp_submission_disabled";
 
 export type ResolveProductsBody = ApiSchema<"ResolveProductsRequest">;

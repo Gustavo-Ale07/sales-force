@@ -271,7 +271,7 @@ describe("Novo pedido", () => {
       expect(within(bar).getByText("Ativo")).toBeInTheDocument();
     });
 
-    it("opens a modal with the five tabs over the order, without leaving it", async () => {
+    it("opens a modal with the Phase 1 tabs over the order, without leaving it", async () => {
       const { user, router } = renderApp("/pedidos/novo?customer=1001", { handlers: fichaHandlers() });
       await user.click(await screen.findByRole("button", { name: "Ficha do cliente" }));
       const dialog = await screen.findByRole("dialog");
@@ -279,8 +279,6 @@ describe("Novo pedido", () => {
       expect(within(dialog).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
         "Dados principais",
         "Financeiro",
-        "Análise do cliente",
-        "Engajamento",
         "Vendas",
       ]);
       expect(await within(dialog).findByText("11.222.333/0001-81")).toBeInTheDocument();
@@ -288,8 +286,7 @@ describe("Novo pedido", () => {
       expect(await within(dialog).findByText(/5.000,00/)).toBeInTheDocument();
       await user.click(within(dialog).getByRole("tab", { name: /Vendas/ }));
       expect(await within(dialog).findByRole("link", { name: "Pedido" })).toBeInTheDocument();
-      await user.click(within(dialog).getByRole("tab", { name: /Engajamento/ }));
-      expect(within(dialog).getByText("Engajamento indisponível")).toBeInTheDocument();
+      expect(within(dialog).queryByRole("tab", { name: /Engajamento|Análise do cliente/ })).not.toBeInTheDocument();
       await user.click(within(dialog).getByRole("button", { name: "Fechar" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(router.state.location.pathname).toBe("/pedidos/novo");
@@ -831,7 +828,7 @@ describe("order-entry configuration source", () => {
   });
 
   it("populates the negotiation type selector from the endpoint response", async () => {
-    renderApp("/pedidos/novo?customer=1001", {
+    const ctx = renderApp("/pedidos/novo?customer=1001", {
       handlers: newOrderHandlers(
         withOrderEntryConfiguration((config) => ({
           ...config,
@@ -846,15 +843,13 @@ describe("order-entry configuration source", () => {
         })),
       ),
     });
+    const { user } = ctx;
     const select = await screen.findByRole("combobox", { name: /Tipo de negociação/ });
     await waitFor(() => expect(select).toBeEnabled());
-    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Selecione…",
-      "Faturado 60 dias",
-      "Cartão",
-    ]);
+    await user.click(select);
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Faturado 60 dias", "Cartão"]);
     // Mandatory and chosen by the seller: the installation default is no longer preselected.
-    expect(select).toHaveValue("");
+    expect(select).toHaveTextContent("Escolher");
   });
 
   it("does not silently fall back to an empty configuration when the endpoint succeeds", async () => {

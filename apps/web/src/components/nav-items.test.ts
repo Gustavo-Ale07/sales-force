@@ -34,15 +34,15 @@ describe("navItemsFor", () => {
   });
 
   it("keeps the top bar to the daily areas and moves every configuration item out of it", () => {
-    const daily = ["Início", "Clientes", "Vendas", "Catálogo", "Tarefas", "Notificações"];
-    const sellerDaily = ["Início", "Clientes", "Vendas", "Catálogo", "Tarefas", "Metas", "Notificações"];
+    const daily = ["Início", "Clientes", "Vendas", "Catálogo", "Notificações"];
+    const sellerDaily = ["Início", "Clientes", "Vendas", "Catálogo", "Metas", "Notificações"];
     expect(navItemsFor("seller").map((item) => item.label)).toEqual(sellerDaily);
     expect(navItemsFor("seller", false, true).map((item) => item.label)).toEqual([...sellerDaily, "Aguardando liberação"]);
     expect(navItemsFor("manager").map((item) => item.label)).toEqual(daily);
     expect(navItemsFor("admin").map((item) => item.label)).toEqual(daily);
     expect(navItemsFor("manager", true, true).map((item) => item.label)).toEqual([...daily, "Aguardando liberação", "Aprovações"]);
     expect(navItemsFor("admin", true, true).map((item) => item.label)).toEqual([...daily, "Aguardando liberação", "Aprovações"]);
-    expect(navItemsFor("technical", true, true).map((item) => item.label)).toEqual(["Integração", "Configurações"]);
+    expect(navItemsFor("technical", true, true).map((item) => item.label)).toEqual(["Integração"]);
     for (const role of ["seller", "manager", "admin"]) {
       const labels = navItemsFor(role, true, true).map((item) => item.label);
       if (role !== "seller") expect(labels).not.toContain("Metas");
@@ -57,7 +57,7 @@ describe("navItemsFor", () => {
     expect(labels("seller")).toEqual(["Perfil"]);
     expect(labels("operations")).toEqual(["Perfil"]);
     expect(labels("manager", true)).toEqual(["Perfil", "Parâmetros"]);
-    expect(labels("admin", false)).toEqual(["Perfil", "Parâmetros", "Integração", "Configurações"]);
-    expect(labels("admin", true)).toEqual(["Perfil", "Parâmetros", "Limites de desconto", "Integração", "Configurações"]);
+    expect(labels("admin", false)).toEqual(["Perfil", "Parâmetros", "Integração"]);
+    expect(labels("admin", true)).toEqual(["Perfil", "Parâmetros", "Limites de desconto", "Integração"]);
   });
 });

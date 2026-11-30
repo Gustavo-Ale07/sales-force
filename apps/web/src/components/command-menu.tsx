@@ -4,6 +4,7 @@ import { Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canUseCommercial } from "@salesforce/contracts";
 import { approvalsEnabled, useDiscountAuthorityMode } from "../lib/discount-authority";
+import { isPhase1SearchSection } from "../lib/phase1";
 import { menuItemsFor, navItemsFor } from "./nav-items";
 
 const isApple = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform);
@@ -55,6 +56,8 @@ export function CommandMenu({ role }: { role: string | undefined }) {
     ],
     [role, approvals, navigate],
   );
+  // Phase 1 registry: only the listed sections reach the palette.
+  const phase1Items = useMemo(() => items.filter((item) => isPhase1SearchSection(item.group ?? "")), [items]);
 
   const chip = isApple() ? "⌘ K" : "Ctrl K";
 
@@ -77,7 +80,7 @@ export function CommandMenu({ role }: { role: string | undefined }) {
         open={open}
         onOpenChange={setOpen}
         triggerRef={triggerRef}
-        items={items}
+        items={phase1Items}
         renderEmpty={() => (
           <>
             Nenhuma página ou ação encontrada.

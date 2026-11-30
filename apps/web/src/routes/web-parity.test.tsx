@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORDER_ID, customer, customerDetail, customersPage, dashboard, ordersPage, orderDetail, orderItem, orderListItem, productsPage, testDataset } from "../test/fixtures";
+import { ORDER_ID, customer, customerDetail, customersPage, ordersPage, orderDetail, orderItem, orderListItem, productsPage, testDataset } from "../test/fixtures";
 import { apiError, callsTo, openRefresh, openUserMenu, renderApp, session, type Handlers } from "../test/harness";
 
 /** Web parity with the operational flow: duplicate order, profile page, explicit data reload, honest status wording. */
@@ -140,7 +140,7 @@ describe("Pedido: Duplicar pedido", () => {
 });
 
 describe("Meu perfil e atualização de dados", () => {
-  const shell = { "GET /dashboard": { body: dashboard() }, "GET /orders": { body: ordersPage([]) } };
+  const shell = { "GET /goals": { body: { month: "2026-11", goalsSyncedAt: null, salesSyncedAt: null, total: { revenue: { target: null, realized: null, percent: null }, quantity: { target: null, realized: null, percent: null }, positivation: null }, bySeller: [] } }, "GET /orders": { body: ordersPage([]) } };
 
   it("opening the avatar menu or the Perfil never opens the full-screen refresh, and the page stays clickable after the menu closes", async () => {
     const { user, router } = renderApp("/", { handlers: shell });
@@ -226,7 +226,7 @@ describe("Meu perfil e atualização de dados", () => {
         ["GET /sync/refresh/" + REFRESH_ID]: { body: refreshBody() },
       },
     });
-    await waitFor(() => expect(callsTo(calls, "GET", "/dashboard")).toHaveLength(1));
+    await waitFor(() => expect(callsTo(calls, "GET", "/goals")).toHaveLength(1));
     await openRefresh(user);
     expect(await screen.findByText("Atualizando dados do Sankhya")).toBeInTheDocument();
     expect(await screen.findByText("Pronto")).toBeInTheDocument();
@@ -239,7 +239,7 @@ describe("Meu perfil e atualização de dados", () => {
     expect(screen.queryByText(/Não feche/)).toBeNull();
     expect(screen.getByRole("button", { name: "Concluir" })).toBeInTheDocument();
     expect(callsTo(calls, "POST", "/sync/refresh")).toHaveLength(1);
-    await waitFor(() => expect(callsTo(calls, "GET", "/dashboard").length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(callsTo(calls, "GET", "/goals").length).toBeGreaterThanOrEqual(2));
   });
 
   it("manager: progress ring and a plain action line, no step or count text", async () => {

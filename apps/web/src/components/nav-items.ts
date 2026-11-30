@@ -1,5 +1,6 @@
 import { canAdministerDiscountLimits, canDecideApprovals, canSeeIntegration, canUseCommercial } from "@salesforce/contracts";
 import { isOperationsRole, OPERATIONS_HOME } from "../lib/operations-role";
+import { isPhase1MenuRoute, isPhase1NavRoute } from "../lib/phase1";
 import { Bell, CalendarCheck, Hourglass, House, Package, Percent, Plug, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal, Target, UserRound, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
@@ -17,7 +18,7 @@ export interface NavItem {
 }
 
 /**
- * Top bar: the daily work areas only (Início, Clientes, Vendas, Catálogo, Tarefas, Notificações) plus the two queues
+ * Top bar: the daily work areas only (Início, Clientes, Vendas, Catálogo, Notificações) plus the two queues
  * that carry a counter for who may see them. Configuration lives in the avatar menu (`menuItemsFor`). Labels follow the
  * legacy system's vocabulary so a seller used to it finds each area without relearning; the routes are unchanged.
  */
@@ -41,6 +42,8 @@ const allNavItems: NavItem[] = [
  */
 export function navItemsFor(role: string | undefined, approvals = false, releaseQueue = false): NavItem[] {
   return allNavItems.filter((item) => {
+    // Phase 1 registry: what is not listed there is not shown (Tarefas, Configurações).
+    if (!isPhase1NavRoute(item.to)) return false;
     if (isOperationsRole(role)) return item.to === OPERATIONS_HOME;
     if (item.sellerOnly) return role === "seller";
     if (item.releaseQueueOnly) return releaseQueue && role !== undefined && canUseCommercial(role);
@@ -70,5 +73,5 @@ export function menuItemsFor(role: string | undefined, approvals = false): MenuI
   if (role === "admin" && canSeeIntegration(role)) {
     items.push({ to: "/integracao", label: "Integração", icon: Plug }, { to: "/configuracoes", label: "Configurações", icon: Settings });
   }
-  return items;
+  return items.filter((item) => isPhase1MenuRoute(item.to));
 }

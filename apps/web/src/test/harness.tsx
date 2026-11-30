@@ -142,20 +142,20 @@ export const callsTo = (calls: MockRequest[], method: string, path: string) => c
 /** Fills the mandatory header (negotiation, freight, carrier) of the new-order form; only what is still empty is touched. */
 export async function fillOrderHeader(user: ReturnType<typeof userEvent.setup>) {
   const negotiation = await screen.findByLabelText(/Tipo de negociação/, undefined, { timeout: 8000 });
-  if ((negotiation as HTMLSelectElement).value === "") {
-    await waitFor(() => {
-      if (within(negotiation).queryAllByRole("option").length < 2) throw new Error("negotiation types not loaded");
-    });
-    const first = within(negotiation).getAllByRole("option")[1] as HTMLOptionElement;
-    await user.selectOptions(negotiation, first.value);
-  }
+  if (negotiation.textContent?.startsWith("Escolher")) await pickSearchOption(user, negotiation, undefined);
   const freight = await screen.findByLabelText(/^Frete/);
   if ((freight as HTMLSelectElement).value === "") await user.selectOptions(freight, "CIF");
   const carrier = await screen.findByLabelText(/^Transportadora/);
-  await waitFor(() => {
-    if (within(carrier).queryAllByRole("option").length < 2) throw new Error("carriers not loaded");
-  });
-  if ((carrier as HTMLSelectElement).value === "") await user.selectOptions(carrier, "7");
+  if (carrier.textContent?.startsWith("Escolher")) await pickSearchOption(user, carrier, undefined);
+}
+
+/** Opens a search-select field and chooses an option by its name (the first one when no name is given). */
+export async function pickSearchOption(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, name: string | RegExp | undefined) {
+  await waitFor(() => expect(field).toBeEnabled(), { timeout: 8000 });
+  await user.click(field);
+  const list = within(await screen.findByRole("listbox"));
+  const target = name === undefined ? (await list.findAllByRole("option"))[0] : await list.findByRole("option", { name });
+  await user.click(target as HTMLElement);
 }
 
 /** Starts the data refresh the way a user can: a click on the header sync indicator (once it is idle). */

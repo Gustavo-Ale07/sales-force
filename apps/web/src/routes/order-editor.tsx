@@ -18,6 +18,7 @@ import {
   Input,
   Money,
   PageHeader,
+  SearchSelect,
   Select,
   SkeletonLines,
   StatusBadge,
@@ -829,7 +830,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         }
       />
 
-      {customer ? <CustomerContextBar customerCode={customer.code} customerName={customer.name} onOpenFicha={() => setFichaOpen(true)} /> : null}
+      {customer ? <CustomerContextBar customerCode={customer.code} customerName={customer.name} canShare={order === null && !readOnly} onOpenFicha={() => setFichaOpen(true)} /> : null}
 
       {notice}
       {order?.erpStage ? <ErpStagePanel stage={order.erpStage} /> : null}
@@ -895,7 +896,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       <form onSubmit={onSubmitForm} noValidate aria-label="Pedido" className="flex flex-col gap-3 max-sm:pb-4">
         <Card>
           <CardHeader title="Dados do pedido" />
-          <CardBody className="grid gap-3 md:grid-cols-2">
+          <CardBody className="grid gap-4 md:grid-cols-2">
             <FormField label="Cliente" required>
               {(controlProps) => (
                 <CustomerPicker {...controlProps} selected={customer} onSelect={(picked) => requestCustomer(picked)} disabled={readOnly} />
@@ -903,19 +904,31 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
             </FormField>
             {topOptions.length > 0 ? (
               <FormField label="Tipo de operação" required id="order-top" error={headerError("missing_top")}>
-                <Select
-                  size="md"
-                  disabled={readOnly}
-                  value={orderTopCode ?? ""}
-                  onChange={(event) => setTopChoice(event.target.value === "" ? undefined : Number(event.target.value))}
-                >
-                  {orderTopCode === null || !topOptions.includes(orderTopCode) ? <option value="">Padrão da instalação</option> : null}
-                  {topOptions.map((code) => (
-                    <option key={code} value={code}>
-                      {topLabel(code, orderTops)}
-                    </option>
-                  ))}
-                </Select>
+                {topOptions.length > 6 ? (
+                  <SearchSelect
+                    disabled={readOnly}
+                    rememberKey="top"
+                    placeholder="Escolher tipo de operação"
+                    searchLabel="Pesquisar tipo de operação"
+                    options={topOptions.map((code) => ({ value: String(code), label: topLabel(code, orderTops) }))}
+                    value={orderTopCode === null ? null : String(orderTopCode)}
+                    onValueChange={(next) => setTopChoice(Number(next))}
+                  />
+                ) : (
+                  <Select
+                    size="md"
+                    disabled={readOnly}
+                    value={orderTopCode ?? ""}
+                    onChange={(event) => setTopChoice(event.target.value === "" ? undefined : Number(event.target.value))}
+                  >
+                    {orderTopCode === null || !topOptions.includes(orderTopCode) ? <option value="">Padrão da instalação</option> : null}
+                    {topOptions.map((code) => (
+                      <option key={code} value={code}>
+                        {topLabel(code, orderTops)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
               </FormField>
             ) : null}
             <FormField
@@ -925,19 +938,15 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               error={headerError("missing_negotiation_type")}
               hint={config.isError ? "Tipos de negociação indisponíveis no momento." : undefined}
             >
-              <Select
-                size="md"
+              <SearchSelect
                 disabled={readOnly || negotiationTypes.length === 0}
-                value={negotiationTypeCode ?? ""}
-                onChange={(event) => setNegotiationChoice(event.target.value === "" ? null : Number(event.target.value))}
-              >
-                <option value="">Selecione…</option>
-                {negotiationTypes.map((type) => (
-                  <option key={type.code} value={type.code}>
-                    {type.label}
-                  </option>
-                ))}
-              </Select>
+                rememberKey="negotiation"
+                placeholder="Escolher tipo de negociação"
+                searchLabel="Pesquisar tipo de negociação"
+                options={negotiationTypes.map((type) => ({ value: String(type.code), label: type.label }))}
+                value={negotiationTypeCode === null ? null : String(negotiationTypeCode)}
+                onValueChange={(next) => setNegotiationChoice(Number(next))}
+              />
             </FormField>
             <FormField label="Frete" required id="order-freight" error={headerError("missing_freight_type")}>
               <Select
@@ -959,22 +968,20 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               error={headerError("missing_carrier")}
               hint={carriers.isError ? "Transportadoras indisponíveis no momento." : undefined}
             >
-              <Select
-                size="md"
+              <SearchSelect
                 disabled={readOnly || (carrierItems.length === 0 && carrierChoice === null)}
-                value={carrierChoice ?? ""}
-                onChange={(event) => setCarrierChoice(event.target.value === "" ? null : Number(event.target.value))}
-              >
-                <option value="">Selecione…</option>
-                {carrierUnlisted ? <option value={carrierChoice}>{`Transportadora ${carrierChoice} (indisponível)`}</option> : null}
-                {carrierItems.map((carrier) => (
-                  <option key={carrier.code} value={carrier.code}>
-                    {carrier.name}
-                  </option>
-                ))}
-              </Select>
+                rememberKey="carrier"
+                placeholder="Escolher transportadora"
+                searchLabel="Pesquisar transportadora"
+                options={[
+                  ...(carrierUnlisted ? [{ value: String(carrierChoice), label: `Transportadora ${carrierChoice} (indisponível)` }] : []),
+                  ...[...carrierItems].sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })).map((carrier) => ({ value: String(carrier.code), label: carrier.name })),
+                ]}
+                value={carrierChoice === null ? null : String(carrierChoice)}
+                onValueChange={(next) => setCarrierChoice(Number(next))}
+              />
             </FormField>
-            <FormField label="Observações" className="md:col-span-2" hint="Até 2.000 caracteres.">
+            <FormField label="Observações" className="md:col-span-2">
               <Textarea value={notes} maxLength={2000} readOnly={readOnly} onChange={(event) => setNotes(event.target.value)} />
             </FormField>
           </CardBody>
