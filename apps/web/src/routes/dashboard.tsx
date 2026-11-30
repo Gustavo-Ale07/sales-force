@@ -1,6 +1,6 @@
 import { canUseCommercial } from "@salesforce/contracts";
 import type { ApiSchema } from "@salesforce/contracts/client";
-import { Button, Card, DateText, ForbiddenState, LoadingPanel, Money, PageHeader, StatGrid, StatTile } from "@salesforce/ui";
+import { Button, Card, DateText,LoadingPanel, Money, PageHeader, StatGrid, StatTile } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Clock, Percent, Plus, Target, TrendingUp, Users } from "lucide-react";
@@ -62,14 +62,9 @@ function CountValue({ query }: { query: { isPending: boolean; isError: boolean; 
 export function DashboardPage() {
   const { authClient } = useAppServices();
   const session = useQuery(sessionQueryOptions(authClient));
-  // ROLE-1: the technical profile has no commercial area (and, in Phase 1, no integration page): a plain notice, no commercial request.
+  // ROLE-1: the technical profile has no commercial area (and, in Phase 1, no integration page): the header only, no text, no commercial request.
   if (session.data && !canUseCommercial(session.data.role)) {
-    return (
-      <>
-        <PageHeader title="Início" description={session.data ? `Olá, ${session.data.name}` : undefined} />
-        <ForbiddenState title="Sem área comercial" description="Seu perfil não usa as áreas comerciais do site. Use o menu da sua conta para ver seu perfil ou sair." />
-      </>
-    );
+    return <PageHeader title="Início" description={`Olá, ${session.data.name}`} />;
   }
   return <CommercialHome />;
 }

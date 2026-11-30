@@ -316,7 +316,7 @@ describe("Aguardando liberação: menu item", () => {
 
   it("is not even requested for the technical profile", async () => {
     const { calls } = renderApp("/", { handlers: base(), role: "technical" });
-    await screen.findByText("Sem área comercial");
+    await screen.findByRole("heading", { name: "Início" });
     expect(screen.queryByRole("link", { name: /Aguardando liberação/ })).toBeNull();
     expect(callsTo(calls, "GET", "/release-queue/count")).toHaveLength(0);
   });

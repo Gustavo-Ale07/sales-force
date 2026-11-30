@@ -9,6 +9,23 @@
 	# Staging uses the real Let's Encrypt CA; for repeated rehearsals add the staging CA to avoid rate limits:
 	#   acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
 	admin 127.0.0.1:2019
+
+	# Runtime/error log (default logger: reverse_proxy dial errors, "no upstreams", etc.). When the API is down these
+	# lines embed the full request, including the SHARE-1 token in the path; mask it, and never log credentials/Referer.
+	log {
+		output stderr
+		format filter {
+			request>uri regexp `(/p/|/api/v1/public/share/)[^/?#\s"]+` "${1}:masked"
+			request>uri regexp `\?.*$` ""
+			request>headers>Cookie delete
+			request>headers>Authorization delete
+			request>headers>Proxy-Authorization delete
+			request>headers>X-Token delete
+			request>headers>Referer delete
+			response>headers>Set-Cookie delete
+			wrap json
+		}
+	}
 }
 
 {$STAGING_DOMAIN} {

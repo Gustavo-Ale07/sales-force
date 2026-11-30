@@ -159,7 +159,7 @@ Ocultado no site: Tarefas (menu, Ctrl K, rota `/tarefas`), Configuracoes (rota `
 
 Ocultado no app: icone e painel de Tarefas, tile "Tarefas do dia", secao "Indicadores" da Inicio, notificacoes de tarefa; push de tarefa leva a Inicio. A sincronizacao de tarefas continua rodando, invisivel.
 
-Fechamento (2026-11-30, decisao do dono): fora da vista, pelo registro unico, sem apagar codigo — site: Aprovacoes (`/aprovacoes`), Integracao (`/integracao` e a pilula do topo), Exportar/Importar planilha de CLIENTES (a de pedido segue); app: bloco "Neste aparelho" do Inicio. Rotas ocultas redirecionam ao Inicio; o perfil tecnico cai no Inicio com aviso. Mantidos: aba Financeiro da ficha, contadores "Carteira" e "Acoes rapidas". "Limites de desconto" (`/limites-desconto`, niveis de aprovacao vendedor/gerente/diretor) NAO e Parametros > Descontos (regras por representante): segue visivel.
+Fechamento (2026-11-30, decisao do dono): fora da vista, pelo registro unico, sem apagar codigo — site: Aprovacoes (`/aprovacoes`), Integracao (`/integracao` e a pilula do topo), Exportar/Importar planilha de CLIENTES (a de pedido segue); app: bloco "Neste aparelho" do Inicio. Rotas ocultas redirecionam ao Inicio; o perfil tecnico cai no Inicio com aviso. Mantidos: aba Financeiro da ficha, contadores "Carteira" e "Acoes rapidas". "Limites de desconto" (`/limites-desconto`, niveis de aprovacao vendedor/gerente/diretor) oculto por decisao do dono em 2026-11-30 (menu, Ctrl K e rota, que redireciona ao Inicio); mantem-se Parametros > Descontos (regras por representante).
 
 Duvida restante visivel: filtros das listas (site).
 

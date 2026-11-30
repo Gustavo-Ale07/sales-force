@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { canAdministerDiscountLimits, canUseCommercial } from "@salesforce/contracts";
+import { canUseCommercial } from "@salesforce/contracts";
 import { toast } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -14,7 +14,6 @@ import {
 } from "@tanstack/react-router";
 import { AppShell } from "./components/app-shell";
 import { ServerCodeGate } from "./components/server-code-gate";
-import { ForceModeGate } from "./components/force-mode-gate";
 import { NotFound, RouteError, RoutePending } from "./components/route-states";
 import { useAppServices } from "./lib/app-context";
 import { sessionQueryOptions, type AuthClient } from "./lib/auth-client";
@@ -198,25 +197,8 @@ const profileRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/profile"), "ProfilePage"),
 });
 
-const LazyDiscountLimitsPage = lazyRouteComponent(() => import("./routes/discount-limits"), "DiscountLimitsPage");
 const LazyMetasPage = lazyRouteComponent(() => import("./routes/metas"), "MetasPage");
 const LazyNotificacoesPage = lazyRouteComponent(() => import("./routes/notificacoes"), "NotificacoesPage");
-
-const discountLimitsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/limites-desconto",
-  staticData: { crumb: "Limites de desconto" },
-  // Administrator only; the server (getDiscountLimits) is what enforces it.
-  beforeLoad: async ({ context }) => {
-    const user = await context.queryClient.ensureQueryData(sessionQueryOptions(context.authClient));
-    if (!user || !canAdministerDiscountLimits(user.role)) throw redirect({ to: "/" });
-  },
-  component: () => (
-    <ForceModeGate>
-      <LazyDiscountLimitsPage />
-    </ForceModeGate>
-  ),
-});
 
 /** Parâmetros (admin and manager): tabs Metas, Descontos and Geral. A seller who opens it sees "Acesso negado"; the server enforces every call. */
 const forceSettingsRoute = createRoute({
@@ -300,7 +282,6 @@ const appChildren = [
   ordersRoute.addChildren([ordersIndexRoute, newOrderRoute, orderDetailRoute]),
   releaseQueueRoute,
   profileRoute,
-  discountLimitsRoute,
   forceSettingsRoute,
   sellerDiscountRulesRoute,
   ...removedRoutes,

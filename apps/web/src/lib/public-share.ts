@@ -58,8 +58,14 @@ export async function fetchSharePage(token: string): Promise<SharePage> {
   return { ...(body as SharePage), groups: Array.isArray(body.groups) ? body.groups : [] };
 }
 
+/** Removes control characters from the notes, keeping line breaks and tabs. */
+export function stripControlChars(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "");
+}
+
 export async function sendShareOrder(token: string, items: { productCode: number; quantity: string }[], notes: string): Promise<void> {
-  const trimmed = notes.trim();
+  const trimmed = stripControlChars(notes).trim();
   await shareFetch(token, "/order", { method: "POST", body: { items, ...(trimmed === "" ? {} : { notes: trimmed }) } });
 }
 

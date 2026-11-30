@@ -22,6 +22,13 @@ export const ShareTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const ShareTokenPathSchema = z.object({ token: ShareTokenSchema });
 export const ShareProductPathSchema = z.object({ token: ShareTokenSchema, code: z.coerce.number().int().min(0) });
 
+/** C0 controls except \n and \t, DEL and C1: never part of a customer's note. */
+// eslint-disable-next-line no-control-regex
+const NOTES_CONTROL_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g;
+export function stripNotesControlChars(value: string): string {
+  return value.replace(NOTES_CONTROL_CHARS, '');
+}
+
 export const ShareLinkStateSchema = named(
   'ShareLinkState',
   z.enum(['generated', 'opened', 'answered', 'expired', 'revoked']),
@@ -102,7 +109,7 @@ export const SubmitShareOrderRequestSchema = named(
   z.strictObject({
     items: z.array(ShareOrderItemSchema).min(1).max(SHARE_ORDER_MAX_ITEMS),
     /** Plain text, trimmed; never interpreted. */
-    notes: z.string().trim().max(SHARE_ORDER_NOTES_MAX_LENGTH).optional(),
+    notes: z.string().max(SHARE_ORDER_NOTES_MAX_LENGTH).transform((value) => stripNotesControlChars(value).trim()).optional(),
   }),
 );
 export type SubmitShareOrderRequest = z.infer<typeof SubmitShareOrderRequestSchema>;

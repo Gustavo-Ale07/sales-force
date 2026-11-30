@@ -10,14 +10,14 @@ describe("Phase 1 registry (PAR-1)", () => {
     expect(isPhase1MenuRoute("/parametros")).toBe(true);
   });
 
-  it("hides Aprovações, Integração and the customer spreadsheet import/export, and keeps Limites de desconto", () => {
-    for (const route of ["/aprovacoes", "/integracao"]) {
+  it("hides Aprovações, Integração, Limites de desconto and the customer spreadsheet import/export", () => {
+    for (const route of ["/aprovacoes", "/integracao", "/limites-desconto"]) {
       expect(isPhase1NavRoute(route)).toBe(false);
       expect(isPhase1MenuRoute(route)).toBe(false);
     }
-    expect(PHASE1_REMOVED_ROUTES).toEqual(expect.arrayContaining(["/aprovacoes", "/integracao"]));
+    expect(PHASE1_REMOVED_ROUTES).toEqual(expect.arrayContaining(["/aprovacoes", "/integracao", "/limites-desconto"]));
     expect(PHASE1_SHOWS_INTEGRATION_PILL).toBe(false);
-    expect(isPhase1MenuRoute("/limites-desconto")).toBe(true);
+    expect(isPhase1MenuRoute("/parametros")).toBe(true);
     expect(showsCustomerBlock("import")).toBe(false);
     expect(showsCustomerBlock("export")).toBe(false);
     expect(showsCustomerBlock("create")).toBe(true);

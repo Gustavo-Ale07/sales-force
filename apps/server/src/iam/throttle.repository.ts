@@ -122,6 +122,25 @@ export class ThrottleRepository {
     return removed.length;
   }
 
+  /**
+   * Drops the fixed-window counters under `prefix` whose window has ended (the next bump restarts them at 1, so deleting
+   * is equivalent). Never touches locked rows.
+   */
+  async purgeExpiredWindows(prefix: string, now: Date, windowMs: number): Promise<number> {
+    const cutoff = new Date(now.getTime() - windowMs);
+    const removed = await this.db
+      .delete(authThrottle)
+      .where(
+        and(
+          sql`left(${authThrottle.key}, ${prefix.length}) = ${prefix}`,
+          lt(authThrottle.windowStartedAt, cutoff),
+          or(isNull(authThrottle.lockedUntil), lt(authThrottle.lockedUntil, now)),
+        ),
+      )
+      .returning({ key: authThrottle.key });
+    return removed.length;
+  }
+
   /** Drops rows idle for `THROTTLE_RETENTION_MS` that are not currently locked. Keeps the table bounded. */
   async purgeStale(now: Date): Promise<number> {
     const cutoff = new Date(now.getTime() - THROTTLE_RETENTION_MS);

@@ -4,6 +4,7 @@ import { getDemoDataset } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SERVER_CODE_EXEMPT_OPERATIONS } from '../../src/iam/server-code.guard.js';
+import { ThrottleRepository } from '../../src/iam/throttle.repository.js';
 import { maskShareToken } from '../../src/observability/logger.js';
 import { hashShareToken } from '../../src/customer-share/share-link.js';
 import { TEST_ORIGIN } from '../helpers/auth.js';
@@ -319,5 +320,64 @@ describe('security', () => {
     } finally {
       await sql("update account set status = 'active' where id = (select created_by_account_id from customer_share_link where id = $1)", [id]);
     }
+  });
+
+  it('kills a seller link once the customer is reassigned to another representative (same neutral 404 on page, image and send); a manager link survives', async () => {
+    await reset();
+    const sellerLink = await generate('seller1', customer1);
+    const managerLink = await generate('manager', customer1);
+    const items = await pageItems(sellerLink.token);
+    const unknown = await publicGet('D'.repeat(43));
+    const strip = (body: string) => body.replace(/"requestId":"[^"]*"/, '');
+
+    await sql('update erp_customer set seller_code = $1 where code = $2', [SELLER_2, customer1]);
+    try {
+      const page = await publicGet(sellerLink.token);
+      const image = await publicGet(sellerLink.token, `/products/${items[0]?.code}/image`);
+      const send = await publicSend(sellerLink.token, { items: [{ productCode: items[0]?.code, quantity: '1' }] });
+      for (const refusal of [page, image, send]) {
+        expect(refusal.statusCode).toBe(404);
+        expect(strip(refusal.body)).toBe(strip(unknown.body));
+      }
+      expect(await ctx.database.handle.db.select().from(salesOrder)).toHaveLength(0);
+
+      // Not a seller: the scope of the profile is unchanged by the reassignment.
+      expect((await publicGet(managerLink.token)).statusCode).toBe(200);
+      expect((await publicSend(managerLink.token, { items: [{ productCode: items[0]?.code, quantity: '1' }] })).statusCode).toBe(200);
+    } finally {
+      await sql('update erp_customer set seller_code = $1 where code = $2', [SELLER_1, customer1]);
+    }
+    // Back in the portfolio the seller link works again (the check follows the current owner of the customer).
+    expect((await publicGet(sellerLink.token)).statusCode).toBe(200);
+  });
+
+  it('strips control characters from the notes (contract and server) and keeps newline and tab', async () => {
+    await reset();
+    const { token } = await generate();
+    const items = await pageItems(token);
+    const sent = await publicSend(token, { items: [{ productCode: items[0]?.code, quantity: '1' }], notes: 'a\u0000b\u0007\nc\td\u007Fe\u0085' });
+    expect(sent.statusCode).toBe(200);
+    const [order] = await ctx.database.handle.db.select().from(salesOrder);
+    expect(order?.notes).toBe('ab\nc\tde');
+  });
+});
+
+describe('share throttle housekeeping', () => {
+  it('drops expired share:* window counters only, never other keys or rows still inside their window', async () => {
+    await reset();
+    const now = new Date();
+    const old = new Date(now.getTime() - 5 * 60_000);
+    const insert = (key: string, at: Date, lockedUntil: Date | null = null) =>
+      sql('insert into auth_throttle (key, failures, window_started_at, locked_until, lockout_count, updated_at) values ($1, 3, $2, $3, 0, $2)', [key, at, lockedUntil]);
+    await insert('share:page:ip:old', old);
+    await insert('share:send:tok:old', old);
+    await insert('share:page:ip:fresh', now);
+    await insert('login:ip:old', old);
+    await insert('share:page:ip:locked', old, new Date(now.getTime() + 60_000));
+
+    const removed = await new ThrottleRepository(ctx.database.handle.db).purgeExpiredWindows('share:', now, 60_000);
+    expect(removed).toBe(2);
+    const left = (await sql('select key from auth_throttle order by key')).rows.map((row: { key: string }) => row.key);
+    expect(left).toEqual(['login:ip:old', 'share:page:ip:fresh', 'share:page:ip:locked']);
   });
 });

@@ -246,9 +246,10 @@ describe("Integração é só do administrador", () => {
     expect(screen.queryByRole("menuitem", { name: "Integração" })).not.toBeInTheDocument();
   });
 
-  it("Phase 1: the technical profile lands on the Início with a plain notice, no commercial request and no redirect loop", async () => {
+  it("Phase 1: the technical profile lands on the Início with no text, no commercial request and no redirect loop", async () => {
     const { router, calls } = renderApp("/aprovacoes", { handlers: shellData, role: "technical" });
-    expect(await screen.findByText("Sem área comercial")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Início" })).toBeInTheDocument();
+    expect(screen.queryByText("Sem área comercial")).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/");
     expect(callsTo(calls, "GET", "/goals")).toHaveLength(0);
   });

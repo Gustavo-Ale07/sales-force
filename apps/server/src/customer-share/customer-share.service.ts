@@ -3,6 +3,7 @@ import {
   SHARE_LINK_MAX_ACTIVE_PER_CUSTOMER,
   SHARE_LINK_TTL_DAYS,
   SHARE_ORDER_MAX_QUANTITY,
+  stripNotesControlChars,
   type CreateShareLinkResponse,
   type ShareLinkPage,
   type ShareLinksResponse,
@@ -43,6 +44,7 @@ import { hashShareToken, isShareLinkUsable, newShareToken, sameHash, toShareIssu
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const THROTTLE_WINDOW_MS = 60_000;
+const THROTTLE_PURGE_INTERVAL_MS = 10 * 60_000;
 /**
  * Requests per minute, one fixed window per bucket. Separate buckets so heavy image traffic never blocks the send, nor the
  * reverse: reading the page (60 per address), sending the order (20 per address, a rare action) and images (3000 per
@@ -81,6 +83,8 @@ export class CustomerShareService {
     @Inject(DATABASE_HANDLE) private readonly handle: DbHandle,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
+
+  #lastThrottlePurgeAt = 0;
 
   /* ---------- seller side (session) ---------- */
 
@@ -193,7 +197,9 @@ export class CustomerShareService {
     const { customer, configuration, configVersionId } = await this.usableContext(link);
     this.assertSendable(body);
 
-    const notes = body.notes === undefined || body.notes === '' ? null : body.notes;
+    // Defensive (the contract already strips them): control characters never reach the order.
+    const cleaned = body.notes === undefined ? '' : stripNotesControlChars(body.notes).trim();
+    const notes = cleaned === '' ? null : cleaned;
     let created: Awaited<ReturnType<OrdersService['createFromCustomerLink']>>;
     try {
       created = await this.orders.createFromCustomerLink({
@@ -261,8 +267,21 @@ export class CustomerShareService {
    * the hash prefix, never the token) is bumped only once the token is known to exist.
    */
   private async admitAddress(ip: string, bucket: ThrottleBucket): Promise<void> {
+    await this.maybePurgeThrottle();
     const address = await this.throttle.bumpWindow(`share:${bucket}:ip:${throttleAddress(ip)}`, this.clock(), THROTTLE_WINDOW_MS);
     if (address.count > SHARE_THROTTLE[bucket].perAddress) throw new ServerCodeRejection(429);
+  }
+
+  /** Amortised, at most once per interval per process: drops `share:*` counters whose window ended (same effect as a reset). */
+  private async maybePurgeThrottle(): Promise<void> {
+    const now = this.clock();
+    if (now.getTime() - this.#lastThrottlePurgeAt < THROTTLE_PURGE_INTERVAL_MS) return;
+    this.#lastThrottlePurgeAt = now.getTime();
+    try {
+      await this.throttle.purgeExpiredWindows('share:', now, THROTTLE_WINDOW_MS);
+    } catch (error) {
+      this.logger.warn(errorLogFields(error), 'could not purge expired share throttle keys');
+    }
   }
 
   private async admitToken(tokenHash: string, bucket: ThrottleBucket): Promise<void> {
