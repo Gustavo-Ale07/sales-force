@@ -57,6 +57,8 @@ export interface OrderPdfExtras {
   readonly issuedAt?: string;
   /** Carriers known on the device (last stored list): resolves the order's carrier code to a name. */
   readonly carriers?: readonly { readonly code: number; readonly name: string }[];
+  /** The order's TOP is IPI free in the rules downloaded from Sankhya (TEMIPI/SOMARIPI = N): the document carries IPI zero. */
+  readonly ipiFree?: boolean;
   /** Customer's default carrier name (Sankhya), used when the order has none. */
   readonly customerDefaultCarrierName?: string | null;
   /** Registry data of the customer (mirror or the one saved offline in the Force) for the seller to double-check; absent = dashes. */
@@ -71,11 +73,12 @@ export function carrierNameOf(draft: Pick<DraftRecord, "carrierCode">, extras: P
 
 export function orderDocumentOf(draft: DraftRecord, lines: readonly EditorLine[], extras: OrderPdfExtras = {}): OrderDocumentModel {
   if (isCustomerUnavailable(draft)) throw new OrderPdfCustomerUnavailableError();
-  const preview = previewDraft(lines);
+  const ipiFree = extras.ipiFree === true;
+  const preview = previewDraft(lines, { ipiFree });
   const items = preview.lines.flatMap((entry, index) =>
-    entry.item === null ? [] : [{ ...entry.item, ipiPercent: documentIpiPercent(lines[index]?.ipi), barcode: lines[index]?.barcode ?? null }],
+    entry.item === null ? [] : [{ ...entry.item, ipiPercent: ipiFree ? null : documentIpiPercent(lines[index]?.ipi), barcode: lines[index]?.barcode ?? null }],
   );
-  const value = saleValue(draft, lines);
+  const value = saleValue(draft, lines, ipiFree);
   return toOrderDocument({
     ...(extras.kind === undefined ? {} : { kind: extras.kind }),
     // The internal Force number is never printed (owner 2026-11-23): the only number on the document is the Sankhya one.

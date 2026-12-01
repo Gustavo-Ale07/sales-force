@@ -110,6 +110,7 @@ export function toOrderEntryConfiguration(
         quoteTopCodes: [...(configuration.sales.quoteTopCodes ?? [])],
         options: orderTopOptions(configuration.sales).map((option) => ({ ...option })),
         newDocumentTopCode: defaultNewDocumentTopCode(configuration.sales),
+        ...(configuration.sales.topRules === undefined ? {} : { rules: configuration.sales.topRules.map((rule) => ({ ...rule })) }),
       },
     },
     products: {

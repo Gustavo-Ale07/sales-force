@@ -10,7 +10,7 @@ import {
   type OutboxStep,
 } from '@salesforce/db';
 import { erpIpiRate, erpListPrice, erpPriceTableVersion, erpProduct } from '@salesforce/db';
-import { erpSubmissionBlock, findEffectiveVersion, ipiRefOf, isIpiFreeTopName, isPriceVersionChoiceActive, normalizeDecimalString, topNameOf, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
+import { erpSubmissionBlock, findEffectiveVersion, ipiRefOf, isIpiFreeTop, isPriceVersionChoiceActive, normalizeDecimalString, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
 import {
   AmbiguousOriginError,
   isBudgetExhaustedError,
@@ -36,7 +36,10 @@ import {
   RECONCILE_INTERVAL_MS,
   RECONCILE_WINDOW_MS,
   STALE_PROCESSING_MS,
+  STUCK_ESCALATE_AFTER_MS,
+  STUCK_REVIVE_AFTER_MS,
   decideFailure,
+  withJitter,
   type DeliveryOutcome,
   type DeliveryPhase,
 } from './order-delivery.policy.js';
@@ -142,7 +145,9 @@ function parseReconcileSince(payload: unknown): Date | null {
 function describeError(error: unknown): string {
   // Gateway messages are secret-free by contract (errors.ts); anything else is reduced to its type.
   if (isSankhyaGatewayError(error)) return error.message.slice(0, MESSAGE_MAX);
-  return `${error instanceof Error ? error.name : 'Error'}: unclassified failure`;
+  // Unclassified: the real message, masked of secrets/personal data (never the stack), so the cause is findable in the logs and on the row.
+  if (error instanceof Error) return `${error.name}: ${maskStoredError(error.message).slice(0, MESSAGE_MAX)}`;
+  return 'Error: unclassified failure';
 }
 
 /**
@@ -173,13 +178,14 @@ export class OrderDeliveryService {
   async runDue(options: RunOptions = {}): Promise<RunSummary> {
     await this.releaseNotImplementedParks();
     const recovered = await this.recoverStale();
+    await this.reviveAndEscalateStuck();
     // Owner ruling 2026-11-27 ("Editar pedido"): edits run first, so the re-queued send is picked up in the same sweep.
     await this.edits.runDue(options);
     const limit = options.limit ?? DEFAULT_SWEEP_LIMIT;
     let processed = 0;
     while (processed < limit && options.signal?.aborted !== true) {
       if (this.deps.budget?.exhausted === true) {
-        this.deps.logger.warn({ used: this.deps.budget.used, limit: this.deps.budget.limit }, 'order delivery stopped: the request budget is exhausted (restart the worker to start a new budget)');
+        this.deps.logger.warn({ used: this.deps.budget.used, limit: this.deps.budget.limit }, 'order delivery paused: the Sankhya request window is full (it frees by itself; the next sweep continues)');
         break;
       }
       const claimed = await this.claimNext();
@@ -187,7 +193,7 @@ export class OrderDeliveryService {
       processed += 1;
       const startedMs = this.deps.now().getTime();
       try {
-        await (this.deps.budget === undefined ? this.deliver(claimed, options.signal) : this.deps.budget.run(() => this.deliver(claimed, options.signal)));
+        await (this.deps.budget === undefined ? this.deliver(claimed, options.signal) : this.deps.budget.run(() => this.deliver(claimed, options.signal), claimed.row.id));
       } catch (error) {
         // A bug or a database failure while recording the outcome: the row stays `processing` and is
         // recovered as `unknown` (never resent without verification). Surface it, keep the sweep alive.
@@ -235,6 +241,58 @@ export class OrderDeliveryService {
       .returning({ id: integrationOutbox.id });
     if (released.length > 0) this.deps.logger.info({ count: released.length }, 'parked deliveries (not_implemented) released for verification');
     return released.length;
+  }
+
+  /**
+   * Nothing stalls silently. (1) A row that is not terminal, has no due date, and no ERP number, and has not moved for
+   * STUCK_REVIVE_AFTER_MS gets a due date: the delivery asks the ERP by origin id first (SNK-4), so reprocessing is safe.
+   * (2) An order still not delivered STUCK_ESCALATE_AFTER_MS after it was queued moves from "queued" to "unknown" ("Verificando
+   * envio…", the status managers and admins already watch) with an audit event; the delivery keeps being retried.
+   */
+  private async reviveAndEscalateStuck(): Promise<void> {
+    const now = this.deps.now();
+    const reviveCutoff = new Date(now.getTime() - STUCK_REVIVE_AFTER_MS);
+    const escalateCutoff = new Date(now.getTime() - STUCK_ESCALATE_AFTER_MS);
+    const revived = await this.database
+      .update(integrationOutbox)
+      .set({ nextAttemptAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(integrationOutbox.aggregateType, ORDER_DELIVERY_AGGREGATE),
+          eq(integrationOutbox.operation, ORDER_DELIVERY_OPERATION),
+          inArray(integrationOutbox.status, ['pending', 'unknown']),
+          isNull(integrationOutbox.nextAttemptAt),
+          isNull(integrationOutbox.erpReference),
+          lt(integrationOutbox.updatedAt, reviveCutoff),
+        ),
+      )
+      .returning({ id: integrationOutbox.id });
+    if (revived.length > 0) this.deps.logger.warn({ count: revived.length }, 'stuck order deliveries (no due date) re-queued; each verifies by origin id before any send');
+    const late = await this.database
+      .select({ outbox: integrationOutbox, order: salesOrder })
+      .from(integrationOutbox)
+      .innerJoin(salesOrder, eq(salesOrder.id, integrationOutbox.aggregateId))
+      .where(
+        and(
+          eq(integrationOutbox.aggregateType, ORDER_DELIVERY_AGGREGATE),
+          eq(integrationOutbox.operation, ORDER_DELIVERY_OPERATION),
+          inArray(integrationOutbox.status, ['pending', 'unknown', 'processing']),
+          eq(salesOrder.status, 'queued'),
+          lt(integrationOutbox.createdAt, escalateCutoff),
+        ),
+      )
+      .limit(50);
+    for (const { outbox, order } of late) {
+      await this.database.transaction(async (tx) => {
+        const moved = await this.setOrderStatus(tx, order.id, ['queued'], 'unknown', now);
+        if (!moved) return;
+        await this.deps.audit.record(
+          { action: AUDIT_ACTIONS.orderErpUnknown, actorAccountId: null, detail: this.detail(outbox, order, { errorClass: outbox.lastErrorClass ?? 'stuck', errorCode: 'delivery_stuck', stuck: true }) },
+          tx,
+        );
+      });
+      this.deps.logger.error({ outboxId: outbox.id, orderId: order.id, status: outbox.status, errorClass: outbox.lastErrorClass }, 'order delivery stuck beyond the limit: surfaced as needing attention');
+    }
   }
 
   private async recoverStale(): Promise<number> {
@@ -423,7 +481,7 @@ export class OrderDeliveryService {
       // The chosen version's price is compared (and sent) only by the include of THIS attempt; a note that already existed is adopted as Sankhya wrote it.
       const explicitPrices = priceOverride !== null && (pricing !== 'erp' || includedNow);
       const readItems = explicitPrices ? items : loaded.items;
-      const ipiFreeTop = isIpiFreeTopName(topNameOf(order.topCode, (await this.loadConfiguration()).sales));
+      const ipiFreeTop = isIpiFreeTop((await this.loadConfiguration()).sales, order.topCode);
       const verdict = verifyWrittenOrder(
         readItems,
         written,
@@ -465,7 +523,7 @@ export class OrderDeliveryService {
     } catch (error) {
       if (signal?.aborted === true && !isSankhyaGatewayError(error)) throw error;
       if (isBudgetExhaustedError(error)) {
-        await this.parkForBudget(row, order);
+        await this.parkForBudget(row, order, error);
         return;
       }
       if (error instanceof AmbiguousOriginError) {
@@ -555,8 +613,9 @@ export class OrderDeliveryService {
   }
 
   /** M3: the budget ran out mid-attempt. The attempt is not counted, the row goes back to pending and the next attempt verifies by origin (SNK-4). */
-  private async parkForBudget(row: OutboxRow, order: OrderRow): Promise<void> {
+  private async parkForBudget(row: OutboxRow, order: OrderRow, error: unknown): Promise<void> {
     const at = this.deps.now();
+    const waitMs = Math.min(Math.max(isSankhyaGatewayError(error) ? (error.retryAfterMs ?? 0) : 0, 5_000), 120_000);
     const budget = this.deps.budget;
     await this.database.transaction(async (tx) => {
       await tx
@@ -564,10 +623,10 @@ export class OrderDeliveryService {
         .set({
           status: 'pending',
           attemptCount: sql`greatest(${integrationOutbox.attemptCount} - 1, 0)`,
-          nextAttemptAt: at,
+          nextAttemptAt: new Date(at.getTime() + waitMs),
           lastStep: 'waiting_retry',
           lastErrorClass: 'budget_exhausted',
-          lastErrorMessage: 'The test request budget is exhausted; delivery is paused until the worker is restarted.',
+          lastErrorMessage: 'The Sankhya request window is full; the delivery resumes by itself when it frees.',
           updatedAt: at,
         })
         .where(eq(integrationOutbox.id, row.id));
@@ -830,7 +889,7 @@ export class OrderDeliveryService {
     const at = this.deps.now();
     const awaitingConfirmation = erpNumber !== null && phase !== 'verify';
     const status = outcome.kind === 'park' ? 'unknown' : outcome.status;
-    const nextAttemptAt = outcome.kind === 'park' ? null : new Date(at.getTime() + outcome.delayMs);
+    const nextAttemptAt = outcome.kind === 'park' ? null : new Date(at.getTime() + withJitter(outcome.delayMs));
     const step: OutboxStep = outcome.kind === 'retry' ? 'waiting_retry' : awaitingConfirmation ? 'awaiting_confirmation' : 'waiting_retry';
     await this.database.transaction(async (tx) => {
       await tx

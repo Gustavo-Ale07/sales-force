@@ -22,6 +22,16 @@ export const STALE_PROCESSING_MS = 10 * 60_000;
 export const RECONCILE_WINDOW_MS = 10 * 60_000;
 export const RECONCILE_INTERVAL_MS = 60_000;
 
+/** Not delivered after this long since it was queued: surfaced to managers/admins as needing attention (still retried). */
+export const STUCK_ESCALATE_AFTER_MS = 30 * 60_000;
+/** A row with no due date and no ERP number for this long is given one (the delivery verifies by origin first). */
+export const STUCK_REVIVE_AFTER_MS = 15 * 60_000;
+
+/** +-20% jitter so many retries never fall in the same second. `random` is injectable for tests. */
+export function withJitter(delayMs: number, random: () => number = Math.random): number {
+  return Math.max(0, Math.round(delayMs * (0.8 + random() * 0.4)));
+}
+
 export function backoffMs(attempt: number): number {
   const exponent = Math.max(0, attempt - 1);
   return Math.min(BASE_DELAY_MS * 2 ** exponent, MAX_DELAY_MS);
@@ -109,6 +119,12 @@ function retryOrGiveUp(
   status: 'pending' | 'unknown',
   delayMs: number,
 ): DeliveryOutcome {
+  // A temporary refusal (timeout, 5xx, block, rate limit) is never a definitive error: keep waiting at the slowest cadence.
+  // The stuck sweep surfaces the order to a person if it does not resolve.
+  const temporaryKind = failure.kind === 'temporary' || failure.kind === 'unavailable' || failure.kind === 'rate_limit';
+  if (temporaryKind && !facts.hasErpNumber && facts.attemptCount >= MAX_DELIVERY_ATTEMPTS) {
+    return { kind: 'retry', status, delayMs, consumesAttempt: false, errorClass: failure.kind, errorCode: failure.code };
+  }
   if (facts.attemptCount >= MAX_DELIVERY_ATTEMPTS) {
     // The order exists in the ERP but is not confirmed / not verified: do not call it a failed send (D-4).
     if (facts.hasErpNumber) return park({ ...failure, kind: 'temporary' });

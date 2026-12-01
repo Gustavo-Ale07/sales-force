@@ -11,6 +11,18 @@ import type { Assert, DeepMutable, Equals, Mutual } from './type-utils.js';
  * `features`, which is an open record of boolean flags.
  */
 
+/** One TOP's rules mirrored from the ERP (owner 2026-12-01). null = the column was not read: the Force never guesses. */
+export const TopRuleSchema = z.strictObject({
+  code: codeInt(),
+  hasIpi: z.boolean().nullable(),
+  addsIpiToTotal: z.boolean().nullable(),
+  priceBase: z.string().max(10).nullable(),
+  bonus: z.boolean().nullable(),
+  quote: z.boolean().nullable(),
+  sharedDifal: z.boolean().nullable(),
+  alwaysRequiresRelease: z.boolean().nullable(),
+});
+
 export const ConfigurationSourceKindSchema = named(
   'ConfigurationSourceKind',
   z.enum(['sankhya', 'bootstrap-file', 'demo']),
@@ -231,6 +243,8 @@ const SalesSchema = z.strictObject({
   /** Names (ERP operation description) of the enabled order TOPs, read from Sankhya at every configuration sync. */
   topLabels: z.array(z.strictObject({ code: codeInt(), label: z.string().min(1).max(200) })).optional(),
   skipConfirmationTopCodes: z.array(codeInt()).optional(),
+  /** Rules of each enabled order TOP (current ERP version); null = not read. */
+  topRules: z.array(TopRuleSchema).optional(),
   confirmationBehavior: ConfirmationBehaviorSchema,
   /** Absent = discount authority not configured: discounts are refused (fail closed). Not sent to clients. */
   discountAuthority: DiscountAuthorityConfigurationSchema.optional(),
@@ -455,6 +469,8 @@ export const OrderEntryConfigurationSchema = named(
         options: z.array(z.strictObject({ code: codeInt(), name: z.string(), isQuote: z.boolean() })).optional(),
         /** Owner 2026-11-30: the TOP every new sale starts with (the quote when the installation has one). `null` = none configured. Additive. */
         newDocumentTopCode: codeInt().nullable().optional(),
+        /** Owner 2026-12-01: the mirrored ERP rules of every eligible TOP, so the estimate works offline. Additive; absent on an older server. */
+        rules: z.array(TopRuleSchema).optional(),
       }),
     }),
     products: z.strictObject({

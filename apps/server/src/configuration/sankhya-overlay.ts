@@ -302,6 +302,26 @@ export function overlayConfigurationFacts(input: {
     }
     if (topLabels.length > 0) apply('sales.topLabels', fromQuery(q3Source, 'TGFTOP', 'DESCROPER'), topLabels);
   }
+  // ---- TOP rules (Q3, TGFTOP current version): the Force never decides by the TOP's name (owner 2026-12-01) -------------
+  if (topGuard.keepPrevious) {
+    const kept = getPath(previousDraft, 'sales.topRules');
+    if (kept !== undefined) setPath(draft, 'sales.topRules', structuredClone(kept));
+  } else {
+    const topRules = tops
+      .filter((top) => top.movementType === 'P' && eligible.includes(top.topCode))
+      .map((top) => ({
+        code: top.topCode,
+        hasIpi: top.hasIpi,
+        addsIpiToTotal: top.addsIpiToTotal,
+        priceBase: top.priceBase === null ? null : top.priceBase.trim().slice(0, 10),
+        bonus: top.bonus,
+        quote: top.quote,
+        sharedDifal: top.sharedDifal,
+        alwaysRequiresRelease: top.alwaysRequiresRelease,
+      }))
+      .sort((a, b) => a.code - b.code);
+    if (topRules.length > 0) apply('sales.topRules', fromQuery(q3Source, 'TGFTOP', 'TEMIPI'), topRules);
+  }
   const eligibleSummary = {
     read: tops.length,
     notOrderTops: tops.length - tops.filter((top) => top.movementType === 'P').length,

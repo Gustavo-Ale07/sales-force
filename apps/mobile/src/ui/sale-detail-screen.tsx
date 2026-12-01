@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { DraftRecord } from "@salesforce/mobile-db";
+import { isIpiFreeTopRules } from "@salesforce/domain";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import { lineAmountsOf, previewDraft, type EditorLine } from "../data/order-draft";
 import { describeConvertFailure, isQuotationTop, topLabel } from "../data/order-header";
@@ -260,15 +261,16 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
 
   const { draft, lines } = loaded;
   const actions = saleActions(draft);
-  const preview = previewDraft(lines);
-  const value = saleValue(draft, lines);
+  const ipiFree = isIpiFreeTopRules(tops?.rules, effectiveTop);
+  const preview = previewDraft(lines, { ipiFree });
+  const value = saleValue(draft, lines, ipiFree);
   const isQuotationView = (tops !== null && isQuotationTop(effectiveTop, tops)) || isQuotationDraft(draft);
 
   async function sharePdf() {
     if (orderPdf === undefined || sharing) return;
     setSharing(true);
     const registryExtras = await pdfRegistryExtras(draft.customerCode, customers, orders);
-    const result = await shareOrderPdf(orderPdf, draft, lines, { kind: isQuotationView ? "quote" : "order", ...(negotiationTypes === null ? {} : { negotiationTypes }), ...registryExtras });
+    const result = await shareOrderPdf(orderPdf, draft, lines, { kind: isQuotationView ? "quote" : "order", ipiFree, ...(negotiationTypes === null ? {} : { negotiationTypes }), ...registryExtras });
     setSharing(false);
     if (!result.ok) {
       if (result.reason === "empty") modal.show({ variant: "error", title: "PDF não gerado", message: "Este pedido não tem itens." });

@@ -1,3 +1,4 @@
+import { DEFAULT_LIVE_REQUEST_BUDGET } from '../request-budget.js';
 import { SANDBOX_WRITE_HOSTS, writeHostRefusal } from './host-allowlist.js';
 
 /**
@@ -106,9 +107,9 @@ export function parseOrderWriteSettings(env: Env): { settings: OrderWriteSetting
   if (budgetRaw !== undefined) {
     const parsed = Number(budgetRaw);
     if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 10_000) requestBudget = parsed;
-    else problems.push('SANKHYA_ORDER_WRITE_REQUEST_BUDGET must be an integer between 1 and 10000 (default 40 in live mode).');
+    else problems.push('SANKHYA_ORDER_WRITE_REQUEST_BUDGET must be an integer between 1 and 10000 (requests per minute; default 300 in live mode).');
   }
-  if (mode === 'live' && requestBudget === null && budgetRaw === undefined) requestBudget = 40;
+  if (mode === 'live' && requestBudget === null && budgetRaw === undefined) requestBudget = DEFAULT_LIVE_REQUEST_BUDGET;
   if (mode !== 'live') requestBudget = null;
 
   const deployProblem = deployEnvironmentProblem(env);

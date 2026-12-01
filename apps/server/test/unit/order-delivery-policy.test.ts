@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUTH_RETRY_DELAY_MS,
   MAX_DELIVERY_ATTEMPTS,
+  withJitter,
   backoffMs,
   decideFailure,
   type FailureFacts,
@@ -91,12 +92,21 @@ describe('decideFailure', () => {
     expect(decideFailure(err('rate_limit', 1_000), facts())).toMatchObject({ delayMs: 30_000 });
   });
 
-  it('exhausted attempts on a temporary error reject with class "exhausted" (D-2)', () => {
-    expect(decideFailure(err('temporary'), facts({ attemptCount: MAX_DELIVERY_ATTEMPTS }))).toEqual({
-      kind: 'reject',
-      errorClass: 'exhausted',
-      errorCode: 'c_temporary',
-    });
+  it('a temporary failure is never a definitive error: after the attempt budget it keeps waiting at the slowest cadence', () => {
+    for (const kind of ['temporary', 'unavailable', 'rate_limit'] as const) {
+      const outcome = decideFailure(err(kind), facts({ attemptCount: MAX_DELIVERY_ATTEMPTS + 20 }));
+      expect(outcome).toMatchObject({ kind: 'retry', consumesAttempt: false });
+    }
+  });
+
+  it('an unclassified error still gives up after the attempt budget (class "exhausted")', () => {
+    expect(decideFailure(new TypeError('boom'), facts({ attemptCount: MAX_DELIVERY_ATTEMPTS }))).toMatchObject({ kind: 'reject', errorClass: 'exhausted' });
+  });
+
+  it('the retry delay gets +-20% jitter', () => {
+    expect(withJitter(10_000, () => 0)).toBe(8_000);
+    expect(withJitter(10_000, () => 0.5)).toBe(10_000);
+    expect(withJitter(10_000, () => 1)).toBe(12_000);
   });
 
   it('exhausted attempts when the ERP number is known park it, never calling an included order a failed send (D-4)', () => {

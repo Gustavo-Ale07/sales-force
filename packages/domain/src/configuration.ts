@@ -144,6 +144,23 @@ export interface OrderStatusDisplay {
   readonly canDelete: boolean;
 }
 
+/**
+ * What the Force reads from the ERP for one operation type (owner 2026-12-01: every TOP rule comes from Sankhya, never from the TOP's name).
+ * `null` = the rule was not read: the Force then keeps its current estimate and lets Sankhya decide, never guesses. Meaning of each field
+ * is recorded in docs/sankhya-spike.md (hasIpi = "has IPI"; addsIpiToTotal = "add IPI to the document total"; priceBase = the price the
+ * ERP uses: sale price or a cost; sharedDifal = shared tax-differential calculation; alwaysRequiresRelease = release always required).
+ */
+export interface TopRule {
+  readonly code: number;
+  readonly hasIpi: boolean | null;
+  readonly addsIpiToTotal: boolean | null;
+  readonly priceBase: string | null;
+  readonly bonus: boolean | null;
+  readonly quote: boolean | null;
+  readonly sharedDifal: boolean | null;
+  readonly alwaysRequiresRelease: boolean | null;
+}
+
 export interface InstallationConfiguration {
   readonly schemaVersion: 1;
   readonly source: {
@@ -208,6 +225,8 @@ export interface InstallationConfiguration {
     /** Names (TGFTOP.DESCROPER) of the enabled order TOPs, read from Sankhya at every configuration sync; never typed by hand. */
     readonly topLabels?: readonly { readonly code: number; readonly label: string }[];
     readonly skipConfirmationTopCodes?: readonly number[];
+    /** Rules of each enabled order TOP, mirrored from the ERP (current version) at every configuration sync; never typed by hand. */
+    readonly topRules?: readonly TopRule[];
     readonly confirmationBehavior: ConfirmationBehavior;
     /** Absent = the provisional 5/15/30 limits apply (Q11, `PROVISIONAL_DISCOUNT_AUTHORITY`). */
     readonly discountAuthority?: DiscountAuthorityConfiguration;

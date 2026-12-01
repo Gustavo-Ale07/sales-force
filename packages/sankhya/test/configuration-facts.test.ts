@@ -89,8 +89,8 @@ const Q1_OK = ok(CONFIG_QUERIES.Q1.columns, [
 ]);
 const Q2_OK = ok(CONFIG_QUERIES.Q2.columns, [[1, 'Empresa X', 'S', 1001], [2, 'Empresa Y', 'N', null]]);
 const Q3_OK = ok(CONFIG_QUERIES.Q3.columns, [
-  [1000, 'TOP 1000', 'P', 'S', 'S', 'N', '2026-01-01 00:00:00'],
-  [1001, 'TOP 1001', 'P', 'S', null, null, '2026-01-01 00:00:00'],
+  [1000, 'TOP 1000', 'P', 'S', 'S', 'N', 'S', 'S', 'P', 'N', null, null, null, '2026-01-01 00:00:00'],
+  [1001, 'TOP 1001', 'P', 'S', null, null, 'S', 'S', 'P', 'N', null, null, null, '2026-01-01 00:00:00'],
 ]);
 const Q4_OK = ok(CONFIG_QUERIES.Q4.columns, [[2, 'ORÇAMENTO', 2, 1001]]);
 const Q5_OK = ok(CONFIG_QUERIES.Q5.columns, [[23, 'Devolucao', 'S', 'S', 'N', '2026-01-01 00:00:00']]);
@@ -169,9 +169,9 @@ describe('RealSankhyaGateway.readConfigurationFacts over mocked HTTP', () => {
       Q1_OK,
       Q2_OK,
       ok(CONFIG_QUERIES.Q3.columns, [
-        [1000, 'TOP 1000', 'P', 'S', null, null, '2026-02-01 00:00:00'],
-        [1001, 'TOP 1001', 'P', 'N', null, null, '2026-02-01 00:00:00'],
-        [1002, 'TOP 1002', 'P', null, null, null, '2026-02-01 00:00:00'],
+        [1000, 'TOP 1000', 'P', 'S', null, null, 'S', 'S', 'P', 'N', null, null, null, '2026-02-01 00:00:00'],
+        [1001, 'TOP 1001', 'P', 'N', null, null, 'S', 'S', 'P', 'N', null, null, null, '2026-02-01 00:00:00'],
+        [1002, 'TOP 1002', 'P', null, null, null, 'S', 'S', 'P', 'N', null, null, null, '2026-02-01 00:00:00'],
       ]),
       Q4_OK,
       ok(CONFIG_QUERIES.Q5.columns, [
@@ -269,7 +269,7 @@ describe('RealSankhyaGateway.readConfigurationFacts over mocked HTTP', () => {
       DISCOVERY_PROD,
       Q1_OK,
       Q2_OK,
-      ok(CONFIG_QUERIES.Q3.columns, [[1000, 'x', 'P', 'Z', null, null, null]]),
+      ok(CONFIG_QUERIES.Q3.columns, [[1000, 'x', 'P', 'Z', null, null, null, null, null, null, null, null, null, null]]),
       ...(rest as ForcedResponse[]),
     );
     const facts = await gateway.readConfigurationFacts();

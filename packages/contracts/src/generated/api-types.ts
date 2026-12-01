@@ -1815,6 +1815,16 @@ export interface components {
                     label: string;
                 }[];
                 skipConfirmationTopCodes?: number[];
+                topRules?: {
+                    code: number;
+                    hasIpi: boolean | null;
+                    addsIpiToTotal: boolean | null;
+                    priceBase: string | null;
+                    bonus: boolean | null;
+                    quote: boolean | null;
+                    sharedDifal: boolean | null;
+                    alwaysRequiresRelease: boolean | null;
+                }[];
                 confirmationBehavior: components["schemas"]["ConfirmationBehavior"];
                 discountAuthorityMode: components["schemas"]["DiscountAuthorityMode"];
             };
@@ -2624,6 +2634,16 @@ export interface components {
                         isQuote: boolean;
                     }[];
                     newDocumentTopCode?: number | null;
+                    rules?: {
+                        code: number;
+                        hasIpi: boolean | null;
+                        addsIpiToTotal: boolean | null;
+                        priceBase: string | null;
+                        bonus: boolean | null;
+                        quote: boolean | null;
+                        sharedDifal: boolean | null;
+                        alwaysRequiresRelease: boolean | null;
+                    }[];
                 };
             };
             products: {

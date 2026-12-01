@@ -21,7 +21,7 @@ import {
   convertTargetTopCodes,
   customerOrderBlock,
   isQuoteTopCode,
-  isIpiFreeTopName,
+  isIpiFreeTop,
   topNameOf,
   datasetOriginForConfigurationSource,
   discountAuthorityModeOf,
@@ -184,7 +184,7 @@ function headerNotEligibleError(issues: { path: string; code: string }[]): AppEr
  */
 /** Owner rule 2026-12-01: the IPI Sankhya stored, or zero on an IPI-free TOP (ZFM) before any write. */
 function ipiOverrideFor(order: OrderRow, sales: InstallationConfiguration['sales']): ReturnType<typeof ipiOverrideOf> {
-  return ipiOverrideOf(order.erpIpiAmount ?? null, isIpiFreeTopName(topNameOf(order.topCode, sales)));
+  return ipiOverrideOf(order.erpIpiAmount ?? null, isIpiFreeTop(sales, order.topCode));
 }
 
 function withTopInfo<T extends { readonly canEdit?: boolean | undefined }>(

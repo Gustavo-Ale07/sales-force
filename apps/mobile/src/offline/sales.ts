@@ -9,7 +9,8 @@ import {
   type SalesGroup,
   type SqlDatabase,
 } from "@salesforce/mobile-db";
-import { sumTotals } from "@salesforce/domain";
+import { isIpiFreeTopRules, sumTotals } from "@salesforce/domain";
+import { META_KEYS, getMeta } from "@salesforce/mobile-db";
 import { previewDraft, type EditorLine } from "../data/order-draft";
 import type { Page } from "../data/ports";
 import { linesFromDraftItems } from "./local-orders";
@@ -99,18 +100,32 @@ export interface SalesSummary {
 }
 
 /** Pure: the value of an order from its stored lines. A synced order shows the estimate the Force backend returned. */
-export function saleValue(draft: Pick<DraftRecord, "status" | "estimatedTotal">, lines: readonly EditorLine[]): SalesValue {
+/** `ipiFree`: the order's TOP has TEMIPI/SOMARIPI = N in the rules downloaded from Sankhya, so the estimate carries IPI zero (works offline). */
+export function saleValue(draft: Pick<DraftRecord, "status" | "estimatedTotal">, lines: readonly EditorLine[], ipiFree = false): SalesValue {
   // D-D: the list, the detail and the PDF show the same number, net total plus estimated IPI (display only).
   if (draft.status === "synced" && draft.estimatedTotal !== null) {
-    return { amount: lines.length === 0 ? draft.estimatedTotal : previewDraft(lines).ipi.grandTotalEstimated, partial: false };
+    return { amount: lines.length === 0 ? draft.estimatedTotal : previewDraft(lines, { ipiFree }).ipi.grandTotalEstimated, partial: false };
   }
   if (lines.length === 0) return { amount: null, partial: true };
-  const preview = previewDraft(lines);
+  const preview = previewDraft(lines, { ipiFree });
   return { amount: preview.totals.unpricedLineCount === lines.length ? null : preview.ipi.grandTotalEstimated, partial: preview.totals.isPartial };
 }
 
+/** The TOP rules the device downloaded with the order-entry configuration (offline); none stored = no rule, the current estimate stays. */
+export async function cachedIpiFree(db: SqlDatabase, topCode: number | null): Promise<boolean> {
+  if (topCode === null) return false;
+  try {
+    const cached = await getMeta(db, META_KEYS.entryConfiguration);
+    if (cached === null || cached === "null") return false;
+    const parsed = JSON.parse(cached) as { sales?: { orderTops?: { rules?: Parameters<typeof isIpiFreeTopRules>[0] } } };
+    return isIpiFreeTopRules(parsed.sales?.orderTops?.rules, topCode);
+  } catch {
+    return false;
+  }
+}
+
 async function valueOf(db: SqlDatabase, draft: DraftRecord): Promise<SalesValue> {
-  return saleValue(draft, linesFromDraftItems(await getDraftItems(db, draft.localId)));
+  return saleValue(draft, linesFromDraftItems(await getDraftItems(db, draft.localId)), await cachedIpiFree(db, draft.topCode));
 }
 
 export function filterOf(ownerAccountId: string, filters: SalesFilters, text: string, now: Date, dataset: DatasetIdentity | null): DraftFilter {

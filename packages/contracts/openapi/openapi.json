@@ -8357,6 +8357,76 @@
                   "minimum": 0
                 }
               },
+              "topRules": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hasIpi": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "addsIpiToTotal": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "priceBase": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 10
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "bonus": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "quote": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "sharedDifal": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "alwaysRequiresRelease": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "hasIpi",
+                    "addsIpiToTotal",
+                    "priceBase",
+                    "bonus",
+                    "quote",
+                    "sharedDifal",
+                    "alwaysRequiresRelease"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "confirmationBehavior": {
                 "$ref": "#/components/schemas/ConfirmationBehavior"
               },
@@ -12611,6 +12681,76 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "hasIpi": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "addsIpiToTotal": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "priceBase": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 10
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "bonus": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "quote": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "sharedDifal": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "alwaysRequiresRelease": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "hasIpi",
+                        "addsIpiToTotal",
+                        "priceBase",
+                        "bonus",
+                        "quote",
+                        "sharedDifal",
+                        "alwaysRequiresRelease"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [

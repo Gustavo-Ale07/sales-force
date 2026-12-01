@@ -98,10 +98,10 @@ describe('mirror specs pass the scope to the gateway', () => {
     };
     expect((await read('priceTables')).map((r) => r.key)).toEqual([[only]]);
     const versions = await read('priceTableVersions');
-    expect(versions).toHaveLength(1);
+    expect(versions.length).toBeGreaterThanOrEqual(1); // PRICEVER-1: every version of the configured table is kept
     const prices = await read('listPrices');
     expect(prices.length).toBeGreaterThan(0);
-    expect(prices.every((r) => r.key[0] === versions[0]!.key[0])).toBe(true);
+    expect(prices.every((r) => versions.some((v) => v.key[0] === r.key[0]))).toBe(true);
   });
 
   it('the customers sync reports how many each eligibility criterion left out (D-V)', async () => {

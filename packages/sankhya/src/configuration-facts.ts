@@ -85,6 +85,21 @@ export interface EnabledTopRow {
   readonly skipConfirmation: boolean | null;
   /** AD_PERMITEFATURARAPP: reported only. */
   readonly allowInvoiceInApp: boolean | null;
+  /** Rules the Force uses to estimate and decide (TGFTOP, current version); null = not read, never a guess. */
+  /** TEMIPI (S/N): the TOP carries IPI. */
+  readonly hasIpi: boolean | null;
+  /** SOMARIPI (S/N): IPI is added to the note total. */
+  readonly addsIpiToTotal: boolean | null;
+  /** USARPRECOCUSTO: which value prices the item (P = sale price, R = last replacement cost, ...). */
+  readonly priceBase: string | null;
+  /** BONIFICACAO (S/N). */
+  readonly bonus: boolean | null;
+  /** ORCAMENTO (S/N). */
+  readonly quote: boolean | null;
+  /** CALCDIFALPART (S/N). */
+  readonly sharedDifal: boolean | null;
+  /** EXIGELIBSEMPRE (S/N). */
+  readonly alwaysRequiresRelease: boolean | null;
   /** `YYYY-MM-DD HH24:MI:SS` in the ERP clock. */
   readonly changedAt: string | null;
 }

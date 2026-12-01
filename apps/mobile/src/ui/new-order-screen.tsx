@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { DatasetChangedError, DatasetUnavailableError, type ConfirmOutcome, type DraftRecord } from "@salesforce/mobile-db";
-import { ORDER_HEADER_ISSUE_LABEL, isIpiFreeTopName, orderHeaderIssues, type OrderHeaderIssueCode } from "@salesforce/domain";
+import { ORDER_HEADER_ISSUE_LABEL, isIpiFreeTopRules, orderHeaderIssues, type OrderHeaderIssueCode } from "@salesforce/domain";
 import { datasetIdentityOf } from "../offline/reference-source";
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { OrderTemplatesPort } from "../data/order-templates";
@@ -513,8 +513,7 @@ export function NewOrderScreen({
   }, [repositories.orders]);
 
   const ipiTop = topCode ?? (config.status === "ready" ? config.value.sales.orderTops.defaultTopCode : null);
-  const ipiFree =
-    ipiTop !== null && config.status === "ready" && isIpiFreeTopName(topLabel(ipiTop, config.value.sales.orderTops, editingOrder !== null && editingOrder.topCode === ipiTop ? editingOrder.topName : undefined));
+  const ipiFree = config.status === "ready" && isIpiFreeTopRules(config.value.sales.orderTops.rules, ipiTop);
   const preview = useMemo(() => previewDraft(lines, { ipiFree }), [lines, ipiFree]);
   const productActions = useMemo<ProductOrderActions>(() => {
     const quantities = new Map(lines.map((line) => [line.productCode, line.quantityText]));

@@ -93,7 +93,7 @@ export class OrderEditDelivery {
       if (claimed === null) break;
       processed += 1;
       try {
-        await (this.deps.budget === undefined ? this.deliver(claimed, options.signal) : this.deps.budget.run(() => this.deliver(claimed, options.signal)));
+        await (this.deps.budget === undefined ? this.deliver(claimed, options.signal) : this.deps.budget.run(() => this.deliver(claimed, options.signal), claimed.id));
       } catch (error) {
         // A bug or a database failure: the row stays `processing` and is recovered as `unknown` (resumed by reading the note).
         this.deps.logger.error({ err: error, outboxId: claimed.id }, 'order edit attempt failed unexpectedly');
@@ -225,7 +225,7 @@ export class OrderEditDelivery {
       if (isBudgetExhaustedError(error)) {
         await this.database
           .update(integrationOutbox)
-          .set({ status: 'pending', attemptCount: sql`greatest(${integrationOutbox.attemptCount} - 1, 0)`, nextAttemptAt: this.deps.now(), lastErrorClass: 'budget_exhausted', updatedAt: this.deps.now() })
+          .set({ status: 'pending', attemptCount: sql`greatest(${integrationOutbox.attemptCount} - 1, 0)`, nextAttemptAt: new Date(this.deps.now().getTime() + 5_000), lastErrorClass: 'budget_exhausted', updatedAt: this.deps.now() })
           .where(eq(integrationOutbox.id, row.id));
         return;
       }

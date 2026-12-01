@@ -1,4 +1,4 @@
-import type { InstallationConfiguration, NegotiationType } from './configuration.js';
+import type { InstallationConfiguration, NegotiationType, TopRule } from './configuration.js';
 
 type SalesConfiguration = InstallationConfiguration['sales'];
 
@@ -37,12 +37,23 @@ export function topNameOf(topCode: number | null, sales: SalesConfiguration): st
   return label === undefined || label === '' ? TOP_NAME_FALLBACK : label;
 }
 
+/** The mirrored rule of a TOP; undefined when the TOP was not synced yet (never a guess). */
+export function topRuleOf(sales: SalesConfiguration, topCode: number | null): TopRule | undefined {
+  return topCode === null ? undefined : sales.topRules?.find((rule) => rule.code === topCode);
+}
+
 /**
- * Owner rule 2026-12-01: Sankhya zeroes the IPI on the Zona Franca de Manaus TOPs. The seller's estimate for such a TOP uses IPI zero.
- * The TOP is recognised by its Sankhya description (word "ZFM"): no configuration key exists for it yet.
+ * Owner rules 2026-12-01: Sankhya zeroes the IPI on a TOP that has no IPI or does not add it to the total (the Zona Franca de Manaus TOPs). The estimate for
+ * such a TOP uses IPI zero. Read from the mirrored rule, never from the TOP's name; a TOP not synced yet (or with both columns unread) is NOT
+ * IPI free: the current estimate stays and Sankhya decides.
  */
-export function isIpiFreeTopName(name: string | null): boolean {
-  return name !== null && /(^|[^A-Za-z0-9])ZFM($|[^A-Za-z0-9])/i.test(name);
+export function isIpiFreeTopRules(rules: readonly TopRule[] | undefined, topCode: number | null): boolean {
+  const rule = topCode === null ? undefined : rules?.find((entry) => entry.code === topCode);
+  return rule !== undefined && (rule.hasIpi === false || rule.addsIpiToTotal === false);
+}
+
+export function isIpiFreeTop(sales: SalesConfiguration, topCode: number | null): boolean {
+  return isIpiFreeTopRules(sales.topRules, topCode);
 }
 
 /** A quote TOP: the quotation TOP or any TOP of the quote group (both from configuration). */

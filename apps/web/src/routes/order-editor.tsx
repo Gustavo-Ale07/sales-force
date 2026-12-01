@@ -85,7 +85,7 @@ import {
   type EditorLine,
 } from "../lib/order-draft";
 
-import { documentKindOf, isIpiFreeTopName, documentVocabulary, isOrderDeletable, ORDER_HEADER_ISSUE_LABEL, orderHeaderIssues, type DocumentKind, type OrderHeaderIssueCode } from "@salesforce/domain";
+import { documentKindOf, isIpiFreeTopRules, documentVocabulary, isOrderDeletable, ORDER_HEADER_ISSUE_LABEL, orderHeaderIssues, type DocumentKind, type OrderHeaderIssueCode } from "@salesforce/domain";
 
 /** DOM ids of the mandatory header fields, so the first empty one can be focused. */
 const HEADER_FIELD_ID: Record<OrderHeaderIssueCode, string> = {
@@ -394,7 +394,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
     withResolver: true,
   });
 
-  const ipiFree = isIpiFreeTopName(topSelectOptions(orderTops, order).find((option) => option.value === String(orderTopCode))?.label ?? null);
+  const ipiFree = isIpiFreeTopRules(orderTops?.rules, orderTopCode);
   const preview = useMemo(() => previewDraft(lines, { ipiFree }), [lines, ipiFree]);
   const cartSummary = useMemo(() => summarizeCart(lines, preview.lines), [lines, preview]);
   /** Bulk removals of more than one line (and "Limpar carrinho") ask first; a single line goes away at once and can be undone. */

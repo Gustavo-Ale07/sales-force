@@ -35,6 +35,13 @@ const tops: EnabledTopRow[] = TOP_CODES.map((topCode) => ({
   mobile: true,
   skipConfirmation: topCode === 1000,
   allowInvoiceInApp: false,
+  hasIpi: topCode !== 2209,
+  addsIpiToTotal: topCode !== 2209,
+  priceBase: topCode === 1051 ? 'R' : 'P',
+  bonus: topCode === 1051,
+  quote: topCode === 1000 ? true : null,
+  sharedDifal: topCode !== 1000 && topCode !== 2209,
+  alwaysRequiresRelease: topCode === 1001 || topCode === 2209,
   changedAt: '2026-01-01 00:00:00',
 }));
 

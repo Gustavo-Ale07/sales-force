@@ -24,10 +24,10 @@ describe('order write settings (SNK-7 S1, D-1)', () => {
       SANKHYA_ORDER_WRITE_GATES_CLOSED: '1',
       SANKHYA_ORDER_ORIGIN_FIELD: 'AD_SFORIGEM',
     };
-    it('is null outside live mode and defaults to 40 in live mode', () => {
+    it('is null outside live mode and defaults to 300 in live mode', () => {
       expect(parseOrderWriteSettings({}).settings.requestBudget).toBeNull();
       expect(parseOrderWriteSettings({ SANKHYA_ORDER_WRITE_ENABLED: 'true' }).settings.requestBudget).toBeNull();
-      expect(parseOrderWriteSettings(live).settings.requestBudget).toBe(40);
+      expect(parseOrderWriteSettings(live).settings.requestBudget).toBe(300);
     });
     it('accepts an explicit integer and rejects garbage', () => {
       expect(parseOrderWriteSettings({ ...live, SANKHYA_ORDER_WRITE_REQUEST_BUDGET: '15' }).settings.requestBudget).toBe(15);
@@ -61,7 +61,7 @@ describe('order write settings (SNK-7 S1, D-1)', () => {
   it('accepts a complete live configuration against the Sandbox', () => {
     const { settings, problems } = parseOrderWriteSettings(LIVE);
     expect(problems).toEqual([]);
-    expect(settings).toEqual({ enabled: true, mode: 'live', originField: 'AD_SFORIGEM', requestBudget: 40 });
+    expect(settings).toEqual({ enabled: true, mode: 'live', originField: 'AD_SFORIGEM', requestBudget: 300 });
   });
 
   describe('gate by deployment environment (I1)', () => {

@@ -5,7 +5,7 @@ import {
   convertTargetTopCodes,
   defaultNewDocumentTopCode,
   eligibleOrderTopCodesOf,
-  isIpiFreeTopName,
+  isIpiFreeTop,
   isQuotationTopCode,
   isQuoteTopCode,
   orderTopOptions,
@@ -140,12 +140,27 @@ describe('configuration consistency for negotiation types', () => {
   });
 });
 
-describe('isIpiFreeTopName (owner rule 2026-12-01)', () => {
-  it('recognises the ZFM word only', () => {
-    expect(isIpiFreeTopName('PEDIDO DE VENDA - ZFM')).toBe(true);
-    expect(isIpiFreeTopName('Pedido zfm')).toBe(true);
-    expect(isIpiFreeTopName('PEDIDO DE VENDA')).toBe(false);
-    expect(isIpiFreeTopName('ZFMX')).toBe(false);
-    expect(isIpiFreeTopName(null)).toBe(false);
+describe('isIpiFreeTop (owner rule 2026-12-01: the mirrored rule, never the name)', () => {
+  const rule = (code: number, hasIpi: boolean | null, addsIpiToTotal: boolean | null) => ({
+    code,
+    hasIpi,
+    addsIpiToTotal,
+    priceBase: 'P',
+    bonus: false,
+    quote: null,
+    sharedDifal: null,
+    alwaysRequiresRelease: null,
+  });
+  const sales = { topRules: [rule(31, false, false), rule(11, true, true), rule(21, null, null)] } as never;
+  it('is IPI free when TEMIPI or SOMARIPI is N', () => {
+    expect(isIpiFreeTop(sales, 31)).toBe(true);
+    expect(isIpiFreeTop({ topRules: [rule(7, true, false)] } as never, 7)).toBe(true);
+  });
+  it('keeps the current estimate when the rule says IPI, was not read, or was not synced', () => {
+    expect(isIpiFreeTop(sales, 11)).toBe(false);
+    expect(isIpiFreeTop(sales, 21)).toBe(false);
+    expect(isIpiFreeTop(sales, 9999)).toBe(false);
+    expect(isIpiFreeTop({} as never, 31)).toBe(false);
+    expect(isIpiFreeTop(sales, null)).toBe(false);
   });
 });
