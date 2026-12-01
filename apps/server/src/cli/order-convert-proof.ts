@@ -151,17 +151,33 @@ async function main(): Promise<void> {
         products = (await q<{ product_code: number }>('select product_code from sales_order_item where order_id = $1 order by line_no limit 2', [sample[0].id])).map((l) => l.product_code);
       }
       if (customerCode === undefined || products.length < 2 || quoteTop === null || quoteTop === undefined) throw new Error('need a customer and 2 products (pass --customer and --products), and a quotation TOP');
-      const created = await orders.create(actor, {
-        clientRequestId: randomUUID(),
-        expectedDataset: dataset,
-        customerCode,
-        topCode: quoteTop,
-        carrierCode: sample[0]?.carrier_code ?? null,
-        freightType: (sample[0]?.freight_type as 'CIF' | 'FOB' | 'SEM_FRETE' | null | undefined) ?? 'SEM_FRETE',
-        negotiationTypeCode: sample[0]?.negotiation_type_code ?? null,
-        notes: null,
-        items: products.slice(0, 2).map((productCode) => ({ productCode, quantity: '1' })),
-      });
+      // Volume proofs (test notes only): `--count N` items per order and `--burst M` orders created and submitted together.
+      const itemCount = flag(args, '--count') !== undefined ? Number(flag(args, '--count')) : 2;
+      const burst = flag(args, '--burst') !== undefined ? Number(flag(args, '--burst')) : 1;
+      const createOne = () =>
+        orders.create(actor, {
+          clientRequestId: randomUUID(),
+          expectedDataset: dataset,
+          customerCode,
+          topCode: quoteTop,
+          carrierCode: sample[0]?.carrier_code ?? null,
+          freightType: (sample[0]?.freight_type as 'CIF' | 'FOB' | 'SEM_FRETE' | null | undefined) ?? 'SEM_FRETE',
+          negotiationTypeCode: sample[0]?.negotiation_type_code ?? null,
+          notes: null,
+          items: products.slice(0, itemCount).map((productCode) => ({ productCode, quantity: '1' })),
+        });
+      if (burst > 1) {
+        const startedAt = Date.now();
+        const ids = (await Promise.all(Array.from({ length: burst }, createOne))).map((c) => c.order.id);
+        await Promise.all(ids.map((id) => orders.submit(actor, id)));
+        out(`burst submitted=${ids.length} in ${Date.now() - startedAt} ms`);
+        const finished = await Promise.all(ids.map((id) => waitFor(id, (row) => row.status === 'sent' && row.erp_number !== null)));
+        const numbers = finished.map((f) => f.erp_number);
+        out(`burst done in ${Date.now() - startedAt} ms: sent=${finished.filter((f) => f.status === 'sent').length}/${ids.length} notes=${numbers.join(',')}`);
+        out(`burst other statuses: ${finished.filter((f) => f.status !== 'sent').map((f) => f.status).join(',') || 'none'}`);
+        return;
+      }
+      const created = await createOne();
       const id = created.order.id;
       out(`created order=${id} top=${String(created.order.topCode)} status=${created.order.status} version=${created.order.version}`);
       const submitted = await orders.submit(actor, id);
