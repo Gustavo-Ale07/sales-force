@@ -1,4 +1,4 @@
-import type { DraftRecord } from "@salesforce/mobile-db";
+import type { DraftRecord, SalesGroup } from "@salesforce/mobile-db";
 import type { Account, AuthPort } from "./auth/auth-port";
 import type { ConnectivityPort, ConnectivityState } from "./connectivity/connectivity";
 import type { AppDependencies } from "./dependencies";
@@ -247,7 +247,7 @@ export function fakeLocalOrders(drafts: DraftRecord[] = [], overrides: Partial<L
       // Once the server said its status (send_code) only `sent` is "Enviados" (same split as the server).
       const sentByCode = d.sendState === "submitted" && d.sendCode != null ? d.sendCode === "sent" : d.sendState === "submitted" || d.erpStage !== null;
       const unsent = UNSENT.includes(d.status) || !sentByCode;
-      if ((filters.group === "unsent") !== unsent) return false;
+      if (filters.group !== "all" && (filters.group === "unsent") !== unsent) return false;
       if (filters.statuses.length > 0 && !filters.statuses.includes(d.status)) return false;
       if (filters.customer !== null && d.customerCode !== filters.customer.code) return false;
       if (text === "") return true;
@@ -267,7 +267,7 @@ export function fakeLocalOrders(drafts: DraftRecord[] = [], overrides: Partial<L
     },
     summarizeSales: async (filters, search) => {
       const all = matching(filters, search);
-      const other = (group: SalesFilters["group"]) => matching({ ...filters, group }, search).length;
+      const other = (group: SalesGroup) => matching({ ...filters, group }, search).length;
       const amounts = all.flatMap((d) => (d.estimatedTotal === null ? [] : [d.estimatedTotal]));
       return {
         count: all.length,

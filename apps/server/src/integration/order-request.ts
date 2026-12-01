@@ -214,11 +214,17 @@ export type RereadVerdict =
  * (`VLRIPI` per line and in the header) and the note total (`VLRNOTA` = net lines + IPIs) must match within cents.
  * Lines are paired by product and quantity; a difference is a validation error.
  */
+/** Who prices the note: the Force (first send, D-7/D-AK checks) or the ERP (Editar/Transformar, owner rule 2026-12-01). */
+export type PricingMode = 'force' | 'erp';
+
+const hasDiscount = (item: DeliveryItem): boolean => !decimalEquals(item.discountPercent, '0');
+
 export function verifyWrittenOrder(
   items: readonly DeliveryItem[],
   written: WrittenOrder,
   ipiRefs: ReadonlyMap<number, IpiRef> = new Map(),
   currentPrices: ReadonlyMap<number, string> = new Map(),
+  pricing: PricingMode = 'force',
 ): RereadVerdict {
   const remaining = [...written.items];
   const paired: { item: DeliveryItem; line: WrittenOrder['items'][number] }[] = [];
@@ -228,11 +234,15 @@ export function verifyWrittenOrder(
     if (at < 0) return { ok: false, code: 'item_mismatch', productCode: item.productCode };
     const [line] = remaining.splice(at, 1);
     if (line === undefined) return { ok: false, code: 'item_mismatch', productCode: item.productCode };
-    if (item.unitListPrice !== null && !decimalEquals(line.unitPrice, item.unitListPrice)) {
+    // Owner rule 2026-12-01 (P-09): in "erp" mode a line sent WITHOUT price (no discount) is priced by Sankhya, so its stored price is
+    // not compared with the Force one nor with today's mirror price. A discounted line travels with the fallback VLRUNIT (F-46a: the
+    // ERP drops PERCDESC otherwise): the ERP must keep what was sent, but today's mirror price is not compared either.
+    const erpPriced = pricing === 'erp' && !hasDiscount(item);
+    if (!erpPriced && item.unitListPrice !== null && !decimalEquals(line.unitPrice, item.unitListPrice)) {
       return { ok: false, code: 'price_divergence', productCode: item.productCode };
     }
     // D-AK: with INFORMARPRECO "True" the ERP keeps the price sent; it must still be today's table price in the mirror (no auto-correction).
-    const current = currentPrices.get(item.productCode);
+    const current = pricing === 'erp' ? undefined : currentPrices.get(item.productCode);
     if (current !== undefined && !decimalEquals(line.unitPrice, current)) {
       return { ok: false, code: 'price_divergence', productCode: item.productCode, priceChanged: true };
     }
@@ -243,7 +253,31 @@ export function verifyWrittenOrder(
     paired.push({ item, line });
   }
   if (remaining.length > 0) return { ok: false, code: 'item_mismatch', productCode: remaining[0]?.productCode ?? 0 };
-  return verifyIpiAndTotal(paired, written, ipiRefs);
+  return verifyIpiAndTotal(paired, written, ipiRefs, pricing);
+}
+
+/**
+ * Values Sankhya stored for an order priced by the ERP (owner rule 2026-12-01), paired by product and quantity like the reread:
+ * the unit price (VLRUNIT) and the net line (quantity x VLRUNIT - the ERP's own VLRDESC). Nothing is priced by the Force; this
+ * only adopts what the ERP wrote so the order shows Sankhya's numbers. `null` when a line cannot be paired.
+ */
+export function erpPricedLines(
+  items: readonly DeliveryItem[],
+  written: WrittenOrder,
+): { readonly lines: readonly { readonly index: number; readonly unitPrice: string; readonly netTotal: string }[]; readonly estimatedTotal: string } | null {
+  const remaining = [...written.items];
+  const lines: { index: number; unitPrice: string; netTotal: string }[] = [];
+  for (const [index, item] of items.entries()) {
+    const wantedQuantity = normalizeDecimalString(item.quantity);
+    const at = remaining.findIndex((line) => line.productCode === item.productCode && decimalEquals(line.quantity, wantedQuantity));
+    const [line] = at < 0 ? [] : remaining.splice(at, 1);
+    if (line === undefined) return null;
+    const gross = computeLineTotal(line.quantity, line.unitPrice);
+    const discount = line.discountAmount === null ? '0.00' : normalizeDecimalString(line.discountAmount);
+    const netTotal = compareDecimalStrings(discount, gross) > 0 ? gross : subtractTotals(gross, discount);
+    lines.push({ index, unitPrice: normalizeDecimalString(line.unitPrice), netTotal });
+  }
+  return { lines, estimatedTotal: sumTotals(lines.map((line) => line.netTotal)) };
 }
 
 /** IPI and note total, compared only when the Force can estimate the IPI of every line (no tariff, no missing rate). */
@@ -251,6 +285,7 @@ function verifyIpiAndTotal(
   paired: readonly { item: DeliveryItem; line: WrittenOrder['items'][number] }[],
   written: WrittenOrder,
   ipiRefs: ReadonlyMap<number, IpiRef>,
+  pricing: PricingMode,
 ): RereadVerdict {
   const nets: string[] = [];
   const ipis: string[] = [];
@@ -258,7 +293,8 @@ function verifyIpiAndTotal(
     if (item.unitListPrice === null) return { ok: true };
     const ref = ipiRefs.get(item.productCode);
     if (ref === undefined) return { ok: true };
-    const net = computeDiscountedLineTotal(item.quantity, item.unitListPrice, item.discountPercent);
+    // "erp" pricing: the coherence of IPI and total is judged against the price the ERP itself stored.
+    const net = computeDiscountedLineTotal(item.quantity, pricing === 'erp' ? line.unitPrice : item.unitListPrice, item.discountPercent);
     const ipi = classifyIpiRef(net, ref);
     if (ipi.status !== 'estimated' && ipi.status !== 'exempt') return { ok: true };
     nets.push(net);

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DatasetIdentitySchema } from './configuration.js';
-import { UuidSchema, codeInt, named, queryInt, querySearch } from './primitives.js';
+import { MAX_PRODUCT_GROUP_FILTER } from './catalog.js';
+import { UuidSchema, codeInt, named, queryInt, queryIntList, querySearch } from './primitives.js';
 
 /**
  * Spreadsheet import and export (RF-IMP-1/2/3/5, RF-DSH-6). Limits are checked on the server BEFORE the file is parsed.
@@ -135,6 +136,7 @@ export const ExportProductsQuerySchema = z.object({
   format: ExportFormatSchema.default('xlsx'),
   search: querySearch().optional(),
   group: queryInt(0).optional(),
+  groups: queryIntList(MAX_PRODUCT_GROUP_FILTER).optional(),
 });
 export type ExportProductsQuery = z.infer<typeof ExportProductsQuerySchema>;
 

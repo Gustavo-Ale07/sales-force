@@ -342,7 +342,9 @@ describe("Novo pedido", () => {
     it("filters the table by group and search on the server, for the selected customer's price table", async () => {
       const { user, calls } = renderApp("/pedidos/novo?customer=1001", { handlers: groupHandlers() });
       await screen.findByRole("button", { name: /^Adicionar .*Balão/ });
-      await user.selectOptions(await screen.findByRole("combobox", { name: "Grupo" }), "7");
+      await user.click(await screen.findByRole("combobox", { name: "Grupo" }));
+      await user.click(within(await screen.findByRole("listbox", { name: "Pesquisar grupo" })).getByRole("option", { name: "Balões" }));
+      await user.keyboard("{Escape}");
       await waitFor(() => expect(callsTo(calls, "GET", "/products").some((call) => call.search.get("group") === "7")).toBe(true));
       const filtered = callsTo(calls, "GET", "/products").find((call) => call.search.get("group") === "7");
       expect(filtered?.search.get("customerCode")).toBe("1001");

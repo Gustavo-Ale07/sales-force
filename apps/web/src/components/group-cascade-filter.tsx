@@ -20,6 +20,34 @@ export function groupFilterValue(path: GroupPath): number | undefined {
   return last === undefined || last === "" ? undefined : Number(last);
 }
 
+export interface GroupSheetSelection {
+  readonly group: readonly string[];
+  readonly subgroup: readonly string[];
+}
+
+/**
+ * Grupo / Subgrupo sections of the filter sheet from the group codes of the URL: a top-level code (or "Sem grupo") is a Grupo; a code
+ * below it is a Subgrupo and brings its top-level ancestor along as Grupo. Codes the tree does not know are dropped.
+ */
+export function sheetSelectionOf(items: readonly GroupNode[], codes: readonly number[] | undefined): GroupSheetSelection {
+  const group: string[] = [];
+  const subgroup: string[] = [];
+  for (const code of codes ?? []) {
+    const path = pathOfGroup(items, code);
+    if (path.length === 0) continue;
+    const top = path[0] as string;
+    if (!group.includes(top)) group.push(top);
+    if (path.length > 1 && !subgroup.includes(String(code))) subgroup.push(String(code));
+  }
+  return { group, subgroup };
+}
+
+/** Group codes the server filters by for a sheet selection: the subgrupos when any, else the grupos (each expands to its subtree). */
+export function groupCodesOfSheet(next: { readonly group?: readonly string[]; readonly subgroup?: readonly string[] }): number[] {
+  const chosen = (next.subgroup?.length ?? 0) > 0 ? (next.subgroup ?? []) : (next.group ?? []);
+  return chosen.map(Number).filter((code) => Number.isInteger(code) && code >= 0);
+}
+
 export interface CascadeLevel {
   readonly label: string;
   readonly options: readonly { value: string; label: string }[];

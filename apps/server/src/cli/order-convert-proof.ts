@@ -24,6 +24,9 @@ import { runMain } from '../process.js';
  *   node dist/cli/order-convert-proof.js --apply convert <orderId> <topCode> [<clientRequestId>]
  *       calls convertQuote and waits for the new note; repeat with the SAME clientRequestId to test idempotency
  *
+ * `--customer 1531 --products A,B` pins the customer and the two products. Owner rule 2026-12-01: convert does NOT reprice; the new note is
+ * priced by Sankhya and the order then adopts its VLRUNIT / VLRDESC (the `force(...)` lines are the numbers the Force holds).
+ *
  * Writing needs --apply AND SF_DEPLOY_ENVIRONMENT=staging + SF_ERP_ENVIRONMENT=sandbox in the runtime (as order-edit-proof). The
  * Sankhya side is read separately (SELECT) by the operator. Prints identifiers and results only: never tokens, cookies or secrets.
  */
@@ -129,6 +132,17 @@ async function main(): Promise<void> {
       }
     };
 
+    // Owner rule 2026-12-01: print what the Force holds per line (unit price, net line) and the order total, so the operator can compare
+    // them with TGFITE.VLRUNIT / TGFCAB.VLRNOTA before and after a convert.
+    const showLines = async (label: string, orderId: string): Promise<void> => {
+      const lines = await q<{ line_no: number; product_code: number; quantity: string; unit_list_price: string | null; discount_percent: string; estimated_line_total: string | null }>(
+        'select line_no, product_code, quantity::text as quantity, unit_list_price::text as unit_list_price, discount_percent::text as discount_percent, estimated_line_total::text as estimated_line_total from sales_order_item where order_id = $1 order by line_no',
+        [orderId],
+      );
+      const [head] = await q<{ estimated_total: string }>('select estimated_total::text as estimated_total from sales_order where id = $1', [orderId]);
+      out(`${label} total=${String(head?.estimated_total)} lines: ${lines.map((l) => `#${l.line_no} prod=${l.product_code} qty=${l.quantity} vlrunit=${String(l.unit_list_price)} desc%=${l.discount_percent} net=${String(l.estimated_line_total)}`).join(' | ')}`);
+    };
+
     if (phase === 'send') {
       const customerCode = flag(args, '--customer') !== undefined ? Number(flag(args, '--customer')) : sample[0]?.customer_code;
       const productsArg = flag(args, '--products');
@@ -154,6 +168,7 @@ async function main(): Promise<void> {
       out(`submit status=${submitted.status}`);
       const done = await waitFor(id, (row) => row.status === 'sent' && row.erp_number !== null);
       out(`after send: order=${id} status=${done.status} nunota=${String(done.erp_number)} top=${String(done.top_code)} version=${done.version}`);
+      await showLines('force(after send)', id);
       return;
     }
 
@@ -165,6 +180,7 @@ async function main(): Promise<void> {
     const [before] = await q<{ status: string; erp_number: number | null; top_code: number | null; version: number }>('select status, erp_number::int as erp_number, top_code, version from sales_order where id = $1', [orderId]);
     if (before === undefined) throw new Error('order not found');
     out(`before: order=${orderId} status=${before.status} nunota=${String(before.erp_number)} top=${String(before.top_code)} version=${before.version} isQuote=${String(isQuoteTopCode(before.top_code, sales))} requestId=${requestId}`);
+    await showLines('force(before convert)', orderId);
     try {
       const detail = await orders.convertQuote(actor, orderId, { clientRequestId: requestId, expectedVersion: before.version, expectedDataset: dataset, topCode });
       out(`convert answered: status=${detail.status} top=${String(detail.topCode)} topName=${String(detail.topName)} canConvert=${String(detail.canConvert)}`);
@@ -175,6 +191,7 @@ async function main(): Promise<void> {
     }
     const done = await waitFor(orderId, (row) => (row.status === 'sent' && row.erp_number !== before.erp_number && row.erp_number !== null) || row.status === 'rejected' || (before.erp_number === null && row.top_code === topCode));
     out(`after convert: order=${orderId} status=${done.status} nunota=${String(done.erp_number)} top=${String(done.top_code)} version=${done.version}`);
+    await showLines('force(after convert)', orderId);
     const [last] = await q<{ status: string; last_error_class: string | null; last_error_message: string | null }>(
       "select status, last_error_class, left(coalesce(last_error_message,''), 300) as last_error_message from integration_outbox where aggregate_id = $1 order by created_at desc limit 1",
       [orderId],

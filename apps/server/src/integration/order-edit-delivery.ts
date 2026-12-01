@@ -308,6 +308,7 @@ export class OrderEditDelivery {
         );
       }
       // The order's own send row (same id and origin id, SNK-4) goes back to pending with a clean slate; the header is resolved again.
+      // Owner rule 2026-12-01 (P-09): `pricing: 'erp'` marks the recreation as priced by Sankhya (no repricing, no price-change block).
       const [send] = await tx
         .select({ id: integrationOutbox.id })
         .from(integrationOutbox)
@@ -319,7 +320,7 @@ export class OrderEditDelivery {
       if (send === undefined) throw new Error('send_order row missing');
       await tx
         .update(integrationOutbox)
-        .set({ status: 'pending', attemptCount: 0, nextAttemptAt: at, lastStep: 'verifying_origin', lastErrorClass: null, lastErrorMessage: null, erpReference: null, payload: {}, updatedAt: at })
+        .set({ status: 'pending', attemptCount: 0, nextAttemptAt: at, lastStep: 'verifying_origin', lastErrorClass: null, lastErrorMessage: null, erpReference: null, payload: { pricing: 'erp' }, updatedAt: at })
         .where(eq(integrationOutbox.id, send.id));
       await tx
         .update(integrationOutbox)

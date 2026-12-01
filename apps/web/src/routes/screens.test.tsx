@@ -379,7 +379,7 @@ describe("Rascunhos (orders)", () => {
     await user.click(await screen.findByRole("button", { name: "Excluir Pedido" }));
     const dialog = await screen.findByRole("dialog", { name: "Excluir pedido?" });
     await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
-    expect(await screen.findByText("Nenhuma venda pendente.")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma venda ainda.")).toBeInTheDocument();
     expect(callsTo(calls, "DELETE", `/orders/${ORDER_ID}`)).toHaveLength(1);
   });
 
@@ -414,7 +414,7 @@ describe("Rascunhos (orders)", () => {
 
   it("shows the empty and error states", async () => {
     const empty = renderApp("/pedidos", { handlers: { "GET /orders": { body: ordersPage([]) } } });
-    expect(await screen.findByText("Nenhuma venda pendente.")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma venda ainda.")).toBeInTheDocument();
     empty.unmount();
     renderApp("/pedidos", { handlers: { "GET /orders": apiError(500, "internal_error", "x", { requestId: "req-o-1" }) } });
     expect(await screen.findByText("req-o-1")).toBeInTheDocument();

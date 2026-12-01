@@ -97,6 +97,18 @@ describe('product group hierarchy', () => {
     expect(await codesIn(C as number)).toEqual(directC);
   });
 
+  it('filters by several groups at once (`groups=`): the union of their subtrees, "Sem grupo" included as 0', async () => {
+    const union = async (groups: string): Promise<number[]> => {
+      const { status, body } = await ctx.call('manager', 'GET', `/products?groups=${groups}&page=1&pageSize=100`);
+      expect(status).toBe(200);
+      return (body.items as Json[]).map((p) => p.code as number).sort((a, b) => a - b);
+    };
+    expect(await union(`${B},${C}`)).toEqual([...directB, ...directC].sort((a, b) => a - b));
+    expect(await union(`9001,${C}`)).toEqual([...directA, ...directB, ...directC].sort((a, b) => a - b));
+    expect(await union(`${C}`)).toEqual(directC);
+    expect((await ctx.call('manager', 'GET', '/products?groups=1,abc')).status).toBe(400);
+  });
+
   it('"Sem grupo" is offered only with an active product without group, and filters them (group=0)', async () => {
     expect((await ctx.call('manager', 'GET', '/product-groups')).body.hasUngrouped).toBe(false);
     const target = directC[0] as number;

@@ -3312,6 +3312,15 @@
             }
           },
           {
+            "name": "groups",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
+            }
+          },
+          {
             "name": "sellable",
             "in": "query",
             "required": false,
@@ -7143,6 +7152,15 @@
             "schema": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          {
+            "name": "groups",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
             }
           }
         ],

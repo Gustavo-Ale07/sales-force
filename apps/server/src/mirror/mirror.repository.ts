@@ -125,13 +125,21 @@ export interface PricedProductRow extends ProductRow {
   readonly unitPrice: string | null;
 }
 
-export type ListPriceStateFilter = 'priced' | 'zero' | 'none';
+/** Group codes a product filter names: `groups` when present, else the single `group`. */
+function groupsWanted(filter: { readonly group?: number | undefined; readonly groups?: readonly number[] | undefined }): readonly number[] {
+  if (filter.groups !== undefined && filter.groups.length > 0) return filter.groups;
+  return filter.group === undefined ? [] : [filter.group];
+}
+
+export type ListPriceStateFilter ='priced' | 'zero' | 'none';
 
 /** Catalog rules already derived from the installation configuration (the caller passes them in). */
 export interface ProductFilter {
   readonly search?: string | undefined;
   /** Group code; its descendants of any depth are included (resolved here by the hierarchy). `0` = "Sem grupo". */
   readonly group?: number | undefined;
+  /** Several groups (each with its descendants; `0` = "Sem grupo"); wins over `group`. */
+  readonly groups?: readonly number[] | undefined;
   readonly sellable?: boolean | undefined;
   /**
    * Internal diagnostic filter (dashboard only; NOT a public query parameter any more). When absent, a product is listed ONLY
@@ -552,9 +560,12 @@ export class MirrorRepository {
   }
 
   /** Group codes a group filter covers: the group and all its descendants; empty hierarchy table = the group alone (flat). */
-  private async groupCodesOf(group: number | undefined): Promise<readonly number[] | undefined> {
-    if (group === undefined || group === 0) return undefined;
-    return subtreeOf(await this.loadGroups(), group);
+  private async groupCodesOf(filter: Pick<ProductFilter, 'group' | 'groups'>): Promise<readonly number[] | undefined> {
+    const wanted = groupsWanted(filter).filter((group) => group !== 0);
+    if (wanted.length === 0) return undefined;
+    const rows = await this.loadGroups();
+    // `subtreeOf` always includes the group itself, so a flat hierarchy table still filters by it.
+    return [...new Set(wanted.flatMap((group) => subtreeOf(rows, group)))];
   }
 
   private async loadGroups(): Promise<GroupRow[]> {
@@ -570,11 +581,13 @@ export class MirrorRepository {
       .where(isNull(erpProductGroup.deletedAt));
   }
 
-  private groupCondition(group: number | undefined, groupCodes: readonly number[] | undefined): SQL | undefined {
-    if (group === undefined) return undefined;
+  private groupCondition(filter: Pick<ProductFilter, 'group' | 'groups'>, groupCodes: readonly number[] | undefined): SQL | undefined {
+    const wanted = groupsWanted(filter);
+    if (wanted.length === 0) return undefined;
     // "Sem grupo": no group, or the ERP's group 0.
-    if (group === 0) return or(isNull(erpProduct.groupCode), eq(erpProduct.groupCode, 0));
-    return groupCodes === undefined || groupCodes.length === 0 ? eqInt(erpProduct.groupCode, group) : inArray(erpProduct.groupCode, [...groupCodes]);
+    const ungrouped = wanted.includes(0) ? or(isNull(erpProduct.groupCode), eq(erpProduct.groupCode, 0)) : undefined;
+    const grouped = groupCodes === undefined || groupCodes.length === 0 ? undefined : inArray(erpProduct.groupCode, [...groupCodes]);
+    return or(ungrouped, grouped);
   }
 
   private productWhere(filter: ProductFilter, versionId: number | null, groupCodes?: readonly number[]): SQL | undefined {
@@ -603,7 +616,7 @@ export class MirrorRepository {
       filter.showInactive ? undefined : eq(erpProduct.active, true),
       // Owner ruling 2026-11-13: without an explicit diagnostic price state, only products with a price above zero.
       filter.priceState !== undefined ? undefined : hasVersion ? sql`${erpListPrice.unitPrice} > 0` : sql`false`,
-      this.groupCondition(filter.group, groupCodes),
+      this.groupCondition(filter, groupCodes),
       filter.sellable === undefined ? undefined : filter.sellable ? sellable : not(sellable),
       priceCondition,
       searchCondition,
@@ -615,7 +628,7 @@ export class MirrorRepository {
     versionId: number | null,
     page: Page,
   ): Promise<{ rows: PricedProductRow[]; total: number }> {
-    const groupCodes = await this.groupCodesOf(filter.group);
+    const groupCodes = await this.groupCodesOf(filter);
     const where = this.productWhere(filter, versionId, groupCodes);
     const order =
       filter.sort === 'description'
@@ -640,7 +653,7 @@ export class MirrorRepository {
   }
 
   async countProducts(filter: ProductFilter, versionId: number | null, resolvedGroupCodes?: readonly number[]): Promise<number> {
-    const groupCodes = resolvedGroupCodes ?? (await this.groupCodesOf(filter.group));
+    const groupCodes = resolvedGroupCodes ?? (await this.groupCodesOf(filter));
     const [row] = await this.db
       .select({ total: sql<number>`count(*)::int` })
       .from(erpProduct)

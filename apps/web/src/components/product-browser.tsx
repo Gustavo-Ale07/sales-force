@@ -23,7 +23,7 @@ import { useApi } from "../lib/app-context";
 import { discountProblemMessages, parseDiscountInput, parseQuantityInput, quantityProblemText } from "../lib/order-draft";
 import type { ProductRow } from "../lib/price-types";
 import { useDebounced } from "../lib/use-debounced";
-import { EMPTY_GROUP_PATH, GroupCascadeFilter, groupFilterValue, type GroupPath } from "./group-cascade-filter";
+import { EMPTY_GROUP_MULTI, GroupMultiFilter, groupQueryOf, type GroupMultiValue } from "./group-multi-filter";
 import { PriceCell } from "./price-cell";
 import { ProductImage } from "./product-image";
 import { QueryError } from "./query-error";
@@ -33,12 +33,12 @@ const PAGE_SIZE = 20;
 /** Search, group and page of the table; kept by the host so they survive switching to the cart and back. */
 export interface ProductFilters {
   search: string;
-  /** Selected codes of the Grupo > Subgrupo > Linha cascade. */
-  group: GroupPath;
+  /** Selected Grupo and Subgrupo codes (several of each). */
+  group: GroupMultiValue;
   page: number;
 }
 
-export const INITIAL_PRODUCT_FILTERS: ProductFilters = { search: "", group: EMPTY_GROUP_PATH, page: 1 };
+export const INITIAL_PRODUCT_FILTERS: ProductFilters = { search: "", group: EMPTY_GROUP_MULTI, page: 1 };
 
 export interface ProductBrowserProps {
   filters: ProductFilters;
@@ -145,7 +145,7 @@ export function ProductBrowser({ filters, onFiltersChange, customerCode, cartQua
   const query = useQuery({
     ...productsQueryOptions(api, {
       search: debounced || undefined,
-      group: groupFilterValue(group),
+      ...groupQueryOf(group),
       customerCode: customerCode ?? 0,
       sellable: "true",
       pageSize: PAGE_SIZE,
@@ -191,7 +191,7 @@ export function ProductBrowser({ filters, onFiltersChange, customerCode, cartQua
           placeholder="Código, descrição ou referência"
           wrapperClassName="min-w-[220px] flex-1"
         />
-        <GroupCascadeFilter path={group} onChange={(next) => onFiltersChange({ ...filters, group: next, page: 1 })} />
+        <GroupMultiFilter value={group} onChange={(next) => onFiltersChange({ ...filters, group: next, page: 1 })} />
       </div>
       <div aria-live="polite" aria-busy={query.isFetching}>
         {query.isPending ? (

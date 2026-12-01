@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { colors, control, radius, spacing } from "../theme";
 import { Icon } from "./icons";
 import { Sheet } from "./customer-filters";
+import { SearchSelectField } from "./search-field";
 
 export interface FilterOption {
   readonly value: number;
@@ -19,6 +20,8 @@ export interface FilterSection {
   readonly mode?: "single" | "multi";
   /** Single mode: the option that counts as selected while nothing is chosen. */
   readonly defaultValue?: number;
+  /** Multi mode: a searchable multi-select field (no list of rows in the sheet); `title` is its label. */
+  readonly searchable?: boolean;
 }
 
 /** Selected values per section key. */
@@ -39,11 +42,14 @@ type BodyProps = {
   selection: FilterSelection;
   sections: (draft: FilterSelection) => readonly FilterSection[];
   onApply: (next: FilterSelection) => void;
+  /** Keeps the draft consistent after each change (a cascade dropping choices that no longer apply). */
+  normalize?: (draft: FilterSelection) => FilterSelection;
 };
 
 /** Mounted only while the sheet is open, so the draft always starts from the applied selection. */
-function FilterBody({ selection, sections, onApply }: BodyProps) {
-  const [draft, setDraft] = useState<FilterSelection>(selection);
+function FilterBody({ selection, sections, onApply, normalize }: BodyProps) {
+  const [draft, setDraftRaw] = useState<FilterSelection>(selection);
+  const setDraft = (next: FilterSelection) => setDraftRaw(normalize === undefined ? next : normalize(next));
   const toggle = (key: string, value: number, single: boolean) => {
     const current = draft[key] ?? [];
     if (single) {
@@ -55,7 +61,20 @@ function FilterBody({ selection, sections, onApply }: BodyProps) {
   return (
     <>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {sections(draft).map((section) => (
+        {sections(draft).map((section) =>
+          section.searchable === true ? (
+            <SearchSelectField
+              key={section.key}
+              emptyLabel={section.title}
+              searchLabel={`Pesquisar ${section.title.toLowerCase()}`}
+              optionPrefix={`${section.title}:`}
+              options={section.options.map((option) => ({ code: option.value, label: option.label }))}
+              selectedCode={null}
+              onSelect={() => undefined}
+              plainUpTo={6}
+              multi={{ selectedCodes: draft[section.key] ?? [], onChange: (codes) => setDraft({ ...draft, [section.key]: codes }) }}
+            />
+          ) : (
           <View key={section.key} style={styles.section}>
             <Text style={styles.sectionTitle} accessibilityRole="header">{section.title}</Text>
             {section.options.length === 0 && section.emptyText !== undefined && <Text style={styles.empty}>{section.emptyText}</Text>}
@@ -78,7 +97,8 @@ function FilterBody({ selection, sections, onApply }: BodyProps) {
               );
             })}
           </View>
-        ))}
+          ),
+        )}
       </ScrollView>
       <View style={styles.actions}>
         <Pressable style={styles.secondary} onPress={() => setDraft({})} accessibilityRole="button" accessibilityLabel="Limpar">

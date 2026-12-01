@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { auditLog, integrationOrderDryRun, integrationOutbox, salesOrder } from '@salesforce/db';
 import { defaultUnconfiguredConfiguration, type InstallationConfiguration } from '@salesforce/domain';
-import { budgetedTransport, FakeGateway, FakeOrderBook, RequestBudget, SankhyaGatewayError, type OrderWriteRequest } from '@salesforce/sankhya';
+import { budgetedTransport, buildIncluirNotaBody, FakeGateway, FakeOrderBook, RequestBudget, SankhyaGatewayError, type OrderWriteRequest } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditService } from '../../src/iam/audit.service.js';
@@ -882,6 +882,31 @@ describe('Editar pedido (2026-11-27): delete the unconfirmed note and recreate i
     expect(w.book.orders).toHaveLength(1);
     expect(await w.order(orderId)).toMatchObject({ status: 'sent', notes: 'Editado' });
     expect(await w.order(orderId).then((o) => o.erpNumber)).not.toBe(oldNumber);
+  });
+
+  it('owner rule 2026-12-01: the recreation is priced by Sankhya; a changed price neither rejects nor reprices, and the order adopts the ERP values', async () => {
+    let price = '10';
+    const w = await world({ book: new FakeOrderBook({ priceOf: () => price }) });
+    const { orderId, outboxId } = await w.seed();
+    await w.service.runDue();
+    expect((await w.order(orderId)).status).toBe('sent');
+    const db = w.database.handle.db;
+    const current = await w.order(orderId);
+    // Sankhya now prices the product at 12, and so does the mirror table (the case that used to end in price_divergence).
+    price = '12';
+    const pool = w.database.handle.pool;
+    await pool.query(`INSERT INTO erp_price_table_version (version_id, table_code, effective_from, content_hash, synced_at) VALUES (1, 1, '2026-01-01T00:00:00Z', 'h', now())`);
+    await pool.query(`INSERT INTO erp_list_price (version_id, product_code, unit_price, content_hash, synced_at) VALUES (1, 4158, '12', 'h', now())`);
+    await db.transaction((tx) => enqueueOrderEdit(tx, current, { clientRequestId: randomUUID(), actorAccountId: current.createdByAccountId, snapshot: snapshot(current.configVersionId ?? randomUUID()) }, new Date(START)));
+    await w.service.runDue();
+    expect(await w.order(orderId)).toMatchObject({ status: 'sent' });
+    expect(await w.outbox(outboxId)).toMatchObject({ status: 'confirmed', lastErrorClass: null });
+    // The recreated note carries no VLRUNIT (no discount): Sankhya decides.
+    expect(JSON.stringify(buildIncluirNotaBody(w.book.orders[0]?.request as OrderWriteRequest))).not.toContain('VLRUNIT');
+    const lines = await pool.query('SELECT unit_list_price::text AS p, estimated_line_total::text AS t FROM sales_order_item WHERE order_id = $1', [orderId]);
+    expect(lines.rows).toEqual([{ p: '12.000000', t: '24.00' }]);
+    const head = await pool.query('SELECT estimated_total::text AS t FROM sales_order WHERE id = $1', [orderId]);
+    expect(head.rows[0]?.t).toBe('24.00');
   });
 
   it('a permanent rejection of the recreation after the delete lands the order in rejected (re-editable)', async () => {

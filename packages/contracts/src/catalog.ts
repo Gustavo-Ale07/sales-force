@@ -7,8 +7,12 @@ import {
   paginationQueryShape,
   queryBoolean,
   queryInt,
+  queryIntList,
   querySearch,
 } from './primitives.js';
+
+/** Most groups one product list filter can name at once. */
+export const MAX_PRODUCT_GROUP_FILTER = 50;
 
 /** `priced`: row with a value above zero. `zero`: explicit zero row. `none`: no row/table/version. */
 export const ListPriceStateSchema = named('ListPriceState', z.enum(['priced', 'zero', 'none']));
@@ -115,6 +119,8 @@ export const ProductSortSchema = named(
 export const ProductsQuerySchema = z.object({
   search: querySearch().optional(),
   group: queryInt(0).optional(),
+  /** Several groups at once (`?groups=10,20`, `0` = "Sem grupo"); each includes its descendants. Wins over `group` when both come. */
+  groups: queryIntList(MAX_PRODUCT_GROUP_FILTER).optional(),
   sellable: queryBoolean().optional(),
   /** When present, prices are resolved for this customer's price table; otherwise the catalog reference table. */
   customerCode: queryInt(0).optional(),

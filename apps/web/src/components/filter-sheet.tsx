@@ -1,4 +1,4 @@
-import { Button, Checkbox, Dialog, DialogContent, DialogTrigger, cn } from "@salesforce/ui";
+import { Button, Checkbox, Dialog, DialogContent, DialogTrigger, SearchSelect, cn } from "@salesforce/ui";
 import { SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 
@@ -10,8 +10,11 @@ export interface FilterSheetOption {
 export interface FilterSheetSection {
   key: string;
   label: string;
-  /** `multiple`: one or more (checkbox list); `single`: at most one (toggle chips); `toggle`: one yes/no option, no heading. */
-  mode?: "multiple" | "single" | "toggle";
+  /**
+   * `multiple`: one or more (checkbox list); `single`: at most one (toggle chips); `toggle`: one yes/no option, no heading;
+   * `search`: one or more from a searchable list (long lists such as Grupo / Subgrupo).
+   */
+  mode?: "multiple" | "single" | "toggle" | "search";
   /** A function receives the draft (so a section can depend on another, e.g. Subgrupo on Grupo). */
   options: readonly FilterSheetOption[] | ((draft: FilterSheetValues) => readonly FilterSheetOption[]);
 }
@@ -159,7 +162,19 @@ export function FilterSheet({ sections, value, onApply, count, variant = "button
                 <h3 id={headingId} className="m-0 text-sm font-semibold text-fg">
                   {section.label}
                 </h3>
-                {mode === "single" ? (
+                {mode === "search" ? (
+                  <SearchSelect
+                    multiple
+                    aria-label={section.label}
+                    options={options}
+                    value={null}
+                    onValueChange={() => undefined}
+                    values={selected}
+                    onValuesChange={(next) => change(section, next)}
+                    placeholder="Todos"
+                    searchLabel={`Pesquisar ${section.label.toLowerCase()}`}
+                  />
+                ) : mode === "single" ? (
                   <div className="flex flex-wrap gap-2">
                     {options.map((option) => (
                       <button

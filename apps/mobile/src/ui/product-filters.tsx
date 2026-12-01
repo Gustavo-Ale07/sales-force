@@ -35,6 +35,15 @@ function subgroupOptions(tree: ProductGroupTree, groups: readonly number[]) {
   return tree.items.filter((item) => item.parentCode !== null && parents.includes(item.parentCode)).map((item) => ({ value: item.code, label: item.name }));
 }
 
+/** Cascade: choosing other groups drops the ticked subgroups that no longer belong to them. */
+export function pruneSubgroups(tree: ProductGroupTree, draft: FilterSelection): FilterSelection {
+  const subs = draft.subgroups ?? [];
+  if (subs.length === 0) return draft;
+  const valid = new Set(subgroupOptions(tree, draft.groups ?? []).map((option) => option.value));
+  const kept = subs.filter((code) => valid.has(code));
+  return kept.length === subs.length ? draft : { ...draft, subgroups: kept };
+}
+
 /**
  * The filters of a Grupo / Subgrupo selection. A group matches its whole subtree unless one of its subgroups is ticked (then only
  * the ticked subgroups' subtrees); "Sem grupo" is code 0. Subgroups of a group that is no longer ticked are dropped.
@@ -59,8 +68,8 @@ export function filtersOfSelection(tree: ProductGroupTree, groups: readonly numb
 export function ProductFiltersSheet({ visible, onClose, filters, tree, onApply }: { visible: boolean; onClose: () => void; filters: ProductFilters; tree: ProductGroupTree; onApply: (next: ProductFilters) => void }) {
   const groupOptions = [...tree.items.filter((item) => item.parentCode === null).map((item) => ({ value: item.code, label: item.name })), ...(tree.hasUngrouped ? [{ value: NO_GROUP_CODE, label: "Sem grupo" }] : [])];
   const sections = (draft: FilterSelection): FilterSection[] => [
-    { key: "groups", title: "Grupo", options: groupOptions },
-    ...(tree.hierarchical ? [{ key: "subgroups", title: "Subgrupo", options: subgroupOptions(tree, draft.groups ?? []), emptyText: "Nenhum subgrupo." }] : []),
+    { key: "groups", title: "Grupo", options: groupOptions, searchable: true },
+    ...(tree.hierarchical ? [{ key: "subgroups", title: "Subgrupo", options: subgroupOptions(tree, draft.groups ?? []), emptyText: "Nenhum subgrupo.", searchable: true }] : []),
   ];
   return (
     <MultiFilterSheet
@@ -68,6 +77,7 @@ export function ProductFiltersSheet({ visible, onClose, filters, tree, onApply }
       onClose={onClose}
       selection={{ groups: filters.groups ?? [], subgroups: filters.subgroups ?? [] }}
       sections={sections}
+      normalize={(draft) => pruneSubgroups(tree, draft)}
       onApply={(next) => onApply(filtersOfSelection(tree, next.groups ?? [], next.subgroups ?? []))}
     />
   );

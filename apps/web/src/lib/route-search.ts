@@ -35,8 +35,8 @@ export function parseCustomersSearch(raw: Record<string, unknown>): CustomersSea
 export interface OrdersSearch {
   search?: string;
   status?: ApiSchema<"OrderStatus">;
-  /** Sales tab: `sent` (Enviados) or, when absent, `unsent` (Não enviados), like the app. */
-  group?: "sent";
+  /** Sales tab: `sent` (Enviados), `unsent` (Não enviados) or, when absent, every order (Todos). */
+  group?: "sent" | "unsent";
   customerCode?: number;
   /** Stage in Sankhya; applied by the API (`stage`), so total and pagination follow it. */
   stage?: (typeof ORDER_STAGE_FILTERS)[number];
@@ -77,14 +77,16 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
   const productMatch = asOneOf(raw.productMatch, ORDER_PRODUCT_MATCHES);
   const status = asOneOf(raw.status, ORDER_STATUSES);
   const stage = asOneOf(raw.stage, ORDER_STAGE_FILTERS);
-  // A link that names a sent status or a Sankhya stage lands on "Enviados"; otherwise the default tab is "Não enviados".
+  // A link that names a sent status or a Sankhya stage lands on "Enviados"; one that names a not-sent status (or delivery stage)
+  // or `group=unsent` on "Não enviados", as before; otherwise "Todos".
   const sent =
     raw.group === "sent" ||
     (status !== undefined && !(UNSENT_ORDER_STATUSES as readonly string[]).includes(status)) ||
     (stage !== undefined && stage !== "sent_to_force" && stage !== "send_error");
+  const unsent = raw.group === "unsent" || status !== undefined || stage !== undefined;
   return compact({
     search: asString(raw.search),
-    group: sent ? ("sent" as const) : undefined,
+    group: sent ? ("sent" as const) : unsent ? ("unsent" as const) : undefined,
     status,
     customerCode: asInt(raw.customerCode, 0),
     stage,
@@ -104,7 +106,10 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
 
 export interface ProductsSearch {
   search?: string;
+  /** One group (or `0` = "Sem grupo"); the form older links carry. */
   group?: number;
+  /** Two or more groups (each with its descendants). */
+  groups?: number[];
   customerCode?: number;
   sort?: ApiSchema<"ProductSort">;
   page?: number;
@@ -131,14 +136,17 @@ export function parseReleaseQueueSearch(raw: Record<string, unknown>): ReleaseQu
   });
 }
 
+export const MAX_PRODUCT_GROUPS = 50;
 export const PRODUCT_SORTS =["description", "-description", "code", "-code"] as const;
 
 export function parseProductsSearch(raw: Record<string, unknown>): ProductsSearch {
   const page = asInt(raw.page, 1);
   const pageSize = asPageSize(raw.pageSize);
+  const groups = asIntList(raw.groups, MAX_PRODUCT_GROUPS);
   return compact({
     search: asString(raw.search),
-    group: asInt(raw.group, 0),
+    group: groups !== undefined && groups.length > 1 ? undefined : (groups?.[0] ?? asInt(raw.group, 0)),
+    groups: groups !== undefined && groups.length > 1 ? groups : undefined,
     customerCode: asInt(raw.customerCode, 0),
     sort: asOneOf(raw.sort, PRODUCT_SORTS),
     page: page !== undefined && page > 1 ? page : undefined,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cascadeLevels, groupFilterValue, type GroupPath } from "./group-cascade-filter";
+import { cascadeLevels, groupCodesOfSheet, groupFilterValue, sheetSelectionOf, type GroupPath } from "./group-cascade-filter";
+import { groupQueryOf, subgroupOptions } from "./group-multi-filter";
 
 const node = (code: number, name: string, parentCode: number | null, degree: number, hasChildren: boolean) => ({ code, name, parentCode, degree, hasChildren, subtreeCodes: [code] });
 
@@ -69,5 +70,27 @@ describe("groupFilterValue", () => {
     expect(groupFilterValue(["10"])).toBe(10);
     expect(groupFilterValue(["10", "11", "111"])).toBe(111);
     expect(groupFilterValue(["0"])).toBe(0);
+  });
+});
+
+describe("multi-selection helpers (Grupo / Subgrupo)", () => {
+  it("sheetSelectionOf: top codes are Grupo, deeper codes are Subgrupo and bring their Grupo; unknown codes are dropped", () => {
+    expect(sheetSelectionOf(items, [20, 12, 999])).toEqual({ group: ["20", "10"], subgroup: ["12"] });
+    expect(sheetSelectionOf(items, undefined)).toEqual({ group: [], subgroup: [] });
+    expect(sheetSelectionOf(items, [0])).toEqual({ group: ["0"], subgroup: [] });
+  });
+
+  it("groupCodesOfSheet: subgrupos win over grupos; groupQueryOf sends one code as group, several as groups", () => {
+    expect(groupCodesOfSheet({ group: ["10", "20"], subgroup: ["12"] })).toEqual([12]);
+    expect(groupCodesOfSheet({ group: ["10", "20"], subgroup: [] })).toEqual([10, 20]);
+    expect(groupQueryOf({ group: [], subgroup: [] })).toEqual({});
+    expect(groupQueryOf({ group: ["10"], subgroup: [] })).toEqual({ group: 10 });
+    expect(groupQueryOf({ group: ["10", "20"], subgroup: [] })).toEqual({ groups: "10,20" });
+  });
+
+  it("subgroupOptions: children of the chosen grupos; every direct subgrupo when none is chosen", () => {
+    expect(subgroupOptions(items, ["10"]).map((o) => o.value)).toEqual(["11", "12"]);
+    expect(subgroupOptions(items, ["20"])).toEqual([]);
+    expect(subgroupOptions(items, []).map((o) => o.value)).toEqual(["11", "12"]);
   });
 });

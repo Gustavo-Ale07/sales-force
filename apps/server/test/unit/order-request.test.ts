@@ -5,6 +5,7 @@ import {
   buildOrderRequest,
   businessDate,
   dryRunRecord,
+  erpPricedLines,
   resolveHeader,
   verifyWrittenOrder,
   type DeliveryItem,
@@ -159,6 +160,42 @@ describe('verifyWrittenOrder (D-7)', () => {
   it('D-AK: a stored price equal to the sent one is still rejected when today\'s table price differs', () => {
     expect(verifyWrittenOrder([ITEM], written(), new Map(), new Map([[4158, '10.5']]))).toEqual({ ok: true });
     expect(verifyWrittenOrder([ITEM], written(), new Map(), new Map([[4158, '11']]))).toEqual({ ok: false, code: 'price_divergence', productCode: 4158, priceChanged: true });
+  });
+
+  describe('owner rule 2026-12-01: Editar/Transformar do not reprice, Sankhya prices (pricing "erp")', () => {
+    const plain = { ...ITEM, discountPercent: '0.00' };
+    const note = (unitPrice: string, over: Partial<WrittenOrder['items'][number]> = {}): WrittenOrder => ({
+      erpOrderNumber: 5001,
+      confirmed: false,
+      totalAmount: null,
+      ipiAmount: null,
+      items: [{ productCode: 4158, quantity: '0.2', unitPrice, discountPercent: '0', discountAmount: '0', ipiAmount: null, ...over }],
+    });
+
+    it('a different ERP price on a line without discount is accepted (no price_divergence, no priceChanged)', () => {
+      expect(verifyWrittenOrder([plain], note('11'), new Map(), new Map([[4158, '12']]), 'erp')).toEqual({ ok: true });
+      // creation keeps the old guard
+      expect(verifyWrittenOrder([plain], note('11'), new Map(), new Map(), 'force')).toMatchObject({ ok: false, code: 'price_divergence' });
+    });
+
+    it('a discounted line (sent with the fallback VLRUNIT, F-46a) is still checked against what was sent, but not against today\'s mirror price', () => {
+      expect(verifyWrittenOrder([ITEM], written(), new Map(), new Map([[4158, '11']]), 'erp')).toEqual({ ok: true });
+      expect(verifyWrittenOrder([ITEM], written({ unitPrice: '11' }), new Map(), new Map(), 'erp')).toMatchObject({ ok: false, code: 'price_divergence' });
+    });
+
+    it('IPI and total are compared against the ERP unit price, not the Force one', () => {
+      const refs = new Map([[4158, { status: 'rate', percentual: '10' } as const]]);
+      const erp: WrittenOrder = { ...note('20', { quantity: '1' }), totalAmount: '22.00', ipiAmount: '2.00', items: [{ productCode: 4158, quantity: '1', unitPrice: '20', discountPercent: '0', discountAmount: '0', ipiAmount: '2.00' }] };
+      const one = { ...plain, quantity: '1' };
+      expect(verifyWrittenOrder([one], erp, refs, new Map(), 'erp')).toEqual({ ok: true });
+      expect(verifyWrittenOrder([one], erp, refs, new Map(), 'force')).toMatchObject({ ok: false, code: 'price_divergence' });
+    });
+
+    it('erpPricedLines returns the values the ERP stored, paired by product and quantity, and their net total', () => {
+      const lines = erpPricedLines([plain], note('11', { discountAmount: '0.00' }));
+      expect(lines).toEqual({ lines: [{ index: 0, unitPrice: '11', netTotal: '2.20' }], estimatedTotal: '2.20' });
+      expect(erpPricedLines([plain], { ...note('11'), items: [] })).toBeNull();
+    });
   });
 
   it('D-AK: VLRDESC follows qty x round2(VLRUNIT x PERCDESC / 100) within cents', () => {

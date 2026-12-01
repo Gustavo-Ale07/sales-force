@@ -110,7 +110,18 @@ describe("ProductsScreen (Catálogo)", () => {
   });
 
   const open = () => fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
-  const tick = (section: string, option: string) => fireEvent.press(screen.getByRole("checkbox", { name: `${section}: ${option}` }));
+  /** Opens the section's searchable multi-select, toggles one option and closes it with "Concluir". */
+  const tick = async (section: string, option: string) => {
+    await fireEvent.press(screen.getByRole("button", { name: section }));
+    await fireEvent.press(await screen.findByRole("checkbox", { name: `${section}: ${option}` }));
+    await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
+  };
+  const isTicked = async (section: string, option: string) => {
+    await fireEvent.press(screen.getByRole("button", { name: section }));
+    const checked = (await screen.findByRole("checkbox", { name: `${section}: ${option}` })).props.accessibilityState.checked as boolean;
+    await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
+    return checked;
+  };
   const apply = () => fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
 
   it("has the 'Filtro' button beside the search and no group chips row", async () => {
@@ -126,11 +137,11 @@ describe("ProductsScreen (Catálogo)", () => {
     await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
     await open();
-    expect(screen.getByText("Grupo")).toBeTruthy();
-    expect(screen.getByText("Subgrupo")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Grupo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Subgrupo" })).toBeTruthy();
     await tick("Grupo", "Tintas");
     await tick("Grupo", "Solventes");
-    expect(screen.getByRole("checkbox", { name: "Grupo: Tintas" }).props.accessibilityState.checked).toBe(true);
+    expect(await isTicked("Grupo", "Tintas")).toBe(true);
     await apply();
     expect(await screen.findByRole("button", { name: "Filtro · 2" })).toBeTruthy();
     expect(screen.getByText("Filtro · 2")).toBeTruthy();
@@ -152,6 +163,20 @@ describe("ProductsScreen (Catálogo)", () => {
     expect(last(requests).filters?.groupCodes).toEqual([11]);
   });
 
+  it("changing the groups drops the ticked subgroups that no longer belong to them", async () => {
+    const requests: ProductPageRequest[] = [];
+    await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
+    await screen.findByText("Tinta Azul 18L");
+    await open();
+    await tick("Grupo", "Tintas");
+    await tick("Subgrupo", "Esmaltes");
+    await tick("Grupo", "Tintas");
+    await tick("Grupo", "Solventes");
+    await apply();
+    expect(await screen.findByRole("button", { name: "Filtro · 1" })).toBeTruthy();
+    expect(last(requests).filters?.groupCodes).toEqual([20]);
+  });
+
   it("Limpar empties the draft and Aplicar then removes the filter", async () => {
     const requests: ProductPageRequest[] = [];
     await render(<ProductsScreen products={catalog(requests)} onUnauthenticated={noop} />);
@@ -161,9 +186,9 @@ describe("ProductsScreen (Catálogo)", () => {
     await apply();
     await screen.findByRole("button", { name: "Filtro · 1" });
     await open();
-    expect(screen.getByRole("checkbox", { name: "Grupo: Solventes" }).props.accessibilityState.checked).toBe(true);
+    expect(await isTicked("Grupo", "Solventes")).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Limpar" }));
-    expect(screen.getByRole("checkbox", { name: "Grupo: Solventes" }).props.accessibilityState.checked).toBe(false);
+    expect(await isTicked("Grupo", "Solventes")).toBe(false);
     await apply();
     expect(await screen.findByRole("button", { name: "Filtro" })).toBeTruthy();
     expect(await screen.findByText("4 produtos")).toBeTruthy();
@@ -186,7 +211,7 @@ describe("ProductsScreen (Catálogo)", () => {
     await render(<ProductsScreen products={catalog([], CATALOG, flat)} onUnauthenticated={noop} />);
     await screen.findByText("Tinta Azul 18L");
     await open();
-    expect(screen.queryByText("Subgrupo")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Subgrupo" })).toBeNull();
     await tick("Grupo", "Tintas");
     await apply();
     expect(await screen.findByText("2 resultados")).toBeTruthy();

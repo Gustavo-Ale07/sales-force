@@ -17,8 +17,11 @@ import { linesFromDraftItems } from "./local-orders";
 /** Period presets. The date is the LOCAL creation date of the order on this device — never the sync timestamp. */
 export type SalesPeriod = "all" | "today" | "7d" | "30d" | "custom";
 
+/** `all` = no send-state filter (default of the list); the counters still split unsent / sent. */
+export type SalesGroupFilter = SalesGroup | "all";
+
 export interface SalesFilters {
-  readonly group: SalesGroup;
+  readonly group: SalesGroupFilter;
   readonly statuses: readonly DraftStatus[];
   /** Sankhya stage codes (last known, as the server classified them); only used in the "Enviados" group. */
   readonly stages?: readonly string[];
@@ -115,7 +118,7 @@ export function filterOf(ownerAccountId: string, filters: SalesFilters, text: st
   return {
     ownerAccountId,
     dataset,
-    group: filters.group,
+    ...(filters.group === "all" ? {} : { group: filters.group }),
     ...(filters.statuses.length > 0 ? { statuses: filters.statuses } : {}),
     ...(filters.group === "sent" && filters.stages !== undefined && filters.stages.length > 0 ? { erpStages: filters.stages } : {}),
     ...(filters.customer === null ? {} : { customerCode: filters.customer.code }),

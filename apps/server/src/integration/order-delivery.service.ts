@@ -20,6 +20,7 @@ import {
   type RequestBudget,
   type SankhyaOrderReadPort,
   type SankhyaWritePort,
+  type WrittenOrder,
 } from '@salesforce/sankhya';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, like, lt, lte, sql } from 'drizzle-orm';
 import { validateInstallationConfiguration } from '../configuration/validate.js';
@@ -42,11 +43,13 @@ import {
   FrozenHeaderSchema,
   buildOrderRequest,
   dryRunRecord,
+  erpPricedLines,
   resolveHeader,
   verifyWrittenOrder,
   type DeliveryItem,
   type DeliveryOrder,
   type FrozenHeader,
+  type PricingMode,
 } from './order-request.js';
 
 /** The outbox operation and aggregate of an order delivery. */
@@ -119,6 +122,11 @@ function parseErpNumber(reference: string | null): number | null {
   if (reference === null || !/^[1-9]\d{0,9}$/.test(reference)) return null;
   const value = Number(reference);
   return value <= 2_147_483_647 ? value : null;
+}
+
+/** Owner rule 2026-12-01: the edit worker marks the recreation of an order as priced by Sankhya; anything else is the first send. */
+function pricingModeOf(payload: unknown): PricingMode {
+  return (payload as { pricing?: unknown } | null)?.pricing === 'erp' ? 'erp' : 'force';
 }
 
 /** When the include of this row first timed out (G2); the attempts since then only verify by origin. */
@@ -396,7 +404,10 @@ export class OrderDeliveryService {
       if (written === null) {
         throw new SankhyaGatewayError('temporary', { code: 'order_not_readable', message: 'The written order cannot be read back yet.' });
       }
-      const verdict = verifyWrittenOrder(items, written, await this.loadIpiRefs(items), await this.loadCurrentPrices(items));
+      // Owner rule 2026-12-01: a recreation after Editar/Transformar is priced by Sankhya (row marked `pricing: 'erp'`).
+      const pricing = pricingModeOf(row.payload);
+      const verdict = verifyWrittenOrder(items, written, await this.loadIpiRefs(items), pricing === 'erp' ? new Map() : await this.loadCurrentPrices(items), pricing);
+      if (verdict.ok && pricing === 'erp') await this.adoptErpPrices(order.id, items, written);
       if (!verdict.ok) {
         // D-7: the ERP stored something other than what was sent. The order exists there: keep its number.
         await this.finishRejected(row, order, 'validation', verdict.code, divergenceMessage(verdict.code, verdict.productCode, verdict.priceChanged === true), true);
@@ -452,6 +463,26 @@ export class OrderDeliveryService {
       });
       await this.applyOutcome(row, order, outcome, describeError(error), erpNumber, phase);
     }
+  }
+
+  /**
+   * Owner rule 2026-12-01: after Sankhya priced the recreated note, the order's stored unit price, line totals and estimated total
+   * become what Sankhya stored (VLRUNIT and the ERP's own VLRDESC). The Force prices nothing here. Lines are matched by their
+   * position (items are loaded ordered by `line_no`).
+   */
+  private async adoptErpPrices(orderId: string, items: readonly DeliveryItem[], written: WrittenOrder): Promise<void> {
+    const priced = erpPricedLines(items, written);
+    if (priced === null) return;
+    const at = this.deps.now();
+    await this.database.transaction(async (tx) => {
+      const rows = await tx.select({ id: salesOrderItem.id }).from(salesOrderItem).where(eq(salesOrderItem.orderId, orderId)).orderBy(asc(salesOrderItem.lineNo));
+      for (const line of priced.lines) {
+        const row = rows[line.index];
+        if (row === undefined) continue;
+        await tx.update(salesOrderItem).set({ unitListPrice: line.unitPrice, estimatedLineTotal: line.netTotal }).where(eq(salesOrderItem.id, row.id));
+      }
+      await tx.update(salesOrder).set({ estimatedTotal: priced.estimatedTotal, updatedAt: at }).where(eq(salesOrder.id, orderId));
+    });
   }
 
   /** G2: the include timed out. Marks when (once), and the next attempts verify by origin every minute. */
@@ -525,7 +556,7 @@ export class OrderDeliveryService {
     if (this.deps.settings.mode === 'live') {
       await this.database
         .update(integrationOutbox)
-        .set({ payload: { frozen: resolved.value }, updatedAt: this.deps.now() })
+        .set({ payload: sql`${integrationOutbox.payload} || ${JSON.stringify({ frozen: resolved.value })}::jsonb`, updatedAt: this.deps.now() })
         .where(eq(integrationOutbox.id, row.id));
     }
     return { ok: true, header: resolved.value };

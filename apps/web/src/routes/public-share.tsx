@@ -210,8 +210,8 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
   const groupModel = useMemo(() => buildGroupModel(page.groups, page.items), [page.groups, page.items]);
   const filterSections = useMemo<FilterSheetSection[]>(
     () => [
-      { key: "group", label: "Grupo", options: groupModel.groups },
-      { key: "subgroup", label: "Subgrupo", options: (draft) => groupModel.subgroups(draft.group ?? []) },
+      { key: "group", label: "Grupo", mode: "search", options: groupModel.groups },
+      { key: "subgroup", label: "Subgrupo", mode: "search", options: (draft) => groupModel.subgroups(draft.group ?? []) },
     ],
     [groupModel],
   );

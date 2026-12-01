@@ -174,6 +174,7 @@ export class CatalogService {
         ...productFilterOf(context.configuration),
         search: query.search,
         group: query.group,
+        groups: query.groups,
         sellable: query.sellable,
         sort: query.sort,
       },

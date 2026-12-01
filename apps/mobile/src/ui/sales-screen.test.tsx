@@ -61,6 +61,11 @@ async function openSale(name: RegExp) {
   await screen.findByRole("button", { name: "Voltar para Vendas" });
 }
 
+/** The list opens on "Todos"; the status filter and the empty-state text of the unsent group need the "Não enviados" tab. */
+async function showUnsent() {
+  await fireEvent.press(await screen.findByRole("tab", { name: /Não enviados/ }));
+}
+
 /** Presses a button of the in-app dialog (replaces the native Alert). */
 async function pressModal(label: string) {
   await fireEvent.press(await screen.findByRole("button", { name: label }));
@@ -74,9 +79,13 @@ afterEach(async () => {
 });
 
 describe("SalesScreen — groups", () => {
-  it("shows 'Não enviados' first with real counters, badges and the new-sale CTA", async () => {
+  it("opens on 'Todos' (tabs Todos, Não enviados, Enviados) with real counters, badges and the new-sale CTA", async () => {
     const { props } = await renderSales([ana, bia, caio, dora, eva, rascunho]);
     expect(await screen.findByText("Ana Mercearia")).toBeTruthy();
+    expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel)).toEqual(["Todos, 6", "Não enviados, 5", "Enviados, 1"]);
+    expect(screen.getByRole("tab", { name: /Todos/ }).props.accessibilityState.selected).toBe(true);
+    // "Todos" has no send filter: the sent order is listed together with the unsent ones.
+    expect(screen.getByText("Eva Empório")).toBeTruthy();
     expect(screen.getByText("Não enviados (5)")).toBeTruthy();
     expect(screen.getByText("Enviados (1)")).toBeTruthy();
     expect(screen.getByText("Aguardando envio")).toBeTruthy();
@@ -86,7 +95,8 @@ describe("SalesScreen — groups", () => {
     // Never confirmed: "Salvo no aparelho" (not "rascunho", not "Somente no aparelho").
     expect(screen.getByText("Salvo no aparelho")).toBeTruthy();
     expect(screen.queryByText(/rascunho|somente no aparelho/i)).toBeNull();
-    expect(screen.queryByText("Eva Empório")).toBeNull();
+    await showUnsent();
+    await waitFor(() => expect(screen.queryByText("Eva Empório")).toBeNull());
     await fireEvent.press(screen.getByRole("button", { name: "Novo pedido" }));
     expect(props.onNewSale).toHaveBeenCalledTimes(1);
   });
@@ -113,6 +123,7 @@ describe("SalesScreen — groups", () => {
 
   it("explains an empty group", async () => {
     await renderSales([eva]);
+    await showUnsent();
     expect(await screen.findByText("Nenhuma venda pendente.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("tab", { name: /Enviados/ }));
     expect(await screen.findByText("Eva Empório")).toBeTruthy();
@@ -120,7 +131,7 @@ describe("SalesScreen — groups", () => {
 
   it("does not show the other accounts' sales or fake documents", async () => {
     await renderSales([]);
-    expect(await screen.findByText("Nenhuma venda pendente.")).toBeTruthy();
+    expect(await screen.findByText("Nenhuma venda.")).toBeTruthy();
     expect(screen.queryByText(/Orçamento|Nota fiscal/)).toBeNull();
   });
 });
@@ -146,6 +157,7 @@ describe("SalesScreen — search and filters", () => {
   it("filters by status, and the counters follow the filter", async () => {
     await renderSales([ana, bia, caio]);
     await screen.findByText("Ana Mercearia");
+    await showUnsent();
     await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
@@ -173,6 +185,7 @@ describe("SalesScreen — search and filters", () => {
   it("combines status and search, and says when the combination finds nothing", async () => {
     await renderSales([ana, bia, caio]);
     await screen.findByText("Ana Mercearia");
+    await showUnsent();
     await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
@@ -183,6 +196,7 @@ describe("SalesScreen — search and filters", () => {
   it("switching to 'Enviados' drops status filters that only exist for unsent orders", async () => {
     await renderSales([bia, eva]);
     await screen.findByText("Bia Padaria");
+    await showUnsent();
     await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
@@ -383,6 +397,7 @@ describe("SalesScreen — detail and actions", () => {
 describe("SalesScreen — reconnection", () => {
   it("reflects a finished delivery without a new order and keeps the tab and search", async () => {
     const { view, props, localOrders } = await renderSales([ana]);
+    await showUnsent();
     await fireEvent.changeText(screen.getByLabelText("Buscar venda"), "ana");
     expect(await screen.findByText("Aguardando envio")).toBeTruthy();
     // The sync manager delivered the order: it is now synced, and the status object changes.

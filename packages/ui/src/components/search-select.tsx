@@ -26,11 +26,16 @@ export interface SearchSelectProps {
   rememberKey?: string;
   /** `false` hides the search box (short lists): same field, plain list; the keyboard stays on the list. Default true. */
   searchable?: boolean;
+  /** Several values: the panel stays open while ticking, `values`/`onValuesChange` replace `value`/`onValueChange`. */
+  multiple?: boolean;
+  values?: readonly string[];
+  onValuesChange?: (values: string[]) => void;
   disabled?: boolean;
   className?: string;
   // Wiring received from FormField.
   id?: string;
   "aria-describedby"?: string;
+  "aria-label"?: string;
   "aria-invalid"?: boolean;
   "aria-required"?: boolean;
 }
@@ -71,6 +76,9 @@ export function SearchSelect({
   searchLabel = "Pesquisar",
   rememberKey,
   searchable = true,
+  multiple = false,
+  values = [],
+  onValuesChange,
   disabled,
   className,
   ...aria
@@ -93,7 +101,15 @@ export function SearchSelect({
     return [matching[lastIndex] as SearchSelectOption, ...matching.slice(0, lastIndex), ...matching.slice(lastIndex + 1)];
   }, [options, query, last]);
 
-  const selected = options.find((option) => option.value === value) ?? null;
+  const isSelected = (optionValue: string) => (multiple ? values.includes(optionValue) : optionValue === value);
+  const selected = multiple ? null : (options.find((option) => option.value === value) ?? null);
+  const multiLabel =
+    values.length === 0
+      ? null
+      : values.length === 1
+        ? (options.find((option) => option.value === values[0])?.label ?? "1 selecionado")
+        : `${values.length} selecionados`;
+  const shownLabel = multiple ? multiLabel : (selected?.label ?? null);
   const activeIndex = Math.min(active, Math.max(0, rows.length - 1));
 
   const reveal = useCallback((index: number) => {
@@ -106,6 +122,10 @@ export function SearchSelect({
   }, []);
 
   const choose = (option: SearchSelectOption) => {
+    if (multiple) {
+      onValuesChange?.(values.includes(option.value) ? values.filter((entry) => entry !== option.value) : [...values, option.value]);
+      return;
+    }
     writeLast(rememberKey, option.value);
     onValueChange(option.value);
     setOpen(false);
@@ -177,7 +197,7 @@ export function SearchSelect({
           {...aria}
           className={cn(controlBase, "flex h-10 items-center justify-between gap-2 px-3 text-left", className)}
         >
-          <span className={cn("min-w-0 flex-1 truncate", selected === null && "text-fg-faint")}>{selected?.label ?? placeholder}</span>
+          <span className={cn("min-w-0 flex-1 truncate", shownLabel === null && "text-fg-faint")}>{shownLabel ?? placeholder}</span>
           <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-muted" />
         </button>
       </PopoverTrigger>
@@ -218,6 +238,7 @@ export function SearchSelect({
             id={listId}
             role="listbox"
             aria-label={searchLabel}
+            aria-multiselectable={multiple || undefined}
             tabIndex={searchable ? undefined : 0}
             aria-activedescendant={!searchable && rows[activeIndex] ? `${listId}-${activeIndex}` : undefined}
             onKeyDown={searchable ? undefined : onSearchKeyDown}
@@ -235,7 +256,7 @@ export function SearchSelect({
                     id={`${listId}-${index}`}
                     role="option"
                     tabIndex={-1}
-                    aria-selected={option.value === value}
+                    aria-selected={isSelected(option.value)}
                     aria-posinset={index + 1}
                     aria-setsize={rows.length}
                     className={cn(
@@ -248,7 +269,7 @@ export function SearchSelect({
                     onClick={() => choose(option)}
                   >
                     <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                    {option.value === value ? <Check size={14} aria-hidden="true" className="shrink-0 text-accent" /> : null}
+                    {isSelected(option.value) ? <Check size={14} aria-hidden="true" className="shrink-0 text-accent" /> : null}
                   </div>
                 );
               })}

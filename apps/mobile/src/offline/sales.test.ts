@@ -41,4 +41,11 @@ describe("filterOf (product and date-field filters)", () => {
     expect(noPeriod.dateField).toBeUndefined();
     expect(noPeriod.productCodes).toBeUndefined();
   });
+
+  it("'Todos' sends no group (no send-state filter); the others keep theirs, and the stage filter stays 'Enviados' only", () => {
+    expect("group" in filterOf("owner", { ...base, group: "all", stages: ["x"] }, "", now, null)).toBe(false);
+    expect(filterOf("owner", { ...base, group: "all", stages: ["x"] }, "", now, null).erpStages).toBeUndefined();
+    expect(filterOf("owner", { ...base, group: "unsent" }, "", now, null).group).toBe("unsent");
+    expect(filterOf("owner", { ...base, group: "sent", stages: ["x"] }, "", now, null)).toMatchObject({ group: "sent", erpStages: ["x"] });
+  });
 });

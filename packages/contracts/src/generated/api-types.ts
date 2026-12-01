@@ -5862,6 +5862,7 @@ export interface operations {
             query?: {
                 search?: string;
                 group?: number;
+                groups?: string;
                 sellable?: "true" | "false";
                 customerCode?: number;
                 sort?: components["schemas"]["ProductSort"];
@@ -8606,6 +8607,7 @@ export interface operations {
                 format?: components["schemas"]["ExportFormat"];
                 search?: string;
                 group?: number;
+                groups?: string;
             };
             header?: never;
             path?: never;

@@ -177,7 +177,7 @@ describe("Vendas: filtros comerciais", () => {
     await screen.findAllByText("Comercial Alfa Ltda");
     expect(lastOrdersCall(calls)?.get("page")).toBe("3");
 
-    await chooseInSheet(user, "Salvo");
+    await chooseInSheet(user, "Não enviados", "Salvo");
     await waitFor(() => expect(lastOrdersCall(calls)?.get("status")).toBe("draft"));
     expect(lastOrdersCall(calls)?.get("page")).toBe("1");
 
@@ -200,8 +200,8 @@ describe("Vendas: filtros comerciais", () => {
       expect(search?.get("pageSize")).toBe("50");
     });
 
-    expect(screen.getByRole("button", { name: "Filtro · 2" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Filtro · 2" }));
+    expect(screen.getByRole("button", { name: "Filtro · 3" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filtro · 3" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
     await user.click(within(sheet).getByRole("button", { name: "Limpar" }));
     await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
@@ -236,8 +236,8 @@ describe("Vendas: filtros comerciais", () => {
     expect(screen.getByLabelText("Data usada no período")).toHaveValue("updatedAt");
     expect(screen.getByRole("button", { name: "Filtrar por produtos" })).toHaveTextContent("2 produtos selecionados");
     // Salvo (Situação), the custom period and "Todos selecionados" are all in the Filtro sheet
-    expect(screen.getByRole("button", { name: "Filtro · 3" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Filtro · 3" }));
+    expect(screen.getByRole("button", { name: "Filtro · 4" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filtro · 4" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
     expect(within(sheet).getByRole("button", { name: "Salvo" })).toHaveAttribute("aria-pressed", "true");
     expect(within(sheet).getByRole("button", { name: "Todos selecionados" })).toHaveAttribute("aria-pressed", "true");

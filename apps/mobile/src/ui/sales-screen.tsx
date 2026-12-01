@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import type { SalesGroup, SyncStatus } from "@salesforce/mobile-db";
+import type { SyncStatus } from "@salesforce/mobile-db";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { CustomerRepository, OrderRepository, ProductRepository, PageRequest } from "../data/ports";
 import { formatBrl } from "../lib/money";
 import type { LocalOrdersPort } from "../offline/local-orders";
-import { EMPTY_SALES_FILTERS, type SalesFilters, type SalesRow, type SalesSummary } from "../offline/sales";
+import { EMPTY_SALES_FILTERS, type SalesFilters, type SalesGroupFilter, type SalesRow, type SalesSummary } from "../offline/sales";
 import { erpNumberOfDraft, isQuotationDraft, orderIdentity } from "../offline/order-number";
 import { saleActions, saleBadge } from "../offline/sales-status";
 import { colors, control, radius, spacing } from "../theme";
@@ -91,14 +91,15 @@ export interface SalesScreenProps {
 
 type SalesRequest = PageRequest & { readonly filters: SalesFilters; readonly tick: string };
 
-const GROUPS: ReadonlyArray<{ key: SalesGroup; label: string }> = [
+const GROUPS: ReadonlyArray<{ key: SalesGroupFilter; label: string }> = [
+  { key: "all", label: "Todos" },
   { key: "unsent", label: "Não enviados" },
   { key: "sent", label: "Enviados" },
 ];
 
-function describeSummary(summary: SalesSummary | null, group: SalesGroup): string {
+function describeSummary(summary: SalesSummary | null, group: SalesGroupFilter): string {
   if (summary === null) return "";
-  const count = group === "unsent" ? summary.counts.unsent : summary.counts.sent;
+  const count = group === "all" ? summary.counts.unsent + summary.counts.sent : group === "unsent" ? summary.counts.unsent : summary.counts.sent;
   const parts = [`${count} ${count === 1 ? "venda" : "vendas"}`];
   if (summary.amount !== null) {
     parts.push(`${formatBrl(summary.amount) ?? summary.amount}${summary.partial ? " (parcial)" : ""}`);
@@ -112,7 +113,7 @@ function describeSummary(summary: SalesSummary | null, group: SalesGroup): strin
  * so the whole screen works offline.
  */
 export function SalesScreen({ localOrders, customers, products, orders, orderPdf, syncStatus, connectivity, onUnauthenticated, onNewSale, onContinue, onDuplicate, onEdit, onSyncNow, resetSignal = 0, refreshSignal = 0, openRequest = null, onDetailChange }: SalesScreenProps) {
-  const [filters, setFilters] = useState<SalesFilters>({ group: "unsent", ...EMPTY_SALES_FILTERS });
+  const [filters, setFilters] = useState<SalesFilters>({ group: "all", ...EMPTY_SALES_FILTERS });
   const [search, setSearch] = useState("");
   const [summary, setSummary] = useState<SalesSummary | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -158,13 +159,13 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
   );
   const changed = useCallback(() => setChanges((n) => n + 1), []);
 
-  const selectGroup = (group: SalesGroup) => setFilters((current) => (current.group === group ? current : { ...current, group, statuses: [], stages: [] }));
+  const selectGroup = (group: SalesGroupFilter) => setFilters((current) => (current.group === group ? current : { ...current, group, statuses: [], stages: [] }));
 
   const header = (
     <View style={styles.toolbar}>
       <View style={styles.tabs} accessibilityRole="tablist">
         {GROUPS.map(({ key, label }) => {
-          const count = summary?.counts[key];
+          const count = summary === null ? undefined : key === "all" ? summary.counts.unsent + summary.counts.sent : summary.counts[key];
           const selected = filters.group === key;
           return (
             <Pressable
@@ -217,7 +218,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           renderItem={(row) => <SaleRowView row={row} onOpen={openSale} />}
           searchLabel="Buscar venda"
           searchPlaceholder="Buscar"
-          emptyText={unsent ? "Nenhuma venda pendente." : "Nenhuma venda enviada ainda."}
+          emptyText={filters.group === "all" ? "Nenhuma venda." : unsent ? "Nenhuma venda pendente." : "Nenhuma venda enviada ainda."}
           {...(active > 0 ? { filteredEmptyText: "Nenhuma venda encontrada com esses filtros." } : {})}
           noResultText={(text) => `Nenhuma venda encontrada para “${text}”.`}
           noResultHint="Confira o nome do cliente, o código ou o número do pedido."

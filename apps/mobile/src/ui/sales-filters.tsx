@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import type { DraftStatus, SalesGroup } from "@salesforce/mobile-db";
+import type { DraftStatus } from "@salesforce/mobile-db";
 import type { CustomerListItem, CustomerRepository, ProductRepository } from "../data/ports";
 import { EMPTY_SALES_FILTERS, brDateToIso, isoToBrDate, type SalesFilters, type SalesPeriod } from "../offline/sales";
 import { STAGE_FILTER_OPTIONS } from "../offline/erp-stage";
@@ -74,7 +74,7 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
   const [toText, setToText] = useState(isoToBrDate(filters.customTo));
   const [picking, setPicking] = useState(false);
   const [pickingProducts, setPickingProducts] = useState(false);
-  const group: SalesGroup = draft.group;
+  const group = draft.group;
   const statusOptions = [
     { value: "all", label: "Todos" },
     ...UNSENT_FILTER_STATUSES.map((status) => ({ value: status as string, label: saleBadge({ status, remoteId: null }).label })),

@@ -6,13 +6,16 @@ import { callsTo, renderApp } from "../test/harness";
 const handlers = { "GET /orders": { body: ordersPage([orderListItem()]) } };
 
 describe("Vendas: abas Não enviados / Enviados", () => {
-  it("opens on Não enviados (group=unsent, Situação) and Enviados switches to the Sankhya stage filter", async () => {
+  it("opens on Todos (no group sent to the API, no Situação) and Não enviados / Enviados narrow it", async () => {
     const { user, calls, router } = renderApp("/pedidos", { handlers });
     await screen.findAllByText("Comercial Alfa Ltda");
-    expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("group")).toBe("unsent");
+    expect(callsTo(calls, "GET", "/orders").at(-1)?.search.has("group")).toBe(false);
     expect(screen.queryByRole("radio", { name: "Enviados" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Filtro" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    expect(within(sheet).getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(sheet).queryByRole("button", { name: "Salvo" })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Não enviados" }));
     expect(within(sheet).getByRole("button", { name: "Salvo" })).toBeInTheDocument();
     await user.click(within(sheet).getByRole("button", { name: "Enviados" }));
     expect(within(sheet).queryByRole("button", { name: "Salvo" })).not.toBeInTheDocument();
@@ -20,6 +23,12 @@ describe("Vendas: abas Não enviados / Enviados", () => {
     await waitFor(() => expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("group")).toBe("sent"));
     expect(router.state.location.search).toMatchObject({ group: "sent" });
     expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeInTheDocument();
+  });
+
+  it("an older link with an explicit group=unsent keeps filtering by Não enviados", async () => {
+    const { calls } = renderApp("/pedidos?group=unsent", { handlers });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("group")).toBe("unsent");
   });
 
   it("a link with a Sankhya stage lands on Enviados", async () => {

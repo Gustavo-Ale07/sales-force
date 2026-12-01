@@ -30,7 +30,7 @@ import { LayoutGrid, List } from "lucide-react";
 import { useState } from "react";
 import { SearchFilterRow, SearchPill } from "../components/search-pill";
 import { FilterSheet, countSelected, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
-import { NO_GROUP_VALUE, pathOfGroup } from "../components/group-cascade-filter";
+import { groupCodesOfSheet, NO_GROUP_VALUE, sheetSelectionOf } from "../components/group-cascade-filter";
 import { CustomerPicker } from "../components/customer-picker";
 import { PriceCell } from "../components/price-cell";
 import { ProductGrid } from "../components/product-grid";
@@ -113,9 +113,9 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
   const api = useApi();
   // Display mode only (not a filter): plain component state, no persistence.
   const [view, setView] = useState<ProductsView>("list");
-  const { product: openProduct, ...filters } = params;
+  const { product: openProduct, groups: groupCodes, ...filters } = params;
   // The catalog lists only sellable products, like the app (decision of the owner 25/11); no filter for it.
-  const apiParams: ProductsParams = { ...filters, sellable: "true", page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "description" };
+  const apiParams: ProductsParams = { ...filters, ...(groupCodes ? { groups: groupCodes.join(",") } : {}), sellable: "true", page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "description" };
   const query = useQuery(productsQueryOptions(api, apiParams));
   const groups = useQuery(productGroupsQueryOptions(api));
   const pricingCustomer = useQuery({
@@ -128,13 +128,13 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
   const [searchText, setSearchText] = useSearchBox(params.search, (search) => change({ search }));
 
   const groupItems = groups.data?.items ?? [];
-  const groupPath = pathOfGroup(groupItems, params.group);
-  // Grupo / Subgrupo sheet: one of each (the API filters by a single group code and expands it to its subtree).
+  const selectedCodes = groupCodes ?? (params.group === undefined ? undefined : [params.group]);
+  // Grupo / Subgrupo sheet: searchable multi-selection; the API expands each chosen code to its subtree.
   const filterSections: FilterSheetSection[] = [
     {
       key: "group",
       label: "Grupo",
-      mode: "single",
+      mode: "search",
       options: [
         ...groupItems.filter((item) => item.parentCode === null).map((item) => ({ value: String(item.code), label: item.name })),
         ...(groups.data?.hasUngrouped ? [{ value: NO_GROUP_VALUE, label: "Sem grupo" }] : []),
@@ -143,24 +143,24 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
     {
       key: "subgroup",
       label: "Subgrupo",
-      mode: "single",
+      mode: "search",
       options: (draft) => {
-        const parent = draft.group?.[0];
-        return parent === undefined ? [] : groupItems.filter((item) => String(item.parentCode) === parent).map((item) => ({ value: String(item.code), label: item.name }));
+        const parents = draft.group ?? [];
+        return groupItems
+          .filter((item) => item.parentCode !== null && (parents.length === 0 ? groupItems.some((top) => top.code === item.parentCode && top.parentCode === null) : parents.includes(String(item.parentCode))))
+          .map((item) => ({ value: String(item.code), label: item.name }));
       },
     },
   ];
-  const sheetValue: FilterSheetValues = { group: groupPath.slice(0, 1), subgroup: groupPath.slice(1, 2) };
+  const sheetValue: FilterSheetValues = { ...sheetSelectionOf(groupItems, selectedCodes) };
   const applySheet = (next: FilterSheetValues) => {
-    const chosen = next.subgroup?.[0] ?? next.group?.[0];
-    change({ group: chosen === undefined ? undefined : Number(chosen) });
+    const codes = groupCodesOfSheet(next);
+    change({ group: codes.length === 1 ? codes[0] : undefined, groups: codes.length > 1 ? codes : undefined });
   };
-  const hasFilters =
-    params.search !== undefined ||
-    params.group !== undefined ||
-    params.customerCode !== undefined;
+  const hasGroupFilter = selectedCodes !== undefined;
+  const hasFilters = params.search !== undefined || hasGroupFilter || params.customerCode !== undefined;
   const context = query.data?.priceContext;
-  const filtersBeyondSearch = params.group !== undefined || params.customerCode !== undefined;
+  const filtersBeyondSearch = hasGroupFilter || params.customerCode !== undefined;
   const emptyTitle = params.search
     ? `Nenhum produto encontrado para “${params.search}”${filtersBeyondSearch ? " com estes filtros" : ""}.`
     : hasFilters
@@ -172,7 +172,7 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
       <PageHeader
         title="Catálogo"
         count={query.data ? query.data.total.toLocaleString("pt-BR") : undefined}
-        actions={<ExportButton resource="products" query={{ search: params.search, group: params.group }} />}
+        actions={<ExportButton resource="products" query={{ search: params.search, group: params.group, groups: groupCodes?.join(",") }} />}
       />
 
       <SearchFilterRow label="Busca do catálogo">
@@ -181,7 +181,7 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
           <FilterSheet
             sections={filterSections}
             value={sheetValue}
-            count={params.group === undefined ? 0 : Math.max(1, countSelected(sheetValue))}
+            count={hasGroupFilter ? Math.max(1, countSelected(sheetValue)) : 0}
             onApply={applySheet}
             buttonClassName="rounded-full px-4"
           />

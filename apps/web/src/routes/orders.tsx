@@ -70,6 +70,7 @@ export interface OrdersPageProps {
 
 const COLUMNS = 8;
 const GROUP_OPTIONS = [
+  { value: "all", label: "Todos" },
   { value: "unsent", label: "Não enviados" },
   { value: "sent", label: "Enviados" },
 ] as const;
@@ -151,7 +152,6 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
   const stageFilter = params.stage;
   const apiParams: OrdersParams = {
     ...rest,
-    group: params.group ?? "unsent",
     ...(products ? { productCodes: products.join(",") } : {}),
     page: params.page ?? 1,
     pageSize: params.pageSize ?? 25,
@@ -169,7 +169,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
   const [searchText, setSearchText] = useSearchBox(params.search, (search) => change({ search }));
   const [productText, setProductText] = useSearchBox(params.productSearch, (productSearch) => change({ productSearch }));
   const selectedProducts = params.products ?? [];
-  const group = params.group ?? "unsent";
+  const group = params.group ?? "all";
   const hasPeriod = params.from !== undefined || params.to !== undefined;
   const today = todayInSaoPaulo();
   const detected = detectPreset(params.from, params.to, today);
@@ -184,25 +184,29 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
       key: "situation",
       label: "Situação",
       mode: "single",
-      options: (draft) =>
-        (draft.group?.[0] ?? "unsent") === "sent"
+      options: (draft) => {
+        const picked = draft.group?.[0] ?? "all";
+        if (picked === "all") return [];
+        return picked === "sent"
           ? SENT_ORDER_STAGES.map((code) => ({ value: code, label: stageText(code) }))
-          : UNSENT_ORDER_STATUSES.map((status) => ({ value: status, label: orderStatusLabels[status].label })),
+          : UNSENT_ORDER_STATUSES.map((status) => ({ value: status, label: orderStatusLabels[status].label }));
+      },
     },
     { key: "period", label: "Período", mode: "single", options: PERIOD_PRESET_OPTIONS },
     ...(selectedProducts.length > 1 ? [{ key: "match", label: "Correspondência dos produtos", mode: "single" as const, options: PRODUCT_MATCH_OPTIONS }] : []),
   ];
   const sheetValue: FilterSheetValues = {
     group: [group],
-    situation: group === "sent" ? (stageFilter === undefined ? [] : [stageFilter]) : params.status === undefined ? [] : [params.status],
+    situation:
+      group === "all" ? [] : group === "sent" ? (stageFilter === undefined ? [] : [stageFilter]) : params.status === undefined ? [] : [params.status],
     period: [preset],
     match: [params.productMatch ?? "any"],
   };
-  // The default view (Não enviados, todo o período, qualquer produto) is not a filter.
+  // The default view (Todos, todo o período, qualquer produto) is not a filter.
   const sheetCount =
-    (group === "sent" ? 1 : 0) + (params.status !== undefined || stageFilter !== undefined ? 1 : 0) + (preset === "all" ? 0 : 1) + (selectedProducts.length > 1 && params.productMatch === "all" ? 1 : 0);
+    (group === "all" ? 0 : 1) + (params.status !== undefined || stageFilter !== undefined ? 1 : 0) + (preset === "all" ? 0 : 1) + (selectedProducts.length > 1 && params.productMatch === "all" ? 1 : 0);
   const applySheet = (next: FilterSheetValues) => {
-    const nextGroup = next.group?.[0] === "sent" ? "sent" : "unsent";
+    const nextGroup: "sent" | "unsent" | "all" = next.group?.[0] === "sent" ? "sent" : next.group?.[0] === "unsent" ? "unsent" : "all";
     const situation = next.situation?.[0];
     const nextPreset = (next.period?.[0] ?? "all") as PeriodPreset;
     setCustomMode(nextPreset === "custom");
@@ -211,7 +215,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
       compact({
         ...params,
         page: undefined,
-        group: nextGroup === "sent" ? ("sent" as const) : undefined,
+        group: nextGroup === "all" ? undefined : nextGroup,
         status: nextGroup === "unsent" ? asOneOf(situation ?? "", ORDER_STATUSES) : undefined,
         stage: nextGroup === "sent" ? asOneOf(situation ?? "", ORDER_STAGE_FILTERS) : undefined,
         from: range.from,
@@ -344,7 +348,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
               <TableMessageRow colSpan={COLUMNS}>
                 <EmptyState
                   compact
-                  title={hasFilters ? "Nenhuma venda encontrada com esses filtros." : group === "unsent" ? "Nenhuma venda pendente." : "Nenhuma venda enviada ainda."}
+                  title={hasFilters ? "Nenhuma venda encontrada com esses filtros." : group === "unsent" ? "Nenhuma venda pendente." : group === "sent" ? "Nenhuma venda enviada ainda." : "Nenhuma venda ainda."}
                   action={
                     hasFilters ? (
                       <Button size="sm" variant="secondary" onClick={clearAll}>

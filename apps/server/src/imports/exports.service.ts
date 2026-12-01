@@ -97,6 +97,7 @@ export class ExportsService {
         ProductsQuerySchema.parse({
           ...(query.search === undefined ? {} : { search: query.search }),
           ...(query.group === undefined ? {} : { group: String(query.group) }),
+          ...(query.groups === undefined ? {} : { groups: query.groups.join(',') }),
           page: String(page),
           pageSize: String(PAGE_SIZE),
         }),
