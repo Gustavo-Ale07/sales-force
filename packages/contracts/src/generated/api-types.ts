@@ -5241,6 +5241,7 @@ export interface operations {
             query?: {
                 search?: string;
                 sellerCode?: number;
+                sellerCodes?: string;
                 hasPriceTable?: "true" | "false";
                 initial?: string;
                 sort?: components["schemas"]["CustomerSort"];
@@ -5392,6 +5393,7 @@ export interface operations {
             query?: {
                 search?: string;
                 sellerCode?: number;
+                sellerCodes?: string;
                 hasPriceTable?: "true" | "false";
             };
             header?: never;
@@ -7534,6 +7536,7 @@ export interface operations {
                 pageSize?: number;
                 sector?: string;
                 sellerCode?: number;
+                sellerCodes?: string;
                 assignedUserCode?: number;
             };
             header?: never;
@@ -8844,6 +8847,7 @@ export interface operations {
                 format?: components["schemas"]["ExportFormat"];
                 search?: string;
                 sellerCode?: number;
+                sellerCodes?: string;
             };
             header?: never;
             path?: never;

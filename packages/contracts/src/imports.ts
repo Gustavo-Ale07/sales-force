@@ -122,6 +122,7 @@ export const ExportCustomersQuerySchema = z.object({
   format: ExportFormatSchema.default('xlsx'),
   search: querySearch().optional(),
   sellerCode: queryInt(0).optional(),
+  sellerCodes: queryIntList(50).optional(),
 });
 export type ExportCustomersQuery = z.infer<typeof ExportCustomersQuerySchema>;
 

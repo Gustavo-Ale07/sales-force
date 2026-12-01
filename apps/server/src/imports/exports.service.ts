@@ -55,6 +55,7 @@ export class ExportsService {
         CustomersQuerySchema.parse({
           ...(query.search === undefined ? {} : { search: query.search }),
           ...(query.sellerCode === undefined ? {} : { sellerCode: String(query.sellerCode) }),
+          ...(query.sellerCodes === undefined ? {} : { sellerCodes: query.sellerCodes.join(",") }),
           page: String(page),
           pageSize: String(PAGE_SIZE),
         }),

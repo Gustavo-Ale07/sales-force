@@ -2353,6 +2353,15 @@
             }
           },
           {
+            "name": "sellerCodes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
+            }
+          },
+          {
             "name": "hasPriceTable",
             "in": "query",
             "required": false,
@@ -2583,6 +2592,15 @@
             "schema": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          {
+            "name": "sellerCodes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
             }
           },
           {
@@ -5553,6 +5571,15 @@
             }
           },
           {
+            "name": "sellerCodes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
+            }
+          },
+          {
             "name": "assignedUserCode",
             "in": "query",
             "required": false,
@@ -7246,6 +7273,15 @@
             "schema": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          {
+            "name": "sellerCodes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
             }
           }
         ],

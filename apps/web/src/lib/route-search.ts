@@ -8,12 +8,33 @@ import { asDate, asInt, asIntList, asOneOf, asPageSize, asString, compact } from
 export interface CustomersSearch {
   search?: string;
   sellerCode?: number;
+  /** Several sellers (2 or more); one seller stays in sellerCode. */
+  sellerCodes?: number[];
   hasPriceTable?: "true" | "false";
   /** A-Z index: initial letter of the name (`A`-`Z`, or `#` for any other start). */
   initial?: string;
   sort?: ApiSchema<"CustomerSort">;
   page?: number;
   pageSize?: number;
+}
+
+/** Seller filter of a URL: one seller as sellerCode, two or more as sellerCodes. */
+export function sellersOf(raw: Record<string, unknown>): { sellerCode?: number; sellerCodes?: number[] } {
+  const list = asIntList(raw.sellerCodes, 50);
+  const codes = list ?? (asInt(raw.sellerCode, 0) === undefined ? undefined : [asInt(raw.sellerCode, 0) as number]);
+  if (codes === undefined) return {};
+  return codes.length > 1 ? { sellerCodes: codes } : { sellerCode: codes[0] as number };
+}
+
+/** Selected sellers of a search, as a list (empty = no seller filter). */
+export function sellerListOf(search: { sellerCode?: number; sellerCodes?: number[] }): number[] {
+  return search.sellerCodes ?? (search.sellerCode === undefined ? [] : [search.sellerCode]);
+}
+
+/** API query of the seller filter: one seller as sellerCode, several as the comma list sellerCodes. */
+export function sellerQueryOf(search: { sellerCode?: number; sellerCodes?: number[] }): { sellerCode?: number; sellerCodes?: string } {
+  const list = sellerListOf(search);
+  return list.length === 0 ? {} : list.length === 1 ? { sellerCode: list[0] as number } : { sellerCodes: list.join(",") };
 }
 
 export const CUSTOMER_SORTS = ["name", "-name", "code", "-code"] as const;
@@ -23,7 +44,7 @@ export function parseCustomersSearch(raw: Record<string, unknown>): CustomersSea
   const pageSize = asPageSize(raw.pageSize);
   return compact({
     search: asString(raw.search),
-    sellerCode: asInt(raw.sellerCode, 0),
+    ...sellersOf(raw),
     hasPriceTable: asOneOf(raw.hasPriceTable === true ? "true" : raw.hasPriceTable === false ? "false" : raw.hasPriceTable, ["true", "false"] as const),
     initial: typeof raw.initial === "string" && /^[A-Z#]$/.test(raw.initial) ? raw.initial : undefined,
     sort: asOneOf(raw.sort, CUSTOMER_SORTS),
@@ -121,6 +142,7 @@ export interface ProductsSearch {
 export interface ReleaseQueueSearch {
   sector?: string;
   sellerCode?: number;
+  sellerCodes?: number[];
   page?: number;
   pageSize?: number;
 }
@@ -130,7 +152,7 @@ export function parseReleaseQueueSearch(raw: Record<string, unknown>): ReleaseQu
   const pageSize = asPageSize(raw.pageSize);
   return compact({
     sector: asString(raw.sector, 60),
-    sellerCode: asInt(raw.sellerCode, 0),
+    ...sellersOf(raw),
     page: page !== undefined && page > 1 ? page : undefined,
     pageSize: pageSize !== 25 ? pageSize : undefined,
   });

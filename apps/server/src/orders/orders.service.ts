@@ -21,6 +21,7 @@ import {
   convertTargetTopCodes,
   customerOrderBlock,
   isQuoteTopCode,
+  isIpiFreeTopName,
   topNameOf,
   datasetOriginForConfigurationSource,
   discountAuthorityModeOf,
@@ -61,7 +62,7 @@ import { deleteOrderDeliveries, enqueueOrderDelivery, requestDeliveryVerificatio
 import { enqueueOrderEdit, findEditCommandOrder, type OrderEditSnapshot } from './order-edit.js';
 import { orderFingerprint } from './order-fingerprint.js';
 import { InstallationConfigurationService } from '../configuration/configuration.service.js';
-import { erpDeliveryOf, freightTypeOf, listGrandTotal, toOrderApproval, toOrderDetail, toOrderListItem } from './order.mapper.js';
+import { erpDeliveryOf, freightTypeOf, ipiOverrideOf, listGrandTotal, toOrderApproval, toOrderDetail, toOrderListItem } from './order.mapper.js';
 import { OrdersRepository, type Executor, type OrderCounts, type OrderListRow, type OrderRow } from './orders.repository.js';
 
 type ValidDraft = Extract<DraftOutcome, { ok: true }>;
@@ -181,6 +182,11 @@ function headerNotEligibleError(issues: { path: string; code: string }[]): AppEr
  * accepted target TOPs on the detail). A quote converts while it is still editable: never sent and editable locally, or sent and
  * `canEdit` (the same mirror hint as Editar; the worker still decides live).
  */
+/** Owner rule 2026-12-01: the IPI Sankhya stored, or zero on an IPI-free TOP (ZFM) before any write. */
+function ipiOverrideFor(order: OrderRow, sales: InstallationConfiguration['sales']): ReturnType<typeof ipiOverrideOf> {
+  return ipiOverrideOf(order.erpIpiAmount ?? null, isIpiFreeTopName(topNameOf(order.topCode, sales)));
+}
+
 function withTopInfo<T extends { readonly canEdit?: boolean | undefined }>(
   dto: T,
   order: OrderRow,
@@ -292,7 +298,7 @@ export class OrdersService {
     const codes = [...new Set([...lines.values()].flatMap((list) => list.map((line) => line.productCode)))];
     const lookup = codes.length === 0 ? { codes: new Map<number, number>(), rates: new Map() } : await this.mirror.ipiLookup(codes);
     const { configuration } = await this.installation.current();
-    return rows.map((row) => withTopInfo(toOrderListItem(row, listGrandTotal(lines.get(row.order.id) ?? [], lookup)), row.order, configuration.sales, false));
+    return rows.map((row) => withTopInfo(toOrderListItem(row, listGrandTotal(lines.get(row.order.id) ?? [], lookup, ipiOverrideFor(row.order, configuration.sales))), row.order, configuration.sales, false));
   }
 
   /* ---------- create (idempotent) ---------- */
@@ -1360,7 +1366,7 @@ export class OrdersService {
       customerBlockedRaw: state?.blockedRaw ?? null,
       customerSellerCode: state?.sellerCode ?? null,
       customerLive: state?.live ?? null,
-    }, images, toOrderApproval(approval), liberationEventLabels, ipiLookup, showExpedicao, lastDelivery, dryRun, convertedInto, erpStage, barcodes);
+    }, images, toOrderApproval(approval), liberationEventLabels, ipiLookup, showExpedicao, lastDelivery, dryRun, convertedInto, erpStage, barcodes, ipiOverrideFor(order, configuration.sales));
     // Owner ruling 2026-11-13: lines that would block sending right now (derived, never stored).
     const sendBlocks = await this.sendBlocksOf(order, configuration);
     const withTop = withTopInfo(detail, order, configuration.sales, true);

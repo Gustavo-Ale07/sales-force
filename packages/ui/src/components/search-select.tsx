@@ -240,6 +240,7 @@ export function SearchSelect({
         {rows.length === 0 ? (
           <EmptyState compact title="Nenhum resultado encontrado." />
         ) : (
+          // eslint-disable-next-line jsx-a11y/aria-activedescendant-has-tabindex, jsx-a11y/interactive-supports-focus -- the list takes focus (tabIndex 0) exactly when it has no search box; with a search box the box owns focus
           <div
             ref={listRef}
             id={listId}

@@ -251,6 +251,7 @@ export function verifyWrittenOrder(
   ipiRefs: ReadonlyMap<number, IpiRef> = new Map(),
   currentPrices: ReadonlyMap<number, string> = new Map(),
   pricing: PricingMode = 'force',
+  options: { readonly explicitPrices?: boolean; readonly erpTaxes?: boolean } = {},
 ): RereadVerdict {
   const remaining = [...written.items];
   const paired: { item: DeliveryItem; line: WrittenOrder['items'][number] }[] = [];
@@ -263,7 +264,8 @@ export function verifyWrittenOrder(
     // Owner rule 2026-12-01 (P-09): in "erp" mode a line sent WITHOUT price (no discount) is priced by Sankhya, so its stored price is
     // not compared with the Force one nor with today's mirror price. A discounted line travels with the fallback VLRUNIT (F-46a: the
     // ERP drops PERCDESC otherwise): the ERP must keep what was sent, but today's mirror price is not compared either.
-    const erpPriced = pricing === 'erp' && !hasDiscount(item);
+    // Explicit prices (PRICEVER-1 choice sent in THIS include) are the only case where an erp-priced line is compared.
+    const erpPriced = pricing === 'erp' && !hasDiscount(item) && options.explicitPrices !== true;
     if (!erpPriced && item.unitListPrice !== null && !decimalEquals(line.unitPrice, item.unitListPrice)) {
       return { ok: false, code: 'price_divergence', productCode: item.productCode };
     }
@@ -279,6 +281,8 @@ export function verifyWrittenOrder(
     paired.push({ item, line });
   }
   if (remaining.length > 0) return { ok: false, code: 'item_mismatch', productCode: remaining[0]?.productCode ?? 0 };
+  // Owner rule 2026-12-01: where Sankhya computes the tax (erp pricing, IPI-free TOP such as ZFM) its IPI and total are adopted, never compared.
+  if (pricing === 'erp' || options.erpTaxes === true) return { ok: true };
   return verifyIpiAndTotal(paired, written, ipiRefs, pricing);
 }
 

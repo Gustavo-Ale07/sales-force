@@ -11,7 +11,7 @@ const handlers = {
 
 describe("Clientes: Filtro com muitos vendedores", () => {
   it("is a searchable select (no chips): accent-insensitive search, windowed list, one seller sent to the API", async () => {
-    const { user, calls } = renderApp("/clientes", { handlers });
+    const { user, calls } = renderApp("/clientes", { handlers, role: "manager" });
     await screen.findByRole("heading", { level: 2, name: "1 cliente" });
     await user.click(screen.getByRole("button", { name: "Filtro" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });

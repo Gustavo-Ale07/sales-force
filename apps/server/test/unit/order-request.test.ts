@@ -234,6 +234,22 @@ describe('verifyWrittenOrder (D-7)', () => {
       expect(verifyWrittenOrder([one], erp, refs, new Map(), 'force')).toMatchObject({ ok: false, code: 'price_divergence' });
     });
 
+    it('owner rule 2026-12-01: Sankhya IPI and total are adopted (ZFM zero IPI), never rejected, in erp pricing and on an IPI-free TOP', () => {
+      const refs = new Map([[4158, { status: 'rate', percentual: '10' } as const]]);
+      const zfm: WrittenOrder = { ...note('20', { quantity: '1' }), totalAmount: '20.00', ipiAmount: '0', items: [{ productCode: 4158, quantity: '1', unitPrice: '20', discountPercent: '0', discountAmount: '0', ipiAmount: '0' }] };
+      const one = { ...plain, quantity: '1', unitListPrice: '20' };
+      expect(verifyWrittenOrder([one], zfm, refs, new Map(), 'erp')).toEqual({ ok: true });
+      expect(verifyWrittenOrder([one], zfm, refs, new Map(), 'force')).toMatchObject({ ok: false, code: 'ipi_divergence' });
+      expect(verifyWrittenOrder([one], zfm, refs, new Map(), 'force', { erpTaxes: true })).toEqual({ ok: true });
+    });
+
+    it('PRICEVER-1: a price explicitly sent in this include is still compared in erp pricing; a resumed note is adopted', () => {
+      const sent = { ...plain, unitListPrice: '7.9' };
+      expect(verifyWrittenOrder([sent], note('8.3'), new Map(), new Map(), 'erp', { explicitPrices: true })).toMatchObject({ ok: false, code: 'price_divergence' });
+      expect(verifyWrittenOrder([sent], note('7.9'), new Map(), new Map(), 'erp', { explicitPrices: true })).toEqual({ ok: true });
+      expect(verifyWrittenOrder([plain], note('8.3'), new Map(), new Map(), 'erp')).toEqual({ ok: true });
+    });
+
     it('erpPricedLines returns the values the ERP stored, paired by product and quantity, and their net total', () => {
       const lines = erpPricedLines([plain], note('11', { discountAmount: '0.00' }));
       expect(lines).toEqual({ lines: [{ index: 0, unitPrice: '11', netTotal: '2.20' }], estimatedTotal: '2.20' });

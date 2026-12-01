@@ -157,6 +157,11 @@ describe("previewDraft (totals come from the domain, in decimal)", () => {
     expect(preview.lines[1]?.item?.estimatedLineTotal).toBeNull();
   });
 
+  it("a Zona Franca TOP (ipiFree) estimates IPI zero, whatever the product reference", () => {
+    const preview = previewDraft([line({ quantityText: "1", price: { state: "priced", unitPrice: "16.43", tableCode: 5, versionId: 9 }, ipi: { status: "rate", percentual: "9.75" } })], { ipiFree: true });
+    expect(preview.ipi).toMatchObject({ ipiEstimated: "0.00", grandTotalEstimated: "16.43", isPartial: false });
+  });
+
   it("counts an explicit zero price as priced, distinct from no price", () => {
     const preview = previewDraft([line({ price: { state: "zero", unitPrice: "0", tableCode: 5, versionId: 9 } })]);
     expect(preview.totals.unpricedLineCount).toBe(0);

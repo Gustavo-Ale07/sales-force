@@ -230,13 +230,14 @@ export interface DraftPreview {
   valid: boolean;
 }
 
-export function previewDraft(lines: readonly EditorLine[]): DraftPreview {
+/** `ipiFree`: the operation is a Zona Franca TOP, where Sankhya zeroes the IPI (owner 2026-12-01): the estimate shows IPI zero. */
+export function previewDraft(lines: readonly EditorLine[], options: { ipiFree?: boolean } = {}): DraftPreview {
   const previews = lines.map((line, index) => previewLine(line, index + 1));
   const items = previews.flatMap((p) => (p.item ? [p.item] : []));
   const totals = computeOrderTotals(items);
   const ipi = computeOrderIpiFromRefs(
     previews.flatMap((p, index) =>
-      p.item ? [{ lineNetTotal: p.item.estimatedLineTotal, ref: lines[index]?.ipi ?? ({ status: "unavailable" } as IpiRef) }] : [],
+      p.item ? [{ lineNetTotal: p.item.estimatedLineTotal, ref: options.ipiFree === true ? ({ status: "exempt" } as IpiRef) : (lines[index]?.ipi ?? ({ status: "unavailable" } as IpiRef)) }] : [],
     ),
     totals.estimatedTotal,
   );

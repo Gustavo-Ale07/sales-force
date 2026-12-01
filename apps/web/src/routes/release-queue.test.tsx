@@ -177,13 +177,17 @@ describe("Aguardando liberação: URL filters", () => {
     expect(screen.queryByRole("button", { name: "Filtro" })).toBeNull();
   });
 
-  it("the seller filter pushes sellerCode to the URL and resets the page", async () => {
+  it("the seller filter is a multi-select that pushes sellerCode / sellerCodes to the URL and resets the page", async () => {
     const { user, router } = renderApp("/aguardando-liberacao?page=2", { handlers: base() });
     await screen.findByText("5001");
-    await user.selectOptions(screen.getByLabelText("Vendedor"), "9");
+    await user.click(screen.getByRole("combobox", { name: "Vendedor" }));
+    await user.click(await screen.findByRole("option", { name: "Caio Comercial" }));
     await waitFor(() => expect(router.state.location.search).toMatchObject({ sellerCode: 9 }));
     expect(router.state.location.search).not.toHaveProperty("page");
-    await user.selectOptions(screen.getByLabelText("Vendedor"), "");
+    await user.click(await screen.findByRole("option", { name: "Vera Vendedora" }));
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ sellerCodes: [9, 7] }));
+    await user.click(await screen.findByRole("option", { name: "Vera Vendedora" }));
+    await user.click(await screen.findByRole("option", { name: "Caio Comercial" }));
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty("sellerCode"));
   });
 

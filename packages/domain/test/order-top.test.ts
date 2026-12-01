@@ -5,6 +5,7 @@ import {
   convertTargetTopCodes,
   defaultNewDocumentTopCode,
   eligibleOrderTopCodesOf,
+  isIpiFreeTopName,
   isQuotationTopCode,
   isQuoteTopCode,
   orderTopOptions,
@@ -136,5 +137,15 @@ describe('configuration consistency for negotiation types', () => {
   it('a non-sellable default negotiation type is reported', () => {
     const config = withSales({ defaultNegotiationTypeCode: 23, negotiationTypes: [{ code: 23, label: 'DEVOLUCAO', sellable: false }] });
     expect(validateConfigurationConsistency(config).map((i) => i.code)).toContain('default_negotiation_type_not_sellable');
+  });
+});
+
+describe('isIpiFreeTopName (owner rule 2026-12-01)', () => {
+  it('recognises the ZFM word only', () => {
+    expect(isIpiFreeTopName('PEDIDO DE VENDA - ZFM')).toBe(true);
+    expect(isIpiFreeTopName('Pedido zfm')).toBe(true);
+    expect(isIpiFreeTopName('PEDIDO DE VENDA')).toBe(false);
+    expect(isIpiFreeTopName('ZFMX')).toBe(false);
+    expect(isIpiFreeTopName(null)).toBe(false);
   });
 });

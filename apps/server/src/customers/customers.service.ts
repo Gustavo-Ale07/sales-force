@@ -77,6 +77,7 @@ export class CustomersService {
         scope,
         search: query.search,
         sellerCode: query.sellerCode,
+        sellerCodes: query.sellerCodes,
         hasPriceTable: query.hasPriceTable,
         initial: query.initial,
         sort: query.sort,
@@ -102,7 +103,7 @@ export class CustomersService {
   /** Count per initial letter inside the caller's scope (same visibility and filters as the list). */
   async letters(user: CurrentUser, query: CustomerLettersQuery): Promise<CustomerLettersResponse> {
     const { scope } = await this.policy.accessContext(user);
-    const letters = await this.mirror.customerLetters({ scope, search: query.search, sellerCode: query.sellerCode, hasPriceTable: query.hasPriceTable });
+    const letters = await this.mirror.customerLetters({ scope, search: query.search, sellerCode: query.sellerCode, sellerCodes: query.sellerCodes, hasPriceTable: query.hasPriceTable });
     return { letters };
   }
 

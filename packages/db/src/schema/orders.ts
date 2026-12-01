@@ -93,6 +93,8 @@ export const salesOrder = pgTable(
     customerShareLinkId: uuid('customer_share_link_id').references((): AnyPgColumn => customerShareLink.id, { onDelete: 'set null' }),
     /** Estimate from list prices only (sum of priced lines); the ERP computes the final value. */
     estimatedTotal: numeric('estimated_total', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** IPI Sankhya stored on the note (adopted after an ERP-priced write or on an IPI-free TOP, owner rule 2026-12-01); null = the Force estimate applies. */
+    erpIpiAmount: numeric('erp_ipi_amount', { precision: 14, scale: 2 }),
     /** Discount authority routing computed by the server from the stored lines and the saving account's role (DISC-2). */
     discountAuthority: text('discount_authority').notNull().default('not_evaluated'),
     /** Optimistic concurrency counter. */

@@ -37,6 +37,14 @@ export function topNameOf(topCode: number | null, sales: SalesConfiguration): st
   return label === undefined || label === '' ? TOP_NAME_FALLBACK : label;
 }
 
+/**
+ * Owner rule 2026-12-01: Sankhya zeroes the IPI on the Zona Franca de Manaus TOPs. The seller's estimate for such a TOP uses IPI zero.
+ * The TOP is recognised by its Sankhya description (word "ZFM"): no configuration key exists for it yet.
+ */
+export function isIpiFreeTopName(name: string | null): boolean {
+  return name !== null && /(^|[^A-Za-z0-9])ZFM($|[^A-Za-z0-9])/i.test(name);
+}
+
 /** A quote TOP: the quotation TOP or any TOP of the quote group (both from configuration). */
 export function isQuoteTopCode(topCode: number | null, sales: SalesConfiguration): boolean {
   if (topCode === null) return false;

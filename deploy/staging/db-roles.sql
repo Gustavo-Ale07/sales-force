@@ -33,7 +33,7 @@
 --
 -- PRIVILEGE MATRIX, schema `public` (derived from what apps/server does today; S select, I insert, U update, D delete)
 --   table                                 force_api   force_worker   evidence
---   account                               S I U       -              iam/account.repository (create, rehash, status), session join, demo-accounts check; account CLI
+--   account                               S I U       - (cols id, status: S)   iam/account.repository (create, rehash, status), session join, demo-accounts check; account CLI. Worker: notification sweep joins push_device to account.status (push only to active accounts); never the hash or any other column
 --   session                               S I U D     -              iam/session.repository
 --   account_photo                         S I U D     iam/account-photo.repository (profile photo metadata, one row per account; the bytes are in the object store; D: photo removal)
 --   account_seller_link                   S I U D     -              account.repository (upsert); account CLI; D: removal of an automatic (sankhya_auto) link when the ERP relation ends
@@ -365,6 +365,10 @@ BEGIN
   -- D-Z: the API shows when an order was last simulated (orders.repository latestDryRunOf): three columns only, never the payload.
   IF to_regclass('public.integration_order_dry_run') IS NOT NULL THEN
     GRANT SELECT (order_id, created_at, payload_hash) ON public.integration_order_dry_run TO force_api;
+  END IF;
+  -- notifications.sweep (push dispatch) reads the account status; column grant only, never the password hash or other columns.
+  IF to_regclass('public.account') IS NOT NULL THEN
+    GRANT SELECT (id, status) ON public.account TO force_worker;
   END IF;
   IF to_regclass('public.erp_customer') IS NOT NULL THEN
     GRANT UPDATE (synced_at) ON public.erp_customer TO force_api;

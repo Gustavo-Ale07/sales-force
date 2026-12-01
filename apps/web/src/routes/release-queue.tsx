@@ -10,7 +10,7 @@ import {
   Money,
   PageHeader,
   Pagination,
-  Select,
+  SearchSelect,
   StatusBadge,
   Table,
   TableBody,
@@ -37,8 +37,8 @@ import { sessionQueryOptions } from "../lib/auth-client";
 import { isOperationsRole } from "../lib/operations-role";
 import { formatCount } from "../lib/labels";
 import { formatWaiting } from "../lib/release-queue";
-import type { ReleaseQueueSearch } from "../lib/route-search";
-import { asInt, compact } from "../lib/search-params";
+import { sellerListOf, sellerQueryOf, type ReleaseQueueSearch } from "../lib/route-search";
+import { compact } from "../lib/search-params";
 
 type Item = ApiSchema<"ReleaseQueueItem">;
 
@@ -85,7 +85,7 @@ export function ReleaseQueuePage({ params, onSearchChange }: ReleaseQueuePagePro
   const api = useApi();
   const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 25;
-  const query = useQuery(releaseQueueQueryOptions(api, { page, pageSize, sector: params.sector, sellerCode: params.sellerCode }));
+  const query = useQuery(releaseQueueQueryOptions(api, { page, pageSize, sector: params.sector, ...sellerQueryOf(params) }));
   const counts = useQuery(releaseQueueCountQueryOptions(api));
   // The operations profile has no seller list (the server refuses it): not requested.
   const role = useQuery(sessionQueryOptions(useAppServices().authClient)).data?.role;
@@ -97,7 +97,7 @@ export function ReleaseQueuePage({ params, onSearchChange }: ReleaseQueuePagePro
   const sellerOptions = sellers.data?.items ?? [];
   const withSellers = sellerOptions.length > 1;
   const checkedAt = counts.data?.lastCheckedAt ?? null;
-  const activeCount = (params.sellerCode !== undefined ? 1 : 0) + (params.sector !== undefined ? 1 : 0);
+  const activeCount = (sellerListOf(params).length > 0 ? 1 : 0) + (params.sector !== undefined ? 1 : 0);
 
   return (
     <>
@@ -151,14 +151,20 @@ export function ReleaseQueuePage({ params, onSearchChange }: ReleaseQueuePagePro
       {withSellers ? (
         <FilterBar activeCount={activeCount}>
           <FilterField label="Vendedor" className="sm:w-72">
-            <Select value={params.sellerCode ?? ""} onChange={(e) => change({ sellerCode: asInt(e.target.value, 0) })}>
-              <option value="">Todos</option>
-              {sellerOptions.map((seller) => (
-                <option key={seller.code} value={seller.code}>
-                  {seller.name}
-                </option>
-              ))}
-            </Select>
+            <SearchSelect
+              multiple
+              aria-label="Vendedor"
+              options={sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name }))}
+              value={null}
+              onValueChange={() => undefined}
+              values={sellerListOf(params).map(String)}
+              onValuesChange={(next) => {
+                const codes = next.map(Number);
+                change({ sellerCode: codes.length === 1 ? codes[0] : undefined, sellerCodes: codes.length > 1 ? codes : undefined });
+              }}
+              placeholder="Todos"
+              searchLabel="Pesquisar vendedor"
+            />
           </FilterField>
         </FilterBar>
       ) : null}

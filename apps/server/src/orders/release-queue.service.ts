@@ -38,7 +38,7 @@ export class ReleaseQueueService {
   async list(user: CurrentUser, query: ReleaseQueueQuery): Promise<ReleaseQueueResponse> {
     const { sectors, configuration } = await this.sectorsFor(user, query.sector);
     const { rows, total } = await this.queue.list(
-      { sectors, sellerCode: query.sellerCode, assignedUserCode: query.assignedUserCode },
+      { sectors, sellerCode: query.sellerCode, sellerCodes: query.sellerCodes, assignedUserCode: query.assignedUserCode },
       { page: query.page, pageSize: query.pageSize },
     );
     const now = this.clock();

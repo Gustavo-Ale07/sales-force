@@ -8,6 +8,7 @@ import {
   paginationQueryShape,
   queryBoolean,
   queryInt,
+  queryIntList,
   querySearch,
 } from './primitives.js';
 
@@ -16,6 +17,8 @@ export const CustomerSortSchema = named('CustomerSort', z.enum(['name', '-name',
 export const CustomersQuerySchema = z.object({
   search: querySearch().optional(),
   sellerCode: queryInt(0).optional(),
+  /** Several sellers at once (additive; `sellerCode` keeps working). */
+  sellerCodes: queryIntList(50).optional(),
   hasPriceTable: queryBoolean().optional(),
   /** Initial of the name for the A-Z index: a letter A-Z (accents folded) or `#` for any other start. */
   initial: z.string().regex(/^[A-Z#]$/).optional(),
@@ -28,6 +31,8 @@ export type CustomersQuery = z.infer<typeof CustomersQuerySchema>;
 export const CustomerLettersQuerySchema = z.object({
   search: querySearch().optional(),
   sellerCode: queryInt(0).optional(),
+  /** Several sellers at once (additive; `sellerCode` keeps working). */
+  sellerCodes: queryIntList(50).optional(),
   hasPriceTable: queryBoolean().optional(),
 });
 export type CustomerLettersQuery = z.infer<typeof CustomerLettersQuerySchema>;

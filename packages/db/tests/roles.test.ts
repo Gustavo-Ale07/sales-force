@@ -429,12 +429,16 @@ describe('db-roles.sql', () => {
     // CFG-8: the sync.configuration job switches `is_current` (column grant) and inserts versions; FOR UPDATE needs that grant.
     expect(await sqlState('force_worker', 'UPDATE installation_configuration_version SET is_current = is_current')).toBeUndefined();
     expect(await sqlState('force_worker', 'SELECT id FROM installation_configuration_version FOR UPDATE')).toBeUndefined();
+    // notifications.sweep: push goes to active accounts only, so the worker reads account id and status (columns only).
+    expect(await sqlState('force_worker', "SELECT p.id FROM push_device p JOIN account a ON a.id = p.account_id WHERE a.status = 'active'")).toBeUndefined();
+    expect(await sqlState('force_worker', 'UPDATE account SET status = status')).toBe(DENIED);
     expect(await sqlState('force_worker', 'UPDATE erp_product SET description = description')).toBeUndefined();
     // The mirror writer keeps a session-temporary table of the keys seen.
     expect(await sqlState('force_worker', 'CREATE TEMPORARY TABLE sf_seen (k0 int); TRUNCATE sf_seen')).toBeUndefined();
     for (const sql of [
       'SELECT count(*) FROM session',
-      'SELECT count(*) FROM account',
+      'SELECT password_hash FROM account',
+      'SELECT email FROM account',
       'SELECT count(*) FROM auth_throttle',
       'SELECT count(*) FROM audit_log',
       'INSERT INTO sales_order DEFAULT VALUES',

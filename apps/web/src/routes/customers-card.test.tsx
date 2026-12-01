@@ -76,7 +76,7 @@ describe("Clientes: cartão único", () => {
   });
 
   it("Filtros holds ordering, seller and Sem tabela de preço, with Limpar, Aplicar and the count on the button", async () => {
-    const { user, calls, router } = renderApp("/clientes", { handlers });
+    const { user, calls, router } = renderApp("/clientes", { handlers, role: "manager" });
     await screen.findByRole("heading", { level: 2, name: "4 clientes" });
     expect(screen.queryByRole("combobox", { name: /Tabela de preço/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Filtro" }));
@@ -94,8 +94,8 @@ describe("Clientes: cartão único", () => {
     await user.click(within(sheet).getByRole("combobox", { name: "Ordenação" }));
     await user.click(await screen.findByRole("option", { name: "Z-A" }));
     await user.click(within(sheet).getByRole("checkbox", { name: "Sem tabela de preço" }));
-    await user.click(within(sheet).getByRole("combobox", { name: "Vendedor" }));
-    await user.click(await screen.findByRole("option", { name: "Vendedor Oito" }));    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Vendedor Oito" }));
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/customers").at(-1)?.search.get("hasPriceTable")).toBe("false"));
     const last = callsTo(calls, "GET", "/customers").at(-1)?.search;
     expect(last?.get("sort")).toBe("-name");

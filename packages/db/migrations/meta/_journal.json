@@ -484,6 +484,13 @@
       "when": 1796124896625,
       "tag": "0068_customer_price_version",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796132982843,
+      "tag": "0069_order_erp_ipi_amount",
+      "breakpoints": true
     }
   ]
 }

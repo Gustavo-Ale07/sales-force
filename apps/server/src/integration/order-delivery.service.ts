@@ -10,7 +10,7 @@ import {
   type OutboxStep,
 } from '@salesforce/db';
 import { erpIpiRate, erpListPrice, erpPriceTableVersion, erpProduct } from '@salesforce/db';
-import { erpSubmissionBlock, findEffectiveVersion, ipiRefOf, isPriceVersionChoiceActive, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
+import { erpSubmissionBlock, findEffectiveVersion, ipiRefOf, isIpiFreeTopName, isPriceVersionChoiceActive, normalizeDecimalString, topNameOf, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
 import {
   AmbiguousOriginError,
   isBudgetExhaustedError,
@@ -335,6 +335,7 @@ export class OrderDeliveryService {
     let phase: DeliveryPhase = 'verify';
     let erpNumber = parseErpNumber(row.erpReference);
     let alreadyConfirmedInErp = false;
+    let includedNow = false;
     const mayExist = claimed.previousStatus === 'unknown' || erpNumber !== null;
     try {
       const frozen = await this.resolveFrozen(row, order);
@@ -404,6 +405,7 @@ export class OrderDeliveryService {
         const includeStartedMs = this.deps.now().getTime();
         const included = await this.deps.gateway.includeOrder(request, signal === undefined ? {} : { signal });
         erpNumber = included.erpOrderNumber;
+        includedNow = true;
         logger.info({ outboxId: row.id, orderId: order.id, phase: 'include', erpNumber, durationMs: this.deps.now().getTime() - includeStartedMs }, 'order included in the ERP');
         await this.recordErpNumber(row, order, erpNumber, 'awaiting_confirmation');
       }
@@ -418,8 +420,20 @@ export class OrderDeliveryService {
       }
       // Owner rule 2026-12-01: a recreation after Editar/Transformar is priced by Sankhya (row marked `pricing: 'erp'`).
       const pricing = pricingModeOf(row.payload);
-      const verdict = verifyWrittenOrder(items, written, await this.loadIpiRefs(items), priceOverride !== null ? priceOverride : pricing === 'erp' ? new Map() : await this.loadCurrentPrices(items), priceOverride !== null ? 'force' : pricing);
-      if (verdict.ok && pricing === 'erp') await this.adoptErpPrices(order.id, items, written);
+      // The chosen version's price is compared (and sent) only by the include of THIS attempt; a note that already existed is adopted as Sankhya wrote it.
+      const explicitPrices = priceOverride !== null && (pricing !== 'erp' || includedNow);
+      const readItems = explicitPrices ? items : loaded.items;
+      const ipiFreeTop = isIpiFreeTopName(topNameOf(order.topCode, (await this.loadConfiguration()).sales));
+      const verdict = verifyWrittenOrder(
+        readItems,
+        written,
+        await this.loadIpiRefs(readItems),
+        explicitPrices ? priceOverride : pricing === 'erp' ? new Map() : await this.loadCurrentPrices(readItems),
+        explicitPrices ? 'force' : pricing,
+        { explicitPrices: explicitPrices && pricing === 'erp', erpTaxes: ipiFreeTop },
+      );
+      if (verdict.ok && pricing === 'erp') await this.adoptErpPrices(order.id, readItems, written);
+      else if (verdict.ok && ipiFreeTop) await this.adoptErpIpi(order.id, written);
       if (!verdict.ok) {
         // D-7: the ERP stored something other than what was sent. The order exists there: keep its number.
         await this.finishRejected(row, order, 'validation', verdict.code, divergenceMessage(verdict.code, verdict.productCode, verdict.priceChanged === true), true);
@@ -493,8 +507,14 @@ export class OrderDeliveryService {
         if (row === undefined) continue;
         await tx.update(salesOrderItem).set({ unitListPrice: line.unitPrice, estimatedLineTotal: line.netTotal }).where(eq(salesOrderItem.id, row.id));
       }
-      await tx.update(salesOrder).set({ estimatedTotal: priced.estimatedTotal, updatedAt: at }).where(eq(salesOrder.id, orderId));
+      await tx.update(salesOrder).set({ estimatedTotal: priced.estimatedTotal, erpIpiAmount: written.ipiAmount === null ? null : normalizeDecimalString(written.ipiAmount), updatedAt: at }).where(eq(salesOrder.id, orderId));
     });
+  }
+
+  /** Owner rule 2026-12-01: on a TOP where Sankhya computes the IPI (ZFM) the order shows the IPI Sankhya stored. */
+  private async adoptErpIpi(orderId: string, written: WrittenOrder): Promise<void> {
+    if (written.ipiAmount === null) return;
+    await this.database.update(salesOrder).set({ erpIpiAmount: normalizeDecimalString(written.ipiAmount), updatedAt: this.deps.now() }).where(eq(salesOrder.id, orderId));
   }
 
   /** G2: the include timed out. Marks when (once), and the next attempts verify by origin every minute. */

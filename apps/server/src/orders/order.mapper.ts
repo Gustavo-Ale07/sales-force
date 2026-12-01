@@ -1,7 +1,7 @@
 import { FreightTypeSchema, type FreightType } from '@salesforce/contracts';
 import type { ReleaseLevel, DiscountAuthorityStatus, OrderApproval, OrderDetail, OrderItemDetail as OrderItemDto, OrderListItem, OrderReview, OrderStatus, ProductImage } from '@salesforce/contracts';
 import type { SalesOrderErpStageRow } from '@salesforce/db';
-import { canEditFromStage, classifyOrderStage, computeOrderIpi, computeOrderTotals, customerOrderBlock, normalizeDecimalString, releaseLevelText, type IpiRate, type ReleaseLevelState } from '@salesforce/domain';
+import { canEditFromStage, classifyOrderStage, computeOrderIpi, computeOrderTotals, customerOrderBlock, normalizeDecimalString, releaseLevelText, sumTotals, type IpiRate, type OrderIpi, type ReleaseLevelState } from '@salesforce/domain';
 import { isBlockedRaw } from '../mirror/mirror.repository.js';
 import { decodeReleaseDetail, decodeReleaseEventCodes, storedReleaseState } from './release-events.js';
 import type { ApprovalWithDecider, OrderCustomerState, OrderItemRow, OrderListRow, OrderRow } from './orders.repository.js';
@@ -198,13 +198,45 @@ function looksTechnical(text: string): boolean {
   return TECHNICAL_TEXT.some((pattern) => pattern.test(text));
 }
 
+/**
+ * Owner rule 2026-12-01: where Sankhya computes the IPI the order shows Sankhya's value ("erp": stored on the order after the write) or,
+ * before any write on an IPI-free TOP (ZFM), zero ("free"). Display only.
+ */
+export type IpiOverride = { readonly kind: 'free' } | { readonly kind: 'erp'; readonly amount: string };
+
+export function ipiOverrideOf(erpIpiAmount: string | null, ipiFreeTop: boolean): IpiOverride | null {
+  if (erpIpiAmount !== null) return { kind: 'erp', amount: erpIpiAmount };
+  return ipiFreeTop ? { kind: 'free' } : null;
+}
+
+export function withIpiOverride(ipi: OrderIpi, net: string, override: IpiOverride | null): OrderIpi {
+  if (override === null) return ipi;
+  if (override.kind === 'erp') {
+    return { ...ipi, ipiEstimated: override.amount, grandTotalEstimated: sumTotals([net, override.amount]), unavailableLineCount: 0, tariffLineCount: 0, isPartial: false };
+  }
+  return {
+    ...ipi,
+    lines: ipi.lines.map(() => ({ status: 'exempt', amount: '0.00' }) as const),
+    ipiEstimated: '0.00',
+    grandTotalEstimated: sumTotals([net, '0.00']),
+    unavailableLineCount: 0,
+    tariffLineCount: 0,
+    exemptLineCount: ipi.lines.length,
+    isPartial: false,
+  };
+}
+
 /** D-D: total with estimated IPI for the list; the same calculation as the detail's `ipi.grandTotalEstimated`. Display only. */
-export function listGrandTotal(items: readonly { productCode: number; estimatedLineTotal: string | null }[], ipiLookup: IpiLookup): string {
+export function listGrandTotal(items: readonly { productCode: number; estimatedLineTotal: string | null }[], ipiLookup: IpiLookup, override: IpiOverride | null = null): string {
   const net = computeOrderTotals(items.map((item) => ({ estimatedLineTotal: item.estimatedLineTotal }) as never)).estimatedTotal;
-  return computeOrderIpi(
-    items.map((item) => ({ lineNetTotal: item.estimatedLineTotal, ipiCode: ipiLookup.codes.get(item.productCode) ?? null })),
+  return withIpiOverride(
+    computeOrderIpi(
+      items.map((item) => ({ lineNetTotal: item.estimatedLineTotal, ipiCode: ipiLookup.codes.get(item.productCode) ?? null })),
+      net,
+      ipiLookup.rates,
+    ),
     net,
-    ipiLookup.rates,
+    override,
   ).grandTotalEstimated;
 }
 
@@ -279,6 +311,7 @@ export function toOrderDetail(
   convertedInto: { id: string; draftNumber: number; erpNumber: number | null } | null = null,
   erpStage: SalesOrderErpStageRow | null = null,
   barcodes: ReadonlyMap<number, string> = new Map(),
+  ipiOverride: IpiOverride | null = null,
 ): OrderDetail {
   const baseItems = items.map((item) => {
     const barcode = barcodes.get(item.productCode);
@@ -286,10 +319,14 @@ export function toOrderDetail(
   });
   const totals = computeOrderTotals(baseItems);
   // D-D: estimated IPI from the NET line total; display only, never part of validation or the ERP payload.
-  const ipi = computeOrderIpi(
-    baseItems.map((item) => ({ lineNetTotal: item.estimatedLineTotal, ipiCode: ipiLookup.codes.get(item.productCode) ?? null })),
+  const ipi = withIpiOverride(
+    computeOrderIpi(
+      baseItems.map((item) => ({ lineNetTotal: item.estimatedLineTotal, ipiCode: ipiLookup.codes.get(item.productCode) ?? null })),
+      totals.estimatedTotal,
+      ipiLookup.rates,
+    ),
     totals.estimatedTotal,
-    ipiLookup.rates,
+    ipiOverride,
   );
   const dtoItems = baseItems.map((item, index) => ({ ...item, ipi: ipi.lines[index]! }));
   return {

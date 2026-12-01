@@ -369,6 +369,14 @@ describe("applyDiscount", () => {
 });
 
 describe("estimated IPI in the preview (D-D)", () => {
+  it("a Zona Franca TOP (ipiFree) estimates IPI zero, whatever the product reference", () => {
+    const preview = previewDraft(
+      [line({ key: "a", quantityText: "1", price: { state: "priced", unitPrice: "16.43", tableCode: 5, versionId: 9 }, ipi: { status: "rate", percentual: "9.75" } })],
+      { ipiFree: true },
+    );
+    expect(preview.ipi).toMatchObject({ ipiEstimated: "0.00", grandTotalEstimated: "16.43", isPartial: false });
+  });
+
   it("estimates from the net line total with the product reference and sums the order", () => {
     const preview = previewDraft([
       line({ key: "a", quantityText: "1", price: { state: "priced", unitPrice: "16.43", tableCode: 5, versionId: 9 }, ipi: { status: "rate", percentual: "9.75" } }),

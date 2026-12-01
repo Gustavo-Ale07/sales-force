@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { erpCustomer, erpSeller, salesOrder, salesOrderErpStage, salesOrderReleasePending, type Database } from '@salesforce/db';
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
-import { offsetOf } from '../platform/sql.js';
+import { inSellerCodes, offsetOf, sellerFilterCodes } from '../platform/sql.js';
 import { DATABASE } from '../platform/tokens.js';
 
 export interface ReleaseQueueRow {
@@ -30,6 +30,7 @@ export interface ReleaseQueueRow {
 export interface ReleaseQueueFilter {
   readonly sectors: readonly string[];
   readonly sellerCode?: number | undefined;
+  readonly sellerCodes?: readonly number[] | undefined;
   readonly assignedUserCode?: number | undefined;
 }
 
@@ -42,7 +43,7 @@ export class ReleaseQueueRepository {
     return and(
       inArray(salesOrderReleasePending.sector, [...filter.sectors]),
       eq(salesOrder.status, 'sent'),
-      filter.sellerCode === undefined ? undefined : eq(salesOrder.sellerCode, filter.sellerCode),
+      sellerFilterCodes(filter.sellerCode, filter.sellerCodes) === undefined ? undefined : inSellerCodes(salesOrder.sellerCode, sellerFilterCodes(filter.sellerCode, filter.sellerCodes) ?? []),
       filter.assignedUserCode === undefined ? undefined : eq(salesOrderReleasePending.assignedUserCode, filter.assignedUserCode),
     );
   }

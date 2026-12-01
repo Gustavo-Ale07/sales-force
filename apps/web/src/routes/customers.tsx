@@ -49,7 +49,7 @@ import { customerLettersQueryOptions,
 import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
 import { SearchFilterRow, SearchPill } from "../components/search-pill";
-import { type CustomersSearch } from "../lib/route-search";
+import { sellerListOf, sellerQueryOf, type CustomersSearch } from "../lib/route-search";
 import { compact } from "../lib/search-params";
 import { useSearchBox } from "../lib/use-search-box";
 
@@ -81,12 +81,13 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importingItems, setImportingItems] = useState(false);
-  const apiParams: CustomersParams = { ...params, page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "name" };
+  const { sellerCode: _sc, sellerCodes: _scs, ...restParams } = params;
+  const apiParams: CustomersParams = { ...restParams, ...sellerQueryOf(params), page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "name" };
   const query = useQuery(customersQueryOptions(api, apiParams));
   const lettersQuery = useQuery(
     customerLettersQueryOptions(api, {
       ...(params.search === undefined ? {} : { search: params.search }),
-      ...(params.sellerCode === undefined ? {} : { sellerCode: params.sellerCode }),
+      ...sellerQueryOf(params),
       ...(params.hasPriceTable === undefined ? {} : { hasPriceTable: params.hasPriceTable }),
     }),
   );
@@ -104,10 +105,11 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   const showSeller = session.data?.role === "manager" || session.data?.role === "admin";
   const columns = showSeller ? 7 : 6;
   const sellerOptions = sellers.data?.items ?? [];
-  const withSellers = sellerOptions.length > 1;
+  const withSellers = showSeller && sellerOptions.length > 1;
+  const sellerSelected = sellerListOf(params).length > 0;
   const hasFilters =
-    params.search !== undefined || params.sellerCode !== undefined || params.hasPriceTable !== undefined || params.initial !== undefined;
-  const filtersBeyondSearch = params.sellerCode !== undefined || params.hasPriceTable !== undefined || params.initial !== undefined;
+    params.search !== undefined || sellerSelected || params.hasPriceTable !== undefined || params.initial !== undefined;
+  const filtersBeyondSearch = sellerSelected || params.hasPriceTable !== undefined || params.initial !== undefined;
   // Customers saved and still being delivered to Sankhya head the unfiltered first page.
   const pendingAll = usePendingRegistrations(canCreate);
   const pending = !hasFilters && (params.page ?? 1) === 1 ? pendingAll : [];
@@ -122,24 +124,25 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
         { value: "-name", label: "Z-A" },
       ],
     },
-    ...(withSellers ? [{ key: "seller", label: "Vendedor", mode: "single" as const, options: sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name })) }] : []),
+    ...(withSellers ? [{ key: "seller", label: "Vendedor", mode: "multiple" as const, options: sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name })) }] : []),
     ...(letters.length > 0 ? [{ key: "letter", label: "Letra", mode: "single" as const, options: letters.map((entry) => ({ value: entry.letter, label: entry.letter })) }] : []),
     { key: "noTable", label: "Sem tabela de preço", mode: "toggle", options: [{ value: "false", label: "Sem tabela de preço" }] },
   ];
   const sheetValue: FilterSheetValues = {
     sort: params.sort === undefined || params.sort === "name" ? ["name"] : params.sort === "-name" ? ["-name"] : [],
-    seller: params.sellerCode === undefined ? [] : [String(params.sellerCode)],
+    seller: sellerListOf(params).map(String),
     letter: params.initial === undefined ? [] : [params.initial],
     noTable: params.hasPriceTable === "false" ? ["false"] : [],
   };
   // The default order (A-Z) is not a filter: only what narrows or reverses the list is counted.
-  const sheetCount = (params.sellerCode === undefined ? 0 : 1) + (params.initial === undefined ? 0 : 1) + (params.hasPriceTable === undefined ? 0 : 1) + (params.sort === "-name" ? 1 : 0);
+  const sheetCount = (sellerSelected ? 1 : 0) + (params.initial === undefined ? 0 : 1) + (params.hasPriceTable === undefined ? 0 : 1) + (params.sort === "-name" ? 1 : 0);
   const applySheet = (next: FilterSheetValues) => {
     const order = next.sort?.[0];
-    const seller = next.seller?.[0];
+    const seller = (next.seller ?? []).map(Number);
     change({
       sort: order === undefined ? (params.sort === "code" || params.sort === "-code" ? params.sort : undefined) : order === "name" ? undefined : (order as ApiSchema<"CustomerSort">),
-      sellerCode: seller === undefined ? undefined : Number(seller),
+      sellerCode: seller.length === 1 ? seller[0] : undefined,
+      sellerCodes: seller.length > 1 ? seller : undefined,
       initial: next.letter?.[0],
       hasPriceTable: next.noTable?.length ? "false" : undefined,
     });
@@ -152,7 +155,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
         actions={
           showsCustomerBlock("export") || (canCreate && showsCustomerBlock("import")) ? (
             <div className="flex flex-wrap items-center gap-2">
-              {showsCustomerBlock("export") ? <ExportButton resource="customers" query={{ search: params.search, sellerCode: params.sellerCode }} /> : null}
+              {showsCustomerBlock("export") ? <ExportButton resource="customers" query={{ search: params.search, ...sellerQueryOf(params) }} /> : null}
               {canCreate && showsCustomerBlock("import") ? (
                 <Button variant="secondary" size="lg" onClick={() => setImporting(true)}>
                   Importar planilha

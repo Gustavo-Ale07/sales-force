@@ -25,6 +25,12 @@ export function inInts(column: Column, values: readonly number[]): SQL {
 }
 
 /** Seller-scope variant of `inInts`: only valid seller codes (>= 1) can match; 0 is never a seller (F2). */
+/** Seller filter of a list: the single `sellerCode` plus the additive `sellerCodes`; undefined = no filter. */
+export function sellerFilterCodes(single: number | undefined, many: readonly number[] | undefined): number[] | undefined {
+  const all = [...(single === undefined ? [] : [single]), ...(many ?? [])];
+  return all.length === 0 ? undefined : [...new Set(all)];
+}
+
 export function inSellerCodes(column: Column, values: readonly number[]): SQL {
   return inInts(column, values.filter(isValidSellerCode));
 }

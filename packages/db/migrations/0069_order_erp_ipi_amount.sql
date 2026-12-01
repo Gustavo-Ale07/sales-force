@@ -1,0 +1,1 @@
+ALTER TABLE "sales_order" ADD COLUMN "erp_ipi_amount" numeric(14, 2);

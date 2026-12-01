@@ -20,7 +20,7 @@ import { subtreeOf, visibleGroups, type GroupNode, type GroupRow } from './produ
 import type { CustomerScope, IpiRate, OpenTitle, PriceTableVersion } from '@salesforce/domain';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, not, or, sql, type SQL } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
-import { containsText, digitsOf, eqInt, fitsPgInt, inSellerCodes, offsetOf } from '../platform/sql.js';
+import { containsText, digitsOf, eqInt, fitsPgInt, inSellerCodes, offsetOf, sellerFilterCodes } from '../platform/sql.js';
 
 /**
  * Read side of the ERP mirror (`erp_*`). The mirror tables are written only by the worker's sync
@@ -85,6 +85,7 @@ export interface CustomerListFilter {
   readonly scope: CustomerScope;
   readonly search?: string | undefined;
   readonly sellerCode?: number | undefined;
+  readonly sellerCodes?: readonly number[] | undefined;
   readonly hasPriceTable?: boolean | undefined;
   /** Initial of the name (`A`-`Z`, accents folded; `#` = anything else). */
   readonly initial?: string | undefined;
@@ -270,7 +271,7 @@ export class MirrorRepository {
       ...this.liveCustomer(),
       scopeCondition(filter.scope),
       searchCondition,
-      filter.sellerCode === undefined ? undefined : eqInt(erpCustomer.sellerCode, filter.sellerCode),
+      sellerFilterCodes(filter.sellerCode, filter.sellerCodes) === undefined ? undefined : inSellerCodes(erpCustomer.sellerCode, sellerFilterCodes(filter.sellerCode, filter.sellerCodes) ?? []),
       filter.hasPriceTable === undefined
         ? undefined
         : filter.hasPriceTable
@@ -315,7 +316,7 @@ export class MirrorRepository {
       ...this.liveCustomer(),
       scopeCondition(filter.scope),
       searchCondition,
-      filter.sellerCode === undefined ? undefined : eqInt(erpCustomer.sellerCode, filter.sellerCode),
+      sellerFilterCodes(filter.sellerCode, filter.sellerCodes) === undefined ? undefined : inSellerCodes(erpCustomer.sellerCode, sellerFilterCodes(filter.sellerCode, filter.sellerCodes) ?? []),
       filter.hasPriceTable === undefined
         ? undefined
         : filter.hasPriceTable

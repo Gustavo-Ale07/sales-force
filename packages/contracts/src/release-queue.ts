@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DecimalStringSchema, IsoTimestampSchema, UuidSchema, codeInt, named, paginated, paginationQueryShape, queryInt } from './primitives.js';
+import { DecimalStringSchema, IsoTimestampSchema, UuidSchema, codeInt, named, paginated, paginationQueryShape, queryInt, queryIntList } from './primitives.js';
 
 /**
  * Release queue ("Aguardando liberação", docs/implementation/release-queue.md): orders sent to Sankhya that wait for a release
@@ -12,6 +12,8 @@ export const ReleaseQueueQuerySchema = z.object({
   /** Sector name; absent = every sector the caller may see. A sector the caller may not see is 403, never an empty list. */
   sector: z.string().min(1).max(60).optional(),
   sellerCode: queryInt(0).optional(),
+  /** Several sellers at once (additive; `sellerCode` keeps working). */
+  sellerCodes: queryIntList(50).optional(),
   /** Sankhya user code (CODUSU) the line is assigned to. */
   assignedUserCode: queryInt(0).optional(),
 });
