@@ -1305,3 +1305,5 @@ Método (nenhuma guarda enfraquecida; `evaluateOrderEdit` inalterada): (1) scrip
 - Pedido grande: 45 itens em uma única inclusão (nota 2544, 45 itens, soma dos itens 24.099,07, VLRNOTA 24.923,76 com IPI) — sem divisão em blocos necessária.
 
 - Prova de volume (CLI de prova): a primeira rajada travou por limite do próprio CLI (pool de 3 conexoes, transacoes aninhadas); o pool do API/worker e 10. CLI ajustado (pool 12, 4 envios simultaneos).
+
+- Prova da troca (Sandbox, 2026-12-01, cliente de teste 1531): TGFPAR.CODVEND 76 -> 9 (lote a04475f7, confirmado, espelho 9); desfazer (lote 8897788c) 9 -> 76, espelho 76. Rajada de volume: 30 notas (2545-2574), 30 origens distintas, nenhuma duplicada, 30/30 enviadas em 55,7 s.
