@@ -45,7 +45,7 @@ import type {
 import type { ConfirmOrderResult } from '../write/confirmar-nota.js';
 import type { DeleteOrderResult } from '../write/excluir-notas.js';
 import { FakeOrderBook } from './fake-order-book.js';
-import { assertSafeScope, customerExclusion, mobilityAllowed, selectEffectiveVersions } from '../read-scope.js';
+import { assertSafeScope, customerExclusion, mobilityAllowed } from '../read-scope.js';
 import { DEMO_CONFIGURATION } from './demo-configuration.js';
 import type { ConfigurationFacts } from '../configuration-facts.js';
 import { PLAC_CONFIGURATION_FACTS } from './configuration-facts-fixture.js';
@@ -323,13 +323,13 @@ export class FakeGateway implements SankhyaGateway {
     }
   }
 
-  /** Same rule as the real gateway: configured tables only, current version per table plus future ones. */
+  /** Same rule as the real gateway: configured tables only, every version (superseded included, PRICEVER-1). */
   #versions(options?: ReadOptions) {
     assertSafeScope(options?.scope);
     const codes = options?.scope?.priceTableCodes;
     if (codes === undefined) return this.#dataset.priceTableVersions;
     const inScope = this.#dataset.priceTableVersions.filter((v) => codes.includes(v.tableCode));
-    return selectEffectiveVersions(inScope, options?.scope?.now ?? new Date().toISOString());
+    return inScope;
   }
 
   // ---- order delivery (SNK-7): in-memory, no network, scripted outcomes ----------------------

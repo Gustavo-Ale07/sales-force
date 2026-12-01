@@ -17,7 +17,7 @@ import type {
   ProductGroup,
 } from '@salesforce/domain';
 import { isReleaseLineDenied } from '@salesforce/domain';
-import { assertSafeScope, selectEffectiveVersions, type ReadScope } from '../read-scope.js';
+import { assertSafeScope, type ReadScope } from '../read-scope.js';
 
 /** D-V: columns of TGFPAR in the connected schema (names only). */
 const CUSTOMER_COLUMN_DISCOVERY_SQL = "SELECT COLUMN_NAME FROM USER_TAB_COLUMNS WHERE TABLE_NAME = 'TGFPAR'";
@@ -545,23 +545,16 @@ export class RealSankhyaGateway implements SankhyaGateway {
   }
 
   /**
-   * Without `scope.priceTableCodes`: every stored version. With it: only the configured tables, and per
-   * table only the current version (latest DTVIGOR up to now) plus future ones, so superseded prices
-   * never mix with current ones.
+   * Without `scope.priceTableCodes`: every stored version. With it: every version of the configured tables,
+   * superseded ones included (PRICEVER-1: a customer can be pinned to an older version); the server picks the
+   * effective version by date and prices are always read by version id, so old and current prices never mix.
    */
   readPriceTableVersions(options?: ReadOptions): Snapshot<PriceTableVersion> {
     assertSafeScope(options?.scope);
     const codes = options?.scope?.priceTableCodes;
     if (codes?.length === 0) return emptySnapshot();
     if (codes === undefined) return this.#paged(priceTableVersionSpec(undefined), options);
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
-    const gateway = this;
-    return {
-      async *[Symbol.asyncIterator]() {
-        const effective = await gateway.#effectiveVersions(options);
-        if (effective.length > 0) yield effective;
-      },
-    };
+    return this.#paged(priceTableVersionSpec(options?.scope), options);
   }
 
   /**
@@ -580,7 +573,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
       async *[Symbol.asyncIterator]() {
         let spec = listPriceSpec(undefined);
         if (codes !== undefined) {
-          const versions = await gateway.#effectiveVersions(options);
+          const versions = await gateway.#configuredVersions(options);
           if (versions.length === 0) return;
           spec = listPriceSpec(versions.map((v) => v.versionId));
         }
@@ -591,11 +584,10 @@ export class RealSankhyaGateway implements SankhyaGateway {
     };
   }
 
-  async #effectiveVersions(options: ReadOptions | undefined): Promise<PriceTableVersion[]> {
+  async #configuredVersions(options: ReadOptions | undefined): Promise<PriceTableVersion[]> {
     const all: PriceTableVersion[] = [];
     for await (const batch of this.#paged(priceTableVersionSpec(options?.scope), options)) all.push(...batch);
-    const now = options?.scope?.now ?? new Date(this.#now()).toISOString();
-    return selectEffectiveVersions(all, now);
+    return all;
   }
 
   // ---- product photos (F-54, F-55) --------------------------------------------------------------

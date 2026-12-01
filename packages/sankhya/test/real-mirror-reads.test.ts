@@ -322,7 +322,7 @@ describe('readPriceTables (TGFNTA) scoped by installation configuration', () => 
   });
 });
 
-describe('price versions and prices: current version only', () => {
+describe('price versions and prices: every version of the configured tables', () => {
   const tables: ErpTables = {
     TGFTAB: [
       { NUTAB: 1, CODTAB: 5, DTVIGOR: '2026-01-01' },
@@ -341,20 +341,22 @@ describe('price versions and prices: current version only', () => {
   };
   const scope = { priceTableCodes: [0, 5], now: NOW };
 
-  it('keeps the latest DTVIGOR up to now per table plus future versions, drops superseded ones', async () => {
+  it('keeps every version of the configured tables, superseded ones included (PRICEVER-1); other tables stay out', async () => {
     const { gateway } = gatewayOver(tables);
     const versions = await rows(gateway.readPriceTableVersions({ scope }));
     expect(versions.map((v) => [v.versionId, v.tableCode])).toEqual([
+      [1, 5],
       [2, 5],
       [3, 5],
       [4, 0],
     ]);
   });
 
-  it('reads list prices of the retained versions only; explicit zero stays a row, absence stays absence', async () => {
+  it('reads list prices of every version of the configured tables; explicit zero stays a row, absence stays absence', async () => {
     const { gateway } = gatewayOver(tables);
     const prices = await rows(gateway.readListPrices({ scope }));
     expect(prices.map((p) => [p.versionId, p.productCode, p.unitPrice])).toEqual([
+      [1, 100, '1'],
       [2, 100, '12.5'],
       [2, 101, '0'],
       [4, 100, '9'],
@@ -488,10 +490,10 @@ describe('fake gateway parity', () => {
     const only = getDemoDataset().priceTables[0]!.code;
     expect((await rows(fake.readPriceTables({ scope: { priceTableCodes: [only] } }))).map((t) => t.code)).toEqual([only]);
     const versions = await rows(fake.readPriceTableVersions({ scope: { priceTableCodes: [only], now: NOW } }));
-    expect(versions).toHaveLength(1);
-    expect(versions[0]!.tableCode).toBe(only);
+    expect(versions.length).toBeGreaterThan(0);
+    expect(versions.every((v) => v.tableCode === only)).toBe(true);
     const prices = await rows(fake.readListPrices({ scope: { priceTableCodes: [only], now: NOW } }));
     expect(prices.length).toBeGreaterThan(0);
-    expect(prices.every((p) => p.versionId === versions[0]!.versionId)).toBe(true);
+    expect(prices.every((p) => versions.some((v) => v.versionId === p.versionId))).toBe(true);
   });
 });
