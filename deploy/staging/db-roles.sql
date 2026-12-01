@@ -58,7 +58,7 @@
 --                                           row lock. Smallest grant that satisfies it; no other erp_* column is writable by the API.
 --   product_media                         S           S I U D     worker product-photo job writes metadata (DELETE: orphan cleanup); API reads it to serve photos
 --   sales_order                           S I U D     -              orders.repository (status moves are UPDATEs; DELETE only for an order that never reached Sankhya, D-Y)
---   sales_order_item                      S I U D     S I   D      orders.repository (lines are replaced: DELETE + INSERT)
+--   sales_order_item                      S I U D     S I U D      orders.repository (lines are replaced: DELETE + INSERT; worker UPDATE: adoptErpPrices writes the Sankhya price)
 --   sales_order_approval                  S I U       -              orders approvals (discount approval requests: INSERT on submit, UPDATE on decision or invalidation; never deleted)
 --   sales_order_erp_stage                 S           S I U D       worker writes the last known Sankhya stage of a delivered order (cascades with the order); API reads it for the order DTO
 --   sales_order_erp_history               S           S I          worker records each NUNOTA replaced by an order edit (delete and recreate, 0065); API reads it for the order DTO
@@ -317,7 +317,7 @@ BEGIN
       ('integration_outbox',                 'force_worker', 'SELECT, UPDATE'),
       ('integration_order_dry_run',          'force_worker', 'SELECT, INSERT, DELETE'),
       ('sales_order',                        'force_worker', 'SELECT, UPDATE'),
-      ('sales_order_item',                   'force_worker', 'SELECT, INSERT, DELETE'),
+      ('sales_order_item',                   'force_worker', 'SELECT, INSERT, UPDATE, DELETE'),
       ('sales_order_erp_stage',              'force_worker', 'SELECT, INSERT, UPDATE, DELETE'),
       ('sales_order_erp_history',            'force_worker', 'SELECT, INSERT'),
       ('sales_order_release_pending',        'force_worker', 'SELECT, INSERT, UPDATE, DELETE'),

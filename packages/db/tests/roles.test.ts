@@ -43,7 +43,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   sync_state: { api: S, worker: SIU },
   sync_refresh: { api: SIU, worker: ['SELECT', 'UPDATE'] },
   sales_order: { api: SIUD, worker: ['SELECT', 'UPDATE'] },
-  sales_order_item: { api: SIUD, worker: SID },
+  sales_order_item: { api: SIUD, worker: SIUD },
   sales_order_approval: { api: SIU, worker: [] },
   // Order stage (0040): the worker writes the last known Sankhya stage; the API only reads it.
   sales_order_erp_stage: { api: S, worker: SIUD },
