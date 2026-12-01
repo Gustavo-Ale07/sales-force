@@ -55,7 +55,8 @@ export type CustomerFinancial = ApiSchema<"CustomerFinancial">;
 
 /** Same meaning as the API query. There is no status filter: the Force lists only active, unblocked customers (D-AQ). */
 export interface CustomerFilters {
-  readonly sellerCode?: number;
+  /** One or more sellers (multi-select); the device cache matches any of them. Absent/empty = every seller. */
+  readonly sellerCodes?: readonly number[];
   readonly hasPriceTable?: boolean;
   /** Name order, "desc" = Z-A. Honored by the device cache only (the API has no sort). Absent = A-Z. */
   readonly sort?: "asc" | "desc";

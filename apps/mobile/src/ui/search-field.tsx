@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { filterOptions, type SearchOption } from "../data/option-search";
 import { useLastChoice } from "../data/last-choice";
+import { foldText } from "../data/seller-search";
 import { colors, control, radius, spacing } from "../theme";
 import { Icon } from "./icons";
 import { useInsets } from "./use-insets";
@@ -54,6 +55,7 @@ export interface SearchSelectFieldProps {
 }
 
 const ROW_HEIGHT = control.height + spacing.xs;
+const EMPTY_CODES: readonly number[] = [];
 
 /**
  * Selection field with search: shows only the chosen value (or `emptyLabel`); a tap opens a bottom sheet with the search box on
@@ -66,13 +68,33 @@ export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackL
   const plain = plainUpTo !== undefined && options.length <= plainUpTo;
   const window = useWindowDimensions();
   const insets = useInsets();
-  const shown = useMemo(() => (plain ? options : filterOptions(options, query, memoryKey === undefined ? null : last)), [plain, options, query, last, memoryKey]);
-  const multiCodes = multi?.selectedCodes ?? [];
+  // Multi: the codes marked when the sheet opened go first (a snapshot, so rows never jump under the finger while ticking).
+  const [onTop, setOnTop] = useState<ReadonlySet<number>>(() => new Set());
+  const isMulti = multi !== undefined;
+  const multiCodes = multi?.selectedCodes ?? EMPTY_CODES;
+  const multiSet = useMemo(() => new Set(multiCodes), [multiCodes]);
+  // Folded names computed once per list (thousands of sellers): typing only runs `includes` over them.
+  const folded = useMemo(() => (!isMulti ? null : options.map((option) => foldText(option.label))), [isMulti, options]);
+  const shown = useMemo(() => {
+    if (plain) return options;
+    if (folded === null) return filterOptions(options, query, memoryKey === undefined ? null : last);
+    const words = foldText(query).split(" ").filter((word) => word !== "");
+    const hits: SearchOption[] = [];
+    const marked: SearchOption[] = [];
+    options.forEach((option, index) => {
+      const name = folded[index] as string;
+      if (!words.every((word) => name.includes(word) || String(option.code).includes(word))) return;
+      (onTop.has(option.code) ? marked : hits).push(option);
+    });
+    return marked.length === 0 ? hits : [...marked, ...hits];
+  }, [plain, options, query, last, memoryKey, folded, onTop]);
   const chosen =
     multi !== undefined
       ? multiCodes.length === 0
         ? null
-        : options.filter((option) => multiCodes.includes(option.code)).map((option) => option.label).join(", ") || String(multiCodes.length)
+        : multiCodes.length === 1
+          ? (options.find((option) => option.code === multiCodes[0])?.label ?? "1 selecionado")
+          : `${multiCodes.length} selecionados`
       : selectedCode === null
         ? null
         : (options.find((option) => option.code === selectedCode)?.label ?? fallbackLabel ?? String(selectedCode));
@@ -80,14 +102,18 @@ export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackL
     setOpen(false);
     setQuery("");
   };
+  const openSheet = () => {
+    if (multi !== undefined) setOnTop(new Set(multiCodes));
+    setOpen(true);
+  };
   return (
     <>
       {trigger !== undefined ? (
-        trigger(() => setOpen(true))
+        trigger(openSheet)
       ) : (
         <Pressable
           style={[styles.field, missing && styles.fieldMissing]}
-          onPress={() => setOpen(true)}
+          onPress={openSheet}
           disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={emptyLabel}
@@ -111,10 +137,10 @@ export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackL
               windowSize={5}
               removeClippedSubviews
               getItemLayout={(_, index) => ({ length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index })}
-              extraData={multi === undefined ? selectedCode : multiCodes}
+              extraData={multi === undefined ? selectedCode : multiSet}
               ListEmptyComponent={<Text style={styles.empty}>Nenhum resultado encontrado.</Text>}
               renderItem={({ item }) => {
-                const on = multi === undefined ? item.code === selectedCode : multiCodes.includes(item.code);
+                const on = multi === undefined ? item.code === selectedCode : multiSet.has(item.code);
                 return (
                   <Pressable
                     style={[styles.row, on && styles.rowOn]}

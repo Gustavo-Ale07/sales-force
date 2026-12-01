@@ -138,6 +138,8 @@ export const AUDIT_ACTIONS = {
   shareLinkRevoked: 'share_link.revoked',
   /** Owner ruling 2026-11-27: the server code was rotated (every session revoked; count only, never the code). `actorAccountId` is null for the operator script. */
   serverCodeRotated: 'config.server_code_rotated',
+  /** PRICEVER-1: a manager/admin set, changed or cleared the price table version of a customer (customer, table, before and after: version id and valid-until). */
+  customerPriceVersionChanged: 'customer.price_version_changed',
 } as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 

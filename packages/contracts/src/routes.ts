@@ -26,6 +26,15 @@ import {
   ImportResultSchema,
 } from './imports.js';
 import { CnpjLookupSchema, CnpjPathSchema } from './cnpj.js';
+import {
+  CustomerPriceVersionPathSchema,
+  CustomerPriceVersionSchema,
+  PriceExceptionPricesPathSchema,
+  PriceExceptionPricesQuerySchema,
+  PriceExceptionPricesResponseSchema,
+  PriceExceptionsResponseSchema,
+  UpdateCustomerPriceVersionRequestSchema,
+} from './price-version.js';
 import { OrderPriceReviewSchema, ResolvePriceReviewRequestSchema } from './price-review.js';
 import {
   ProductDetailQuerySchema,
@@ -196,6 +205,58 @@ function defineRoute<const R extends RouteDefinition>(route: R): R {
 }
 
 export const routes = {
+  getCustomerPriceVersion: defineRoute({
+    operationId: 'getCustomerPriceVersion',
+    method: 'get',
+    path: '/customers/{code}/price-version',
+    tags: ['customers'],
+    summary: 'Price table version chosen for a customer and the versions available (PRICEVER-1)',
+    description:
+      'Manager and administrator only (403 for any other profile; a customer outside the scope is 404). Options are the versions of the customer table already in force, labelled by validity date, newest first. `selection: null` = "Vigente".',
+    auth: 'session',
+    request: { params: CustomerPriceVersionPathSchema },
+    responses: { 200: { description: 'Versão de tabela do cliente', schema: CustomerPriceVersionSchema } },
+    errors: [400, 401, 403, 404],
+  }),
+  updateCustomerPriceVersion: defineRoute({
+    operationId: 'updateCustomerPriceVersion',
+    method: 'put',
+    path: '/customers/{code}/price-version',
+    tags: ['customers'],
+    summary: 'Choose (or clear) the price table version of a customer until a date (PRICEVER-1, audited)',
+    description:
+      'Manager and administrator only. Force database only: nothing is written to the ERP. `versionId` and `validUntil` both set, or both null to go back to "Vigente". 400 when the version is not of the customer table, is not in force yet, or the date is in the past (Brasilia); 409 when `expectedVersion` is stale.',
+    auth: 'session',
+    request: { params: CustomerPriceVersionPathSchema, body: UpdateCustomerPriceVersionRequestSchema },
+    responses: { 200: { description: 'Escolha gravada', schema: CustomerPriceVersionSchema } },
+    errors: [400, 401, 403, 404, 409],
+  }),
+  listPriceExceptions: defineRoute({
+    operationId: 'listPriceExceptions',
+    method: 'get',
+    path: '/price-exceptions',
+    tags: ['catalog'],
+    summary: 'Customers in scope with an active price version choice, for the offline app (PRICEVER-1)',
+    description:
+      'Only customers inside the caller scope with a choice that has not expired. The device fetches the prices of each version below and stops using them after `validUntilAt`; the server revalidates on submit.',
+    auth: 'session',
+    request: {},
+    responses: { 200: { description: 'Exceções de versão de preço', schema: PriceExceptionsResponseSchema } },
+    errors: [401, 403],
+  }),
+  getPriceExceptionPrices: defineRoute({
+    operationId: 'getPriceExceptionPrices',
+    method: 'get',
+    path: '/price-exceptions/{versionId}/prices',
+    tags: ['catalog'],
+    summary: 'List prices of a version chosen for a customer in scope (PRICEVER-1)',
+    description:
+      'Only a version that an active choice of a customer inside the caller scope points to (else the same 404). Same products and rule as the table prices: mobility-visible, sellable and priced above zero in that version; list price only.',
+    auth: 'session',
+    request: { params: PriceExceptionPricesPathSchema, query: PriceExceptionPricesQuerySchema },
+    responses: { 200: { description: 'Preços da versão', schema: PriceExceptionPricesResponseSchema } },
+    errors: [400, 401, 403, 404],
+  }),
   createCustomerShareLink: defineRoute({
     operationId: 'createCustomerShareLink',
     method: 'post',

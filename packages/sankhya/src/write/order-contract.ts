@@ -50,6 +50,11 @@ export interface OrderWriteRequest {
   readonly orderDate: string;
   readonly notes: string | null;
   readonly items: readonly OrderWriteItem[];
+  /**
+   * PRICEVER-1 (owner rule 2026-12-01): send the explicit unit price (INFORMARPRECO "True", VLRUNIT on every line) even without a
+   * discount, because the customer has a chosen price table version. Absent/false = the D-AK rule (only with a discount).
+   */
+  readonly informedPrice?: boolean;
 }
 
 export interface IncludeOrderResult {

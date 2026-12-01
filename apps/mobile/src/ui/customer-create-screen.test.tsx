@@ -31,7 +31,8 @@ async function setup(onSave = jest.fn(async () => undefined), extra: Partial<Rea
 
 /** Screen 1 as an individual (no state registration), then on to screen 2. */
 async function identifyPerson(document = CPF, name = "Maria") {
-  await fireEvent.press(await screen.findByLabelText("Pessoa Física"));
+  await fireEvent.press(await screen.findByLabelText("Tipo de pessoa"));
+  await fireEvent.press(await screen.findByLabelText("Tipo de pessoa: Pessoa Física"));
   await fireEvent.changeText(screen.getByLabelText("CPF"), document);
   await fireEvent.changeText(screen.getByLabelText("Nome"), name);
   await fireEvent.press(screen.getByLabelText("Continuar"));
@@ -67,7 +68,8 @@ describe("CustomerCreateScreen", () => {
 
   it("an individual has no trade name, state registration or Isento", async () => {
     await setup();
-    await fireEvent.press(await screen.findByLabelText("Pessoa Física"));
+    await fireEvent.press(await screen.findByLabelText("Tipo de pessoa"));
+  await fireEvent.press(await screen.findByLabelText("Tipo de pessoa: Pessoa Física"));
     expect(screen.queryByLabelText("Nome fantasia")).toBeNull();
     expect(screen.queryByLabelText("Inscrição estadual")).toBeNull();
     expect(screen.queryByLabelText("Isento")).toBeNull();
@@ -155,8 +157,9 @@ describe("CustomerCreateScreen", () => {
       { code: "R" as const, label: "Revendedor" },
     ];
     await setup(onSave, { icmsOptions: icms });
-    expect(screen.getByLabelText("Classificação Revendedor").props.accessibilityState.selected).toBe(true);
-    await fireEvent.press(screen.getByLabelText("Classificação Consumidor final"));
+    expect(screen.getByLabelText("Classificação ICMS").props.accessibilityValue).toEqual({ text: "Revendedor" });
+    await fireEvent.press(screen.getByLabelText("Classificação ICMS"));
+    await fireEvent.press(screen.getByLabelText("Classificação ICMS: Consumidor final"));
     await identifyPerson();
     await chooseCity();
     await fireEvent.press(screen.getByLabelText("Continuar"));

@@ -98,8 +98,8 @@ describe("CustomersScreen", () => {
       return {
         list: async (request) => {
           requests.push(request);
-          const sellerCode = request.filters?.sellerCode;
-          const rows = [customer(1, { name: "Açúcar", sellerCode: 7 }), customer(2, { name: "Bar", sellerCode: 9 })].filter((c) => (sellerCode === undefined ? true : c.sellerCode === sellerCode));
+          const sellerCodes = request.filters?.sellerCodes;
+          const rows = [customer(1, { name: "Açúcar", sellerCode: 7 }), customer(2, { name: "Bar", sellerCode: 9 })].filter((c) => (sellerCodes === undefined ? true : c.sellerCode !== null && sellerCodes.includes(c.sellerCode)));
           return pageOf(rows, rows.length);
         },
         sellers: async () => sellers,
@@ -116,12 +116,14 @@ describe("CustomersScreen", () => {
       await render(<CustomersScreen customers={repo(requests)} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
       await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
-      await fireEvent.press(screen.getByRole("radio", { name: "Bia" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Vendedor" }));
+      await fireEvent.press(screen.getByRole("checkbox", { name: "Vendedor Bia" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       expect(await screen.findByText("1 cliente")).toBeTruthy();
       expect(screen.queryByText("Açúcar")).toBeNull();
       expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeTruthy();
-      expect(last(requests).filters).toEqual({ sellerCode: 9 });
+      expect(last(requests).filters).toEqual({ sellerCodes: [9] });
     });
 
     it("offers no status filter: customers are always active and unblocked", async () => {
@@ -138,13 +140,17 @@ describe("CustomersScreen", () => {
       await render(<CustomersScreen customers={repo(requests)} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
       await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
-      expect(screen.getByRole("radio", { name: "A-Z" }).props.accessibilityState.checked).toBe(true);
-      await fireEvent.press(screen.getByRole("radio", { name: "Z-A" }));
-      await fireEvent.press(screen.getByRole("radio", { name: "Sem tabela de preço" }));
-      await fireEvent.press(screen.getByRole("radio", { name: "Ana" }));
+      expect(screen.getByRole("button", { name: "Ordenar" }).props.accessibilityValue).toEqual({ text: "A-Z" });
+      await fireEvent.press(screen.getByRole("button", { name: "Ordenar" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Ordenar: Z-A" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Tabela de preço" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Tabela de preço: Sem tabela de preço" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Vendedor" }));
+      await fireEvent.press(screen.getByRole("checkbox", { name: "Vendedor Ana" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       await screen.findByRole("button", { name: "Filtro · 3" });
-      expect(last(requests).filters).toEqual({ hasPriceTable: false, sellerCode: 7, sort: "desc" });
+      expect(last(requests).filters).toEqual({ hasPriceTable: false, sellerCodes: [7], sort: "desc" });
 
       await fireEvent.press(screen.getByRole("button", { name: "Filtro · 3" }));
       await fireEvent.press(screen.getByRole("button", { name: "Limpar seleção" }));
@@ -158,7 +164,9 @@ describe("CustomersScreen", () => {
       await render(<CustomersScreen customers={repo()} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
       await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
-      await fireEvent.press(screen.getByRole("radio", { name: "Bia" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Vendedor" }));
+      await fireEvent.press(screen.getByRole("checkbox", { name: "Vendedor Bia" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       await screen.findByText("1 cliente");
       expect(screen.queryByRole("button", { name: /^Remover filtro/ })).toBeNull();
@@ -181,7 +189,8 @@ describe("CustomersScreen", () => {
       await render(<CustomersScreen customers={customers} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
       await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
-      await fireEvent.press(screen.getByRole("radio", { name: "Sem tabela de preço" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Tabela de preço" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Tabela de preço: Sem tabela de preço" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       expect(await screen.findByText("Nenhum cliente com estes filtros.")).toBeTruthy();
     });
@@ -191,7 +200,8 @@ describe("CustomersScreen", () => {
       await render(<CustomersScreen customers={customers} onUnauthenticated={noop} />);
       await screen.findByText("Açúcar");
       await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
-      await fireEvent.press(screen.getByRole("radio", { name: "Sem tabela de preço" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Tabela de preço" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Tabela de preço: Sem tabela de preço" }));
       await fireEvent.press(screen.getByRole("button", { name: "Aplicar filtros" }));
       await fireEvent.changeText(screen.getByPlaceholderText(/Buscar/), "zzz");
       expect(await screen.findByText("Nenhum cliente encontrado para “zzz” com estes filtros.")).toBeTruthy();

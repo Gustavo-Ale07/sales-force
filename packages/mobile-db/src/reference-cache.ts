@@ -27,6 +27,8 @@ export interface CustomerLike {
  */
 export interface CustomerCacheFilters {
   readonly sellerCode?: number;
+  /** Several sellers: any of them (takes precedence over `sellerCode` when not empty). */
+  readonly sellerCodes?: readonly number[];
   readonly hasPriceTable?: boolean;
 }
 
@@ -195,7 +197,10 @@ function searchClause(search: string): { where: string; params: (string | number
 
 function customerClause(search: string, filters: CustomerCacheFilters | undefined): { where: string; params: (string | number)[] } {
   const { conditions, params } = searchConditions(search);
-  if (filters?.sellerCode !== undefined) {
+  if (filters?.sellerCodes !== undefined && filters.sellerCodes.length > 0) {
+    conditions.push(`json_extract(data, '$.sellerCode') IN (${filters.sellerCodes.map(() => "?").join(", ")})`);
+    params.push(...filters.sellerCodes);
+  } else if (filters?.sellerCode !== undefined) {
     conditions.push("json_extract(data, '$.sellerCode') = ?");
     params.push(filters.sellerCode);
   }
@@ -377,6 +382,57 @@ export async function customerPriceTableOf(tx: SqlExecutor, customerCode: number
   return row.table_code === null || row.table_code === undefined ? null : Number(row.table_code);
 }
 
+/* ---------- price version exceptions (PRICEVER-1) ---------- */
+
+/** One customer pinned to an older version of its table until `validUntilAt` (the end of that day, Brasilia). */
+export interface PriceExceptionRecord {
+  readonly customerCode: number;
+  readonly tableCode: number;
+  readonly versionId: number;
+  readonly validUntilAt: string;
+}
+
+/** Rows of a version live in `cache_table_price` under the NEGATIVE of its id: real table codes are positive, so the two never meet. */
+export const versionRowsKey = (versionId: number): number => -Math.abs(versionId);
+
+/**
+ * Replaces the exceptions and the version prices (each version fully). `serverTime` is remembered as the lowest "now" the device
+ * trusts, so a clock set back cannot revive an expired choice. Never edited locally.
+ */
+export async function replacePriceExceptions(
+  tx: SqlExecutor,
+  exceptions: readonly PriceExceptionRecord[],
+  versions: readonly PriceTableSnapshot[],
+  serverTime: string,
+  now: string,
+): Promise<void> {
+  for (const code of await cachedPriceTableCodes(tx)) if (code < 0) await tx.execute("DELETE FROM cache_table_price WHERE table_code = ?", [code]);
+  for (const version of versions) {
+    await insertBatches(tx, version.prices, "table_code, product_code, price_json", "(?, ?, ?)", (row) => [version.tableCode, row.productCode, JSON.stringify(row.listPrice)], "cache_table_price");
+  }
+  await setMeta(tx, META_KEYS.priceExceptions, JSON.stringify({ items: exceptions, serverTime }), now);
+}
+
+/**
+ * The exception that applies to this customer right now, or `null` (table prices): none stored or expired. "Now" is never earlier than the last server time heard. The server revalidates on submit and decides (P-08/P-09).
+ */
+export async function activePriceException(tx: SqlExecutor, customerCode: number, nowIso: string): Promise<PriceExceptionRecord | null> {
+  const raw = await getMeta(tx, META_KEYS.priceExceptions);
+  if (raw === null) return null;
+  let parsed: { items?: PriceExceptionRecord[]; serverTime?: string };
+  try {
+    parsed = JSON.parse(raw) as typeof parsed;
+  } catch {
+    return null;
+  }
+  const hit = parsed.items?.find((item) => item.customerCode === customerCode);
+  if (hit === undefined) return null;
+  const now = Math.max(Date.parse(nowIso), Date.parse(parsed.serverTime ?? "") || 0);
+  if (!(now < Date.parse(hit.validUntilAt))) return null;
+  // Exceptions and their version prices are saved together in one transaction, so a listed exception always has its prices (maybe none: "Sem preço").
+  return hit;
+}
+
 /** Price tables whose prices are on this device (ascending). */
 export async function cachedPriceTableCodes(tx: SqlExecutor): Promise<number[]> {
   const rows = await tx.query<SqlRow>("SELECT DISTINCT table_code FROM cache_table_price ORDER BY table_code");
@@ -523,6 +579,8 @@ export const META_KEYS = {
   priceTableNames: "cache.prices_origin.table_names",
   /** JSON `SellerDiscountLimits` of the signed-in seller (own rules only), refreshed with every pull. */
   sellerDiscountLimits: "cache.seller_discount_limits",
+  /** JSON `{items: PriceExceptionRecord[], serverTime}` (PRICEVER-1), refreshed with every pull. */
+  priceExceptions: "cache.price_exceptions",
   productGroupsHierarchical: "cache.product_groups.hierarchical",
   productGroupsHasUngrouped: "cache.product_groups.has_ungrouped",
   cacheOwner: "cache.owner_account_id",

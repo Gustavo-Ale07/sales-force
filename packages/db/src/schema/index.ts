@@ -10,3 +10,4 @@ export * from './cnpj-cache.js';
 export * from './tasks.js';
 export * from './notifications.js';
 export * from './force-config.js';
+export * from './price-version.js';

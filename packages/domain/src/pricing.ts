@@ -9,6 +9,7 @@ import type {
   ResolvedPrice,
 } from './entities.js';
 import { isZeroDecimal, normalizeDecimalString } from './money.js';
+import { isPriceVersionChoiceActive, type PriceVersionChoice } from './price-version.js';
 
 /** Which price table applies to a customer. */
 export type ResolvedPriceTable =
@@ -105,8 +106,38 @@ export function findEffectiveVersion(
   return best;
 }
 
+export type PriceVersionSource = 'chosen' | 'current';
+
+export interface ResolvedPriceVersion {
+  readonly version: PriceTableVersion | null;
+  readonly source: PriceVersionSource;
+}
+
+export interface ResolvePriceVersionInput {
+  readonly tableCode: number;
+  readonly versions: readonly PriceTableVersion[];
+  readonly choice: PriceVersionChoice | null | undefined;
+  readonly at: IsoTimestamp;
+}
+
+/**
+ * PRICEVER-1: effective version for a customer. The chosen one while it is valid (end of `validUntil` in Brasilia) and belongs
+ * to the table; otherwise the current one (`findEffectiveVersion`). No choice = current. A vanished or foreign chosen version also
+ * falls back to the current one; nothing is guessed.
+ */
+export function resolvePriceVersion(input: ResolvePriceVersionInput): ResolvedPriceVersion {
+  const { tableCode, versions, choice, at } = input;
+  if (choice !== null && choice !== undefined && isPriceVersionChoiceActive(choice.validUntil, at)) {
+    const chosen = versions.find((v) => v.versionId === choice.versionId && v.tableCode === tableCode);
+    if (chosen !== undefined) return { version: chosen, source: 'chosen' };
+  }
+  return { version: findEffectiveVersion(tableCode, versions, at), source: 'current' };
+}
+
 export interface ResolveListPriceInput {
   readonly productCode: number;
+  /** PRICEVER-1: the customer's chosen version, when any; ignored once expired. */
+  readonly choice?: PriceVersionChoice | null;
   readonly table: ResolvedPriceTable;
   readonly versions: readonly PriceTableVersion[];
   /** Lookup of the mirrored price row; `undefined` = no row (=> price state `none`). */
@@ -125,7 +156,7 @@ export function resolveListPrice(input: ResolveListPriceInput): ResolvedPrice {
     return { state: 'none', reason: 'no_resolved_table', tableCode: null, versionId: null };
   }
   const tableCode = input.table.code;
-  const version = findEffectiveVersion(tableCode, input.versions, input.at);
+  const { version } = resolvePriceVersion({ tableCode, versions: input.versions, choice: input.choice, at: input.at });
   if (!version) {
     return { state: 'none', reason: 'no_effective_version', tableCode, versionId: null };
   }

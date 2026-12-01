@@ -20,6 +20,7 @@ import { ImportFileError, type ImportFilePort } from "../offline/import-file-exp
 import { colors, spacing } from "../theme";
 import { Banner, FormButton, FormFrame, formStyles } from "./customer-form-parts";
 import { CustomerPicker } from "./customer-picker";
+import { SearchSelectField } from "./search-field";
 
 export interface ImportScreenProps {
   readonly kind: ImportKind;
@@ -162,43 +163,29 @@ export function ImportScreen({ kind, imports, files, customers, online, onUnauth
 }
 
 function PreviewView({ preview, busy, onRemap }: { preview: ImportPreview; busy: boolean; onRemap: (field: string, header: string) => void }) {
-  const [openField, setOpenField] = useState<string | null>(null);
   return (
     <View style={styles.block}>
       <View style={formStyles.group}>
         {preview.fields.map((field) => {
           const current = preview.mapping[field.id] ?? null;
-          const open = openField === field.id;
           return (
             <View key={field.id}>
-              <Pressable
-                style={styles.mapRow}
+              <SearchSelectField
+                emptyLabel={`Coluna de ${field.label}`}
+                searchLabel="Pesquisar coluna"
+                optionPrefix="Usar coluna"
+                options={[{ code: 0, label: "Não importar" }, ...preview.headers.map((header, index) => ({ code: index + 1, label: header }))]}
+                selectedCode={Math.max(0, preview.headers.indexOf(current ?? "") + 1)}
+                onSelect={(code) => onRemap(field.id, code === 0 ? "" : (preview.headers[code - 1] ?? ""))}
+                plainUpTo={6}
                 disabled={busy}
-                onPress={() => setOpenField(open ? null : field.id)}
-                accessibilityRole="button"
-                accessibilityLabel={`Coluna de ${field.label}`}
-              >
-                <Text style={styles.mapLabel}>{field.required ? `${field.label} *` : field.label}</Text>
-                <Text style={[styles.mapValue, current === null && field.required && styles.mapMissing]}>{current ?? "Não importar"}</Text>
-              </Pressable>
-              {open && (
-                <View style={formStyles.chips}>
-                  {["", ...preview.headers].map((header) => (
-                    <Pressable
-                      key={header === "" ? "none" : header}
-                      style={[formStyles.chip, (current ?? "") === header && formStyles.chipOn]}
-                      onPress={() => {
-                        setOpenField(null);
-                        onRemap(field.id, header);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={header === "" ? "Não importar" : `Usar coluna ${header}`}
-                    >
-                      <Text style={[formStyles.chipText, (current ?? "") === header && formStyles.chipTextOn]}>{header === "" ? "Não importar" : header}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
+                trigger={(openSheet) => (
+                  <Pressable style={styles.mapRow} disabled={busy} onPress={openSheet} accessibilityRole="button" accessibilityLabel={`Coluna de ${field.label}`}>
+                    <Text style={styles.mapLabel}>{field.required ? `${field.label} *` : field.label}</Text>
+                    <Text style={[styles.mapValue, current === null && field.required && styles.mapMissing]}>{current ?? "Não importar"}</Text>
+                  </Pressable>
+                )}
+              />
             </View>
           );
         })}

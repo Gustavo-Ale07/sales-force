@@ -22,6 +22,7 @@ import {
   LIMITS,
   type EditForm,
 } from "../lib/customer-form";
+import { CustomerPriceVersionField, useCustomerPriceVersion } from "./customer-price-version-field";
 import { useUpdateCustomer } from "../lib/use-customer-write";
 
 const FORM_ID = "customer-edit-form";
@@ -47,6 +48,7 @@ function EditBody({ customerCode, currentPriceTableCode, onClose }: { customerCo
   const priceTables = useQuery(customerPriceTablesQueryOptions(api));
   const priceTableList = priceTables.data?.items ?? [];
   const save = useUpdateCustomer(customerCode);
+  const priceVersion = useCustomerPriceVersion(customerCode);
   const [form, setForm] = useState<EditForm>(() => emptyEditForm(currentPriceTableCode));
   const [showProblems, setShowProblems] = useState(false);
   const problems = editProblems(form);
@@ -57,13 +59,22 @@ function EditBody({ customerCode, currentPriceTableCode, onClose }: { customerCo
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setShowProblems(true);
-    if (hasEditProblems(problems) || save.isPending) return;
-    save.mutate(form, {
-      onSuccess: (saved) => {
-        toast({ title: "Cliente alterado", description: `Cliente ${saved.customerCode}`, tone: "success" });
-        onClose();
-      },
-    });
+    const priceVersionBlocks = priceVersion.changed && (priceVersion.missingDate || priceVersion.missingVersion);
+    const onlyPriceVersion = problems.empty !== null && priceVersion.changed;
+    if (priceVersionBlocks || save.isPending || priceVersion.pending) return;
+    if (onlyPriceVersion ? problems.phone || problems.email || problems.notes : hasEditProblems(problems)) return;
+    const saveCustomer = () =>
+      save.mutate(form, {
+        onSuccess: (saved) => {
+          toast({ title: "Cliente alterado", description: `Cliente ${saved.customerCode}`, tone: "success" });
+          onClose();
+        },
+      });
+    if (!priceVersion.changed) return saveCustomer();
+    priceVersion.save().then(
+      () => (onlyPriceVersion ? onClose() : saveCustomer()),
+      () => undefined,
+    );
   };
 
   const fieldError = (own: string | null, serverField: string) => failure?.fieldProblems[serverField] ?? (showProblems ? (own ?? undefined) : undefined);
@@ -78,8 +89,8 @@ function EditBody({ customerCode, currentPriceTableCode, onClose }: { customerCo
           <DialogClose asChild>
             <Button variant="secondary">Cancelar</Button>
           </DialogClose>
-          <Button type="submit" form={FORM_ID} variant="primary" loading={save.isPending} disabled={save.isPending}>
-            {save.isPending ? "Enviando..." : "Salvar"}
+          <Button type="submit" form={FORM_ID} variant="primary" loading={save.isPending || priceVersion.pending} disabled={save.isPending || priceVersion.pending}>
+            {save.isPending || priceVersion.pending ? "Enviando..." : "Salvar"}
           </Button>
         </>
       }
@@ -95,7 +106,8 @@ function EditBody({ customerCode, currentPriceTableCode, onClose }: { customerCo
             ) : null}
           </Alert>
         ) : null}
-        {showProblems && problems.empty ? <Alert tone="warning" title={problems.empty} /> : null}
+        {priceVersion.failure ? <Alert tone="danger" title={priceVersion.failure.title}>{priceVersion.failure.description}</Alert> : null}
+        {showProblems && problems.empty && !priceVersion.changed ? <Alert tone="warning" title={problems.empty} /> : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label="Telefone" error={fieldError(problems.phone, "phone")}>
@@ -119,6 +131,7 @@ function EditBody({ customerCode, currentPriceTableCode, onClose }: { customerCo
             ))}
           </Select>
         </FormField>
+        <CustomerPriceVersionField state={priceVersion} showProblems={showProblems} />
         <FormField label="Observações" error={fieldError(problems.notes, "notes")}>
           {(controlProps) => <Textarea {...controlProps} rows={3} value={form.notes} onChange={(event) => set({ notes: event.target.value })} />}
         </FormField>

@@ -159,7 +159,8 @@ describe("SalesScreen — search and filters", () => {
     await screen.findByText("Ana Mercearia");
     await showUnsent();
     await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
-    await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Situação" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Situação: Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByText("Bia Padaria")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Ana Mercearia")).toBeNull());
@@ -176,8 +177,9 @@ describe("SalesScreen — search and filters", () => {
     await fireEvent.press(await screen.findByRole("checkbox", { name: "Copo 200 ml, código 5" }));
     expect(screen.getByText("1 de 20 selecionados")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Concluir seleção de produtos" }));
-    await fireEvent.press(await screen.findByRole("radio", { name: "Hoje" }));
-    expect(await screen.findByRole("radio", { name: "Última atualização" })).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: "Período (data de criação neste aparelho)" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Período (data de criação neste aparelho): Hoje" }));
+    expect(await screen.findByRole("button", { name: "Período por" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByRole("button", { name: /Filtro · [0-9]/ })).toBeTruthy();
   });
@@ -187,7 +189,8 @@ describe("SalesScreen — search and filters", () => {
     await screen.findByText("Ana Mercearia");
     await showUnsent();
     await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
-    await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Situação" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Situação: Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     await fireEvent.changeText(screen.getByLabelText("Buscar venda"), "ana");
     expect(await screen.findByText("Nenhuma venda encontrada para “ana”.")).toBeTruthy();
@@ -198,7 +201,8 @@ describe("SalesScreen — search and filters", () => {
     await screen.findByText("Bia Padaria");
     await showUnsent();
     await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
-    await fireEvent.press(await screen.findByRole("radio", { name: "Erro" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Situação" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Situação: Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     await fireEvent.press(await screen.findByRole("tab", { name: /Enviados/ }));
     expect(await screen.findByText("Eva Empório")).toBeTruthy();

@@ -628,6 +628,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                     }
                   : {})}
                 connectivity={connectivityState}
+                canChoosePriceVersion={session.account.role === "manager" || session.account.role === "admin"}
                 onClose={() => setCustomerForm(null)}
               />
             )}

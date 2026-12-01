@@ -11,7 +11,7 @@ export interface FilterSheetSection {
   key: string;
   label: string;
   /**
-   * `multiple`: one or more (checkbox list); `single`: at most one (toggle chips); `toggle`: one yes/no option, no heading;
+   * `multiple`: one or more (checkbox list); `single`: at most one (select; searchable above 6 options); `toggle`: one yes/no option, no heading;
    * `search`: one or more from a searchable list (long lists such as Grupo / Subgrupo).
    */
   mode?: "multiple" | "single" | "toggle" | "search";
@@ -36,6 +36,9 @@ export interface FilterSheetProps {
   className?: string;
   buttonClassName?: string;
 }
+
+/** Up to this many options a list is a plain select / checkbox list; above it, a searchable multi-select. Never chips. */
+const SIMPLE_MAX = 6;
 
 const resolveOptions = (section: FilterSheetSection, draft: FilterSheetValues): readonly FilterSheetOption[] =>
   typeof section.options === "function" ? section.options(draft) : section.options;
@@ -162,7 +165,7 @@ export function FilterSheet({ sections, value, onApply, count, variant = "button
                 <h3 id={headingId} className="m-0 text-sm font-semibold text-fg">
                   {section.label}
                 </h3>
-                {mode === "search" ? (
+                {mode === "search" || (mode === "single" && options.length > SIMPLE_MAX) || (mode === "multiple" && options.length > SIMPLE_MAX) ? (
                   <SearchSelect
                     multiple
                     aria-label={section.label}
@@ -170,29 +173,23 @@ export function FilterSheet({ sections, value, onApply, count, variant = "button
                     value={null}
                     onValueChange={() => undefined}
                     values={selected}
-                    onValuesChange={(next) => change(section, next)}
+                    // A "single" dimension keeps one value (the API takes one): ticking another replaces it.
+                    onValuesChange={(next) =>
+                      change(section, mode === "single" ? next.filter((entry) => !selected.includes(entry)).slice(-1) : next)
+                    }
                     placeholder="Todos"
                     searchLabel={`Pesquisar ${section.label.toLowerCase()}`}
                   />
                 ) : mode === "single" ? (
-                  <div className="flex flex-wrap gap-2">
-                    {options.map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        aria-pressed={selected.includes(option.value)}
-                        onClick={() => toggle(section, option.value)}
-                        className={cn(
-                          "min-h-9 rounded-full border px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          selected.includes(option.value)
-                            ? "border-accent bg-accent text-on-accent"
-                            : "border-line-strong bg-surface text-fg hover:bg-surface-3",
-                        )}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
+                  <SearchSelect
+                    searchable={false}
+                    aria-label={section.label}
+                    options={options}
+                    value={selected[0] ?? null}
+                    onValueChange={(next) => change(section, [next])}
+                    placeholder="Todos"
+                    searchLabel={section.label}
+                  />
                 ) : (
                   <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
                     {options.map((option) => (

@@ -10,7 +10,7 @@ import {
   type OutboxStep,
 } from '@salesforce/db';
 import { erpIpiRate, erpListPrice, erpPriceTableVersion, erpProduct } from '@salesforce/db';
-import { erpSubmissionBlock, findEffectiveVersion, ipiRefOf, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
+import { erpSubmissionBlock, findEffectiveVersion, ipiRefOf, isPriceVersionChoiceActive, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
 import {
   AmbiguousOriginError,
   isBudgetExhaustedError,
@@ -28,6 +28,7 @@ import { AUDIT_ACTIONS, type AuditDetail, type AuditService } from '../iam/audit
 import type { Logger } from '../observability/logger.js';
 import { maskStoredError } from '../observability/mask-error-message.js';
 import { freightTypeOf } from '../orders/order.mapper.js';
+import { findPriceChoice } from '../price-version/customer-price-version.repository.js';
 import { OrderEditDelivery } from './order-edit-delivery.js';
 import { uuidv7 } from '../platform/ids.js';
 import type { Clock } from '../platform/tokens.js';
@@ -41,6 +42,7 @@ import {
 } from './order-delivery.policy.js';
 import {
   FrozenHeaderSchema,
+  applyPriceOverride,
   buildOrderRequest,
   dryRunRecord,
   erpPricedLines,
@@ -313,10 +315,20 @@ export class OrderDeliveryService {
       await this.finishRejected(row, loaded?.order ?? null, 'inconsistent_order', 'order_not_deliverable', 'The order is not in a deliverable state.', false);
       return;
     }
-    const { order, items } = loaded;
+    const { order } = loaded;
+    // PRICEVER-1: a customer with a chosen, still valid price table version gets that version's price on every line, sent explicitly.
+    const priceOverride = await this.loadPriceOverride(order.customerCode, loaded.items);
+    // Pricing mode: 'force' (first send) only follows the override when the stored price is already the chosen version's (otherwise it is a price change,
+    // never adopted silently); 'erp' (Editar/Transformar) sends the chosen version's price explicitly by the owner's order (2026-12-01, item 2c).
+    const applied = applyPriceOverride(loaded.items, priceOverride, pricingModeOf(row.payload));
+    const items = applied.ok ? applied.items : loaded.items;
     const block = erpSubmissionBlock(order, settings.target);
     if (block !== null) {
       await this.finishRejected(row, order, 'validation', block, 'The order is not eligible for the target ERP environment.', false);
+      return;
+    }
+    if (!applied.ok) {
+      await this.finishRejected(row, order, 'validation', 'price_divergence', divergenceMessage('price_divergence', applied.productCode, true), parseErpNumber(row.erpReference) !== null);
       return;
     }
 
@@ -331,7 +343,7 @@ export class OrderDeliveryService {
         return;
       }
       const delivery = toDelivery(order);
-      const built = buildOrderRequest(delivery, items, frozen.header, settings.originField);
+      const built = buildOrderRequest(delivery, items, frozen.header, settings.originField, priceOverride !== null);
       if (!built.ok) {
         await this.finishRejected(row, order, 'validation', built.code, built.message, erpNumber !== null);
         return;
@@ -406,7 +418,7 @@ export class OrderDeliveryService {
       }
       // Owner rule 2026-12-01: a recreation after Editar/Transformar is priced by Sankhya (row marked `pricing: 'erp'`).
       const pricing = pricingModeOf(row.payload);
-      const verdict = verifyWrittenOrder(items, written, await this.loadIpiRefs(items), pricing === 'erp' ? new Map() : await this.loadCurrentPrices(items), pricing);
+      const verdict = verifyWrittenOrder(items, written, await this.loadIpiRefs(items), priceOverride !== null ? priceOverride : pricing === 'erp' ? new Map() : await this.loadCurrentPrices(items), priceOverride !== null ? 'force' : pricing);
       if (verdict.ok && pricing === 'erp') await this.adoptErpPrices(order.id, items, written);
       if (!verdict.ok) {
         // D-7: the ERP stored something other than what was sent. The order exists there: keep its number.
@@ -597,6 +609,29 @@ export class OrderDeliveryService {
     }
     for (const product of products) refs.set(product.code, ipiRefOf(product.ipiCode, rates));
     return refs;
+  }
+
+  /**
+   * PRICEVER-1 (owner rule 2026-12-01): the price per product of the customer's chosen price table version, when the choice is still valid
+   * at this instant (end of the day, Brasilia) and the version belongs to the table the lines were priced from; `null` otherwise (the
+   * normal rules apply: an expired choice makes the stored price differ from today's one, which the reread reports as a price change).
+   * A line without price in that version cannot be sent: it is rejected as "Sem preco", never as zero.
+   */
+  private async loadPriceOverride(customerCode: number, items: readonly DeliveryItem[]): Promise<Map<number, string> | null> {
+    const choice = await findPriceChoice(this.database, customerCode);
+    if (choice === null || !isPriceVersionChoiceActive(choice.validUntil, this.deps.now().toISOString())) return null;
+    const [version] = await this.database
+      .select({ tableCode: erpPriceTableVersion.tableCode })
+      .from(erpPriceTableVersion)
+      .where(and(eq(erpPriceTableVersion.versionId, choice.priceTableVersionId), isNull(erpPriceTableVersion.deletedAt)));
+    if (version === undefined || !items.some((item) => item.priceTableCode === version.tableCode)) return null;
+    const rows = await this.database
+      .select({ productCode: erpListPrice.productCode, unitPrice: erpListPrice.unitPrice })
+      .from(erpListPrice)
+      .where(and(eq(erpListPrice.versionId, choice.priceTableVersionId), isNull(erpListPrice.deletedAt), inArray(erpListPrice.productCode, items.map((item) => item.productCode))));
+    const prices = new Map(rows.map((row) => [row.productCode, row.unitPrice] as const));
+    // A line without price in the chosen version stays without price: buildOrderRequest rejects it (no_price), never as zero.
+    return new Map(items.flatMap((item) => (item.priceTableCode === version.tableCode && prices.has(item.productCode) ? [[item.productCode, prices.get(item.productCode) as string] as const] : [])));
   }
 
   /** Today's table price per product, from the mirror (the effective version of the table each line was priced from); only priced rows. */

@@ -4,6 +4,70 @@
  */
 
 export interface paths {
+    "/customers/{code}/price-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price table version chosen for a customer and the versions available (PRICEVER-1)
+         * @description Manager and administrator only (403 for any other profile; a customer outside the scope is 404). Options are the versions of the customer table already in force, labelled by validity date, newest first. `selection: null` = "Vigente".
+         */
+        get: operations["getCustomerPriceVersion"];
+        /**
+         * Choose (or clear) the price table version of a customer until a date (PRICEVER-1, audited)
+         * @description Manager and administrator only. Force database only: nothing is written to the ERP. `versionId` and `validUntil` both set, or both null to go back to "Vigente". 400 when the version is not of the customer table, is not in force yet, or the date is in the past (Brasilia); 409 when `expectedVersion` is stale.
+         */
+        put: operations["updateCustomerPriceVersion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/price-exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Customers in scope with an active price version choice, for the offline app (PRICEVER-1)
+         * @description Only customers inside the caller scope with a choice that has not expired. The device fetches the prices of each version below and stops using them after `validUntilAt`; the server revalidates on submit.
+         */
+        get: operations["listPriceExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/price-exceptions/{versionId}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List prices of a version chosen for a customer in scope (PRICEVER-1)
+         * @description Only a version that an active choice of a customer inside the caller scope points to (else the same 404). Same products and rule as the table prices: mobility-visible, sellable and priced above zero in that version; list price only.
+         */
+        get: operations["getPriceExceptionPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/customers/{code}/share-links": {
         parameters: {
             query?: never;
@@ -2023,6 +2087,26 @@ export interface components {
             items: components["schemas"]["CustomerPriceTable"][];
             defaultCode: number | null;
         };
+        CustomerPriceVersion: {
+            customerCode: number;
+            tableCode: number | null;
+            tableName: string | null;
+            options: components["schemas"]["PriceVersionOption"][];
+            selection: components["schemas"]["CustomerPriceVersionSelection"] | null;
+            effectiveVersionId: number | null;
+            /** @enum {string} */
+            effectiveSource: "chosen" | "current";
+        };
+        CustomerPriceVersionSelection: {
+            versionId: number;
+            /** Format: date */
+            validUntil: string;
+            validUntilAt: components["schemas"]["IsoTimestamp"];
+            active: boolean;
+            version: number;
+            updatedAt: components["schemas"]["IsoTimestamp"];
+            updatedByName: string | null;
+        };
         /** @enum {string} */
         CustomerReasonCode: "document_already_registered" | "required_field" | "erp_refused" | "invalid_command" | "review_needed";
         /** @enum {string} */
@@ -2777,6 +2861,30 @@ export interface components {
             /** @enum {string} */
             source: "customer" | "fallback" | "catalog_reference" | "none";
         };
+        PriceException: {
+            customerCode: number;
+            tableCode: number;
+            versionId: number;
+            /** Format: date */
+            validUntil: string;
+            validUntilAt: components["schemas"]["IsoTimestamp"];
+        };
+        PriceExceptionPricesResponse: {
+            tableCode: number;
+            versionId: number;
+            effectiveFrom: components["schemas"]["IsoTimestamp"];
+            items: {
+                productCode: number;
+                unitPrice: components["schemas"]["DecimalString"];
+            }[];
+            page: number;
+            pageSize: number;
+            total: number;
+        };
+        PriceExceptionsResponse: {
+            items: components["schemas"]["PriceException"][];
+            serverTime: components["schemas"]["IsoTimestamp"];
+        };
         /** @enum {string} */
         PriceReviewDecision: "accept" | "refuse";
         PriceReviewLine: {
@@ -2801,6 +2909,14 @@ export interface components {
             page: number;
             pageSize: number;
             total: number;
+        };
+        PriceVersionOption: {
+            versionId: number;
+            effectiveFrom: components["schemas"]["IsoTimestamp"];
+            /** Format: date */
+            effectiveFromDate: string;
+            label: string;
+            current: boolean;
         };
         ProductDetail: {
             code: number;
@@ -3213,6 +3329,11 @@ export interface components {
         UnregisterPushDeviceRequest: {
             token: string;
         };
+        UpdateCustomerPriceVersionRequest: {
+            versionId: number | null;
+            validUntil: string | null;
+            expectedVersion: number | null;
+        };
         UpdateCustomerRequest: {
             /** Format: uuid */
             clientRequestId: string;
@@ -3267,6 +3388,234 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getCustomerPriceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versão de tabela do cliente */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPriceVersion"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateCustomerPriceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCustomerPriceVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Escolha gravada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPriceVersion"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflito de estado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPriceExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exceções de versão de preço */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceExceptionsResponse"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPriceExceptionPrices: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preços da versão */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceExceptionPricesResponse"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listCustomerShareLinks: {
         parameters: {
             query?: never;

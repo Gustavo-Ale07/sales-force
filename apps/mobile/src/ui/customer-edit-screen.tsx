@@ -16,6 +16,7 @@ import type { CustomerWritePort, UpdateCustomerResult } from "../data/customer-w
 import { newClientRequestId } from "../lib/uuid";
 import type { AddressPort } from "../offline/address-port";
 import { PriceTablePicker, type PriceTableChoice } from "./price-table-picker";
+import { CustomerPriceVersionBlock } from "./customer-price-version";
 import { Banner, FormButton, FormField, FormFrame, formStyles } from "./customer-form-parts";
 
 export interface CustomerEditScreenProps {
@@ -29,6 +30,8 @@ export interface CustomerEditScreenProps {
   /** Stores the edit in the local queue (sent by the next sync); used while offline. */
   readonly queueOffline?: (body: UpdateCustomerBody) => Promise<void>;
   readonly connectivity?: ConnectivityState;
+  /** Manager or administrator only (PRICEVER-1); a seller never sees nor calls it. */
+  readonly canChoosePriceVersion?: boolean;
   readonly onClose: () => void;
   /** Id source, injectable for tests. */
   readonly newId?: () => string;
@@ -38,7 +41,7 @@ export interface CustomerEditScreenProps {
  * Edit of phone, e-mail and notes (D-AP). Online only: the app has no local edit queue yet, so offline says so and sends nothing.
  * Only the filled fields are sent. The request id is kept after a lost answer and replaced once the answer is final or the form changes.
  */
-export function CustomerEditScreen({ customerName, code, writer, currentPriceTableCode = null, addresses, queueOffline, connectivity, onClose, newId = newClientRequestId }: CustomerEditScreenProps) {
+export function CustomerEditScreen({ customerName, code, writer, currentPriceTableCode = null, addresses, queueOffline, connectivity, canChoosePriceVersion = false, onClose, newId = newClientRequestId }: CustomerEditScreenProps) {
   const [form, setForm] = useState<EditForm>(() => emptyEditForm(currentPriceTableCode));
   const [priceTables, setPriceTables] = useState<readonly PriceTableChoice[]>([]);
   const [showProblems, setShowProblems] = useState(false);
@@ -143,6 +146,7 @@ export function CustomerEditScreen({ customerName, code, writer, currentPriceTab
           <PriceTablePicker tables={priceTables} selectedCode={form.priceTableCode} onSelect={(priceTableCode) => change({ priceTableCode })} error={failure?.fields.priceTableCode ?? null} />
         )}
         <FormField label="Observações" value={form.notes} onChangeText={(notes) => change({ notes })} error={fieldError(problems.notes, "notes")} multiline />
+        {canChoosePriceVersion && writer.priceVersion !== undefined && connectivity !== "offline" && <CustomerPriceVersionBlock code={code} port={writer.priceVersion} />}
       </ScrollView>
     </FormFrame>
   );

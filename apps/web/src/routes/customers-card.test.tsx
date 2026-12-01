@@ -81,16 +81,21 @@ describe("Clientes: cartão único", () => {
     expect(screen.queryByRole("combobox", { name: /Tabela de preço/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Filtro" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
-    expect(within(sheet).getByRole("button", { name: "A-Z" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(within(sheet).getByRole("button", { name: "Z-A" }));
+    // No chips: every selection in the sheet is a select field.
+    expect(within(sheet).queryByRole("button", { pressed: true })).not.toBeInTheDocument();
+    const order = within(sheet).getByRole("combobox", { name: "Ordenação" });
+    expect(order).toHaveTextContent("A-Z");
+    await user.click(order);
+    await user.click(await screen.findByRole("option", { name: "Z-A" }));
     await user.click(within(sheet).getByRole("checkbox", { name: "Sem tabela de preço" }));
     await user.click(within(sheet).getByRole("button", { name: "Limpar" }));
     expect(within(sheet).getByRole("checkbox", { name: "Sem tabela de preço" })).not.toBeChecked();
-    expect(within(sheet).getByRole("button", { name: "Z-A" })).toHaveAttribute("aria-pressed", "false");
-    await user.click(within(sheet).getByRole("button", { name: "Z-A" }));
+    expect(within(sheet).getByRole("combobox", { name: "Ordenação" })).not.toHaveTextContent("Z-A");
+    await user.click(within(sheet).getByRole("combobox", { name: "Ordenação" }));
+    await user.click(await screen.findByRole("option", { name: "Z-A" }));
     await user.click(within(sheet).getByRole("checkbox", { name: "Sem tabela de preço" }));
-    await user.click(within(sheet).getByRole("button", { name: "Vendedor Oito" }));
-    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
+    await user.click(within(sheet).getByRole("combobox", { name: "Vendedor" }));
+    await user.click(await screen.findByRole("option", { name: "Vendedor Oito" }));    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/customers").at(-1)?.search.get("hasPriceTable")).toBe("false"));
     const last = callsTo(calls, "GET", "/customers").at(-1)?.search;
     expect(last?.get("sort")).toBe("-name");

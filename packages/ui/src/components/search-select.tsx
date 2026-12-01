@@ -88,6 +88,7 @@ export function SearchSelect({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
+  const [pinned, setPinned] = useState<readonly string[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const last = open ? readLast(rememberKey) : null;
 
@@ -96,10 +97,15 @@ export function SearchSelect({
     const matching = options.filter(
       (option) => needle === "" || normalizeSearch(`${option.label} ${option.value} ${option.searchText ?? ""}`).includes(needle),
     );
+    if (multiple && pinned.length > 0) {
+      // Entries ticked when the panel opened head the list (frozen while open, so rows do not jump under the cursor).
+      const ticked = new Set(pinned);
+      return [...matching.filter((option) => ticked.has(option.value)), ...matching.filter((option) => !ticked.has(option.value))];
+    }
     const lastIndex = last === null ? -1 : matching.findIndex((option) => option.value === last);
     if (lastIndex <= 0) return matching;
     return [matching[lastIndex] as SearchSelectOption, ...matching.slice(0, lastIndex), ...matching.slice(lastIndex + 1)];
-  }, [options, query, last]);
+  }, [options, query, last, multiple, pinned]);
 
   const isSelected = (optionValue: string) => (multiple ? values.includes(optionValue) : optionValue === value);
   const selected = multiple ? null : (options.find((option) => option.value === value) ?? null);
@@ -180,6 +186,7 @@ export function SearchSelect({
         setOpen(next);
         if (next) {
           setQuery("");
+          setPinned(values);
           setScrollTop(0);
           // The list restarts at the top (remembered choice first); the selected one is marked, not scrolled to.
           setActive(0);

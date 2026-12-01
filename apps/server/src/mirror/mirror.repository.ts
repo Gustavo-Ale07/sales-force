@@ -357,6 +357,28 @@ export class MirrorRepository {
     return { codes, hasWithoutTable: rows.some((row) => row.code === null) };
   }
 
+  /** PRICEVER-1: the own price table of the given customers that are inside the scope (customers outside it are simply absent). */
+  async customerTablesInScope(scope: CustomerScope, codes: readonly number[]): Promise<Map<number, number | null>> {
+    const usable = [...new Set(codes.filter(fitsPgInt))];
+    if (usable.length === 0) return new Map();
+    const rows = await this.db
+      .select({ code: erpCustomer.code, priceTableCode: erpCustomer.priceTableCode })
+      .from(erpCustomer)
+      .where(and(...this.liveCustomer(), scopeCondition(scope), inArray(erpCustomer.code, usable)));
+    return new Map(rows.map((row) => [row.code, row.priceTableCode]));
+  }
+
+  /** PRICEVER-1: stored versions by id (superseded ones included). */
+  async priceTableVersionsByIds(versionIds: readonly number[]): Promise<PriceTableVersion[]> {
+    const usable = [...new Set(versionIds.filter(fitsPgInt))];
+    if (usable.length === 0) return [];
+    const rows = await this.db
+      .select({ versionId: erpPriceTableVersion.versionId, tableCode: erpPriceTableVersion.tableCode, effectiveFrom: erpPriceTableVersion.effectiveFrom })
+      .from(erpPriceTableVersion)
+      .where(and(inArray(erpPriceTableVersion.versionId, usable), isNull(erpPriceTableVersion.deletedAt)));
+    return rows.map((row) => ({ versionId: row.versionId, tableCode: row.tableCode, effectiveFrom: row.effectiveFrom.toISOString() }));
+  }
+
   /**
    * Open receivable titles of ONE customer (live rows, due date ascending) and when the latest of them was synced. No scope here:
    * the caller has already proved the customer visible (`findCustomer`). Read-only financial information (D-I).

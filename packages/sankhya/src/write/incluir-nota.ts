@@ -30,7 +30,7 @@ function formatDate(isoDate: string): string {
 
 /** D-AK: a note with at least one discounted line carries the table price on EVERY line (INFORMARPRECO "True"). */
 export function usesInformedPrice(request: OrderWriteRequest): boolean {
-  return request.items.some((item) => item.discountPercent !== null && Number(item.discountPercent) > 0);
+  return request.informedPrice === true || request.items.some((item) => item.discountPercent !== null && Number(item.discountPercent) > 0);
 }
 
 /**

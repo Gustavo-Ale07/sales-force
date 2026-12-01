@@ -247,6 +247,16 @@ export function customerRegistrationsQueryOptions(api: ApiClient) {
   });
 }
 
+/** PRICEVER-1: manager and administrator only; the caller must not enable it for any other profile. */
+export function customerPriceVersionQueryOptions(api: ApiClient, code: number, enabled: boolean) {
+  return queryOptions({
+    queryKey: ["customers", "price-version", code] as const,
+    queryFn: () => callApi(() => api.GET("/customers/{code}/price-version", { params: { path: { code } } })),
+    enabled,
+    staleTime: 0,
+  });
+}
+
 export function customerQueryOptions(api: ApiClient, code: number) {
   return queryOptions({
     queryKey: queryKeys.customer(code),

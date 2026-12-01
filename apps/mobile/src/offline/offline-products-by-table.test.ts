@@ -1,4 +1,4 @@
-import { cachedPriceTableCodes, customerPriceTableOf, isCacheReady, searchProducts, type OfflineEnv, type SqlDatabase } from "@salesforce/mobile-db";
+import { activePriceException, cachedPriceTableCodes, customerPriceTableOf, isCacheReady, searchProducts, type OfflineEnv, type SqlDatabase } from "@salesforce/mobile-db";
 import { PriceTableNotDownloadedError, describeDataError } from "../data/errors";
 import type { ProductRepository, Repositories } from "../data/ports";
 import { fakeOrders } from "../test-doubles";
@@ -9,6 +9,7 @@ jest.mock("@salesforce/mobile-db", () => ({
   isCacheReady: jest.fn(),
   searchProducts: jest.fn(),
   customerPriceTableOf: jest.fn(),
+  activePriceException: jest.fn(),
   cachedPriceTableCodes: jest.fn(),
   readSellerDiscountLimits: jest.fn(async () => null),
 }));
@@ -16,6 +17,7 @@ jest.mock("@salesforce/mobile-db", () => ({
 const ready = isCacheReady as jest.MockedFunction<typeof isCacheReady>;
 const search = searchProducts as jest.MockedFunction<typeof searchProducts>;
 const tableOf = customerPriceTableOf as jest.MockedFunction<typeof customerPriceTableOf>;
+const exceptionOf = activePriceException as jest.MockedFunction<typeof activePriceException>;
 const cachedTables = cachedPriceTableCodes as jest.MockedFunction<typeof cachedPriceTableCodes>;
 const env = { now: () => new Date("2026-11-13T12:00:00Z"), newId: () => "x" } as unknown as OfflineEnv;
 const page = { items: [], page: 1, pageSize: 20, total: 0 };
@@ -30,10 +32,18 @@ beforeEach(() => {
   ready.mockReset().mockResolvedValue(true);
   search.mockReset().mockResolvedValue(page as never);
   tableOf.mockReset();
+  exceptionOf.mockReset().mockResolvedValue(null);
   cachedTables.mockReset().mockResolvedValue([3, 9]);
 });
 
 describe("offline catalog per order customer's price table (owner 2026-11-13)", () => {
+  it("an active price version exception (PRICEVER-1) lists by the version's rows, not the table's", async () => {
+    tableOf.mockResolvedValue(9);
+    exceptionOf.mockResolvedValue({ customerCode: 42, tableCode: 9, versionId: 41, validUntilAt: "2026-12-10T02:59:59.999Z" });
+    await products().list({ ...request, customerCode: 42 });
+    expect(search).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ priceTableCode: -41 }));
+  });
+
   it("filters the local catalog by the customer's table, fully offline", async () => {
     tableOf.mockResolvedValue(9);
     await products().list({ ...request, customerCode: 42 });

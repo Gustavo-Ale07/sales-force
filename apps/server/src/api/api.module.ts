@@ -1,5 +1,6 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { PriceVersionModule } from '../price-version/price-version.module.js';
 import { ConfigurationModule } from '../configuration/configuration.module.js';
 import { CustomersModule } from '../customers/customers.module.js';
 import { DashboardModule } from '../dashboard/dashboard.module.js';
@@ -39,6 +40,7 @@ export class ApiModule {
         CustomersModule,
         SalesHistoryModule,
         CatalogModule,
+        PriceVersionModule,
         ForceConfigModule,
         SellerDiscountLimitsModule,
         OrdersModule,

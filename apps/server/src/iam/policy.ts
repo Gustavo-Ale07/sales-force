@@ -183,6 +183,11 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   registerPushDevice: { roles: ['seller', 'manager', 'admin'] },
   unregisterPushDevice: { roles: ['seller', 'manager', 'admin'] },
   // SHARE-1 "Enviar para o cliente": seller (own portfolio), manager and admin (team); the row scope (404 outside it) is the customer scope, never this table.
+  // PRICEVER-1: only manager and admin see/edit the customer price version; the seller app reads the exception prices of its scope.
+  getCustomerPriceVersion: { roles: ['admin', 'manager'] },
+  updateCustomerPriceVersion: { roles: ['admin', 'manager'] },
+  listPriceExceptions: { roles: EVERY_ROLE },
+  getPriceExceptionPrices: { roles: EVERY_ROLE },
   createCustomerShareLink: { roles: EVERY_ROLE },
   listCustomerShareLinks: { roles: EVERY_ROLE },
   revokeShareLink: { roles: EVERY_ROLE },

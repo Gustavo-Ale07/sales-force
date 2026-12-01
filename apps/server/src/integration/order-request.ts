@@ -103,11 +103,36 @@ export function resolveHeader(order: DeliveryOrder, config: InstallationConfigur
   };
 }
 
+export type PriceOverrideResult =
+  | { readonly ok: true; readonly items: readonly DeliveryItem[] }
+  | { readonly ok: false; readonly productCode: number };
+
+/**
+ * PRICEVER-1 (owner rule 2026-12-01): lines of a customer with a chosen, valid price version. A product absent from the version's price map
+ * becomes "Sem preco" (rejected later as no_price, never sent with another version's price). In 'force' mode a stored price that differs from
+ * the chosen version's is a price change (not adopted silently); in 'erp' mode (Editar/Transformar) the explicit chosen price is sent by order of the owner.
+ */
+export function applyPriceOverride(items: readonly DeliveryItem[], override: ReadonlyMap<number, string> | null, mode: PricingMode): PriceOverrideResult {
+  if (override === null) return { ok: true, items };
+  const result: DeliveryItem[] = [];
+  for (const item of items) {
+    const price = override.get(item.productCode);
+    if (price === undefined) {
+      result.push({ ...item, unitListPrice: null, priceState: 'none' });
+      continue;
+    }
+    if (mode === 'force' && item.unitListPrice !== null && !decimalEquals(item.unitListPrice, price)) return { ok: false, productCode: item.productCode };
+    result.push({ ...item, unitListPrice: price, priceState: 'priced' });
+  }
+  return { ok: true, items: result };
+}
+
 export function buildOrderRequest(
   order: DeliveryOrder,
   items: readonly DeliveryItem[],
   header: FrozenHeader,
   originField: string,
+  informedPrice = false,
 ): BuildResult<OrderWriteRequest> {
   if (order.negotiationTypeCode === null) return fail('missing_negotiation_type', 'The order has no negotiation type.');
   if (order.freightType === null) return fail('missing_freight_type', 'The order has no freight type.');
@@ -143,6 +168,7 @@ export function buildOrderRequest(
       orderDate: header.orderDate,
       notes: order.notes,
       items: lines,
+      ...(informedPrice ? { informedPrice: true } : {}),
     },
   };
 }

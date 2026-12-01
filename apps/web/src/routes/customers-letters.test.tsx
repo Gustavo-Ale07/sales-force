@@ -15,8 +15,9 @@ describe("Clientes: letra no Filtros", () => {
     expect(screen.queryByRole("navigation", { name: "Índice alfabético" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Filtro" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
-    expect(within(sheet).queryByRole("button", { name: "B" })).not.toBeInTheDocument();
-    await user.click(within(sheet).getByRole("button", { name: "C" }));
+    await user.click(within(sheet).getByRole("combobox", { name: "Letra" }));
+    expect(screen.queryByRole("option", { name: "B" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: "C" }));
     await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/customers").at(-1)?.search.get("initial")).toBe("C"));
     expect(router.state.location.search).toMatchObject({ initial: "C" });

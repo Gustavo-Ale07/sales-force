@@ -1,5 +1,5 @@
 import { getDraftItems, type ProductBlockReason } from "./local-orders";
-import { META_KEYS, cachedPriceTableCodes, customerPriceTableOf, getMeta } from "./reference-cache";
+import { META_KEYS, activePriceException, cachedPriceTableCodes, customerPriceTableOf, getMeta, versionRowsKey } from "./reference-cache";
 import type { SqlExecutor, SqlRow } from "./connection";
 
 /** A customer without a table is priced in the table set in the Force configuration (delivered with the device status); 5 until it is heard (owner 2026-11-13). */
@@ -20,9 +20,10 @@ export async function productBlockOf(db: SqlExecutor, draftLocalId: string, cust
   const count = Number((await db.query<SqlRow>("SELECT count(*) AS n FROM cache_product"))[0]?.n ?? 0);
   if (count === 0) return null;
   const items = await getDraftItems(db, draftLocalId);
+  const exception = await activePriceException(db, customerCode, new Date().toISOString());
   const table = (await customerPriceTableOf(db, customerCode)) ?? null;
-  const tableCode = table ?? (await defaultPriceTableOf(db));
-  const tableOnDevice = (await cachedPriceTableCodes(db)).includes(tableCode);
+  const tableCode = exception !== null ? versionRowsKey(exception.versionId) : (table ?? (await defaultPriceTableOf(db)));
+  const tableOnDevice = exception !== null || (await cachedPriceTableCodes(db)).includes(tableCode);
   let withoutPrice = false;
   for (const item of items) {
     const known = (await db.query<SqlRow>("SELECT json_extract(data, '$.listPrice.state') AS state FROM cache_product WHERE code = ?", [item.productCode]))[0];

@@ -170,6 +170,11 @@ export function updateCustomer(api: ApiClient, code: number, body: ApiSchema<"Up
   return callApi(() => api.PATCH("/customers/{code}", { params: { path: { code } }, body }));
 }
 
+/** PRICEVER-1: both null = back to "Vigente"; `expectedVersion` is the stored choice's version, or null. */
+export function updateCustomerPriceVersion(api: ApiClient, code: number, body: ApiSchema<"UpdateCustomerPriceVersionRequest">) {
+  return callApi(() => api.PUT("/customers/{code}/price-version", { params: { path: { code } }, body }));
+}
+
 export function createCustomer(api: ApiClient, body: ApiSchema<"CreateCustomerRequest">) {
   return callApi(() => api.POST("/customers", { body }));
 }

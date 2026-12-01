@@ -13,12 +13,16 @@ describe("Vendas: abas Não enviados / Enviados", () => {
     expect(screen.queryByRole("radio", { name: "Enviados" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Filtro" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
-    expect(within(sheet).getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(sheet).queryByRole("button", { name: "Salvo" })).not.toBeInTheDocument();
-    await user.click(within(sheet).getByRole("button", { name: "Não enviados" }));
-    expect(within(sheet).getByRole("button", { name: "Salvo" })).toBeInTheDocument();
-    await user.click(within(sheet).getByRole("button", { name: "Enviados" }));
-    expect(within(sheet).queryByRole("button", { name: "Salvo" })).not.toBeInTheDocument();
+    const pick = async (field: string, option: string) => {
+      await user.click(within(sheet).getByRole("combobox", { name: field }));
+      await user.click(await screen.findByRole("option", { name: option }));
+    };
+    expect(within(sheet).getByRole("combobox", { name: "Pedidos" })).toHaveTextContent("Todos");
+    expect(within(sheet).queryByRole("combobox", { name: "Situação" })).not.toBeInTheDocument();
+    await pick("Pedidos", "Não enviados");
+    await pick("Situação", "Salvo");
+    await pick("Pedidos", "Enviados");
+    expect(within(sheet).getByRole("combobox", { name: "Situação" })).not.toHaveTextContent("Salvo");
     await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("group")).toBe("sent"));
     expect(router.state.location.search).toMatchObject({ group: "sent" });

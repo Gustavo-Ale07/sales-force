@@ -16,6 +16,8 @@ import {
   listProductGroupTree,
   pricesOriginOf,
   customerPriceTableOf,
+  activePriceException,
+  versionRowsKey,
   cachedPriceTableCodes,
   searchProducts,
   setMeta,
@@ -56,7 +58,7 @@ export function createOfflineFirstRepositories(deps: {
         // Customers created on this device and not yet mirrored come first on page 1, at once, without waiting for a
         // sync. They have no seller or price table, so a seller / price-table filter excludes them.
         const filters = request.filters;
-        const wantsPending = (request.startAt ?? 0) === 0 && filters?.sellerCode === undefined && filters?.hasPriceTable === undefined;
+        const wantsPending = (request.startAt ?? 0) === 0 && (filters?.sellerCodes?.length ?? 0) === 0 && filters?.hasPriceTable === undefined;
         if (!wantsPending) return { items: page.items, page: page.page, pageSize: page.pageSize, total };
         const pending = (await listPendingCustomers(db, ownerAccountId, await readExpectedDataset(db), request.search)).map(toPendingListItem);
         const items = request.page <= 1 ? [...pending, ...page.items] : page.items;
@@ -92,8 +94,11 @@ export function createOfflineFirstRepositories(deps: {
         // The order customer's table. A customer without a table uses the base catalog; a customer WITH a table whose prices are not
         // on this device blocks product selection (never a fallback to the base catalog).
         const table = customerCode === undefined ? null : ((await customerPriceTableOf(db, customerCode)) ?? null);
-        if (table !== null && !(await cachedPriceTableCodes(db)).includes(table)) throw new PriceTableNotDownloadedError();
-        const page = await searchProducts<ProductListItem>(db, table !== null ? { ...local, priceTableCode: table } : local);
+        // PRICEVER-1: a customer pinned to an older version is priced by it until it lapses (then the table prices again).
+        const exception = customerCode === undefined ? null : await activePriceException(db, customerCode, isoNow(env));
+        if (exception === null && table !== null && !(await cachedPriceTableCodes(db)).includes(table)) throw new PriceTableNotDownloadedError();
+        const rowsKey = exception === null ? table : versionRowsKey(exception.versionId);
+        const page = await searchProducts<ProductListItem>(db, rowsKey !== null ? { ...local, priceTableCode: rowsKey } : local);
         const withLimit = await sellerLimitApplier(db);
         return { items: page.items.map(withLimit), page: page.page, pageSize: page.pageSize, total: page.total };
       },

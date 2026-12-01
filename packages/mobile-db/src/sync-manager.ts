@@ -16,7 +16,7 @@ import {
   settleConfirmedCustomers,
   type CustomerRegistrationTransport,
 } from "./pending-customers";
-import { META_KEYS, cachedPriceTableCodes, clearProductGroups, countPriceRows, deleteMeta, getMeta, replaceCustomers, replacePriceTableNames, replacePriceTables, replaceProductGroups, replaceProducts, setMeta, type CustomerLike, type PriceOrigin, type PriceTableSnapshot, type ProductGroupsFetch, type ProductLike, type SellerDiscountLimits } from "./reference-cache";
+import { META_KEYS, cachedPriceTableCodes, clearProductGroups, countPriceRows, deleteMeta, getMeta, replaceCustomers, replacePriceExceptions, replacePriceTableNames, replacePriceTables, replaceProductGroups, replaceProducts, setMeta, type CustomerLike, type PriceExceptionRecord, type PriceOrigin, type PriceTableSnapshot, type ProductGroupsFetch, type ProductLike, type SellerDiscountLimits } from "./reference-cache";
 
 /**
  * Where the reference data comes from. The server stays authoritative and delivers only what the actor's scope
@@ -56,6 +56,11 @@ export interface ReferenceSource extends OrderStatusSource, ServerOrdersSource {
   /** Price tables a customer may be given and the installation default (`GET /customer-price-tables`): `{items, defaultCode}`. Best-effort: a failure keeps the previous list. */
   fetchCustomerPriceTables?(): Promise<unknown>;
   /**
+   * Customers of the scope pinned to a price table version (PRICEVER-1) and the prices of those versions, as snapshots whose
+   * `tableCode` is `versionRowsKey(versionId)`. Optional and best-effort: a failure keeps the previous exceptions.
+   */
+  fetchPriceExceptions?(): Promise<PriceExceptionsFetch>;
+  /**
    * On-demand refresh (POST /sync/refresh, then follow it until done). The manager calls it BEFORE any download and downloads only
    * after it returns. Optional so a source without it just downloads. Throws `TransportError` when the server cannot be reached.
    */
@@ -86,6 +91,12 @@ export interface SyncStepEvent {
   readonly count?: number | null;
   readonly total?: number | null;
   readonly note?: string;
+}
+
+export interface PriceExceptionsFetch {
+  readonly items: readonly PriceExceptionRecord[];
+  readonly versions: readonly PriceTableSnapshot[];
+  readonly serverTime: string;
 }
 
 export interface PriceTablesFetch {
@@ -244,6 +255,15 @@ export async function pullReferenceData(
   } catch {
     customerPriceTables = null;
   }
+  let priceExceptions: PriceExceptionsFetch | null = null;
+  if (source.fetchPriceExceptions !== undefined) {
+    try {
+      priceExceptions = await source.fetchPriceExceptions();
+    } catch (error) {
+      if (error instanceof TransportError && error.kind === "auth") throw error;
+      priceExceptions = null;
+    }
+  }
   onStep({ id: "save", state: "running", count: null });
   const now = isoNow(env);
   await db.transaction(async (tx) => {
@@ -259,8 +279,13 @@ export async function pullReferenceData(
     if (discountLimits !== null) await setMeta(tx, META_KEYS.sellerDiscountLimits, JSON.stringify(discountLimits), now);
     else if (!sameOwnerAndDataset) await deleteMeta(tx, META_KEYS.sellerDiscountLimits);
     // Tables whose read FAILED keep their previous prices (same account and dataset only); the rest not read are dropped.
-    const keepTables = sameOwnerAndDataset ? (await cachedPriceTableCodes(tx)).filter((code) => failedTables.includes(code) && !priceTables.some((t) => t.tableCode === code)) : [];
+    // Version prices (negative keys, PRICEVER-1) stay when the exceptions could not be read this time (same account and dataset only).
+    const keepTables = sameOwnerAndDataset
+      ? (await cachedPriceTableCodes(tx)).filter((code) => (code < 0 && priceExceptions === null) || (failedTables.includes(code) && !priceTables.some((t) => t.tableCode === code)))
+      : [];
     await replacePriceTables(tx, priceTables.filter((t) => used.has(t.tableCode)), { keepTables });
+    if (priceExceptions !== null) await replacePriceExceptions(tx, priceExceptions.items, priceExceptions.versions, priceExceptions.serverTime, now);
+    else if (!sameOwnerAndDataset) await deleteMeta(tx, META_KEYS.priceExceptions);
     await replacePriceTableNames(tx, priceTables.filter((t) => used.has(t.tableCode)), now);
     if (pricesOrigin !== null) await setMeta(tx, META_KEYS.pricesOriginReference, JSON.stringify(pricesOrigin), now);
     else if (!sameDataset(previousDataset, before)) await deleteMeta(tx, META_KEYS.pricesOriginReference);

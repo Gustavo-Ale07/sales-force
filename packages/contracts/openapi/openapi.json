@@ -69,6 +69,306 @@
     }
   ],
   "paths": {
+    "/customers/{code}/price-version": {
+      "get": {
+        "operationId": "getCustomerPriceVersion",
+        "tags": [
+          "customers"
+        ],
+        "summary": "Price table version chosen for a customer and the versions available (PRICEVER-1)",
+        "description": "Manager and administrator only (403 for any other profile; a customer outside the scope is 404). Options are the versions of the customer table already in force, labelled by validity date, newest first. `selection: null` = \"Vigente\".",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versão de tabela do cliente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerPriceVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateCustomerPriceVersion",
+        "tags": [
+          "customers"
+        ],
+        "summary": "Choose (or clear) the price table version of a customer until a date (PRICEVER-1, audited)",
+        "description": "Manager and administrator only. Force database only: nothing is written to the ERP. `versionId` and `validUntil` both set, or both null to go back to \"Vigente\". 400 when the version is not of the customer table, is not in force yet, or the date is in the past (Brasilia); 409 when `expectedVersion` is stale.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomerPriceVersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Escolha gravada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerPriceVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de estado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/price-exceptions": {
+      "get": {
+        "operationId": "listPriceExceptions",
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Customers in scope with an active price version choice, for the offline app (PRICEVER-1)",
+        "description": "Only customers inside the caller scope with a choice that has not expired. The device fetches the prices of each version below and stops using them after `validUntilAt`; the server revalidates on submit.",
+        "responses": {
+          "200": {
+            "description": "Exceções de versão de preço",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceExceptionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/price-exceptions/{versionId}/prices": {
+      "get": {
+        "operationId": "getPriceExceptionPrices",
+        "tags": [
+          "catalog"
+        ],
+        "summary": "List prices of a version chosen for a customer in scope (PRICEVER-1)",
+        "description": "Only a version that an active choice of a customer inside the caller scope points to (else the same 404). Same products and rule as the table prices: mobility-visible, sellable and priced above zero in that version; list price only.",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preços da versão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceExceptionPricesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/customers/{code}/share-links": {
       "post": {
         "operationId": "createCustomerShareLink",
@@ -9484,6 +9784,117 @@
         ],
         "additionalProperties": false
       },
+      "CustomerPriceVersion": {
+        "type": "object",
+        "properties": {
+          "customerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tableCode": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tableName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceVersionOption"
+            }
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerPriceVersionSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effectiveVersionId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effectiveSource": {
+            "type": "string",
+            "enum": [
+              "chosen",
+              "current"
+            ]
+          }
+        },
+        "required": [
+          "customerCode",
+          "tableCode",
+          "tableName",
+          "options",
+          "selection",
+          "effectiveVersionId",
+          "effectiveSource"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerPriceVersionSelection": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "integer"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "validUntilAt": {
+            "$ref": "#/components/schemas/IsoTimestamp"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/IsoTimestamp"
+          },
+          "updatedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "versionId",
+          "validUntil",
+          "validUntilAt",
+          "active",
+          "version",
+          "updatedAt",
+          "updatedByName"
+        ],
+        "additionalProperties": false
+      },
       "CustomerReasonCode": {
         "type": "string",
         "enum": [
@@ -13461,6 +13872,114 @@
         ],
         "additionalProperties": false
       },
+      "PriceException": {
+        "type": "object",
+        "properties": {
+          "customerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tableCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "versionId": {
+            "type": "integer"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "validUntilAt": {
+            "$ref": "#/components/schemas/IsoTimestamp"
+          }
+        },
+        "required": [
+          "customerCode",
+          "tableCode",
+          "versionId",
+          "validUntil",
+          "validUntilAt"
+        ],
+        "additionalProperties": false
+      },
+      "PriceExceptionPricesResponse": {
+        "type": "object",
+        "properties": {
+          "tableCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "versionId": {
+            "type": "integer"
+          },
+          "effectiveFrom": {
+            "$ref": "#/components/schemas/IsoTimestamp"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productCode": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unitPrice": {
+                  "$ref": "#/components/schemas/DecimalString"
+                }
+              },
+              "required": [
+                "productCode",
+                "unitPrice"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "tableCode",
+          "versionId",
+          "effectiveFrom",
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "PriceExceptionsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceException"
+            }
+          },
+          "serverTime": {
+            "$ref": "#/components/schemas/IsoTimestamp"
+          }
+        },
+        "required": [
+          "items",
+          "serverTime"
+        ],
+        "additionalProperties": false
+      },
       "PriceReviewDecision": {
         "type": "string",
         "enum": [
@@ -13585,6 +14104,36 @@
           "page",
           "pageSize",
           "total"
+        ],
+        "additionalProperties": false
+      },
+      "PriceVersionOption": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "integer"
+          },
+          "effectiveFrom": {
+            "$ref": "#/components/schemas/IsoTimestamp"
+          },
+          "effectiveFromDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "versionId",
+          "effectiveFrom",
+          "effectiveFromDate",
+          "label",
+          "current"
         ],
         "additionalProperties": false
       },
@@ -15789,6 +16338,50 @@
         },
         "required": [
           "token"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateCustomerPriceVersionRequest": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "versionId",
+          "validUntil",
+          "expectedVersion"
         ],
         "additionalProperties": false
       },

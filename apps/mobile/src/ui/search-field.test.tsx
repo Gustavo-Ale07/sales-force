@@ -91,4 +91,32 @@ describe("SearchSelectField", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Escolher transportadora" }));
     expect(rows().length).toBeLessThan(60);
   });
+
+  describe("multiple selection", () => {
+    const sellers = Array.from({ length: 3000 }, (_, i) => ({ code: i + 1, label: i === 2500 ? "Zélia Vendas" : `Vendedor ${i + 1}` }));
+    const multiField = (selectedCodes: number[], onChange = jest.fn()) =>
+      render(<SearchSelectField emptyLabel="Vendedor" options={sellers} selectedCode={null} onSelect={jest.fn()} searchLabel="Pesquisar vendedor" optionPrefix="Vendedor" plainUpTo={6} multi={{ selectedCodes, onChange }} />);
+
+    it("shows the name for one choice and 'N selecionados' for several", async () => {
+      await multiField([2501]);
+      expect(screen.getByRole("button", { name: "Vendedor" }).props.accessibilityValue).toEqual({ text: "Zélia Vendas" });
+    });
+
+    it("says N selecionados for several choices", async () => {
+      await multiField([1, 2]);
+      expect(screen.getByRole("button", { name: "Vendedor" }).props.accessibilityValue).toEqual({ text: "2 selecionados" });
+    });
+
+    it("searches without accent or case in a long list, renders a window only, lists the marked first and toggles", async () => {
+      const onChange = jest.fn();
+      await multiField([2501], onChange);
+      await fireEvent.press(screen.getByRole("button", { name: "Vendedor" }));
+      expect(screen.queryAllByLabelText(/^Vendedor /).length).toBeLessThan(60);
+      expect(screen.queryAllByLabelText(/^Vendedor /)[0]?.props.accessibilityLabel).toBe("Vendedor Zélia Vendas");
+      await fireEvent.changeText(screen.getByLabelText("Pesquisar vendedor"), "ZELIA");
+      expect(screen.queryAllByLabelText(/^Vendedor /).map((row) => row.props.accessibilityLabel)).toEqual(["Vendedor Zélia Vendas"]);
+      await fireEvent.press(screen.getByLabelText("Vendedor Zélia Vendas"));
+      expect(onChange).toHaveBeenCalledWith([]);
+    });
+  });
 });

@@ -85,7 +85,7 @@ describe("offline-first customer list with pending customers", () => {
   it("does not repeat it on page 2, nor when a seller / price-table filter or a letter jump is active", async () => {
     list.mockResolvedValue([record()]);
     expect((await repos().customers.list({ search: "", page: 2, pageSize: 20 })).items.map((i) => i.code)).toEqual([5]);
-    expect((await repos().customers.list({ search: "", page: 1, pageSize: 20, filters: { sellerCode: 7 } })).items.map((i) => i.code)).toEqual([5]);
+    expect((await repos().customers.list({ search: "", page: 1, pageSize: 20, filters: { sellerCodes: [7] } })).items.map((i) => i.code)).toEqual([5]);
     expect((await repos().customers.list({ search: "", page: 1, pageSize: 20, startAt: 3 })).items.map((i) => i.code)).toEqual([5]);
   });
 
@@ -152,7 +152,7 @@ describe("search, filters and jumps (item 6)", () => {
   });
 
   it.each([
-    ["seller filter", { filters: { sellerCode: 7 } }],
+    ["seller filter", { filters: { sellerCodes: [7] } }],
     ["price-table filter", { filters: { hasPriceTable: true } }],
     ["letter jump", { startAt: 5 }],
   ])("disappears with a %s", async (_name, extra) => {

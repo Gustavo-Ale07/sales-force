@@ -306,8 +306,11 @@ describe("Situação no Sankhya: lista de pedidos", () => {
     await user.click(screen.getByRole("button", { name: "Filtro · 1" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
     const group = within(sheet).getByRole("group", { name: "Situação" });
-    expect(within(group).getAllByRole("button")).toHaveLength(SENT_ORDER_STAGES.length);
-    await user.click(within(group).getByRole("button", { name: "Faturado" }));
+    expect(within(group).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    await user.click(within(group).getByRole("combobox", { name: "Situação" }));
+    expect(await screen.findAllByRole("option")).toHaveLength(Math.min(SENT_ORDER_STAGES.length, 10));
+    await user.click(await screen.findByRole("option", { name: "Faturado" }));
+    await user.keyboard("{Escape}");
     await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(screen.queryByText("Pedido nº 5001")).toBeNull());
     expect(screen.getByText("Pedido nº 5002")).toBeInTheDocument();
@@ -316,7 +319,7 @@ describe("Situação no Sankhya: lista de pedidos", () => {
     expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("stage")).toBe("invoiced");
     await user.click(screen.getByRole("button", { name: "Filtro · 2" }));
     const again = await screen.findByRole("dialog", { name: "Filtro" });
-    await user.click(within(again).getByRole("button", { name: "Faturado" }));
+    await user.click(within(again).getByRole("button", { name: "Limpar" }));
     await user.click(within(again).getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByText("Pedido nº 5001")).toBeInTheDocument();
     expect(router.state.location.search).not.toHaveProperty("stage");

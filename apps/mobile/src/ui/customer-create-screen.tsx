@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Pressable, ScrollView, Text, View } from "react-native";
+import { BackHandler, ScrollView, View } from "react-native";
 import { applyCnpjAnswer } from "../data/customer-cnpj";
 import { applyPostalCode, buildCreateRequest, commercialProblems, addressProblems, digitsOf, emptyCreateForm, hasProblems, identificationProblems, ADDRESS_LIMITS, type CreateForm, type CreateCustomerRequest, type IcmsClassificationOption, type SellerChoice } from "../data/customer-form";
 import type { AddressPort } from "../offline/address-port";
@@ -10,6 +10,7 @@ import { Banner, CheckRow, FormField, formStyles } from "./customer-form-parts";
 import { WizardFooter, WizardProgress } from "./order-wizard-parts";
 import { PriceTablePicker, type PriceTableChoice } from "./price-table-picker";
 import { SellerPicker } from "./seller-picker";
+import { SelectField, type SelectChoice } from "./select-field";
 
 export interface CustomerCreateScreenProps {
   /**
@@ -28,6 +29,10 @@ export interface CustomerCreateScreenProps {
 
 const STEP_LABELS = ["Identificação", "Endereço e contato", "Comercial"] as const;
 const LAST_STEP = STEP_LABELS.length - 1;
+const PERSON_KIND_OPTIONS: ReadonlyArray<SelectChoice<CreateForm["personKind"]>> = [
+  { value: "company", label: "Pessoa Jurídica" },
+  { value: "individual", label: "Pessoa Física" },
+];
 
 /** The screen that owns each field a refusal can name. */
 const FIELD_STEP: Readonly<Record<string, number>> = {
@@ -200,16 +205,7 @@ export function CustomerCreateScreen({ onSave, onClose, icmsOptions = [], seller
         {failure !== null && <Banner text={failure} />}
         {step === 0 && (
           <>
-            <View style={formStyles.chips}>
-              {(["company", "individual"] as const).map((kind) => {
-                const on = form.personKind === kind;
-                return (
-                  <Pressable key={kind} style={[formStyles.chip, on && formStyles.chipOn]} onPress={() => change({ personKind: kind, exempt: false, stateRegistration: "" })} accessibilityRole="radio" accessibilityLabel={kind === "company" ? "Pessoa Jurídica" : "Pessoa Física"} accessibilityState={{ selected: on }}>
-                    <Text style={[formStyles.chipText, on && formStyles.chipTextOn]}>{kind === "company" ? "Pessoa Jurídica" : "Pessoa Física"}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <SelectField label="Tipo de pessoa" options={PERSON_KIND_OPTIONS} value={form.personKind} onSelect={(kind) => change({ personKind: kind, exempt: false, stateRegistration: "" })} />
             <FormField label={company ? "CNPJ" : "CPF"} required value={form.document} onChangeText={(document) => change({ document })} error={fieldError("document")} keyboardType="number-pad" />
             <FormField label={company ? "Razão social" : "Nome"} required value={form.name} onChangeText={(name) => change({ name })} error={fieldError("name")} />
             {company && (
@@ -220,19 +216,7 @@ export function CustomerCreateScreen({ onSave, onClose, icmsOptions = [], seller
               </>
             )}
             {icmsOptions.length > 0 && (
-              <View style={{ gap: 2 }}>
-                <Text style={{ fontSize: 12, color: colors.textMuted }}>Classificação ICMS</Text>
-                <View style={formStyles.chips}>
-                  {icmsOptions.map((option) => {
-                    const on = form.icmsClassification === option.code;
-                    return (
-                      <Pressable key={option.code} style={[formStyles.chip, on && formStyles.chipOn]} onPress={() => change({ icmsClassification: option.code })} accessibilityRole="radio" accessibilityLabel={`Classificação ${option.label}`} accessibilityState={{ selected: on }}>
-                        <Text style={[formStyles.chipText, on && formStyles.chipTextOn]}>{option.label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              <SelectField label="Classificação ICMS" options={icmsOptions.map((option) => ({ value: option.code, label: option.label }))} value={form.icmsClassification} onSelect={(icmsClassification) => change({ icmsClassification })} />
             )}
           </>
         )}

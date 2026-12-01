@@ -4,6 +4,7 @@ import type { LocalTask, TaskType } from "@salesforce/mobile-db";
 import type { TasksPort } from "../offline/tasks-service";
 import { colors, radius, spacing } from "../theme";
 import { BackLink } from "./back-link";
+import { SelectField, type SelectChoice } from "./select-field";
 import { formatTaskDateTime, parseTaskDateTime, TASK_REMINDER_OPTIONS, TASK_TYPE_LABEL } from "./task-dates";
 
 export interface TasksScreenProps {
@@ -12,6 +13,13 @@ export interface TasksScreenProps {
 }
 
 type Filter = "pending" | "late" | "done";
+
+const FILTER_OPTIONS: ReadonlyArray<SelectChoice<Filter>> = [
+  { value: "pending", label: "Abertas" },
+  { value: "late", label: "Atrasadas" },
+  { value: "done", label: "Encerradas" },
+];
+const TYPE_OPTIONS: ReadonlyArray<SelectChoice<TaskType>> = (Object.keys(TASK_TYPE_LABEL) as TaskType[]).map((value) => ({ value, label: TASK_TYPE_LABEL[value] }));
 
 /** M-15: tarefas. Creating and completing work offline; the sync sends them later with the same ids. */
 export function TasksScreen({ tasks, onBack }: TasksScreenProps) {
@@ -71,13 +79,7 @@ export function TasksScreen({ tasks, onBack }: TasksScreenProps) {
           <Text style={styles.primaryText}>Nova tarefa</Text>
         </Pressable>
       </View>
-      <View style={styles.filters}>
-        {([["pending", "Abertas"], ["late", "Atrasadas"], ["done", "Encerradas"]] as const).map(([value, label]) => (
-          <Pressable key={value} style={[styles.chip, filter === value && styles.chipOn]} onPress={() => setFilter(value)} accessibilityRole="button" accessibilityState={{ selected: filter === value }}>
-            <Text style={[styles.chipText, filter === value && styles.chipTextOn]}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SelectField label="Situação" showTitle={false} options={FILTER_OPTIONS} value={filter} onSelect={setFilter} />
       {error !== null && <Text style={styles.error}>{error}</Text>}
       <FlatList
         data={visible}
@@ -138,13 +140,7 @@ function NewTask({ onSave, onCancel, error }: { onSave: (input: Parameters<Tasks
     <View style={styles.screen}>
       <BackLink label="Tarefas" onPress={onCancel} accessibilityLabel="Voltar para tarefas" />
       <Text style={styles.title}>Nova tarefa</Text>
-      <View style={styles.filters}>
-        {(Object.keys(TASK_TYPE_LABEL) as TaskType[]).map((value) => (
-          <Pressable key={value} style={[styles.chip, type === value && styles.chipOn]} onPress={() => setType(value)} accessibilityRole="button" accessibilityState={{ selected: type === value }}>
-            <Text style={[styles.chipText, type === value && styles.chipTextOn]}>{TASK_TYPE_LABEL[value]}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SelectField label="Tipo de tarefa" showTitle={false} options={TYPE_OPTIONS} value={type} onSelect={setType} />
       <TextInput style={styles.input} value={title} onChangeText={setTitle} placeholder="Título" maxLength={120} accessibilityLabel="Título" />
       <TextInput style={styles.input} value={description} onChangeText={setDescription} placeholder="Descrição" maxLength={2000} multiline accessibilityLabel="Descrição" />
       <View style={styles.row}>
@@ -152,13 +148,7 @@ function NewTask({ onSave, onCancel, error }: { onSave: (input: Parameters<Tasks
         <TextInput style={[styles.input, styles.flex]} value={time} onChangeText={setTime} placeholder="hh:mm" keyboardType="numbers-and-punctuation" accessibilityLabel="Hora" />
       </View>
       <TextInput style={styles.input} value={customer} onChangeText={setCustomer} placeholder="Código do cliente" keyboardType="number-pad" accessibilityLabel="Código do cliente" />
-      <View style={styles.filters}>
-        {TASK_REMINDER_OPTIONS.map((option) => (
-          <Pressable key={String(option.value)} style={[styles.chip, lead === option.value && styles.chipOn]} onPress={() => setLead(option.value)} accessibilityRole="button" accessibilityState={{ selected: lead === option.value }}>
-            <Text style={[styles.chipText, lead === option.value && styles.chipTextOn]}>{option.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SelectField label="Lembrete" showTitle={false} options={TASK_REMINDER_OPTIONS} value={lead} onSelect={setLead} />
       {(localError ?? error) !== null && <Text style={styles.error}>{localError ?? error}</Text>}
       <Pressable style={styles.primary} onPress={save} accessibilityRole="button" accessibilityLabel="Salvar tarefa">
         <Text style={styles.primaryText}>Salvar</Text>

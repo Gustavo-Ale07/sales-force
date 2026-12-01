@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { CustomerFilters, CustomerLetter, CustomerSellerOption } from "../data/ports";
 import { colors, radius, spacing } from "../theme";
+import { SearchSelectField } from "./search-field";
+import { SelectField } from "./select-field";
 import { useInsets } from "./use-insets";
 
 const PRICE_TABLE_OPTIONS: ReadonlyArray<{ value: boolean | undefined; label: string }> = [
@@ -17,7 +19,7 @@ const SORT_OPTIONS: ReadonlyArray<{ value: "asc" | "desc"; label: string }> = [
 
 /** Z-A counts as a filter (A-Z is the default order). */
 export function countActiveFilters(filters: CustomerFilters): number {
-  return (filters.sellerCode !== undefined ? 1 : 0) + (filters.hasPriceTable !== undefined ? 1 : 0) + (filters.sort === "desc" ? 1 : 0);
+  return ((filters.sellerCodes?.length ?? 0) > 0 ? 1 : 0) + (filters.hasPriceTable !== undefined ? 1 : 0) + (filters.sort === "desc" ? 1 : 0);
 }
 
 export interface FilterChip {
@@ -54,9 +56,9 @@ export function FilterChips({
   onChange: (next: CustomerFilters) => void;
 }) {
   const chips: FilterChip[] = [];
-  if (filters.sellerCode !== undefined) {
-    const seller = sellers.find((option) => option.code === filters.sellerCode);
-    chips.push({ key: "seller", label: `Vendedor: ${seller?.name ?? filters.sellerCode}`, remove: () => onChange({ ...filters, sellerCode: undefined }) });
+  if ((filters.sellerCodes?.length ?? 0) > 0) {
+    const names = (filters.sellerCodes ?? []).map((code) => sellers.find((option) => option.code === code)?.name ?? String(code));
+    chips.push({ key: "seller", label: `Vendedor: ${names.join(", ")}`, remove: () => onChange({ ...filters, sellerCodes: undefined }) });
   }
   if (filters.hasPriceTable !== undefined) {
     chips.push({ key: "table", label: filters.hasPriceTable ? "Com tabela de preço" : "Sem tabela de preço", remove: () => onChange({ ...filters, hasPriceTable: undefined }) });
@@ -78,26 +80,9 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
   );
 }
 
+/** A short single choice in a filter: a select field (never a row of pills); see `SelectField`. */
 export function Options<V>({ label, options, value, onSelect }: { label: string; options: ReadonlyArray<{ value: V; label: string }>; value: V; onSelect: (value: V) => void }) {
-  return (
-    <View style={styles.group} accessibilityRole="radiogroup" accessibilityLabel={label}>
-      <Text style={styles.groupTitle}>{label}</Text>
-      <View style={styles.options}>
-        {options.map((option) => (
-          <Pressable
-            key={option.label}
-            style={[styles.option, option.value === value && styles.optionOn]}
-            onPress={() => onSelect(option.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: option.value === value }}
-            accessibilityLabel={option.label}
-          >
-            <Text style={[styles.optionText, option.value === value && styles.optionTextOn]}>{option.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
+  return <SelectField label={label} options={options} value={value} onSelect={onSelect} />;
 }
 
 type FiltersBodyProps = { filters: CustomerFilters; sellers: readonly CustomerSellerOption[]; onApply: (next: CustomerFilters) => void };
@@ -105,15 +90,26 @@ type FiltersBodyProps = { filters: CustomerFilters; sellers: readonly CustomerSe
 /** Mounted only while the sheet is open, so the draft always starts from the applied filters. */
 function FiltersBody({ filters, sellers, onApply }: FiltersBodyProps) {
   const [draft, setDraft] = useState<CustomerFilters>(filters);
-  const sellerOptions = [
-    { value: undefined as number | undefined, label: "Todos" },
-    ...sellers.map((seller) => ({ value: seller.code as number | undefined, label: seller.name ?? `Vendedor ${seller.code}` })),
-  ];
+  const sellerOptions = useMemo(() => sellers.map((seller) => ({ code: seller.code, label: seller.name ?? `Vendedor ${seller.code}` })), [sellers]);
   return (
     <>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <Options label="Ordenar" options={SORT_OPTIONS} value={draft.sort ?? "asc"} onSelect={(sort) => setDraft({ ...draft, sort: sort === "desc" ? "desc" : undefined })} />
-        {sellers.length > 0 && <Options label="Vendedor" options={sellerOptions} value={draft.sellerCode} onSelect={(sellerCode) => setDraft({ ...draft, sellerCode })} />}
+        {sellers.length > 0 && (
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Vendedor</Text>
+            <SearchSelectField
+              emptyLabel="Vendedor"
+              searchLabel="Pesquisar vendedor"
+              optionPrefix="Vendedor"
+              options={sellerOptions}
+              selectedCode={null}
+              onSelect={() => undefined}
+              plainUpTo={6}
+              multi={{ selectedCodes: draft.sellerCodes ?? [], onChange: (codes) => setDraft({ ...draft, sellerCodes: codes.length === 0 ? undefined : codes }) }}
+            />
+          </View>
+        )}
         <Options label="Tabela de preço" options={PRICE_TABLE_OPTIONS} value={draft.hasPriceTable} onSelect={(hasPriceTable) => setDraft({ ...draft, hasPriceTable })} />
       </ScrollView>
       <View style={styles.actions}>

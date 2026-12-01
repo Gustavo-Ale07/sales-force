@@ -8,7 +8,7 @@ import {
   EmptyState,
   Pagination,
   SearchInput,
-  SegmentedControl,
+  SearchSelect,
   SkeletonLines,
   Table,
   TableBody,
@@ -191,7 +191,14 @@ function ProductFilterContent({
         {picked.length > 1 ? (
           <div className="flex flex-col gap-1">
             <span className="text-xs font-medium text-fg-muted">Correspondência</span>
-            <SegmentedControl<ProductMatch> aria-label="Correspondência dos produtos selecionados" value={match} onValueChange={setMatch} options={PRODUCT_MATCH_OPTIONS} className="sm:max-w-md" />
+            <SearchSelect
+              searchable={false}
+              aria-label="Correspondência dos produtos selecionados"
+              options={PRODUCT_MATCH_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+              value={match}
+              onValueChange={(next) => setMatch(next === "all" ? "all" : "any")}
+              className="sm:max-w-md"
+            />
           </div>
         ) : null}
 

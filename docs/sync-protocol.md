@@ -249,3 +249,7 @@ Order stage following Sankhya (2026-11-23): the protocol shape is unchanged. The
 ## 12. Open items summary
 
 R05, R06, R07, R08, R09, R10, R11, R16, R45, and data volume sizing V-14 — all at the Phase 1 gate (`roadmap.md`).
+
+## 13. Price version exceptions (PRICEVER-1, owner rule 2026-12-01)
+
+The device receives the prices of a customer's chosen price table version only for exception customers inside the seller's scope. Until the sync bundles of section 3 exist this is two REST reads: `GET /price-exceptions` (active choices: `customerCode`, `tableCode`, `versionId`, `validUntil`, `validUntilAt`, `serverTime`) and `GET /price-exceptions/{versionId}/prices` (paged `productCode` + `unitPrice`; 404 unless an active choice of a customer in scope points to that version). The device stops using these prices after `validUntilAt` (end of the day, Brasilia) and falls back to the table prices; the server revalidates every order on submit (P-08/P-09) and evaluates the effective version itself. A price taken from an expired version is a price change and goes through `revisao_preco`, never silently replaced. Manager-only data (author, history) is not part of these payloads.

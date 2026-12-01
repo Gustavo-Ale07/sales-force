@@ -17,6 +17,7 @@ export default defineConfig({
     './src/schema/tasks.ts',
     './src/schema/notifications.ts',
     './src/schema/force-config.ts',
+    './src/schema/price-version.ts',
   ],
   out: './migrations',
 });

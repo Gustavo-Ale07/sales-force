@@ -1,4 +1,4 @@
-import { TransportError, type DatasetIdentity, type MobilityCount, type PageProgress, type OrderErpStatus, type ServerOrderSummary, type PriceTableSnapshot, type RefreshOutcome, type RefreshProgress, type ReferenceSource } from "@salesforce/mobile-db";
+import { TransportError, versionRowsKey, type DatasetIdentity, type MobilityCount, type PageProgress, type OrderErpStatus, type ServerOrderSummary, type PriceTableSnapshot, type RefreshOutcome, type RefreshProgress, type ReferenceSource } from "@salesforce/mobile-db";
 import { deliveryErrorText } from "@salesforce/domain";
 import { ApiRequestError, callApi, type ApiClient } from "../data/api";
 import type { CustomerListItem, OrderEntryConfiguration, ProductListItem } from "../data/ports";
@@ -208,6 +208,28 @@ export function createReferenceSource(api: ApiClient, timing: RefreshTiming = {}
       }
       return { tables, failed };
     },
+    // PRICEVER-1: active version choices of the scope, then the prices of each distinct version (paged). A failure is the pull's best-effort.
+    fetchPriceExceptions: () =>
+      guard(async () => {
+        const list = await callApi(() => api.GET("/price-exceptions"));
+        const versions: PriceTableSnapshot[] = [];
+        for (const versionId of [...new Set(list.items.map((item) => item.versionId))]) {
+          const prices: { productCode: number; listPrice: unknown }[] = [];
+          for (let page = 1; ; page += 1) {
+            const view = await callApi(() => api.GET("/price-exceptions/{versionId}/prices", { params: { path: { versionId }, query: { page, pageSize: priceTablePageSize } } }));
+            for (const item of view.items) {
+              prices.push({ productCode: item.productCode, listPrice: { state: "priced", unitPrice: item.unitPrice, tableCode: view.tableCode, versionId: view.versionId } });
+            }
+            if (view.items.length === 0 || page * priceTablePageSize >= view.total) break;
+          }
+          versions.push({ tableCode: versionRowsKey(versionId), prices });
+        }
+        return {
+          items: list.items.map((item) => ({ customerCode: item.customerCode, tableCode: item.tableCode, versionId: item.versionId, validUntilAt: item.validUntilAt })),
+          versions,
+          serverTime: list.serverTime,
+        };
+      }),
     // Only the ERP status fields of orders the device holds; the server answers only within the caller's scope.
     fetchOrderStatuses: (orderIds) =>
       guard(async () => {

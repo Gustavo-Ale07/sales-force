@@ -158,7 +158,8 @@ describe("Aguardando liberação: URL filters", () => {
     expect(callsTo(calls, "GET", "/release-queue")[0]?.search.get("sellerCode")).toBe("7");
     await user.click(await screen.findByRole("button", { name: "Filtro" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
-    await user.click(within(sheet).getByRole("button", { name: /^Pedidos \(1\)/ }));
+    await user.click(within(sheet).getByRole("combobox", { name: "Setor" }));
+    await user.click(await screen.findByRole("option", { name: /^Pedidos \(1\)/ }));
     await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(router.state.location.search).toMatchObject({ sector: "Pedidos", sellerCode: 7 }));
     await waitFor(() => expect(callsTo(calls, "GET", "/release-queue").some((c) => c.search.get("sector") === "Pedidos")).toBe(true));

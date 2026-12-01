@@ -477,6 +477,13 @@
       "when": 1796036084805,
       "tag": "0067_customer_share_link",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796124896625,
+      "tag": "0068_customer_price_version",
+      "breakpoints": true
     }
   ]
 }

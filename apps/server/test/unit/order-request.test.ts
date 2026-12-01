@@ -1,7 +1,8 @@
 import { defaultUnconfiguredConfiguration, type InstallationConfiguration } from '@salesforce/domain';
-import type { WrittenOrder } from '@salesforce/sankhya';
+import { buildIncluirNotaBody, usesInformedPrice, type WrittenOrder } from '@salesforce/sankhya';
 import { describe, expect, it } from 'vitest';
 import {
+  applyPriceOverride,
   buildOrderRequest,
   businessDate,
   dryRunRecord,
@@ -89,6 +90,48 @@ describe('buildOrderRequest', () => {
     [ORDER, [{ ...ITEM, priceState: 'zero' }], 'no_price'],
   ] as const)('refuses an order that cannot be sent (%#)', (order, items, code) => {
     expect(buildOrderRequest(order, items, header, 'AD_TESTE')).toMatchObject({ ok: false, code });
+  });
+});
+
+describe('PRICEVER-1: explicit price for a customer with a chosen price version', () => {
+  const header = { v: 1 as const, companyCode: 1, topCode: 1001, stockLocationCode: 209, carrierCode: null, orderDate: '2026-10-29' };
+  const plain = { ...ITEM, discountPercent: '0.00' };
+
+  it('sends VLRUNIT of every line (INFORMARPRECO True) even without a discount, only when the flag is on', () => {
+    const off = buildOrderRequest(ORDER, [plain], header, 'AD_TESTE');
+    const on = buildOrderRequest(ORDER, [plain], header, 'AD_TESTE', true);
+    expect(off.ok && usesInformedPrice(off.value)).toBe(false);
+    expect(on.ok && usesInformedPrice(on.value)).toBe(true);
+    if (on.ok) expect(JSON.stringify(buildIncluirNotaBody(on.value))).toContain('"INFORMARPRECO":"True"');
+    if (off.ok) expect(JSON.stringify(buildIncluirNotaBody(off.value))).toContain('"INFORMARPRECO":"False"');
+  });
+
+  it('verifies against the chosen version price: a stored price from the current version is a price divergence', () => {
+    const written = (price: string): WrittenOrder => ({ items: [{ productCode: 4158, quantity: '0.2', unitPrice: price, discountPercent: null, discountAmount: null, ipiAmount: null }], ipiAmount: null, totalAmount: null }) as unknown as WrittenOrder;
+    const chosen = new Map([[4158, '10.5']]);
+    expect(verifyWrittenOrder([plain], written('10.5'), new Map(), chosen, 'force')).toEqual({ ok: true });
+    expect(verifyWrittenOrder([plain], written('11'), new Map(), chosen, 'force')).toMatchObject({ ok: false, code: 'price_divergence' });
+  });
+});
+
+describe('PRICEVER-1: applyPriceOverride', () => {
+  const stored = { ...ITEM, discountPercent: '0.00', unitListPrice: '7.900000' };
+  it('is a no-op without an override', () => {
+    expect(applyPriceOverride([stored], null, 'force')).toEqual({ ok: true, items: [stored] });
+  });
+  it('turns a product missing from the chosen version into Sem preco (no_price at build), never the old price', () => {
+    const result = applyPriceOverride([stored], new Map([[1, '1']]), 'force');
+    expect(result).toMatchObject({ ok: true, items: [{ unitListPrice: null, priceState: 'none' }] });
+  });
+  it('force mode: a stored price different from the chosen version is a price change, not adopted', () => {
+    expect(applyPriceOverride([{ ...stored, unitListPrice: '8.300000' }], new Map([[4158, '7.9']]), 'force')).toEqual({ ok: false, productCode: 4158 });
+    expect(applyPriceOverride([stored], new Map([[4158, '7.9']]), 'force')).toMatchObject({ ok: true });
+  });
+  it('erp mode (Editar/Transformar): the chosen price is sent explicitly even when the stored one differs', () => {
+    expect(applyPriceOverride([{ ...stored, unitListPrice: '8.300000' }], new Map([[4158, '7.9']]), 'erp')).toMatchObject({
+      ok: true,
+      items: [{ unitListPrice: '7.9', priceState: 'priced' }],
+    });
   });
 });
 
