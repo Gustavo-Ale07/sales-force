@@ -1279,3 +1279,11 @@ Método (nenhuma guarda enfraquecida; `evaluateOrderEdit` inalterada): (1) scrip
 - **Caso 2, Transformar em pedido (TOP 1001) com a escolha ativa:** nota **2530**, STATUSNOTA A, VLRNOTA 64.13, VLRIPI 5.7; 2791 **VLRUNIT 7.9**, NUTAB 13. O preço escolhido se manteve.
 - **Caso 3, validade vencida (simulada com `valid_until` = 2026-11-30):** novo orçamento, nota **2531**, 2791 **VLRUNIT 8.3**, 3050 50.53, NUTAB 13: o cliente voltou à versão vigente sozinho (avaliado no servidor).
 - Notas de teste novas: 2529 (orçamento, substituída pela 2530 na conversão), 2530 (TOP 1001), 2531 (orçamento).
+
+### 9.72 IPI e total pertencem ao Sankhya: Transformar/Editar e TOP ZFM (VALIDATED, Sandbox, SELECT, 2026-12-01)
+
+- Regra: onde o Sankhya precifica (Transformar, Editar) o Force adota VLRUNIT, IPI e total gravados (`sales_order.erp_ipi_amount`, migration 0069); só rejeita (`price_divergence`) onde o Force mandou preço explícito (PRICEVER-1). TOP ZFM (`isIpiFreeTopName`, palavra "ZFM" na descrição) zera o IPI no Sankhya: a D-7 não rejeita por `ipi_divergence` e a estimativa do Force usa IPI zero.
+- Antes: pedido 2526 (TOP 1001) rejeitado `price_divergence`; pedido 2528 (TOP 2209) rejeitado `ipi_divergence`, lista 64,57. Depois do reprocessamento (consulta por id de origem, sem segunda escrita): ambos `sent`/confirmed; 2526 IPI 5,74 (total 64,57), 2528 IPI 0,00 (lista 58,83).
+- SELECT TGFCAB/TGFITE: 2526 TOP 1001 VLRNOTA 64,57, VLRIPI 5,74; 2528 TOP 2209 VLRNOTA 58,83, VLRIPI 0 (itens IPI 0).
+- Novo orçamento 2532 (cliente 1531, 2791 e 3050) → Transformar em PEDIDO DE VENDA: nota 2533, TOP 1001, VLRNOTA 64,57, status `sent` sem "Precisa de correção".
+- Novo orçamento 2534 → Transformar em PEDIDO DE VENDA - ZFM: nota 2535, TOP 2209, VLRNOTA 58,83, VLRIPI 0 nos itens; Force `sent`, IPI 0,00.
