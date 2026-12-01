@@ -69,6 +69,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   seller_discount_rule: { api: SIUD, worker: [] },
   activity_task: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: ['SELECT', 'UPDATE'] },
   customer_share_link: { api: SIU, worker: [] },
+  customer_price_version: { api: SIUD, worker: S },
   notification: { api: SIU, worker: ['SELECT', 'INSERT', 'UPDATE'] },
   push_device: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: ['SELECT', 'UPDATE'] },
   schema_migration: { api: S, worker: [] },

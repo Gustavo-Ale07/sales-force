@@ -76,6 +76,7 @@
 --   activity_task                         S I U       S U            tasks.repository (api); the notification sweep reads due tasks and flags the reminder sent (worker S U)
 --   notification                          S I U       S I U          api marks as read and inserts the "Pedido do cliente" notice of a customer-link order (SHARE-1, same transaction); the notification sweep creates and pushes them (worker S I U)
 --   customer_share_link                   S I U       -              customer-share.repository (SHARE-1): link of a customer order page; only the SHA-256 of the token is stored; UPDATE = first open, use, revoke; never deleted
+--   customer_price_version                S I U D     S              price-version module (PRICEVER-1): version of the price table chosen for a customer + valid-until; the worker only reads it
 --   push_device                           S I U       S U            api registers the Expo token; the sweep disables dead tokens (worker S U)
 --   integration_outbox                    S I U D     S U            api: INSERT on submit (same transaction as order -> queued); DELETE with its order (D-Y, never-delivered orders only; the dry-run record goes by cascade);
 --                                                                      Row guard (migration 0039, trigger integration_outbox_customer_guard): rows of aggregate customer_registration are never deleted by any role and never updated by force_api (the grants stay table-wide because order rows share the table); updated_at is clamped and a status change restarts the 30-day clock; origin_id and aggregate binding are immutable once set.
@@ -282,6 +283,8 @@ BEGIN
       ('activity_task',                   'force_api',    'SELECT, INSERT, UPDATE'),
       ('notification',                    'force_api',    'SELECT, INSERT, UPDATE'),
       ('customer_share_link',             'force_api',    'SELECT, INSERT, UPDATE'),
+      ('customer_price_version',          'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
+      ('customer_price_version',          'force_worker', 'SELECT'),
       ('push_device',                     'force_api',    'SELECT, INSERT, UPDATE'),
       ('audit_log',                          'force_api',    'INSERT'),
       ('installation_configuration_version', 'force_api',    'SELECT'),
