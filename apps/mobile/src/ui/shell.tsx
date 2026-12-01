@@ -34,6 +34,7 @@ import { EXIT_WINDOW_MS, resolveBack, type BackState } from "./back-navigation";
 import { ProductsScreen } from "./products-screen";
 import { installUpdate, updateAvailable } from "../update/device-update";
 import { ProfileScreen } from "./profile-screen";
+import { SellerChangeScreen } from "./seller-change-screen";
 import { Avatar, useProfilePhotoUri } from "./avatar";
 import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
@@ -107,7 +108,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const [quarantineTick, setQuarantineTick] = useState(0);
   const [customerDetail, setCustomerDetail] = useState<CustomerListItem | null>(null);
   /** The customer form open over the Clientes tab; one at a time. */
-  const [customerForm, setCustomerForm] = useState<{ kind: "create" } | { kind: "edit"; customer: CustomerListItem } | { kind: "template"; customer: CustomerListItem } | { kind: "import"; importKind: "order_items" | "customers" } | null>(null);
+  const [customerForm, setCustomerForm] = useState<{ kind: "create" } | { kind: "edit"; customer: CustomerListItem } | { kind: "template"; customer: CustomerListItem } | { kind: "seller"; customers: readonly { code: number; name: string }[] } | { kind: "import"; importKind: "order_items" | "customers" } | null>(null);
   const [customerFlags, setCustomerFlags] = useState({ create: false, edit: false });
   const [startRequest, setStartRequest] = useState<{ nonce: number; customer: Pick<CustomerListItem, "code" | "name">; lines?: readonly EditorLine[]; quotation?: boolean } | null>(null);
   const connectivityState = useConnectivity(connectivity);
@@ -120,6 +121,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const icmsOptions = useIcmsOptions();
   const customerWriter = dependencies.customerWrite;
   const loadActiveSellers = useMemo(() => (customerWriter?.activeSellers === undefined ? undefined : () => customerWriter.activeSellers!()), [customerWriter]);
+  const sellerChangePort = dependencies.sellerChange;
+  const canChangeSeller = sellerChangePort !== undefined && loadActiveSellers !== undefined && (account?.role === "manager" || account?.role === "admin");
   const customerRepository = repositories.customers;
   const loadLocalSellers = useMemo(() => (customerRepository.sellers === undefined ? undefined : () => customerRepository.sellers!()), [customerRepository]);
   const sellerChoices = useSellerChoices({
@@ -496,6 +499,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 connectivity={connectivityState}
                 onOpen={setCustomerDetail}
                 showSeller={session.account.role === "manager" || session.account.role === "admin"}
+                {...(canChangeSeller ? { onChangeSeller: (picked: readonly { code: number; name: string }[]) => setCustomerForm({ kind: "seller", customers: picked }) } : {})}
                 {...(dependencies.dashboard !== undefined ? { dashboard: dependencies.dashboard } : {})}
                 {...(dependencies.customerShare !== undefined ? { customerShare: dependencies.customerShare } : {})}
                 {...(customerFlags.create && pendingCustomers !== null ? { onCreate: () => setCustomerForm({ kind: "create" }) } : {})}
@@ -533,6 +537,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                     }
                   : {})}
                 {...(services?.localOrders !== undefined ? { localOrders: services.localOrders, onRepeatLast: (localId: string) => { setCustomerDetail(null); duplicateSale(localId); } } : {})}
+                {...(canChangeSeller && connectivityState !== "offline" ? { onChangeSeller: (picked: CustomerListItem) => setCustomerForm({ kind: "seller", customers: [{ code: picked.code, name: picked.name }] }) } : {})}
                 {...(customerFlags.edit && dependencies.customerWrite !== undefined ? { onEdit: (picked: CustomerListItem) => setCustomerForm({ kind: "edit", customer: picked }) } : {})}
                 {...(dependencies.orderTemplates !== undefined
                   ? {
@@ -607,6 +612,18 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 onUnauthenticated={expire}
                 onClose={() => {
                   setCustomerForm(null);
+                  setEpochs((current) => ({ ...current, customers: current.customers + 1 }));
+                }}
+              />
+            )}
+            {customerForm?.kind === "seller" && sellerChangePort !== undefined && loadActiveSellers !== undefined && (
+              <SellerChangeScreen
+                customers={customerForm.customers}
+                port={sellerChangePort}
+                loadSellers={loadActiveSellers}
+                onClose={() => setCustomerForm(null)}
+                onChanged={() => {
+                  setCustomerDetail(null);
                   setEpochs((current) => ({ ...current, customers: current.customers + 1 }));
                 }}
               />

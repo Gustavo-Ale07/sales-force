@@ -69,6 +69,8 @@ export interface CustomerDetailScreenProps {
   readonly onAssignSeller?: (sellerCode: number) => Promise<void>;
   /** "Editar": offered only when the installation released customer edit and the customer is a confirmed one. Absent = no button. */
   readonly onEdit?: (customer: CustomerListItem) => void;
+  /** Manager / administrator, online: "Trocar vendedor". Absent = no button. */
+  readonly onChangeSeller?: (customer: CustomerListItem) => void;
   /** The device's own orders (the sync brings the account's orders from the site too): "Pedidos do cliente" and "Repetir último pedido". Absent = neither. */
   readonly localOrders?: Pick<LocalOrdersPort, "listSales">;
   /** "Repetir último pedido": opens a new order with the same customer and the products and quantities of that order, at today's price. */
@@ -86,7 +88,7 @@ export interface CustomerDetailScreenProps {
  * BUSINESS_RULE_UNDEFINED: whether a blocked/inactive customer may start an order is not decided anywhere (domain
  * `blocked` is "not decided here"; BLOQUEAR semantics NEEDS VALIDATION), so the ficha shows the real status only and never blocks.
  */
-export function CustomerDetailScreen({ customer, customers, connectivity, onBack, onNewOrder, sellers, onAssignSeller, onEdit, localOrders, onRepeatLast, templatesSection, customerShare }: CustomerDetailScreenProps) {
+export function CustomerDetailScreen({ customer, customers, connectivity, onBack, onNewOrder, sellers, onAssignSeller, onEdit, onChangeSeller, localOrders, onRepeatLast, templatesSection, customerShare }: CustomerDetailScreenProps) {
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [financial, setFinancial] = useState<CustomerFinancial | null>(null);
   const [orders, setOrders] = useState<readonly SalesRow[]>([]);
@@ -269,6 +271,11 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
         {onEdit !== undefined && !isPending && (
           <Pressable style={styles.ctaSecondary} onPress={() => onEdit(customer)} accessibilityRole="button" accessibilityLabel="Editar cliente">
             <Text style={styles.ctaSecondaryText}>Editar cliente</Text>
+          </Pressable>
+        )}
+        {onChangeSeller !== undefined && !isPending && (
+          <Pressable style={styles.ctaSecondary} onPress={() => onChangeSeller(customer)} accessibilityRole="button" accessibilityLabel="Trocar vendedor">
+            <Text style={styles.ctaSecondaryText}>Trocar vendedor</Text>
           </Pressable>
         )}
       </View>

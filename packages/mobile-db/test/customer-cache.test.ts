@@ -71,6 +71,7 @@ describe("customer cache alphabetical index", () => {
 describe("customer cache sellers", () => {
   it("lists the sellers present in the cache with their customer counts", async () => {
     expect(await db.transaction((tx) => customerSellers(tx))).toEqual([
+      { code: 0, name: "Sem vendedor", count: 2 },
       { code: 7, name: "Ana", count: 2 },
       { code: 9, name: "Bia", count: 1 },
     ]);

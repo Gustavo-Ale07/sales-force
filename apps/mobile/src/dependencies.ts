@@ -4,6 +4,7 @@ import type { AuthPort } from "./auth/auth-port";
 import { createDeviceConnectivity, type ConnectivityPort, type ConnectivityState } from "./connectivity/connectivity";
 import { createMobileApiClient } from "./data/api";
 import { createCustomerWritePort, type CustomerWritePort } from "./data/customer-write";
+import { createSellerChangePort, type SellerChangePort } from "./data/seller-change";
 import { createDashboardPort, type DashboardPort } from "./data/dashboard";
 import { createOrderTemplatesPort, type OrderTemplatesPort } from "./data/order-templates";
 import { createImportsPort, type ImportsPort } from "./data/imports";
@@ -37,6 +38,8 @@ export interface AppDependencies {
   readonly profilePhoto?: ProfilePhotoService;
   /** Online edit of a customer (`PATCH /customers/{code}`). Absent in test setups: the edit entry point is then hidden. */
   readonly customerWrite?: CustomerWritePort;
+  /** Manager / administrator: swap of the customer's seller, confirmed by the ERP (online). Absent in test setups: the entry points are then hidden. */
+  readonly sellerChange?: SellerChangePort;
   /** "Enviar para o cliente" (SHARE-1): link generation, share list, link list and revoke, online. Absent in test setups: the entry points are then hidden. */
   readonly customerShare?: CustomerSharePort;
   /** The site's Início counters, online. Absent in test setups: the section is then hidden. */
@@ -78,6 +81,7 @@ export function createAppDependencies(baseUrl: string, db: SqlDatabase): AppDepe
   return {
     profilePhoto,
     customerWrite: createCustomerWritePort(api),
+    sellerChange: createSellerChangePort(api),
     dashboard: createDashboardPort(api),
     customerShare: createCustomerSharePort(createRemoteShareLinkRepository(api), baseUrl),
     orderTemplates: createOrderTemplatesPort(api),

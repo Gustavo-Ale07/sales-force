@@ -1293,3 +1293,15 @@ Método (nenhuma guarda enfraquecida; `evaluateOrderEdit` inalterada): (1) scrip
 - Unica fonte de carteira encontrada: `TGFPAR.CODVEND`. A FK para `TGFVEN` vale e `TGFVEN` 0 (sem vendedor) existe; por isso o desfazer pode regravar CODVEND = 0.
 - O Force grava CODVEND pelo worker (comando `customer.update` com `sellerCode`, origem `force-seller:<lote>:<cliente>`), com releitura antes e depois (SNK-4); o espelho `erp_customer` so muda depois que a releitura confere.
 - Gate: mesma flag da edicao (`ERP_CUSTOMER_EDIT_ENABLED`, so staging). A prova de gravacao no Sandbox (cliente de teste, SELECT em TGFPAR antes/depois) esta pendente com o pai.
+
+### 9.73 Regras da TOP baixadas do Sankhya (offline) e bonificação (VALIDATED, Sandbox, SELECT, 2026-12-01)
+
+- Decisão do dono: toda regra de TOP usada pelo Force vem do Sankhya (TGFTOP, versão atual = maior DHALTER das TOPs com flag de mobilidade), é espelhada em `sales.topRules` e vai ao app dentro da configuração de entrada (`orderTops.rules`), ficando no banco local para uso offline. O nome da TOP deixou de decidir (`isIpiFreeTopName` removido).
+- Campos espelhados por TOP: `TEMIPI` (hasIpi), `SOMARIPI` (addsIpiToTotal), `USARPRECOCUSTO` (priceBase: P = preço de venda, R = último custo de reposição), `BONIFICACAO` (bonus), `ORCAMENTO` (quote), `CALCDIFALPART` (sharedDifal), `EXIGELIBSEMPRE` (alwaysRequiresRelease). Valor nulo = regra desconhecida: a estimativa atual continua e o Sankhya decide.
+- Regra de IPI: TEMIPI='N' ou SOMARIPI='N' ⇒ IPI zero na estimativa (novo pedido, lista offline, PDF do app, site). Valores gravados pelo Sankhya continuam prevalecendo.
+- Valores no Sandbox (staging, versão `sankhya-overlay:plac-staging-2026-11-13`): 1000 (hasIpi S, addsIpi S, base P, bonus N, quote S, difal N, release N); 1001 (S, S, P, N, —, S, S); 1051 (S, S, R, **S**, —, S, N); 2209 (**N, N**, P, N, —, N, S).
+- Prova (cliente 1531, produtos 2791 e 3050, mesma carteira): orçamento transformado em 1001 → nota 2537, VLRNOTA 64,57, VLRIPI 5,74; em 2209 → nota 2539, VLRNOTA 58,83, VLRIPI 0; Force mostrou o mesmo total em cada caso.
+- Bonificação (TOP 1051, BONIFICACAO='S', USARPRECOCUSTO='R'): nota 2541/2543, TGFITE VLRUNIT 0, VLRTOT 0, VLRIPI 0, VLRNOTA 0 porque os produtos de teste não têm linha em TGFCUS (sem custo de reposição). O Sankhya precifica pelo custo; o Force não conhece custo (P-20) e agora adota o que o Sankhya gravou, inclusive preço zero (estado `zero`); antes a adoção falhava na restrição de estado do item e o pedido ficava "unknown". Pedido 2543: `sent`, total 0,00, igual ao SELECT. A TOP 1051 é a única de bonificação do Plac (BONIFICACAO='S'); com custo cadastrado o preço sai do TGFCUS, não verificado nesta rodada.
+- Pedido grande: 45 itens em uma única inclusão (nota 2544, 45 itens, soma dos itens 24.099,07, VLRNOTA 24.923,76 com IPI) — sem divisão em blocos necessária.
+
+- Prova de volume (CLI de prova): a primeira rajada travou por limite do próprio CLI (pool de 3 conexoes, transacoes aninhadas); o pool do API/worker e 10. CLI ajustado (pool 12, 4 envios simultaneos).

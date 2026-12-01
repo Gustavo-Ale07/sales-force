@@ -37,6 +37,8 @@ import { useState } from "react";
 import { FilterSheet, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
 import { CustomerShareControl } from "../components/customer-share";
 import { CustomerCreateDialog } from "../components/customer-create-dialog";
+import { SellerChangeDialog } from "../components/seller-change-dialog";
+import { MAX_SELLER_CHANGE_CUSTOMERS, selectionForCall } from "../lib/seller-change";
 import { ExportButton } from "../components/export-button";
 import { ImportDialog } from "../components/import-dialog";
 import { PendingCustomerRows, usePendingRegistrations } from "../components/customer-pending-rows";
@@ -77,7 +79,15 @@ function toggleSort(sort: CustomersSearch["sort"], field: "name" | "code"): ApiS
 
 export function CustomersPage({ params, onSearchChange, onOpenCustomer }: CustomersPageProps) {
   const api = useApi();
-  const { canCreate } = useCustomerWriteFlags();
+  const { canCreate, canEdit } = useCustomerWriteFlags();
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [assigning, setAssigning] = useState(false);
+  const toggleCode = (code: number) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (!next.delete(code)) next.add(code);
+      return next;
+    });
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importingItems, setImportingItems] = useState(false);
@@ -103,7 +113,10 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   const { authClient } = useAppServices();
   const session = useQuery(sessionQueryOptions(authClient));
   const showSeller = session.data?.role === "manager" || session.data?.role === "admin";
-  const columns = showSeller ? 7 : 6;
+  const canAssign = canEdit && showSeller;
+  const pageCodes = (query.data?.items ?? []).map((customer) => customer.code);
+  const allPageSelected = pageCodes.length > 0 && pageCodes.every((code) => selected.has(code));
+  const columns = (showSeller ? 7 : 6) + (canAssign ? 1 : 0);
   const sellerOptions = sellers.data?.items ?? [];
   const withSellers = showSeller && sellerOptions.length > 1;
   const sellerSelected = sellerListOf(params).length > 0;
@@ -124,7 +137,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
         { value: "-name", label: "Z-A" },
       ],
     },
-    ...(withSellers ? [{ key: "seller", label: "Vendedor", mode: "multiple" as const, options: sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name })) }] : []),
+    ...(withSellers ? [{ key: "seller", label: "Vendedor", mode: "multiple" as const, options: [{ value: "0", label: "Sem vendedor" }, ...sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name }))] }] : []),
     ...(letters.length > 0 ? [{ key: "letter", label: "Letra", mode: "single" as const, options: letters.map((entry) => ({ value: entry.letter, label: entry.letter })) }] : []),
     { key: "noTable", label: "Sem tabela de preço", mode: "toggle", options: [{ value: "false", label: "Sem tabela de preço" }] },
   ];
@@ -166,6 +179,14 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
         }
       />
       {canCreate ? <CustomerCreateDialog open={creating} onOpenChange={setCreating} /> : null}
+      {canAssign ? (
+        <SellerChangeDialog
+          customerCodes={selectionForCall(selected)}
+          open={assigning}
+          onOpenChange={setAssigning}
+          onSettled={() => setSelected(new Set())}
+        />
+      ) : null}
       {canCreate && showsCustomerBlock("import") ? <ImportDialog open={importing} onOpenChange={setImporting} type="customers" /> : null}
       <ImportDialog open={importingItems} onOpenChange={setImportingItems} type="order_items" />
 
@@ -202,6 +223,16 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
             <Skeleton className="h-4 w-24" />
           )}
           <div className="flex items-center gap-1">
+          {canAssign && selected.size > 0 ? (
+            <>
+              <Button variant="secondary" size="sm" className="min-h-9 rounded-full px-3.5" onClick={() => setAssigning(true)}>
+                {`Atribuir vendedor (${Math.min(selected.size, MAX_SELLER_CHANGE_CUSTOMERS)})`}
+              </Button>
+              <Button variant="ghost" size="sm" className="min-h-9 rounded-full px-3" onClick={() => setSelected(new Set())}>
+                Limpar
+              </Button>
+            </>
+          ) : null}
           {canCreate ? (
             <Button variant="primary" size="sm" className="min-h-9 rounded-full px-3.5" leftIcon={<Plus size={16} aria-hidden="true" />} onClick={() => setCreating(true)}>
               Novo cliente
@@ -223,6 +254,16 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
           <TableCaption>Clientes</TableCaption>
           <TableHeader>
             <TableRow>
+              {canAssign ? (
+                <TableHead className="w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="Selecionar clientes da página"
+                    checked={allPageSelected}
+                    onChange={() => setSelected(allPageSelected ? new Set() : new Set(pageCodes))}
+                  />
+                </TableHead>
+              ) : null}
               <SortableHead
                 direction={sortDirection(params.sort ?? "name", "code")}
                 onSort={() => change({ sort: toggleSort(params.sort, "code") })}
@@ -275,6 +316,17 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
             ) : (
               query.data.items.map((customer) => (
                 <TableRow key={customer.code} interactive className="group max-sm:relative" onActivate={() => onOpenCustomer(customer.code)}>
+                  {canAssign ? (
+                    <TableCell card="hide" onClick={(event) => event.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Selecionar cliente ${customer.code}`}
+                        checked={selected.has(customer.code)}
+                        onChange={() => toggleCode(customer.code)}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      />
+                    </TableCell>
+                  ) : null}
                   <TableCell card="hide" className="tabular-nums text-fg-muted">{customer.code}</TableCell>
                   <TableCell wrap card="title" className="min-w-[12rem] max-sm:order-first max-sm:!pr-24">
                     <span className="flex items-center gap-2">

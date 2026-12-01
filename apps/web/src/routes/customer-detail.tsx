@@ -4,6 +4,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus, RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 import { CustomerEditDialog } from "../components/customer-edit-dialog";
+import { SellerChangeDialog } from "../components/seller-change-dialog";
+import { sessionQueryOptions } from "../lib/auth-client";
 import { useCustomerWriteFlags } from "../lib/use-customer-write";
 import { CustomerShareControl } from "../components/customer-share";
 import { CustomerFichaTabs } from "../components/customer-ficha";
@@ -12,7 +14,7 @@ import { QueryError } from "../components/query-error";
 import { TemplateSkippedNotice } from "../components/template-skipped-notice";
 import { repeatLastOrder } from "../lib/api-mutations";
 import { customerQueryOptions, queryKeys } from "../lib/api-queries";
-import { useApi } from "../lib/app-context";
+import { useApi, useAppServices } from "../lib/app-context";
 import { requireDataset, useLoadedDataset } from "../lib/dataset";
 import { errorStatus } from "../lib/http-error";
 import { describeTemplateError, skippedLinesOf } from "../lib/order-templates";
@@ -112,6 +114,10 @@ export function CustomerDetailPage({ code }: { code: number }) {
   const repeatLast = useRepeatLastOrder(code);
   const { canEdit } = useCustomerWriteFlags();
   const [editing, setEditing] = useState(false);
+  const [changingSeller, setChangingSeller] = useState(false);
+  const { authClient } = useAppServices();
+  const session = useQuery(sessionQueryOptions(authClient));
+  const canChangeSeller = canEdit && (session.data?.role === "manager" || session.data?.role === "admin");
 
   if (query.isPending) {
     return (
@@ -162,11 +168,17 @@ export function CustomerDetailPage({ code }: { code: number }) {
                 Editar cliente
               </Button>
             ) : null}
+            {canChangeSeller ? (
+              <Button variant="secondary" onClick={() => setChangingSeller(true)}>
+                Trocar vendedor
+              </Button>
+            ) : null}
           </>
         }
       />
       <RepeatLastOrderNotice mutation={repeatLast} />
       {canEdit ? <CustomerEditDialog customerCode={customer.code} currentPriceTableCode={customer.priceTableCode ?? null} open={editing} onOpenChange={setEditing} /> : null}
+      {canChangeSeller ? <SellerChangeDialog customerCodes={[customer.code]} open={changingSeller} onOpenChange={setChangingSeller} /> : null}
       <CustomerFichaTabs customerCode={customer.code} />
       <OrderTemplatesCard customerCode={customer.code} />
     </>

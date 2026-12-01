@@ -65,7 +65,7 @@ async function main(): Promise<void> {
   }
   const operator = operatorIdentity(process.env);
   const env = parseApiEnv(process.env);
-  const handle = createDb(env.DATABASE_URL.reveal(), { max: 3, applicationName: 'order-convert-proof' });
+  const handle = createDb(env.DATABASE_URL.reveal(), { max: 12, applicationName: 'order-convert-proof' });
   const app = await createApiApp({
     logger: createLogger({ level: 'error', service: 'order-convert-proof' }),
     db: handle,
@@ -172,7 +172,7 @@ async function main(): Promise<void> {
         // Several sellers submitting at nearly the same time: a few at once (the pool of this process is small), the rest right behind.
         const queue = [...ids];
         await Promise.all(
-          Array.from({ length: 5 }, async () => {
+          Array.from({ length: 4 }, async () => {
             for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
               try {
                 await orders.submit(actor, id);

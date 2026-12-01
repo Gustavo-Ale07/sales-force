@@ -177,6 +177,13 @@ export function eligibleCustomerConditions(): SQL[] {
   ];
 }
 
+/** Customer seller filter: real seller codes, plus code 0 = customers with no seller (null or 0 in the mirror). Owner item 7. */
+function customerSellerFilter(codes: readonly number[] | undefined): SQL | undefined {
+  if (codes === undefined) return undefined;
+  const real = inSellerCodes(erpCustomer.sellerCode, codes);
+  return codes.includes(0) ? or(real, isNull(erpCustomer.sellerCode), eq(erpCustomer.sellerCode, 0)) : real;
+}
+
 function scopeCondition(scope: CustomerScope): SQL | undefined {
   return scope.kind === 'all' ? undefined : inSellerCodes(erpCustomer.sellerCode, scope.sellerCodes);
 }
@@ -271,7 +278,7 @@ export class MirrorRepository {
       ...this.liveCustomer(),
       scopeCondition(filter.scope),
       searchCondition,
-      sellerFilterCodes(filter.sellerCode, filter.sellerCodes) === undefined ? undefined : inSellerCodes(erpCustomer.sellerCode, sellerFilterCodes(filter.sellerCode, filter.sellerCodes) ?? []),
+      customerSellerFilter(sellerFilterCodes(filter.sellerCode, filter.sellerCodes)),
       filter.hasPriceTable === undefined
         ? undefined
         : filter.hasPriceTable
@@ -316,7 +323,7 @@ export class MirrorRepository {
       ...this.liveCustomer(),
       scopeCondition(filter.scope),
       searchCondition,
-      sellerFilterCodes(filter.sellerCode, filter.sellerCodes) === undefined ? undefined : inSellerCodes(erpCustomer.sellerCode, sellerFilterCodes(filter.sellerCode, filter.sellerCodes) ?? []),
+      customerSellerFilter(sellerFilterCodes(filter.sellerCode, filter.sellerCodes)),
       filter.hasPriceTable === undefined
         ? undefined
         : filter.hasPriceTable

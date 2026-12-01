@@ -13,6 +13,7 @@ import { FilterButton } from "./filter-sheet";
 import type { CustomerSharePort } from "../data/customer-share";
 import { ShareIconButton } from "./customer-share";
 import { PagedListView } from "./paged-list-view";
+import { SELLER_CHANGE_MAX } from "../data/seller-change";
 
 export function describeCustomerStatus(customer: Pick<CustomerListItem, "active" | "blocked"> & Pick<Partial<CustomerListItem>, "pending">): string | null {
   const pending = describePendingBadge(customer.pending);
@@ -29,7 +30,7 @@ export function sameName(a: string, b: string): boolean {
   return plain(a) === plain(b);
 }
 
-function CustomerRow({ customer, onOpen, onDiscard, share, connectivity, showSeller }: { customer: CustomerListItem; onOpen: (customer: CustomerListItem) => void; onDiscard?: (customer: CustomerListItem) => void; share?: CustomerSharePort; connectivity?: ConnectivityState; showSeller: boolean }) {
+function CustomerRow({ customer, onOpen, onDiscard, share, connectivity, showSeller, marked }: { customer: CustomerListItem; onOpen: (customer: CustomerListItem) => void; onDiscard?: (customer: CustomerListItem) => void; share?: CustomerSharePort; connectivity?: ConnectivityState; showSeller: boolean; marked?: boolean }) {
   const status = describeCustomerStatus(customer);
   const noSeller = hasNoSeller(customer);
   const refusal = customer.pending?.state === "rejected" ? (customer.pending.rejectionReason ?? "Cadastro recusado.") : null;
@@ -38,10 +39,11 @@ function CustomerRow({ customer, onOpen, onDiscard, share, connectivity, showSel
     <View style={styles.rowWrap}>
     <View style={styles.rowLine}>
     <Pressable
-      style={[styles.row, styles.rowGrow]}
+      style={[styles.row, styles.rowGrow, marked === true && styles.rowMarked]}
       onPress={() => onOpen(customer)}
       accessibilityRole="button"
-      accessibilityLabel={`${titleCase(customer.name)}${isUnconfirmedCustomer(customer) ? "" : `, código ${customer.code}`}${status !== null ? `, ${status}` : ""}${noSeller ? ", Sem vendedor" : ""}. Abrir ficha`}
+      {...(marked === undefined ? {} : { accessibilityState: { selected: marked } })}
+      accessibilityLabel={`${titleCase(customer.name)}${isUnconfirmedCustomer(customer) ? "" : `, código ${customer.code}`}${status !== null ? `, ${status}` : ""}${noSeller ? ", Sem vendedor" : ""}${marked === undefined ? ". Abrir ficha" : ""}`}
     >
       <View style={styles.nameLine}>
         <Text style={styles.name} numberOfLines={2}>{titleCase(customer.name)}</Text>
@@ -82,6 +84,8 @@ export interface CustomersScreenProps {
   readonly customerShare?: CustomerSharePort;
   /** The "Vendedor" line on each card: only for who sees the team (manager, administrator). */
   readonly showSeller?: boolean;
+  /** Manager / administrator: "Selecionar" in the menu, then "Trocar vendedor" for the marked customers (at most `SELLER_CHANGE_MAX`). Online only. */
+  readonly onChangeSeller?: (customers: readonly { readonly code: number; readonly name: string }[]) => void;
 }
 
 const noopOpen = () => undefined;
@@ -91,7 +95,7 @@ const noopOpen = () => undefined;
  * alphabetical index when the repository can compute it locally. Whether this is "the seller's own portfolio" depends
  * on the installation configuration the app does not know, so the title never claims it.
  */
-export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false }: CustomersScreenProps) {
+export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false, onChangeSeller }: CustomersScreenProps) {
   const online = connectivity !== "offline";
   const offlineSuffix = connectivity === "offline" ? " · dados salvos neste aparelho" : "";
   const [filters, setFilters] = useState<CustomerFilters>({});
@@ -100,7 +104,18 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
   const [menuOpen, setMenuOpen] = useState(false);
   const activeFilters = countActiveFilters(filters);
   const importKinds = (["order_items", "customers"] as const).filter(showsImportKind);
+  const canSelect = onChangeSeller !== undefined && online;
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlyMap<number, string>>(new Map());
+  const toggle = (customer: CustomerListItem) =>
+    setSelected((current) => {
+      const next = new Map(current);
+      if (next.has(customer.code)) next.delete(customer.code);
+      else if (next.size < SELLER_CHANGE_MAX) next.set(customer.code, customer.name);
+      return next;
+    });
   const canImport = onImport !== undefined && online && importKinds.length > 0;
+  const hasMenu = canImport || canSelect;
 
   useEffect(() => {
     let current = true;
@@ -138,12 +153,50 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
             <Text style={styles.menuItemText}>Importar itens</Text>
           </Pressable>
         )}
+        {canSelect && (
+          <Pressable
+            style={styles.menuItem}
+            onPress={() => {
+              setMenuOpen(false);
+              setSelecting(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Selecionar"
+          >
+            <Text style={styles.menuItemText}>Selecionar</Text>
+          </Pressable>
+        )}
       </Sheet>
+      {selecting && (
+        <View style={styles.actions}>
+          <Pressable
+            style={[styles.primaryAction, selected.size === 0 && styles.disabledAction]}
+            disabled={selected.size === 0}
+            onPress={() => onChangeSeller?.([...selected].map(([code, name]) => ({ code, name })))}
+            accessibilityRole="button"
+            accessibilityLabel="Trocar vendedor"
+            accessibilityState={{ disabled: selected.size === 0 }}
+          >
+            <Text style={styles.primaryActionText}>{`Trocar vendedor (${selected.size})`}</Text>
+          </Pressable>
+          <Pressable
+            style={styles.menuItem}
+            onPress={() => {
+              setSelecting(false);
+              setSelected(new Map());
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Cancelar seleção"
+          >
+            <Text style={styles.menuItemText}>Cancelar</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 
   const titleActions =
-    onCreate !== undefined || canImport ? (
+    onCreate !== undefined || hasMenu ? (
       <View style={styles.actions}>
         {onCreate !== undefined && (
           <Pressable style={styles.createPill} onPress={onCreate} accessibilityRole="button" accessibilityLabel="Novo cliente">
@@ -151,7 +204,7 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
             <Text style={styles.createText} numberOfLines={1}>Novo cliente</Text>
           </Pressable>
         )}
-        {canImport && (
+        {hasMenu && (
           <Pressable style={styles.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Mais ações">
             <Text style={styles.menuGlyph}>⋯</Text>
           </Pressable>
@@ -167,7 +220,8 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
       {...(titleActions !== undefined ? { titleAction: titleActions } : {})}
       header={header}
       keyOf={(customer) => String(customer.code)}
-      renderItem={(customer) => <CustomerRow customer={customer} onOpen={onOpen} showSeller={showSeller}{...(customerShare !== undefined ? { share: customerShare } : {})} {...(connectivity !== undefined ? { connectivity } : {})} {...(onDiscardPending !== undefined ? { onDiscard: onDiscardPending } : {})} />}
+      extraData={selected}
+      renderItem={(customer) => <CustomerRow customer={customer} onOpen={selecting ? toggle : onOpen} showSeller={showSeller} {...(selecting ? { marked: selected.has(customer.code) } : {})}{...(customerShare !== undefined ? { share: customerShare } : {})} {...(connectivity !== undefined ? { connectivity } : {})} {...(onDiscardPending !== undefined ? { onDiscard: onDiscardPending } : {})} />}
       title="Clientes"
       describeCount={(total) => `${total} ${total === 1 ? "cliente" : "clientes"}${offlineSuffix}`}
       searchLabel="Buscar cliente"
@@ -192,6 +246,7 @@ const styles = StyleSheet.create({
   },
   rowLine: { flexDirection: "row", alignItems: "center", gap: spacing.xs, backgroundColor: colors.surface, borderRadius: radius.md, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   rowGrow: { flex: 1 },
+  rowMarked: { borderWidth: 2, borderColor: colors.navy },
   rowWrap: { marginBottom: spacing.md },
   refusal: { fontSize: 12, fontWeight: "700", color: colors.red },
   discard: { minHeight: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.red, borderRadius: radius.md, marginTop: spacing.xs, backgroundColor: colors.surface },
@@ -212,5 +267,6 @@ const styles = StyleSheet.create({
   menuItem: { minHeight: control.heightLarge, justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, paddingHorizontal: spacing.lg },
   menuItemText: { color: colors.navy, fontWeight: "700", fontSize: 15 },
   primaryAction: { minHeight: control.height, borderRadius: radius.md, backgroundColor: colors.red, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.lg },
+  disabledAction: { opacity: 0.5 },
   primaryActionText: { color: colors.onNavy, fontWeight: "800", fontSize: 15 },
 });

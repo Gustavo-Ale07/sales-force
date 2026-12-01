@@ -157,6 +157,12 @@ export class CustomerSellerChangeService {
           skipped.push(skippedItem(code, current, back, 'seller_changed'));
           continue;
         }
+        // Same gate as change(): the seller restored must still be inside the actor's scope and active ("sem vendedor" only for an unrestricted scope).
+        const backAllowed = back === 0 ? scope.kind === 'all' : (scope.kind !== 'sellers' || scope.sellerCodes.includes(back)) && (await this.activeSellerExists(back));
+        if (!backAllowed) {
+          skipped.push(skippedItem(code, current, back, 'not_undoable'));
+          continue;
+        }
         await tx.execute(sql`select pg_advisory_xact_lock(${UPDATE_LOCK_NAMESPACE}::int, ${code}::int)`);
         if (await this.hasOpenUpdate(code, tx)) {
           skipped.push(skippedItem(code, current, back, 'update_in_progress'));

@@ -198,7 +198,9 @@ function searchClause(search: string): { where: string; params: (string | number
 function customerClause(search: string, filters: CustomerCacheFilters | undefined): { where: string; params: (string | number)[] } {
   const { conditions, params } = searchConditions(search);
   if (filters?.sellerCodes !== undefined && filters.sellerCodes.length > 0) {
-    conditions.push(`json_extract(data, '$.sellerCode') IN (${filters.sellerCodes.map(() => "?").join(", ")})`);
+    // 0 = "Sem vendedor": a customer without a seller is stored as null (or 0 by the ERP); both match, as on the server.
+    const noSeller = filters.sellerCodes.includes(0);
+    conditions.push(`(json_extract(data, '$.sellerCode') IN (${filters.sellerCodes.map(() => "?").join(", ")})${noSeller ? " OR json_extract(data, '$.sellerCode') IS NULL" : ""})`);
     params.push(...filters.sellerCodes);
   } else if (filters?.sellerCode !== undefined) {
     conditions.push("json_extract(data, '$.sellerCode') = ?");
@@ -264,7 +266,10 @@ export async function customerSellers(tx: SqlExecutor): Promise<CustomerSellerOp
     `SELECT json_extract(data, '$.sellerCode') AS seller_code, max(json_extract(data, '$.sellerName')) AS seller_name, count(*) AS n
      FROM cache_customer WHERE json_extract(data, '$.sellerCode') IS NOT NULL GROUP BY seller_code ORDER BY lower(seller_name), seller_code`,
   );
-  return rows.map((row) => ({ code: Number(row.seller_code), name: row.seller_name === null ? null : String(row.seller_name), count: Number(row.n) }));
+  const options = rows.map((row) => ({ code: Number(row.seller_code), name: row.seller_name === null ? null : String(row.seller_name), count: Number(row.n) }));
+  const none = await tx.query<SqlRow>("SELECT count(*) AS n FROM cache_customer WHERE json_extract(data, '$.sellerCode') IS NULL OR json_extract(data, '$.sellerCode') = 0");
+  const noneCount = Number(none[0]?.n ?? 0);
+  return noneCount > 0 ? [{ code: 0, name: "Sem vendedor", count: noneCount }, ...options.filter((option) => option.code !== 0)] : options;
 }
 
 function productClause(search: string, filters: ProductCacheFilters | undefined): { where: string; params: (string | number)[] } {

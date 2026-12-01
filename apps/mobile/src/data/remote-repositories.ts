@@ -16,8 +16,9 @@ export function createRemoteCustomerRepository(api: ApiClient): CustomerReposito
               page,
               pageSize,
               sort: "name",
-              // The API takes one seller; several sellers are honored by the device cache (online fallback narrows to the first).
-              sellerCode: filters?.sellerCodes?.[0],
+              // One or several sellers (0 = no seller), as the site sends them.
+              sellerCode: (filters?.sellerCodes?.length ?? 0) === 1 ? filters?.sellerCodes?.[0] : undefined,
+              sellerCodes: (filters?.sellerCodes?.length ?? 0) > 1 ? filters?.sellerCodes?.join(",") : undefined,
               hasPriceTable: filters?.hasPriceTable === undefined ? undefined : filters.hasPriceTable ? "true" : "false",
             },
           },
