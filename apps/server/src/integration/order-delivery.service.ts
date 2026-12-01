@@ -10,7 +10,7 @@ import {
   type OutboxStep,
 } from '@salesforce/db';
 import { erpIpiRate, erpListPrice, erpPriceTableVersion, erpProduct } from '@salesforce/db';
-import { erpSubmissionBlock, findEffectiveVersion, ipiRefOf, isIpiFreeTop, isPriceVersionChoiceActive, normalizeDecimalString, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
+import { erpSubmissionBlock, findEffectiveVersion, compareDecimalStrings, ipiRefOf, isIpiFreeTop, isPriceVersionChoiceActive, normalizeDecimalString, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
 import {
   AmbiguousOriginError,
   isBudgetExhaustedError,
@@ -563,7 +563,7 @@ export class OrderDeliveryService {
       for (const line of priced.lines) {
         const row = rows[line.index];
         if (row === undefined) continue;
-        await tx.update(salesOrderItem).set({ unitListPrice: line.unitPrice, estimatedLineTotal: line.netTotal }).where(eq(salesOrderItem.id, row.id));
+        await tx.update(salesOrderItem).set({ unitListPrice: line.unitPrice, estimatedLineTotal: line.netTotal, priceState: compareDecimalStrings(line.unitPrice, '0') > 0 ? 'priced' : 'zero' }).where(eq(salesOrderItem.id, row.id));
       }
       await tx.update(salesOrder).set({ estimatedTotal: priced.estimatedTotal, erpIpiAmount: written.ipiAmount === null ? null : normalizeDecimalString(written.ipiAmount), updatedAt: at }).where(eq(salesOrder.id, orderId));
     });
