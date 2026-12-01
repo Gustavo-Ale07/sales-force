@@ -24,6 +24,9 @@ export interface CreateGatewayDependencies {
 
 const LIVE_ENVIRONMENTS: readonly Exclude<EnvironmentKind, 'demo' | 'production'>[] = ['sandbox', 'homologation'];
 
+/** The one Sankhya account host the production installation may read (SNK-3). */
+const PRODUCTION_SANKHYA_HOST = 'placfestas.sankhyacloud.com.br';
+
 function present(value: string | undefined): value is string {
   return value !== undefined && value.trim() !== '';
 }
@@ -76,11 +79,23 @@ export function createGateway(env: GatewayEnvironment, deps: CreateGatewayDepend
   else problems.push(...base.problems.filter((problem) => !problems.includes(problem)));
 
   const environmentRaw = env['SANKHYA_ENVIRONMENT']?.trim().toLowerCase();
-  let environmentKind: 'sandbox' | 'homologation' | undefined;
+  let environmentKind: 'sandbox' | 'homologation' | 'production' | undefined;
+  const deployEnvironment = env['SF_DEPLOY_ENVIRONMENT']?.trim().toLowerCase();
   if (environmentRaw === 'production') {
-    problems.push(
-      'SANKHYA_ENVIRONMENT=production is refused: production is never a development, CI or staging target and no production access is enabled in this build (SNK-3, U-03).',
-    );
+    // Production READ access exists only inside the production installation (owner ruling 2026-12-01, SNK-3): the process must say
+    // SF_DEPLOY_ENVIRONMENT=production, the base URL must be exactly the production account host, and every write switch stays refused
+    // (each write config requires SF_DEPLOY_ENVIRONMENT=staging). Staging, CI and development keep refusing production.
+    if (deployEnvironment !== 'production') {
+      problems.push(
+        'SANKHYA_ENVIRONMENT=production is refused: production is never a development, CI or staging target; only the production installation (SF_DEPLOY_ENVIRONMENT=production) may read it (SNK-3, U-03).',
+      );
+    } else if (origin !== undefined && new URL(origin).host !== PRODUCTION_SANKHYA_HOST) {
+      problems.push('SANKHYA_BASE_URL: the production installation reads only the production Sankhya account host.');
+    } else {
+      environmentKind = 'production';
+    }
+  } else if (deployEnvironment === 'production') {
+    problems.push('SANKHYA_ENVIRONMENT: the production installation reads only the production Sankhya (never the Sandbox or homologation).');
   } else if (LIVE_ENVIRONMENTS.some((kind) => kind === environmentRaw)) {
     environmentKind = environmentRaw as 'sandbox' | 'homologation';
   } else {

@@ -1,0 +1,72 @@
+# Runbook da produção (piloto) — Sales Force
+
+Plano e parâmetros: `docs/implementation/production-go-live.md`. VPS: `plac-vps`; usuário de deploy `force-deploy`; stack `salesforce-production` em `/opt/force-production` (o staging, `/opt/force-staging`, não é tocado). Tudo abaixo roda **na VPS**, como `force-deploy`.
+
+Regra: nenhuma escrita no Sankhya de produção; o worker só lê. Nenhum segredo neste repositório.
+
+## Layout
+```
+/opt/force-production/
+  repo/                 clone (deploy/, scripts)
+  config/compose.env    valores não secretos (modelo: deploy/production/compose.env.example)
+  config/installation.json   configuração do ambiente (erp.confirmAfterInclude ausente/false)
+  config/secrets/       0700; api.env migrate.env worker.env verifier.env edge.env backup.env postgres.env db-admin.env restore-test.env (0600)
+  data/ logs/ backups/ downloads/
+/var/backups/salesforce-production   dumps lógicos
+```
+Cada arquivo de segredo tem modelo `deploy/production/<nome>.env.example`. Senhas de banco: gerar no servidor (`openssl rand -base64 33`), nunca no chat.
+
+## Subir / atualizar (release)
+Do computador do dono, com o commit já enviado ao `origin`:
+```
+ssh plac-vps 'sudo -n -u force-deploy bash -s -- <SHA-COMPLETO>' < deploy/scripts/production-release.sh
+```
+Isso faz build das imagens do SHA, roda a migração (`force_migrator`, one-shot), aplica papéis/grants (`SF_RUN_DB_ROLES=1`, `deploy/staging/db-roles.sql`), sobe api/worker/web e testa `/api/v1/ready`.
+
+## Healthcheck
+```
+curl -s http://127.0.0.1:23000/api/v1/health   # processo
+curl -s http://127.0.0.1:23000/api/v1/ready    # banco
+deploy/scripts/sf-compose-production.sh ps
+```
+
+## Rollback
+```
+deploy/scripts/rollback-production.sh   # ou: rollback-production.sh <sha>
+```
+Volta às imagens da release anterior (mantidas). Migrações são expand→migrate→contract (P-16): voltar a imagem não desfaz esquema aditivo.
+
+## Backup, restauração e logs
+- Agora: `deploy/scripts/sf-compose-production.sh --profile ops run --rm backup` e `... restore-check` (restaura o dump num banco descartável e confere).
+- Automático: cron `/etc/cron.d/force-production-backup` (linhas no cabeçalho de `deploy/production/backup-cron.sh`; backup a cada 4 h, teste de restauração diário).
+- Rotação de logs: copiar `deploy/production/logrotate-force-production` para `/etc/logrotate.d/force-production`. Logs dos containers limitados pelo driver json-file do compose.
+- Cópia fora do servidor (offsite): pendente de provedor (V-04); até lá o backup está só na VPS — declarado.
+
+## TLS e domínio
+1. DNS: registro A `vendas.sistemasplac.com.br` → 72.62.11.35 (dono).
+2. `sudo cp deploy/production/nginx-vendas.conf /etc/nginx/sites-available/vendas.sistemasplac.com.br` + link em `sites-enabled`; `sudo nginx -t && sudo systemctl reload nginx`.
+3. `sudo certbot --nginx -d vendas.sistemasplac.com.br`.
+
+## Credenciais do Sankhya de produção (somente o dono)
+Só leitura. Editar no servidor, sem colar em chat:
+```
+sudo -u force-deploy nano /opt/force-production/config/secrets/worker.env
+```
+Preencher `SANKHYA_CLIENT_ID=`, `SANKHYA_CLIENT_SECRET=`, `SANKHYA_X_TOKEN=`. Em `config/compose.env`: `SANKHYA_MODE=live`, remover `ALLOW_FAKE_GATEWAY=1`, definir `SYNC_MIRROR_ENABLED=true`. Reiniciar:
+```
+deploy/scripts/sf-compose-production.sh up -d --no-deps --force-recreate worker
+```
+**Verificar a conexão (não mostra segredo):**
+```
+deploy/scripts/sf-compose-production.sh logs --tail 40 worker | grep -i "gateway\|sankhya"
+```
+Esperado: gateway `live`, `environmentKind: production`, host `placfestas.sankhyacloud.com.br`, e o espelho lendo. Qualquer erro de configuração cita só o **nome** da variável.
+
+## Código de servidor (SRV-1)
+```
+SF_PRODUCTION_COMPOSE=/opt/force-production/repo/deploy/scripts/sf-compose-production.sh deploy/scripts/server-code.sh production rotate
+```
+O código aparece uma vez: gravar no arquivo do dono (`code-prod.txt`, fora do repositório). **Perda/roubo de aparelho: rodar `rotate` de novo** — o código antigo e todas as sessões caem; entregar o novo só aos aparelhos em uso.
+
+## Isolamento de segredos
+Staging e produção têm diretórios de segredos, redes e volumes próprios, `SF_SECRETS_DIR` próprio e papéis de banco próprios. O gateway recusa produção em instalação não-produção e Sandbox em produção.

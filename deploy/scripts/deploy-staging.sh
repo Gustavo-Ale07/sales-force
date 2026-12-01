@@ -61,7 +61,7 @@ on_exit() {
 }
 
 state_only_init() {
-  SF_ROOT="${SF_ROOT:-/opt/force-staging}"
+  SF_ROOT="${SF_ROOT:-/opt/force-${SF_TARGET_ENV:-staging}}"
   SF_LOGS_DIR="${SF_LOGS_DIR:-$SF_ROOT/logs}"
   SF_STATE_FILE="${SF_STATE_FILE:-$SF_LOGS_DIR/deployed.state}"
 }
@@ -104,7 +104,7 @@ main() {
     else
       sf_log "logs dir absent, lock not tested: $SF_LOGS_DIR"
     fi
-    sf_log "environment=staging sha=$DEPLOY_SHA image_tag=$SF_TARGET_SHORT project=$SF_COMPOSE_PROJECT"
+    sf_log "environment=${SF_TARGET_ENV:-staging} sha=$DEPLOY_SHA image_tag=$SF_TARGET_SHORT project=$SF_COMPOSE_PROJECT"
     sf_log "paths: repo=$SF_REPO_DIR config=$SF_CONFIG_DIR logs=$SF_LOGS_DIR backups=$SF_BACKUP_DIR compose_env=$SF_COMPOSE_ENV"
     sf_log "edge_mode=$SF_EDGE_MODE db_mode=$SF_DB_MODE branch=$SF_DEPLOY_BRANCH first_deploy=$first last_good=${LAST_GOOD:-none}"
     sf_log "plan: fetch origin; verify reachable from origin/$SF_DEPLOY_BRANCH and forward from last good; checkout --detach; compose config -q; postgres guard; build migrate web;"
@@ -126,7 +126,7 @@ main() {
   STAGE="erp environment"
   sf_check_erp_environment
 
-  sf_log "environment=staging target_sha=$DEPLOY_SHA project=$SF_COMPOSE_PROJECT edge_mode=$SF_EDGE_MODE db_mode=$SF_DB_MODE"
+  sf_log "environment=${SF_TARGET_ENV:-staging} target_sha=$DEPLOY_SHA project=$SF_COMPOSE_PROJECT edge_mode=$SF_EDGE_MODE db_mode=$SF_DB_MODE"
 
   STAGE="previous commit"
   PREVIOUS_SHA="$LAST_GOOD"
@@ -295,7 +295,7 @@ main() {
   else
     sf_state_write "$DEPLOY_SHA" "$PREVIOUS_SHA" "none" "none" "no"
   fi
-  sf_log "DEPLOY OK environment=staging DEPLOYED_SHA=$DEPLOY_SHA PREVIOUS_SHA=$PREVIOUS_SHA"
+  sf_log "DEPLOY OK environment=${SF_TARGET_ENV:-staging} DEPLOYED_SHA=$DEPLOY_SHA PREVIOUS_SHA=$PREVIOUS_SHA"
 }
 
 trap on_exit EXIT

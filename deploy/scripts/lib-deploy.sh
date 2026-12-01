@@ -29,7 +29,11 @@ sf_cfg() {
 
 # Paths and settings. All overridable by environment; defaults under /opt/force-staging.
 sf_init() {
-  SF_ROOT="${SF_ROOT:-/opt/force-staging}"
+  # SF_TARGET_ENV selects the stack: staging (default, unchanged) or production (deploy/docker-compose.production.yml,
+  # its own root and its own compose project). Set only by the production wrappers (deploy-production.sh, ...).
+  SF_TARGET_ENV="${SF_TARGET_ENV:-staging}"
+  case "$SF_TARGET_ENV" in staging | production) ;; *) sf_die "SF_TARGET_ENV must be staging or production" ;; esac
+  SF_ROOT="${SF_ROOT:-/opt/force-$SF_TARGET_ENV}"
   SF_REPO_DIR="${SF_REPO_DIR:-$SF_ROOT/repo}"
   SF_CONFIG_DIR="${SF_CONFIG_DIR:-$SF_ROOT/config}"
   SF_DATA_DIR="${SF_DATA_DIR:-$SF_ROOT/data}"
@@ -38,7 +42,7 @@ sf_init() {
   SF_STATE_FILE="${SF_STATE_FILE:-$SF_LOGS_DIR/deployed.state}"
   SF_LOCK_FILE="${SF_LOCK_FILE:-$SF_LOGS_DIR/deploy.lock}"
 
-  SF_COMPOSE_PROJECT="$(sf_cfg SF_COMPOSE_PROJECT salesforce-staging)"
+  SF_COMPOSE_PROJECT="$(sf_cfg SF_COMPOSE_PROJECT "salesforce-$SF_TARGET_ENV")"
   SF_DEPLOY_BRANCH="$(sf_cfg SF_DEPLOY_BRANCH feat/sales-force-evolution)"
   SF_EDGE_MODE="$(sf_cfg SF_EDGE_MODE '')"
   SF_DB_MODE="$(sf_cfg SF_DB_MODE self-hosted)"
@@ -94,8 +98,8 @@ sf_app_services() { printf '%s' "api worker verifier web"; }
 # Runs docker compose for the fixed project, from the repository directory, with the images of one commit.
 # $SF_TARGET_SHORT selects the image tag; it is set by the caller before any compose call.
 sf_compose() {
-  local files=(-f deploy/docker-compose.staging.yml) profile=()
-  [ "$SF_EDGE_MODE" = "external" ] && files+=(-f deploy/docker-compose.staging.external-edge.yml)
+  local files=(-f "deploy/docker-compose.${SF_TARGET_ENV:-staging}.yml") profile=()
+  [ "$SF_EDGE_MODE" = "external" ] && files+=(-f "deploy/docker-compose.${SF_TARGET_ENV:-staging}.external-edge.yml")
   [ "$SF_DB_MODE" = "self-hosted" ] && profile=(--profile self-hosted-db)
   (
     cd "$SF_REPO_DIR" || exit 1

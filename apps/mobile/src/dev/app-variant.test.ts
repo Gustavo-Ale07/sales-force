@@ -23,8 +23,20 @@ describe("app variant", () => {
     expect(variant.applyVariant(base, { APP_VARIANT: "development", EXPO_PUBLIC_API_URL: "http://192.168.0.10:3000", SF_ALLOW_CLEARTEXT: "1" })).toBe(base);
   });
 
-  it("rejects unknown variants, including production", () => {
-    expect(() => variant.applyVariant(base, { APP_VARIANT: "production" })).toThrow(/Unknown APP_VARIANT/);
+  it("production variant: own id, version 1.0.0, no baked API address, refuses an address or dev profile", () => {
+    const PROD = { APP_VARIANT: "production", SF_BUILD_PROFILE: "production", EXPO_PUBLIC_BUILD_PROFILE: "production", EXPO_UPDATES_URL: "https://u.example.com/m" };
+    const out = variant.applyVariant(base, PROD);
+    expect(out.android.package).toBe("br.com.plac.force");
+    expect(out.version).toBe("1.0.0");
+    expect(out.runtimeVersion).toEqual({ policy: "appVersion" });
+    expect(out.updates.requestHeaders).toEqual({ "expo-channel-name": "production" });
+    expect(() => variant.applyVariant(base, { ...PROD, EXPO_PUBLIC_API_URL: "https://x.example.com" })).toThrow(/server code/);
+    expect(() => variant.applyVariant(base, { ...PROD, EXPO_PUBLIC_BUILD_PROFILE: "staging" })).toThrow(/must be production/);
+    expect(() => variant.applyVariant(base, { ...PROD, SF_ALLOW_CLEARTEXT: "1" })).toThrow(/cleartext/);
+  });
+
+  it("rejects unknown variants", () => {
+    expect(() => variant.applyVariant(base, { APP_VARIANT: "prod" })).toThrow(/Unknown APP_VARIANT/);
     expect(() => variant.applyVariant(base, { APP_VARIANT: "stagin" })).toThrow(/Unknown APP_VARIANT/);
   });
 

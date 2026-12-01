@@ -8,7 +8,14 @@ const STAGING = {
   scheme: "salesforce-stg",
   applicationId: "br.com.plac.force.staging",
 };
-const VARIANTS = new Set(["development", "staging"]);
+const PRODUCTION = {
+  name: "Sales Force",
+  scheme: "salesforce",
+  applicationId: "br.com.plac.force",
+  version: "1.0.0",
+  versionCode: 1,
+};
+const VARIANTS = new Set(["development", "staging", "production"]);
 const INSTALL_PERMISSION = "android.permission.REQUEST_INSTALL_PACKAGES"; // in-app APK update (stage B, layer 2)
 
 /**
@@ -70,11 +77,51 @@ function stagingProblems(env, config = {}) {
   return problems;
 }
 
+/**
+ * Reasons the production variant must refuse to configure (empty when safe). The server address is NOT baked in: it comes from the
+ * server code the user adds on first open (SRV-1), so EXPO_PUBLIC_API_URL must be absent. Never cleartext, never debug signing.
+ */
+function productionProblems(env, config = {}) {
+  const problems = [];
+  if (isSet((env.EXPO_PUBLIC_API_URL ?? "").trim())) problems.push("EXPO_PUBLIC_API_URL is set; the production app takes the server address from the server code (SRV-1)");
+  if (isSet(env.SF_ALLOW_CLEARTEXT)) problems.push("SF_ALLOW_CLEARTEXT is set; cleartext is never allowed in production");
+  if (isSet(env.EXPO_PUBLIC_ALLOW_CLEARTEXT)) problems.push("EXPO_PUBLIC_ALLOW_CLEARTEXT is set; cleartext is never allowed in production");
+  for (const name of ["SF_BUILD_PROFILE", "EXPO_PUBLIC_BUILD_PROFILE"]) {
+    const profile = (env[name] ?? "").toLowerCase();
+    if (profile !== "production") problems.push(name + " must be production");
+  }
+  if (isSet(env.SF_DEBUG_SIGNING)) problems.push("SF_DEBUG_SIGNING is set; production must never use a debug signing key");
+  for (const name of ["SF_ANDROID_KEYSTORE", "ANDROID_KEYSTORE_PATH", "EAS_LOCAL_KEYSTORE"]) {
+    if (/debug.keystore/i.test(env[name] ?? "")) problems.push(name + " points at debug.keystore; production must never use a debug signing key");
+  }
+  const android = config.android ?? {};
+  if (JSON.stringify(android).toLowerCase().includes("debug.keystore") || android.debugSigning !== undefined) problems.push("the Android config references debug signing");
+  return problems;
+}
+
 /** Applies the APP_VARIANT to the base (app.json) config. Throws on an unknown variant or an unsafe staging setup. */
 function applyVariant(config, env = process.env) {
   const variant = (env.APP_VARIANT ?? "development").trim().toLowerCase() || "development";
-  if (!VARIANTS.has(variant)) throw new Error(`Unknown APP_VARIANT "${env.APP_VARIANT}". Allowed: development, staging. (No production variant exists until the production decision.)`);
+  if (!VARIANTS.has(variant)) throw new Error(`Unknown APP_VARIANT "${env.APP_VARIANT}". Allowed: development, staging, production.`);
   if (variant === "development") return config;
+  if (variant === "production") {
+    const productionIssues = productionProblems(env, config);
+    if (productionIssues.length > 0) throw new Error(`Refusing to configure the production build:\n- ${productionIssues.join("\n- ")}`);
+    const productionExtra = { ...(config.extra ?? {}) };
+    delete productionExtra.notice;
+    return {
+      ...config,
+      name: PRODUCTION.name,
+      version: PRODUCTION.version,
+      scheme: PRODUCTION.scheme,
+      ios: { ...config.ios, bundleIdentifier: PRODUCTION.applicationId },
+      android: { ...config.android, package: PRODUCTION.applicationId, versionCode: PRODUCTION.versionCode, allowBackup: false, permissions: [...new Set([...(config.android?.permissions ?? []), INSTALL_PERMISSION])], blockedPermissions: [...new Set([...(config.android?.blockedPermissions ?? []), "android.permission.SYSTEM_ALERT_WINDOW"])] },
+      runtimeVersion: { policy: "appVersion" },
+      updates: updatesConfig(env, "production"),
+      plugins: [...new Set([...(config.plugins ?? []), "expo-updates"])],
+      extra: { ...productionExtra, appVariant: "production" },
+    };
+  }
   const problems = stagingProblems(env, config);
   if (problems.length > 0) throw new Error(`Refusing to configure the staging build:\n- ${problems.join("\n- ")}`);
   const extra = { ...(config.extra ?? {}) };
@@ -92,4 +139,4 @@ function applyVariant(config, env = process.env) {
   };
 }
 
-module.exports = { applyVariant, updatesConfig, INSTALL_PERMISSION, stagingProblems, isPrivateOrLocalHost, STAGING };
+module.exports = { applyVariant, productionProblems, PRODUCTION, updatesConfig, INSTALL_PERMISSION, stagingProblems, isPrivateOrLocalHost, STAGING };

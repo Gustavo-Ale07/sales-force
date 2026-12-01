@@ -5,8 +5,8 @@ import { runStartupCheck, type StartupCheck } from "./startup-check";
 import { runOtaUpdate, type UpdatesPort } from "./ota-update";
 import { updateResultMessage, updateStepMessage } from "./update-messages";
 
-// Update channel = build profile; only distributable builds (staging) have one. Inlined by Expo at bundle time.
-const channel: string | undefined = process.env.EXPO_PUBLIC_BUILD_PROFILE === "staging" ? "staging" : undefined;
+// Update channel = build profile; only distributable builds (staging, production) have one. Inlined by Expo at bundle time.
+const channel: string | undefined = process.env.EXPO_PUBLIC_BUILD_PROFILE === "staging" ? "staging" : process.env.EXPO_PUBLIC_BUILD_PROFILE === "production" ? "production" : undefined;
 /** The API origin comes from the server code (set before the app opens); the build-time address only backs development. */
 function currentOrigin(): string | undefined {
   return getServerConnection()?.origin ?? (apiConfig.ok ? new URL(apiConfig.baseUrl).origin : undefined);

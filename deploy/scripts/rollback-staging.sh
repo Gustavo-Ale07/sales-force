@@ -84,7 +84,7 @@ main() {
       sf_lock
       sf_log "lock acquired (released at exit): $SF_LOCK_FILE"
     fi
-    sf_log "environment=staging rollback from=$current to=$TARGET_SHA image_tag=$SF_TARGET_SHORT project=$SF_COMPOSE_PROJECT"
+    sf_log "environment=${SF_TARGET_ENV:-staging} rollback from=$current to=$TARGET_SHA image_tag=$SF_TARGET_SHORT project=$SF_COMPOSE_PROJECT"
     sf_log "schema_commit=$current marker=$marker"
     sf_log "edge_mode=$SF_EDGE_MODE db_mode=$SF_DB_MODE migrations_ack=$([ "${ROLLBACK_ACK_MIGRATIONS:-}" = "$current" ] && echo yes || echo no)"
     sf_log "plan: migration-set comparison; checkout --detach; compose config -q; build only missing images;"
@@ -154,7 +154,7 @@ main() {
   else
     sf_state_write "$TARGET_SHA" "none" "$current" "none" "no"
   fi
-  sf_log "ROLLBACK OK environment=staging DEPLOYED_SHA=$TARGET_SHA rolled_back_from=$current (database untouched)"
+  sf_log "ROLLBACK OK environment=${SF_TARGET_ENV:-staging} DEPLOYED_SHA=$TARGET_SHA rolled_back_from=$current (database untouched)"
 }
 
 trap on_exit EXIT

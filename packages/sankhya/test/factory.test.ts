@@ -65,6 +65,24 @@ describe('createGateway', () => {
     expect(problems.join('\n')).toMatch(/production is refused/);
   });
 
+  it('allows production READ only in the production installation, on the production account host (owner ruling 2026-12-01)', () => {
+    const PROD_HOST = 'placfestas.sankhyacloud.com.br';
+    const prod = { ...LIVE_ENV, SANKHYA_BASE_URL: `https://${PROD_HOST}`, SANKHYA_ALLOWED_HOSTS: PROD_HOST, SANKHYA_ENVIRONMENT: 'production', SF_DEPLOY_ENVIRONMENT: 'production' };
+    expect(problemsOf(prod)).toEqual([]);
+    expect(createGateway(prod, { transport: () => Promise.reject(new Error('never called')) }).describe()).toMatchObject({ environmentKind: 'production', host: PROD_HOST });
+    // staging / unset deployment environment: still refused
+    expect(problemsOf({ ...prod, SF_DEPLOY_ENVIRONMENT: 'staging' }).join('\n')).toMatch(/production is refused/);
+    expect(problemsOf({ ...prod, SF_DEPLOY_ENVIRONMENT: undefined }).join('\n')).toMatch(/production is refused/);
+    // any other host, even allow-listed, is refused
+    expect(problemsOf({ ...prod, SANKHYA_BASE_URL: `https://${TEST_HOST}`, SANKHYA_ALLOWED_HOSTS: TEST_HOST }).join('\n')).toContain('SANKHYA_BASE_URL');
+    // the production installation never reads the Sandbox
+    expect(problemsOf({ ...LIVE_ENV, SF_DEPLOY_ENVIRONMENT: 'production' }).join('\n')).toContain('SANKHYA_ENVIRONMENT');
+    // every write switch stays refused in production
+    for (const write of ['SANKHYA_ORDER_WRITE_ENABLED', 'SANKHYA_CUSTOMER_WRITE_ENABLED', 'SANKHYA_PROFILE_PHOTO_WRITE_ENABLED']) {
+      expect(problemsOf({ ...prod, [write]: 'true' }).length).toBeGreaterThan(0);
+    }
+  });
+
   it('never echoes credential values in problems', () => {
     const problems = problemsOf({ ...LIVE_ENV, SANKHYA_ENVIRONMENT: 'nonsense', SANKHYA_PAGE_SIZE: 'abc' }).join('\n');
     for (const secret of Object.values(TEST_CREDENTIALS)) expect(problems).not.toContain(secret);
