@@ -283,7 +283,7 @@ export interface PartnerEditRequest {
 /** Allow-list validation + mapping. `contacts` and `addresses` have NO write mapping yet (NEEDS VALIDATION, S5.2): refused, not guessed. */
 export function buildPartnerEditRequestText(request: PartnerEditRequest): string {
   positiveInt(request.code, 'code');
-  const rejected = rejectedCustomerEditFields(request.changes);
+  const rejected = rejectedCustomerEditFields(request.changes).filter((key) => key !== 'sellerCode');
   if (rejected.length > 0) {
     throw new PartnerFieldError('partner_edit_field_not_allowed', rejected[0] as string, null, `Fields not editable on an existing customer: ${rejected.join(', ')}. Nothing was sent.`);
   }
@@ -304,6 +304,14 @@ export function buildPartnerEditRequestText(request: PartnerEditRequest): string
     if (typeof table !== 'number') throw new PartnerFieldError('partner_invalid_field', 'priceTableCode', 'CODTAB', "The field 'priceTableCode' must be a number.");
     priceTableCodeValue(table, 'priceTableCode');
     fields['CODTAB'] = value(table);
+  }
+  // Item 7: the portfolio owner (TGFPAR.CODVEND). The server decides who may ask; here only the format is checked.
+  const seller = request.changes['sellerCode'];
+  if (seller !== undefined) {
+    if (typeof seller !== 'number' || !Number.isSafeInteger(seller) || seller < 0) {
+      throw new PartnerFieldError('partner_invalid_field', 'sellerCode', 'CODVEND', "The field 'sellerCode' must be a non-negative integer (0 = TGFVEN 0, no seller).");
+    }
+    fields['CODVEND'] = value(seller);
   }
   for (const unsupported of ['contacts', 'addresses'] as const) {
     if (request.changes[unsupported] !== undefined) {

@@ -447,8 +447,14 @@ describe('real partner adapter: error classification', () => {
 
 describe('partner edit request builder (D-AP; not on the port yet)', () => {
   const edit = (changes: Record<string, unknown>) => buildPartnerEditRequestText({ code: 5, changes: changes as never });
-  it.each([['name'], ['razaoSocial'], ['document'], ['creditLimit'], ['sellerCode'], ['active'], ['blocked']])('rejects %s before any call', (field) => {
+  it.each([['name'], ['razaoSocial'], ['document'], ['creditLimit'], ['active'], ['blocked']])('rejects %s before any call', (field) => {
     expect(() => edit({ phone: '1', [field]: 'x' })).toThrowError(expect.objectContaining({ kind: 'validation', code: 'partner_edit_field_not_allowed', field }));
+  });
+  it('accepts a seller code (item 7) and refuses a wrong type', () => {
+    expect(edit({ sellerCode: 76 })).toContain('CODVEND');
+    expect(edit({ sellerCode: 0 })).toContain('CODVEND');
+    expect(() => edit({ sellerCode: 'x' })).toThrowError(expect.objectContaining({ code: 'partner_invalid_field', field: 'sellerCode' }));
+    expect(() => edit({ sellerCode: 1.5 })).toThrowError(expect.objectContaining({ code: 'partner_invalid_field' }));
   });
   it('sends only phone, email and notes keyed by the partner code', () => {
     const body = JSON.parse(edit({ phone: '11988887777', email: 'novo@example.test', notes: 'nova obs' })) as { requestBody: { dataSet: { dataRow: { key: unknown; localFields: Record<string, unknown> } } } };

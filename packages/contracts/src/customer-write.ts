@@ -276,3 +276,86 @@ export const UpdateCustomerResponseSchema = named(
   }),
 );
 export type UpdateCustomerResponse = z.infer<typeof UpdateCustomerResponseSchema>;
+
+/* ---------- Item 7: a manager/admin moves customers to another seller (TGFPAR.CODVEND, written by the worker) ---------- */
+
+export const MAX_SELLER_CHANGE_CUSTOMERS = 200;
+
+const SellerChangeCustomerCodesSchema = z
+  .array(z.number().int().min(1))
+  .min(1)
+  .max(MAX_SELLER_CHANGE_CUSTOMERS)
+  .refine((codes) => new Set(codes).size === codes.length, { message: 'Códigos de cliente repetidos.' });
+
+/** One call for one customer (the ficha) or many (the filtered list). `clientRequestId` is the idempotency key and becomes the `batchId`. */
+export const ChangeCustomerSellerRequestSchema = named(
+  'ChangeCustomerSellerRequest',
+  z.strictObject({
+    clientRequestId: UuidSchema,
+    customerCodes: SellerChangeCustomerCodesSchema,
+    /** The seller that receives the customers (an active seller of the mirror; never 0). */
+    sellerCode: sellerCodeInt(),
+  }),
+);
+export type ChangeCustomerSellerRequest = z.infer<typeof ChangeCustomerSellerRequestSchema>;
+
+/** Undo of a swap: only the customers of the batch that the ERP confirmed and that still hold the seller of that swap. Omit `customerCodes` for every such customer. */
+export const UndoCustomerSellerChangeRequestSchema = named(
+  'UndoCustomerSellerChangeRequest',
+  z.strictObject({
+    clientRequestId: UuidSchema,
+    customerCodes: SellerChangeCustomerCodesSchema.optional(),
+  }),
+);
+export type UndoCustomerSellerChangeRequest = z.infer<typeof UndoCustomerSellerChangeRequestSchema>;
+
+export const CustomerSellerChangePathSchema = z.object({ batchId: UuidSchema });
+
+/** `sent` = the ERP confirmed (the mirror now shows the new seller); `pending` = recorded, the worker is still delivering; `refused` = the ERP refused; `skipped` = never recorded (see `reasonCode`). */
+export const CUSTOMER_SELLER_CHANGE_STATES = ['pending', 'sent', 'refused', 'skipped'] as const;
+export const CustomerSellerChangeStateSchema = named('CustomerSellerChangeState', z.enum(CUSTOMER_SELLER_CHANGE_STATES));
+export type CustomerSellerChangeState = z.infer<typeof CustomerSellerChangeStateSchema>;
+
+export const CUSTOMER_SELLER_CHANGE_REASONS = [
+  'not_found',
+  'same_seller',
+  'update_in_progress',
+  'seller_changed',
+  'not_undoable',
+  'erp_refused',
+  'review_needed',
+] as const;
+export const CustomerSellerChangeReasonSchema = named('CustomerSellerChangeReason', z.enum(CUSTOMER_SELLER_CHANGE_REASONS));
+
+export const CustomerSellerChangeItemSchema = named(
+  'CustomerSellerChangeItem',
+  z.object({
+    customerCode: codeInt(),
+    /** The seller before the swap (0 = no seller). */
+    fromSellerCode: codeInt(),
+    toSellerCode: codeInt(),
+    state: CustomerSellerChangeStateSchema,
+    /** The outbox command of this customer; null when `skipped`. */
+    updateId: UuidSchema.nullable(),
+    reasonCode: CustomerSellerChangeReasonSchema.nullable(),
+    reasonMessage: z.string().nullable(),
+    /** True while the undo is allowed: confirmed and the customer still holds `toSellerCode` with no other edit open. */
+    undoable: z.boolean(),
+  }),
+);
+export type CustomerSellerChangeItem = z.infer<typeof CustomerSellerChangeItemSchema>;
+
+export const CustomerSellerChangeResponseSchema = named(
+  'CustomerSellerChangeResponse',
+  z.object({
+    batchId: UuidSchema,
+    kind: z.enum(['change', 'undo']),
+    items: z.array(CustomerSellerChangeItemSchema),
+    total: z.number().int().min(0),
+    sent: z.number().int().min(0),
+    pending: z.number().int().min(0),
+    refused: z.number().int().min(0),
+    skipped: z.number().int().min(0),
+  }),
+);
+export type CustomerSellerChangeResponse = z.infer<typeof CustomerSellerChangeResponseSchema>;

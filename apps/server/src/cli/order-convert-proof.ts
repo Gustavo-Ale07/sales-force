@@ -169,7 +169,19 @@ async function main(): Promise<void> {
       if (burst > 1) {
         const startedAt = Date.now();
         const ids = (await Promise.all(Array.from({ length: burst }, createOne))).map((c) => c.order.id);
-        await Promise.all(ids.map((id) => orders.submit(actor, id)));
+        // Several sellers submitting at nearly the same time: a few at once (the pool of this process is small), the rest right behind.
+        const queue = [...ids];
+        await Promise.all(
+          Array.from({ length: 5 }, async () => {
+            for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+              try {
+                await orders.submit(actor, id);
+              } catch (error) {
+                out(`submit failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+              }
+            }
+          }),
+        );
         out(`burst submitted=${ids.length} in ${Date.now() - startedAt} ms`);
         const finished = await Promise.all(ids.map((id) => waitFor(id, (row) => row.status === 'sent' && row.erp_number !== null)));
         const numbers = finished.map((f) => f.erp_number);

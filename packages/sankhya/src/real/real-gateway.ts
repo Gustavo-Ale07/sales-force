@@ -906,12 +906,12 @@ export class RealSankhyaGateway implements SankhyaGateway {
   async readPartnerEditableFields(code: number, options?: PartnerCallOptions): Promise<PartnerEditableFields | null> {
     this.#assertCustomerWrite();
     if (!Number.isInteger(code) || code < 1) throw invalidPartnerQuery('the partner code is not a positive integer');
-    const columns = ['CODPARC', 'TELEFONE', 'EMAIL', 'OBSERVACOES', 'CODTAB'] as const;
-    const result = await this.#query(`SELECT CODPARC, TELEFONE, EMAIL, OBSERVACOES, CODTAB FROM TGFPAR WHERE CODPARC = ${code}`, columns, options?.signal);
+    const columns = ['CODPARC', 'TELEFONE', 'EMAIL', 'OBSERVACOES', 'CODTAB', 'CODVEND'] as const;
+    const result = await this.#query(`SELECT CODPARC, TELEFONE, EMAIL, OBSERVACOES, CODTAB, CODVEND FROM TGFPAR WHERE CODPARC = ${code}`, columns, options?.signal);
     if (result.rows.length === 0) return null;
     if (result.rows.length > 1) throw ambiguousPartner('ambiguous_origin', [code], 'code');
     const row = new RowReader('customers', columns, result.rows[0] ?? [], 0);
-    return { phone: row.nullableText('TELEFONE'), email: row.nullableText('EMAIL'), notes: row.nullableText('OBSERVACOES'), priceTableCode: row.nullableInt('CODTAB') };
+    return { phone: row.nullableText('TELEFONE'), email: row.nullableText('EMAIL'), notes: row.nullableText('OBSERVACOES'), priceTableCode: row.nullableInt('CODTAB'), sellerCode: row.nullableInt('CODVEND') };
   }
 
   async findOrderByOrigin(originField: string, originId: string, options?: OrderCallOptions): Promise<ErpOrderRef | null> {

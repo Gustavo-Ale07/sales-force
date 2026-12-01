@@ -1287,3 +1287,9 @@ Método (nenhuma guarda enfraquecida; `evaluateOrderEdit` inalterada): (1) scrip
 - SELECT TGFCAB/TGFITE: 2526 TOP 1001 VLRNOTA 64,57, VLRIPI 5,74; 2528 TOP 2209 VLRNOTA 58,83, VLRIPI 0 (itens IPI 0).
 - Novo orçamento 2532 (cliente 1531, 2791 e 3050) → Transformar em PEDIDO DE VENDA: nota 2533, TOP 1001, VLRNOTA 64,57, status `sent` sem "Precisa de correção".
 - Novo orçamento 2534 → Transformar em PEDIDO DE VENDA - ZFM: nota 2535, TOP 2209, VLRNOTA 58,83, VLRIPI 0 nos itens; Force `sent`, IPI 0,00.
+
+### 9.74 Carteira do cliente = TGFPAR.CODVEND; troca pelo gerente (Sandbox, SELECT, 2026-12-01) — leitura VALIDATED, gravacao NAO provada
+
+- Unica fonte de carteira encontrada: `TGFPAR.CODVEND`. A FK para `TGFVEN` vale e `TGFVEN` 0 (sem vendedor) existe; por isso o desfazer pode regravar CODVEND = 0.
+- O Force grava CODVEND pelo worker (comando `customer.update` com `sellerCode`, origem `force-seller:<lote>:<cliente>`), com releitura antes e depois (SNK-4); o espelho `erp_customer` so muda depois que a releitura confere.
+- Gate: mesma flag da edicao (`ERP_CUSTOMER_EDIT_ENABLED`, so staging). A prova de gravacao no Sandbox (cliente de teste, SELECT em TGFPAR antes/depois) esta pendente com o pai.

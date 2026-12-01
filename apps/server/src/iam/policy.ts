@@ -87,6 +87,10 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   updateCustomer: { roles: EVERY_ROLE },
   // CUST-RT: only a manager/admin completes the seller of a pending customer that lacks one.
   setCustomerRegistrationSeller: { roles: ['manager', 'admin'] },
+  // Item 7: a manager/admin moves customers to another seller (written to the ERP by the worker); a seller and a representative answer 403.
+  changeCustomerSeller: { roles: ['manager', 'admin'] },
+  getCustomerSellerChange: { roles: ['manager', 'admin'] },
+  undoCustomerSellerChange: { roles: ['manager', 'admin'] },
   // Minimal order-entry slice (never syncStates/gateway/integration/customers/pricing/financial):
   // open to every role that can create an order (seller/manager/admin), unlike getConfiguration above.
   getOrderEntryConfiguration: { roles: EVERY_ROLE },

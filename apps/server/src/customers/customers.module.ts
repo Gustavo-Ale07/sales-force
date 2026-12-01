@@ -6,6 +6,7 @@ import { CNPJ_CACHE_STORE, CnpjService, DbCnpjCacheStore } from './cnpj.service.
 import { CustomerRegistrationQueryService } from './customer-registration-query.service.js';
 import { CustomerRegistrationRepository } from './customer-registration.repository.js';
 import { CustomerRegistrationService } from './customer-registration.service.js';
+import { CustomerSellerChangeService } from './customer-seller-change.service.js';
 import { CustomerUpdateService } from './customer-update.service.js';
 import { CustomersController } from './customers.controller.js';
 import { CustomersService } from './customers.service.js';
@@ -21,6 +22,7 @@ import { PostalCodeService } from './postal-code.service.js';
     CustomerRegistrationService,
     CustomerRegistrationQueryService,
     CustomerUpdateService,
+    CustomerSellerChangeService,
     PostalCodeService,
     CnpjService,
     { provide: CNPJ_CACHE_STORE, useClass: DbCnpjCacheStore },

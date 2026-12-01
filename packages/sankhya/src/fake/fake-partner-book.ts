@@ -92,6 +92,7 @@ export class FakePartnerBook {
       ...(changes.email === undefined ? {} : { email: changes.email }),
       ...(changes.notes === undefined ? {} : { notes: changes.notes }),
       ...(changes.priceTableCode === undefined ? {} : { priceTableCode: changes.priceTableCode }),
+      ...(changes.sellerCode === undefined ? {} : { sellerCode: changes.sellerCode }),
     };
     this.partners[index] = { code, request };
     if (outcome.kind === 'created_then_error') throw outcome.error;

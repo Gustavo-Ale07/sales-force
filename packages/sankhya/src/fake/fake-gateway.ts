@@ -414,7 +414,7 @@ export class FakeGateway implements SankhyaGateway {
   readPartnerEditableFields(code: number, options?: PartnerCallOptions): Promise<PartnerEditableFields | null> {
     return this.#order(options, () => {
       const stored = this.#partners.read(code);
-      return stored === null ? null : { phone: stored.request.phone, email: stored.request.email, notes: stored.request.notes, priceTableCode: stored.request.priceTableCode };
+      return stored === null ? null : { phone: stored.request.phone, email: stored.request.email, notes: stored.request.notes, priceTableCode: stored.request.priceTableCode, sellerCode: stored.request.sellerCode };
     });
   }
 

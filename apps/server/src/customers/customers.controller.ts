@@ -9,6 +9,7 @@ import {
   type CustomerLettersResponse,
   type CustomerRegistrationsResponse,
   type CustomerRegistrationView,
+  type CustomerSellerChangeResponse,
   type CustomersResponse,
   type PostalCodeLookup,
   type UpdateCustomerResponse,
@@ -19,6 +20,7 @@ import { CurrentUserParam, type CurrentUser } from '../iam/current-user.js';
 import { CnpjService } from './cnpj.service.js';
 import { CustomerRegistrationQueryService } from './customer-registration-query.service.js';
 import { CustomerRegistrationService } from './customer-registration.service.js';
+import { CustomerSellerChangeService } from './customer-seller-change.service.js';
 import { CustomerUpdateService } from './customer-update.service.js';
 import { CustomersService } from './customers.service.js';
 import { PostalCodeService } from './postal-code.service.js';
@@ -30,6 +32,7 @@ export class CustomersController {
     @Inject(CustomerRegistrationService) private readonly registrations: CustomerRegistrationService,
     @Inject(CustomerRegistrationQueryService) private readonly registrationQueries: CustomerRegistrationQueryService,
     @Inject(CustomerUpdateService) private readonly updates: CustomerUpdateService,
+    @Inject(CustomerSellerChangeService) private readonly sellerChanges: CustomerSellerChangeService,
     @Inject(PostalCodeService) private readonly postalCodes: PostalCodeService,
     @Inject(CnpjService) private readonly cnpjs: CnpjService,
   ) {}
@@ -76,6 +79,36 @@ export class CustomersController {
     @Contract() contract: RequestContract<typeof routes.lookupCnpj>,
   ): Promise<CnpjLookup> {
     return this.cnpjs.lookup(user, contract.params.cnpj);
+  }
+
+  @ApiRoute(routes.changeCustomerSeller)
+  async changeSeller(
+    @CurrentUserParam() user: CurrentUser,
+    @Contract() contract: RequestContract<typeof routes.changeCustomerSeller>,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<CustomerSellerChangeResponse> {
+    const { response, httpStatus } = await this.sellerChanges.change(user, contract.body);
+    void reply.status(httpStatus);
+    return response;
+  }
+
+  @ApiRoute(routes.getCustomerSellerChange)
+  getSellerChange(
+    @CurrentUserParam() user: CurrentUser,
+    @Contract() contract: RequestContract<typeof routes.getCustomerSellerChange>,
+  ): Promise<CustomerSellerChangeResponse> {
+    return this.sellerChanges.get(user, contract.params.batchId);
+  }
+
+  @ApiRoute(routes.undoCustomerSellerChange)
+  async undoSellerChange(
+    @CurrentUserParam() user: CurrentUser,
+    @Contract() contract: RequestContract<typeof routes.undoCustomerSellerChange>,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<CustomerSellerChangeResponse> {
+    const { response, httpStatus } = await this.sellerChanges.undo(user, contract.params.batchId, contract.body);
+    void reply.status(httpStatus);
+    return response;
   }
 
   @ApiRoute(routes.updateCustomer)

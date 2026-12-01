@@ -78,6 +78,8 @@ export interface PartnerEditableChanges {
   readonly notes?: string | null;
   /** TGFPAR.CODTAB (owner 2026-11-27): a present key replaces the price table; never null (a customer is never left without one). */
   readonly priceTableCode?: number;
+  /** TGFPAR.CODVEND (item 7, manager/admin swap of the portfolio owner): a present key replaces the seller; 0 = TGFVEN 0 "<SEM VENDEDOR>" (used only to undo a swap). */
+  readonly sellerCode?: number;
   /** Never mapped: present only so that the adapter can refuse it by name (nothing is sent). */
   readonly contacts?: unknown;
   readonly addresses?: unknown;
@@ -96,6 +98,8 @@ export interface PartnerEditableFields {
   readonly notes: string | null;
   /** TGFPAR.CODTAB as stored; `null` = empty. */
   readonly priceTableCode: number | null;
+  /** TGFPAR.CODVEND as stored; `null` = empty. */
+  readonly sellerCode: number | null;
 }
 
 export interface SankhyaPartnerWritePort {

@@ -2911,6 +2911,266 @@
         }
       }
     },
+    "/customers/seller-changes": {
+      "post": {
+        "operationId": "changeCustomerSeller",
+        "tags": [
+          "customers"
+        ],
+        "summary": "Move one or many customers to another seller (manager/admin); written to TGFPAR.CODVEND by the worker",
+        "description": "Manager/admin only (seller and representative answer 403). One customer (the ficha) or up to 200 (the filtered list), same call and same format. The customer keeps its seller in the Force until the ERP confirms: each item is recorded as an outbox command (state pending), the call waits a bounded time and then answers 202 with the state of every customer (sent / pending / refused / skipped). A customer outside the actor scope is skipped as not_found, one that already holds the seller as same_seller, one with another edit open as update_in_progress. The target must be an active seller of the mirror (422 customer_refused on sellerCode) and, for a manager whose scope is a team, inside it. Idempotent by clientRequestId (replay answers 200 with the stored states; same id with other content 409). Poll GET /customers/seller-changes/{batchId} while items are pending.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeCustomerSellerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reenvio idempotente ou tudo já confirmado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSellerChangeResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Troca registrada; itens pendentes seguem no worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSellerChangeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de estado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cadastro de cliente recusado (customer_refused; details.fields mapeia campo -> texto)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/seller-changes/{batchId}": {
+      "get": {
+        "operationId": "getCustomerSellerChange",
+        "tags": [
+          "customers"
+        ],
+        "summary": "State of a seller swap batch (manager/admin, only the batches the actor created)",
+        "description": "Lists the recorded items (skipped ones are never stored: they exist only in the POST answer). Another account batch answers 404.",
+        "parameters": [
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado do lote",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSellerChangeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/seller-changes/{batchId}/undo": {
+      "post": {
+        "operationId": "undoCustomerSellerChange",
+        "tags": [
+          "customers"
+        ],
+        "summary": "Undo a seller swap: return the customers to the seller they had (manager/admin)",
+        "description": "Only the customers of that batch that the ERP confirmed and that still hold the swapped-to seller (otherwise skipped as seller_changed / not_undoable); never overwrites a later change. Goes through the same worker path, audit and idempotency (clientRequestId becomes the batchId of the undo). Same answer format as POST /customers/seller-changes with kind undo.",
+        "parameters": [
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoCustomerSellerChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reenvio idempotente ou tudo já confirmado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSellerChangeResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Desfazer registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSellerChangeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de estado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/customers/{code}": {
       "patch": {
         "operationId": "updateCustomer",
@@ -7876,6 +8136,35 @@
         ],
         "additionalProperties": false
       },
+      "ChangeCustomerSellerRequest": {
+        "type": "object",
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "customerCodes": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "sellerCode": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "customerCodes",
+          "sellerCode"
+        ],
+        "additionalProperties": false
+      },
       "CitiesResponse": {
         "type": "object",
         "properties": {
@@ -10217,6 +10506,143 @@
           "email"
         ],
         "additionalProperties": false
+      },
+      "CustomerSellerChangeItem": {
+        "type": "object",
+        "properties": {
+          "customerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fromSellerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "toSellerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/CustomerSellerChangeState"
+          },
+          "updateId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerSellerChangeReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasonMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undoable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customerCode",
+          "fromSellerCode",
+          "toSellerCode",
+          "state",
+          "updateId",
+          "reasonCode",
+          "reasonMessage",
+          "undoable"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerSellerChangeReason": {
+        "type": "string",
+        "enum": [
+          "not_found",
+          "same_seller",
+          "update_in_progress",
+          "seller_changed",
+          "not_undoable",
+          "erp_refused",
+          "review_needed"
+        ]
+      },
+      "CustomerSellerChangeResponse": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "change",
+              "undo"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerSellerChangeItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "batchId",
+          "kind",
+          "items",
+          "total",
+          "sent",
+          "pending",
+          "refused",
+          "skipped"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerSellerChangeState": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "sent",
+          "refused",
+          "skipped"
+        ]
       },
       "CustomerSendState": {
         "type": "string",
@@ -16489,6 +16915,29 @@
           "product_hidden",
           "product_not_sellable"
         ]
+      },
+      "UndoCustomerSellerChangeRequest": {
+        "type": "object",
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "customerCodes": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "clientRequestId"
+        ],
+        "additionalProperties": false
       },
       "UnreadCountResponse": {
         "type": "object",

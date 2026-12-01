@@ -701,6 +701,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/customers/seller-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move one or many customers to another seller (manager/admin); written to TGFPAR.CODVEND by the worker
+         * @description Manager/admin only (seller and representative answer 403). One customer (the ficha) or up to 200 (the filtered list), same call and same format. The customer keeps its seller in the Force until the ERP confirms: each item is recorded as an outbox command (state pending), the call waits a bounded time and then answers 202 with the state of every customer (sent / pending / refused / skipped). A customer outside the actor scope is skipped as not_found, one that already holds the seller as same_seller, one with another edit open as update_in_progress. The target must be an active seller of the mirror (422 customer_refused on sellerCode) and, for a manager whose scope is a team, inside it. Idempotent by clientRequestId (replay answers 200 with the stored states; same id with other content 409). Poll GET /customers/seller-changes/{batchId} while items are pending.
+         */
+        post: operations["changeCustomerSeller"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/seller-changes/{batchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * State of a seller swap batch (manager/admin, only the batches the actor created)
+         * @description Lists the recorded items (skipped ones are never stored: they exist only in the POST answer). Another account batch answers 404.
+         */
+        get: operations["getCustomerSellerChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/seller-changes/{batchId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a seller swap: return the customers to the seller they had (manager/admin)
+         * @description Only the customers of that batch that the ERP confirmed and that still hold the swapped-to seller (otherwise skipped as seller_changed / not_undoable); never overwrites a later change. Goes through the same worker path, audit and idempotency (clientRequestId becomes the batchId of the undo). Same answer format as POST /customers/seller-changes with kind undo.
+         */
+        post: operations["undoCustomerSellerChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/customers/{code}": {
         parameters: {
             query?: never;
@@ -1726,6 +1786,12 @@ export interface components {
         CarriersResponse: {
             items: components["schemas"]["Carrier"][];
         };
+        ChangeCustomerSellerRequest: {
+            /** Format: uuid */
+            clientRequestId: string;
+            customerCodes: number[];
+            sellerCode: number;
+        };
         CitiesResponse: {
             items: components["schemas"]["City"][];
         };
@@ -2154,6 +2220,32 @@ export interface components {
             phone: string | null;
             email: string | null;
         };
+        CustomerSellerChangeItem: {
+            customerCode: number;
+            fromSellerCode: number;
+            toSellerCode: number;
+            state: components["schemas"]["CustomerSellerChangeState"];
+            updateId: string | null;
+            reasonCode: components["schemas"]["CustomerSellerChangeReason"] | null;
+            reasonMessage: string | null;
+            undoable: boolean;
+        };
+        /** @enum {string} */
+        CustomerSellerChangeReason: "not_found" | "same_seller" | "update_in_progress" | "seller_changed" | "not_undoable" | "erp_refused" | "review_needed";
+        CustomerSellerChangeResponse: {
+            /** Format: uuid */
+            batchId: string;
+            /** @enum {string} */
+            kind: "change" | "undo";
+            items: components["schemas"]["CustomerSellerChangeItem"][];
+            total: number;
+            sent: number;
+            pending: number;
+            refused: number;
+            skipped: number;
+        };
+        /** @enum {string} */
+        CustomerSellerChangeState: "pending" | "sent" | "refused" | "skipped";
         /** @enum {string} */
         CustomerSendState: "sent" | "pending";
         /** @enum {string} */
@@ -3343,6 +3435,11 @@ export interface components {
         };
         /** @enum {string} */
         TemplateLineSkipReason: "product_removed" | "product_inactive" | "no_price" | "zero_price" | "product_hidden" | "product_not_sellable";
+        UndoCustomerSellerChangeRequest: {
+            /** Format: uuid */
+            clientRequestId: string;
+            customerCodes?: number[];
+        };
         UnreadCountResponse: {
             unreadCount: number;
         };
@@ -5639,6 +5736,213 @@ export interface operations {
             };
             /** @description Cadastro de cliente recusado (customer_refused; details.fields mapeia campo -> texto) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeCustomerSeller: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeCustomerSellerRequest"];
+            };
+        };
+        responses: {
+            /** @description Reenvio idempotente ou tudo já confirmado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSellerChangeResponse"];
+                };
+            };
+            /** @description Troca registrada; itens pendentes seguem no worker */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSellerChangeResponse"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflito de estado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cadastro de cliente recusado (customer_refused; details.fields mapeia campo -> texto) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCustomerSellerChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado do lote */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSellerChangeResponse"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    undoCustomerSellerChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoCustomerSellerChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Reenvio idempotente ou tudo já confirmado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSellerChangeResponse"];
+                };
+            };
+            /** @description Desfazer registrado */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSellerChangeResponse"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflito de estado */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

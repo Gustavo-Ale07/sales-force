@@ -65,6 +65,17 @@ describe('real adapter: updatePartner / readPartnerEditableFields', () => {
     expect(saves).toHaveLength(0);
   });
 
+  it('sends CODVEND alone for a seller swap (item 7)', async () => {
+    const { gateway, saves } = realHarness();
+    await gateway.updatePartner({ code: 77, changes: { sellerCode: 76 } });
+    const body = JSON.parse(saves[0] ?? '{}') as { requestBody: { dataSet: { entity: { CODPARC?: unknown; CODVEND?: unknown } & Record<string, unknown> } } };
+    const entity = JSON.stringify(body);
+    expect(entity).toContain('CODVEND');
+    expect(entity).toContain('76');
+    expect(entity).not.toContain('TELEFONE');
+    expect(entity).not.toContain('CODTAB');
+  });
+
   it('classifies a refusal as permanent and a gateway failure as retryable', async () => {
     const { gateway, responses } = realHarness();
     responses.push({ status: 200, headers: {}, body: JSON.stringify({ status: '0', statusMessage: 'Campo EMAIL invalido' }) });
@@ -77,12 +88,40 @@ describe('real adapter: updatePartner / readPartnerEditableFields', () => {
 
   it('rereads the three editable columns by CODPARC; empty = null; absent partner = null', async () => {
     const { gateway, mock } = realHarness();
-    mock.forced.push(ok(['CODPARC', 'TELEFONE', 'EMAIL', 'OBSERVACOES', 'CODTAB'], [[77, '11988887777', null, 'obs', 5]]));
-    expect(await gateway.readPartnerEditableFields(77)).toEqual({ phone: '11988887777', email: null, notes: 'obs', priceTableCode: 5 });
-    expect(mock.queries()[0]?.sql).toBe('SELECT CODPARC, TELEFONE, EMAIL, OBSERVACOES, CODTAB FROM TGFPAR WHERE CODPARC = 77');
-    mock.forced.push(ok(['CODPARC', 'TELEFONE', 'EMAIL', 'OBSERVACOES', 'CODTAB'], []));
+    mock.forced.push(ok(['CODPARC', 'TELEFONE', 'EMAIL', 'OBSERVACOES', 'CODTAB', 'CODVEND'], [[77, '11988887777', null, 'obs', 5, 76]]));
+    expect(await gateway.readPartnerEditableFields(77)).toEqual({ phone: '11988887777', email: null, notes: 'obs', priceTableCode: 5, sellerCode: 76 });
+    expect(mock.queries()[0]?.sql).toBe('SELECT CODPARC, TELEFONE, EMAIL, OBSERVACOES, CODTAB, CODVEND FROM TGFPAR WHERE CODPARC = 77');
+    mock.forced.push(ok(['CODPARC', 'TELEFONE', 'EMAIL', 'OBSERVACOES', 'CODTAB', 'CODVEND'], []));
     expect(await gateway.readPartnerEditableFields(78)).toBeNull();
     await expect(gateway.readPartnerEditableFields(0)).rejects.toMatchObject({ kind: 'validation' });
+  });
+});
+
+describe('fake gateway: seller swap (item 7)', () => {
+  it('moves the partner to another seller, can go back, and refuses a negative code', async () => {
+    const partners = new FakePartnerBook();
+    const code = partners.seed({
+      originField: 'AD_FORCEORIGEM',
+      originKey: 'force:0198f0a2-7b1c-7c3e-9a55-0123456789ac',
+      document: '11222333000181',
+      personType: 'company',
+      name: 'TESTE FORCE - NAO USAR',
+      tradeName: null,
+      icmsClassification: 'R',
+      stateRegistration: 'ISENTO',
+      sellerCode: 7,
+      priceTableCode: 5,
+      phone: null,
+      email: null,
+      notes: null,
+      addresses: [],
+    });
+    const gateway = new FakeGateway({ partners });
+    await gateway.updatePartner({ code, changes: { sellerCode: 76 } });
+    expect((await gateway.readPartnerEditableFields(code))?.sellerCode).toBe(76);
+    await gateway.updatePartner({ code, changes: { sellerCode: 0 } });
+    expect((await gateway.readPartnerEditableFields(code))?.sellerCode).toBe(0);
+    await expect(gateway.updatePartner({ code, changes: { sellerCode: -1 } })).rejects.toMatchObject({ code: 'partner_invalid_field' });
   });
 });
 
@@ -109,7 +148,7 @@ describe('fake gateway: edit of a partner written through the Force', () => {
     const code = partners.seed(base);
     const gateway = new FakeGateway({ partners });
     await gateway.updatePartner({ code, changes: { phone: '11977776666', notes: 'nova' } });
-    expect(await gateway.readPartnerEditableFields(code)).toEqual({ phone: '11977776666', email: 'a@example.test', notes: 'nova', priceTableCode: 5 });
+    expect(await gateway.readPartnerEditableFields(code)).toEqual({ phone: '11977776666', email: 'a@example.test', notes: 'nova', priceTableCode: 5, sellerCode: 7 });
     await gateway.updatePartner({ code, changes: { email: null } });
     expect((await gateway.readPartnerEditableFields(code))?.email).toBeNull();
     expect(partners.count('update')).toBe(2);

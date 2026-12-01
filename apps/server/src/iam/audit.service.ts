@@ -62,6 +62,10 @@ export const AUDIT_ACTIONS = {
   customerUpdateRefused: 'customer.update_refused',
   /** D-AP: an edit was recorded for delivery (ids and the names of the changed fields only; no values). */
   customerUpdateRequested: 'customer.update_requested',
+  /** Item 7: a manager/admin asked to move a customer to another seller (codes and batch id only). */
+  customerSellerChangeRequested: 'customer.seller_change_requested',
+  /** Item 7: a manager/admin asked to undo a seller swap (codes and ids only). */
+  customerSellerChangeUndone: 'customer.seller_change_undone',
   /** D-AP: the worker wrote the edit to the ERP and the reread matched (ids and field names only). */
   customerUpdateDelivered: 'customer.update_delivered',
   /** D-AP: the ERP definitively refused the edit (error class and code only). */

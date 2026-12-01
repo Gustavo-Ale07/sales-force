@@ -16,8 +16,14 @@ export const CustomerUpdateCommandSchema = z.object({
       email: CustomerFieldSchemas.email.nullable().optional(),
       notes: CustomerFieldSchemas.notes.nullable().optional(),
       priceTableCode: z.number().int().min(0).optional(),
+      sellerCode: z.number().int().min(0).optional(),
     })
     .strict(),
+  /** Item 7: who held the customer before and which swap this belongs to (audit and undo); absent on a plain edit. */
+  sellerSwap: z
+    .object({ fromSellerCode: z.number().int().min(0), batchId: z.string().uuid(), undoOf: z.string().uuid().optional() })
+    .strict()
+    .optional(),
 });
 export type CustomerUpdateCommand = z.infer<typeof CustomerUpdateCommandSchema>;
 
@@ -40,7 +46,8 @@ const norm = (value: string | null | undefined): string | null => {
 /** Every changed field already holds the asked value in the ERP (an empty value equals `null`). */
 export function editApplied(changes: CustomerUpdateCommand['changes'], erp: PartnerEditableFields): boolean {
   const tableApplied = changes.priceTableCode === undefined || changes.priceTableCode === erp.priceTableCode;
-  return tableApplied && KEYS.every((key) => changes[key] === undefined || norm(changes[key]) === norm(erp[key]));
+  const sellerApplied = changes.sellerCode === undefined || changes.sellerCode === (erp.sellerCode ?? 0);
+  return tableApplied && sellerApplied && KEYS.every((key) => changes[key] === undefined || norm(changes[key]) === norm(erp[key]));
 }
 
 /**
