@@ -459,7 +459,7 @@ export interface SyncManager {
    * Automatic update while online (RT-1): no overlay, no phase change, never throws, nothing when offline or while the full sync runs.
    * Local drafts and open forms are never touched (the reference cache is separate from drafts and replaced atomically).
    */
-  backgroundRefresh?(what: BackgroundRefresh): Promise<void>;
+  backgroundRefresh?(what: BackgroundRefresh): Promise<boolean>;
   /**
    * "Confirmar": tries to deliver the confirmed order now (create/replace, then submit) and waits at most `CONFIRM_WAIT_MS` for the
    * Sankhya number. Never throws for a failed delivery: the outcome says what happened; whatever is not concluded stays queued.
@@ -578,8 +578,8 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
   };
 
   const lastOrderRefresh = new Map<string, number>();
-  let ordersFlight: Promise<void> | null = null;
-  let referenceFlight: Promise<void> | null = null;
+  let ordersFlight: Promise<boolean> | null = null;
+  let referenceFlight: Promise<boolean> | null = null;
 
   /** Tells the screens that local data changed without touching the phase (the sync icon stays as it is). */
   const announceChange = async (): Promise<void> => {
@@ -630,11 +630,14 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
   };
 
   /** Runs one automatic job single-flight; every failure is swallowed (a dead session shows at the next normal call). */
-  const guarded = (flight: Promise<void> | null, job: () => Promise<void>, set: (p: Promise<void> | null) => void): Promise<void> => {
+  /** Runs one background job once at a time; resolves `true` when it finished and `false` when it failed (network, server, session), so the caller may retry. */
+  const guarded = (flight: Promise<boolean> | null, job: () => Promise<void>, set: (p: Promise<boolean> | null) => void): Promise<boolean> => {
     if (flight !== null) return flight;
     const promise = job()
+      .then(() => true)
       .catch((error: unknown) => {
         if (!(error instanceof TransportError) && !(error instanceof DatasetIdentityError)) deps.onUnexpectedError?.(error);
+        return false;
       })
       .finally(() => set(null));
     set(promise);
@@ -899,13 +902,14 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
       return publish({ ...status, ...(await counters()), lastSyncedAt });
     },
     async backgroundRefresh(what) {
-      if (internet() === "offline" || fullSyncRunning()) return;
-      const jobs: Promise<void>[] = [];
+      // `false` = nothing ran or a read failed (offline per the OS, a full sync running, network/server error): the caller may try again.
+      if (internet() === "offline" || fullSyncRunning()) return false;
+      const jobs: Promise<boolean>[] = [];
       if (what.orders === true || what.askServerFor !== undefined) {
         jobs.push(guarded(ordersFlight, () => refreshOrdersInBackground(what.askServerFor), (p) => (ordersFlight = p)));
       }
       if (what.reference === true) jobs.push(guarded(referenceFlight, refreshReferenceInBackground, (p) => (referenceFlight = p)));
-      await Promise.all(jobs);
+      return (await Promise.all(jobs)).every(Boolean);
     },
     async readOrderNumber(localId) {
       const draft = await getDraft(deps.db, localId);

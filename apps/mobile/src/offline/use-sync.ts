@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { SyncManager, SyncStatus } from "@salesforce/mobile-db";
 import type { ConnectivityState } from "../connectivity/connectivity";
+import { startRecovery } from "./wake-recovery";
 
 const TIMER_MS = 60_000;
 /** Fallback refresh while the change-ping stream is down (RT-1 engineering choice). */
@@ -74,7 +75,8 @@ export function useSyncStatus(sync: SyncManager | null, connectivity: Connectivi
     return () => clearInterval(timer);
   }, [sync, online]);
 
-  useAutomaticUpdates(sync, online && foreground, events, refreshKey);
+  const awake = online && foreground;
+  useAutomaticUpdates(sync, awake, events, refreshKey);
 
   return status;
 }
@@ -95,9 +97,20 @@ function useAutomaticUpdates(sync: SyncManager | null, live0: boolean, events: S
   const live = sync !== null && live0 && sync.backgroundRefresh !== undefined;
 
   // Back in the foreground (and the first moment online): ask the server to re-read the open orders, then refresh everything.
+  // Wake recovery: right after the screen comes on or the network returns, the radio is often not ready. A failed attempt is repeated
+  // within seconds (not left to the 30-60 s timers) until the server answers, so the seller never taps anything and the error state
+  // clears by itself. Whatever was made offline stays in the outbox and goes out in the same attempt (a push-only sync, no download).
   useEffect(() => {
-    if (!live) return;
-    void sync.backgroundRefresh?.({ orders: true, reference: true, askServerFor: "open" });
+    if (!live) return undefined;
+    return startRecovery({
+      attempt: async () => {
+        const refreshed = (await sync.backgroundRefresh?.({ orders: true, reference: true, askServerFor: "open" })) ?? true;
+        const current = sync.getStatus();
+        if (refreshed && current.failure == null && current.lastError == null && current.pending === 0) return true;
+        const run = await sync.sync("foreground", { pull: false });
+        return refreshed && run.failure == null && run.lastError == null;
+      },
+    });
   }, [live, sync]);
 
   // The orders area (list or detail) was opened.

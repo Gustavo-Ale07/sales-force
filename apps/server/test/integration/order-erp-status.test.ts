@@ -390,6 +390,18 @@ describe('RT-1 deleted-order detection (runReleaseOnce)', () => {
     expect(await auditActions(w)).toEqual(['order.erp_removed', 'order.erp_restored']);
   });
 
+  it('orders already removed never count toward the mass-absence guard: a live deleted note is still removed (order 26548)', async () => {
+    const w = await world();
+    const gone1 = await w.seed(8040);
+    const gone2 = await w.seed(8041);
+    await w.database.handle.pool.query('UPDATE sales_order SET erp_removed_at = now(), erp_missing_checks = 2 WHERE id = ANY($1::uuid[])', [[gone1, gone2]]);
+    const live = await w.seed(8042);
+    await w.service.runReleaseOnce();
+    expect(await w.row(live)).toMatchObject({ erpRemovedAt: null, erpMissingChecks: 1 });
+    await w.service.runReleaseOnce();
+    expect((await w.row(live))?.erpRemovedAt).not.toBeNull();
+  });
+
   it('a found reading between two absences resets the counter', async () => {
     const w = await world();
     const id = await w.seed(8002);

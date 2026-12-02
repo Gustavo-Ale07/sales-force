@@ -11,6 +11,7 @@ import {
   saveOrderDraft,
   countCached,
   setMeta,
+  TransportError,
   verifyAndRepairMirror,
   getOrderErpStatuses,
   type CustomerLike,
@@ -179,6 +180,33 @@ describe("automatic updates (RT-1)", () => {
     expect(source.downloads).toBe(2);
     expect(phases.every((p) => p === "idle")).toBe(true);
     expect(sync.getStatus().dataRevision).toBe(2);
+  });
+
+  it("an order made on this device and later deleted in the ERP leaves the device on the next background refresh (RT-1, owner 2026-12-02)", async () => {
+    const local = await saveOrderDraft(db, env, draftInput);
+    await db.execute("DELETE FROM outbox WHERE draft_local_id = ?", [local]);
+    await db.execute("UPDATE local_order_draft SET remote_id = 's-9', status = 'synced', remote_version = 1, send_state = 'submitted', send_code = 'sent', erp_number = 900 WHERE local_id = ?", [local]);
+    await setMeta(db, "cache.order_erp_status.s-9", JSON.stringify(status("s-9")), "x");
+    const version = { current: "v1" };
+    const source = makeSource(version, () => []) as unknown as ReferenceSource & { fetchServerOrders: () => Promise<readonly ServerOrderSummary[]> };
+    source.fetchServerOrders = async () => [];
+    const kept = await queryDrafts(db, { ownerAccountId: OWNER, dataset: REAL }, { limit: 100, offset: 0 });
+    expect(kept.rows).toHaveLength(1);
+    expect(await manager(source).backgroundRefresh!({ orders: true })).toBe(true);
+    expect((await all()).rows).toHaveLength(0);
+    expect(await getMeta(db, "cache.order_erp_status.s-9")).toBeNull();
+  });
+
+  it("backgroundRefresh reports whether it worked: false offline or when a read fails, so the app retries within seconds", async () => {
+    const source = makeSource({ current: "v1" }, () => []) as unknown as ReferenceSource & { fetchServerOrders: () => Promise<readonly ServerOrderSummary[]> };
+    source.fetchServerOrders = async () => {
+      throw new TransportError("network", "down");
+    };
+    expect(await manager(source).backgroundRefresh!({ orders: true })).toBe(false);
+    const offline = createSyncManager({ db, env, transport, source, ownerAccountId: OWNER, internetState: () => "offline" });
+    expect(await offline.backgroundRefresh!({ orders: true })).toBe(false);
+    source.fetchServerOrders = async () => [];
+    expect(await manager(source).backgroundRefresh!({ orders: true })).toBe(true);
   });
 
   it("a draft and a customer form in progress survive an automatic pull", async () => {

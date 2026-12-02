@@ -273,14 +273,17 @@ export class OrderErpStatusService {
     // the cancellation tables, billing read healthy) or unknown. A suspect batch (partial / mostly absent) counts nothing.
     const presenceOf = (reading: ErpOrderReleaseReading): OrderPresence =>
       reading.found ? 'found' : reading.billingErrorCode !== undefined ? 'unknown' : 'absent'; // PROD-GL-6: no header = deleted, even when the exclusion tables hold it
-    const presences = due.flatMap((row) => {
+    // The anti-mass-delete guard judges only the orders still on the lists: an order already removed stays in the set (to be restored if its
+    // note comes back) and is expected to be absent, so counting it would freeze the detection of the next real deletion (order 26548).
+    const live = due.filter((row) => row.removedAt === null);
+    const presences = live.flatMap((row) => {
       const reading = row.erpNumber === null ? undefined : byNumber.get(row.erpNumber);
       return reading === undefined ? [] : [presenceOf(reading)];
     });
-    const suspect = isSuspectBatch(presences, due.length);
+    const suspect = isSuspectBatch(presences, live.length);
     if (suspect && presences.some((p) => p === 'absent')) {
       logger.warn(
-        { orders: due.length, readings: presences.length, absent: presences.filter((p) => p === 'absent').length },
+        { orders: live.length, readings: presences.length, absent: presences.filter((p) => p === 'absent').length },
         'ERP order absence ignored: the batch looks partial or mostly absent (anti-mass-delete guard)',
       );
     }

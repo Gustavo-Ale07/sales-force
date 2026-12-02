@@ -147,7 +147,7 @@ describe("automatic updates while online (RT-1)", () => {
   });
 
   function liveManager() {
-    const backgroundRefresh = jest.fn(async (_what: unknown) => undefined);
+    const backgroundRefresh = jest.fn(async (_what: unknown) => true);
     const manager: SyncManager = { sync: jest.fn(async () => idle), getStatus: () => idle, subscribe: () => () => undefined, refresh: async () => idle, backgroundRefresh };
     return { manager, backgroundRefresh };
   }
@@ -189,6 +189,45 @@ describe("automatic updates while online (RT-1)", () => {
       jest.advanceTimersByTime(270_000);
     });
     expect(backgroundRefresh).toHaveBeenCalledWith({ reference: true });
+  });
+
+  it("screen back on with the radio not ready: the refresh is retried within seconds and the error state clears, with no tap", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(AppState, "addEventListener").mockImplementation((() => ({ remove: () => undefined })) as never);
+    const results = [false, false, true];
+    const backgroundRefresh = jest.fn(async (_what: unknown) => results.shift() ?? true);
+    const failed: SyncStatus = { ...idle, phase: "error", lastError: "Sem internet", failure: "no_internet" };
+    let current: SyncStatus = failed;
+    const sync = jest.fn(async () => {
+      current = idle;
+      return idle;
+    });
+    const manager: SyncManager = { sync, getStatus: () => current, subscribe: () => () => undefined, refresh: async () => idle, backgroundRefresh };
+    await renderHook(() => useSyncStatus(manager, "online"));
+    expect(backgroundRefresh).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      jest.advanceTimersByTime(1_600);
+    });
+    expect(backgroundRefresh).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      jest.advanceTimersByTime(3_100);
+    });
+    expect(backgroundRefresh).toHaveBeenCalledTimes(3);
+    expect(current.lastError).toBeNull();
+    await act(async () => {
+      jest.advanceTimersByTime(20_000);
+    });
+    expect(backgroundRefresh).toHaveBeenCalledTimes(3);
+  });
+
+  it("an order made offline (still pending) is pushed by the wake attempt, without a download", async () => {
+    jest.spyOn(AppState, "addEventListener").mockImplementation((() => ({ remove: () => undefined })) as never);
+    const backgroundRefresh = jest.fn(async (_what: unknown) => true);
+    const sync = jest.fn(async () => idle);
+    const manager: SyncManager = { sync, getStatus: () => ({ ...idle, pending: 1 }), subscribe: () => () => undefined, refresh: async () => idle, backgroundRefresh };
+    await renderHook(() => useSyncStatus(manager, "online"));
+    expect(sync).toHaveBeenCalledWith("foreground", { pull: false });
+    expect(sync).not.toHaveBeenCalledWith("login");
   });
 
   it("offline nothing runs, and the stream is not opened", async () => {
