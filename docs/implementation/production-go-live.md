@@ -74,8 +74,8 @@ Para ser executado pelo Claude do chat do dono, com o login dele. **Só estrutur
 
 Legenda: **Sandbox** = já existe/validado no Sandbox; **Produção** = estado conhecido em produção (levantamento do dono) ou o que falta.
 
-### 5.1 Campo de origem do pedido — `TGFCAB.AD_FORCEORIGEM` (FALTA em produção)
-- Sandbox: existe (§9.56). Produção: **não existe**.
+### 5.1 Campo de origem do pedido — `TGFCAB.AD_FORCEORIGEM` (CRIADO em produção em 2026-12-02)
+- Sandbox: existe (§9.56). Produção: **criado em 2026-12-02 pelo dono** (VARCHAR2 100, aceita nulo) e conferido por SELECT (relato do dono; o Force não consulta o dicionário de produção). Falta apenas a validação de gravação, que só ocorre com o envio ligado.
 - Tela: Dicionário de Dados → tabela `TGFCAB` → aba Campos → novo campo.
 - Valores: nome `AD_FORCEORIGEM`; descrição "Origem Force"; tipo "Texto padrão"; tamanho 100; permite nulo (sim); sem valor padrão; sem obrigatoriedade. Depois **reabrir** a tela de Lançamento de Notas (quem estiver com o Sankhya aberto precisa reabrir para ver o campo).
 - Prova:

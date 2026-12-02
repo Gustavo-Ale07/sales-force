@@ -24,12 +24,12 @@
 #   refuses dev authentication and demo accounts and requires TRUST_PROXY / ALLOWED_ORIGINS / dataset
 #   identity; the worker refuses the fake gateway unless ALLOW_FAKE_GATEWAY=1 is explicit.
 # - `verifier`: the dedicated internal identity verifier (STACK-2 option C, owner decision 2026-10-02).
-#   STRUCTURE ONLY: VERIFIER_MODE=disabled (the real Sankhya adapter is blocked), uniform denial. Internal-only
-#   network (`verifier`, internal: true: no published port, not on `edge`, no outbound traffic), reachable by
+#   `live` only against the PRODUCTION Sankhya host (PROD-GL-2); `disabled` answers a uniform denial. Internal-only
+#   network (`verifier`, internal: true: no published port, not on `edge`; outbound only through `verifier_egress` in live), reachable by
 #   the API alone. It has its own secret file (verifier.env) and no database or Sankhya settings; the API holds
 #   no Sankhya credentials; the worker receives none of the verifier secrets and never sees user passwords.
-# - Sankhya settings for sync exist ONLY in the worker env file (STACK-2). Staging never reaches Sankhya
-#   production (SNK-3): the gateway itself refuses SANKHYA_ENVIRONMENT=production.
+# - Sankhya settings for sync exist ONLY in the worker env file (STACK-2). Production reads the production Sankhya only (read-only, PROD-GL-1);
+#   never the Sandbox; order writes stay refused outside staging (SNK-6).
 # - No seed, no demo accounts: docker-compose.seed.yml is never combined with this file.
 name: salesforce-production
 
@@ -192,9 +192,9 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       WORKER_HEALTH_HOST: 127.0.0.1
       WORKER_HEALTH_PORT: "3001"
-      # SNK-3: `fake` by default; `live` only against a non-production Sankhya, with credentials in worker.env
-      # (SANKHYA_ENVIRONMENT sandbox|homologation; production is refused by the gateway). Production mode
-      # requires the explicit fake opt-in below, which is only meaningful while SANKHYA_MODE=fake.
+      # SNK-3/PROD-GL-1: `fake` by default; `live` reads the PRODUCTION Sankhya (read-only), with credentials in worker.env
+      # (SANKHYA_ENVIRONMENT=production here, host placfestas.sankhyacloud.com.br, read-only: PROD-GL-1). Production mode
+      # needs `live` with credentials in worker.env, or the explicit fake opt-in below (only meaningful while SANKHYA_MODE=fake).
       # Both come from compose.env (fake + ALLOW_FAKE_GATEWAY=1 in the example): no implicit fake gateway.
       SANKHYA_MODE: ${SANKHYA_MODE:?SANKHYA_MODE must be set explicitly (fake or live)}
       ALLOW_FAKE_GATEWAY: ${ALLOW_FAKE_GATEWAY:-}
@@ -243,8 +243,8 @@ services:
       retries: 6
 
   # Internal identity verifier (STACK-2 option C). `disabled` (default) answers a uniform denial; `live` validates the
-  # user's own Sankhya login against the Sankhya SANDBOX only (the process refuses any host that is not
-  # `<account>-teste.sankhyacloud.com.br`, SNK-3) and returns only the normalized identity. Same image, own entry point,
+  # user's own Sankhya login against the PRODUCTION Sankhya only (PROD-GL-2: the process refuses any host other than
+  # `placfestas.sankhyacloud.com.br` when VERIFIER_ENVIRONMENT=production) and returns only the normalized identity. Same image, own entry point,
   # own secret file. Not published, not on `edge`. By default it has NO route to the outside (internal-only network);
   # live mode needs VERIFIER_EGRESS_NETWORK=verifier_egress in compose.env (outbound-only network, nothing else attached).
   # No database, no worker Sankhya credentials: the process refuses to boot when it is given any.
@@ -490,7 +490,7 @@ networks:
   # Verifier-only. Default attachment of the verifier: no route out (internal).
   verifier_noegress:
     internal: true
-  # Verifier-only outbound path for the live Sankhya SANDBOX login (selected with VERIFIER_EGRESS_NETWORK).
+  # Verifier-only outbound path for the live production Sankhya login (selected with VERIFIER_EGRESS_NETWORK). Not firewalled to the host (residual risk, PROD-GL-2).
   verifier_egress: {}
   # Outbound-only network of the off-site copy job (no other service is attached).
   egress: {}
