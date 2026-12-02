@@ -1087,3 +1087,4 @@ O dono pediu o verificador de identidade na producao (AUTH-5, STACK-2a). **Relax
 **(e) Vendedor do pedido.** O vendedor do pedido e sempre o do cliente (`customer.sellerCode`); o SUP, sem vendedor no Sankhya, nao entra no pedido.
 
 **(f) Desligar com um comando.** `ssh plac-vps 'sudo -n -u force-deploy bash -s -- off' < deploy/scripts/production-order-write.sh` (e `on` para religar).
+**(g) Escopo coberto e travas extras.** O campo de origem `AD_FORCEORIGEM` e os gates do §5.10 de `production-go-live.md` estao cobertos por esta decisao do dono; os gates 1 a 4 (gatilho INX, DESCMAX nulo, permissao e limite do usuario de integracao, politica de bairro e rua) so se provam com o primeiro pedido real. Em producao o gateway so chama incluir, confirmar e excluir nota; ligar exige `on PROD-GL-5`.
