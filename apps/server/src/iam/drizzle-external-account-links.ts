@@ -298,7 +298,10 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
         if (yieldedIds.length > 0) {
           await tx.delete(accountSellerLink).where(and(inArray(accountSellerLink.accountId, yieldedIds), eq(accountSellerLink.source, 'sankhya_auto')));
           await tx.update(session).set({ revokedAt: input.now }).where(and(inArray(session.accountId, yieldedIds), isNull(session.revokedAt)));
-          await this.audit.record({ action: AUDIT_ACTIONS.directoryLinkRevoked, actorAccountId: null, detail: { reason: 'seller_yielded_to_seller', sellerCode, accounts: yieldedIds.length } }, tx);
+          for (const yieldedId of yieldedIds) {
+            await rejectPendingPhotoErpWrites(tx, yieldedId, 'erp_user_changed', input.now);
+            await this.audit.record({ action: AUDIT_ACTIONS.directoryLinkRevoked, actorAccountId: yieldedId, detail: { reason: 'seller_yielded_to_seller', sellerCode, claimingAccountId: existing?.id ?? null, claimingUserCode: userCode } }, tx);
+          }
         }
       }
 
