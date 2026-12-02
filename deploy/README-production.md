@@ -9,7 +9,7 @@ Regra: nenhuma escrita no Sankhya de produção; o worker só lê. Nenhum segred
 /opt/force-production/
   repo/                 clone (deploy/, scripts)
   config/compose.env    valores não secretos (modelo: deploy/production/compose.env.example)
-  config/installation.json   configuração do ambiente (erp.confirmAfterInclude ausente/false)
+  config/installation.json   configuração do ambiente (erp.confirmAfterInclude: true, PROD-GL-6)
   config/secrets/       0700; api.env migrate.env worker.env verifier.env edge.env backup.env postgres.env db-admin.env restore-test.env (0600)
   data/ logs/ backups/ downloads/
 /var/backups/salesforce-production   dumps lógicos

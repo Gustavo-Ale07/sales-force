@@ -805,6 +805,21 @@ describe('Editar pedido (2026-11-27): delete the unconfirmed note and recreate i
     return { w, orderId, outboxId, oldNumber: sent.erpNumber as number, edit };
   }
 
+  it('PROD-GL-6: with erp.confirmAfterInclude on, the recreated note is confirmed once; a confirmation that lands in release is sent, not an error', async () => {
+    const { w, orderId, outboxId, edit } = await sentWorld();
+    const base = configuration();
+    await w.setConfiguration({ ...base, erp: { ...(base.erp ?? {}), confirmAfterInclude: true } });
+    w.book.script('confirm', { kind: 'release_pending' });
+    expect((await edit()).kind).toBe('queued');
+    await w.service.runDue();
+    expect(w.book.count('confirm')).toBe(1);
+    expect(await w.order(orderId)).toMatchObject({ status: 'sent', notes: 'Editado' });
+    expect(await w.outbox(outboxId)).toMatchObject({ status: 'confirmed', lastErrorMessage: null });
+    await w.service.runDue();
+    expect(w.book.count('confirm')).toBe(1);
+    expect(w.book.count('include')).toBe(2);
+  });
+
   it('deletes the old note once, recreates it with the same origin id and keeps the old NUNOTA in the history', async () => {
     const { w, orderId, outboxId, oldNumber, edit } = await sentWorld();
     expect((await edit()).kind).toBe('queued');

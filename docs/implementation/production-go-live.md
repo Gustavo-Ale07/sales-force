@@ -33,7 +33,7 @@ Isolamento (P-15, OPS-1/2/6): pastas, redes e volumes distintos; cada stack só 
 | `SANKHYA_PROFILE_PHOTO_WRITE_ENABLED` | `false` (fixo) | compose |
 | Envio de pedidos (`erp_submission`) | **desabilitado** (`erp_submission_disabled`; `ERP_ORDER_ENQUEUE_ENABLED` ausente) | api |
 | `SANKHYA_ORDER_WRITE_REQUEST_BUDGET` | `300` por minuto (30% do limite de 1.000/min do Sankhya, que é da Plac inteira) | compose (worker) |
-| `confirmAfterInclude` | desligado (`erp.confirmAfterInclude: false`); a confirmação da nota no Sankhya fica com a equipe da Plac | `installation.json` |
+| `confirmAfterInclude` | LIGADO desde 2026-12-02 (PROD-GL-6, decisions §3.34): o Force confirma a nota logo após incluir e a liberação nasce na entrada | `installation.json` |
 | Editar / Transformar | só orçamento (TOP 1000); pedido (TOP 1001): só Duplicar | regra do código (EDIT-1; `canConvertQuote` exige `isQuote`) e `erp.orderStatusDisplay` |
 | Bairro/rua D-AT | o adaptador **recusa** criar bairro/rua fora do Sandbox; política de produção segue pendente | `packages/sankhya` |
 | Varredura de pedidos parados | ativa no worker (`reviveAndEscalateStuck`); sem efeito enquanto o envio estiver desligado | worker |
