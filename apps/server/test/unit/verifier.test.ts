@@ -314,6 +314,24 @@ describe('verifier environment (fail closed on boot)', () => {
     }
   });
 
+  it('VERIFIER_ENVIRONMENT=production accepts only the exact production host and refuses sandbox hosts (PROD-GL-2)', () => {
+    const prod = { ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_ENVIRONMENT: 'production' };
+    const ok = parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: 'https://placfestas.sankhyacloud.com.br' });
+    expect(ok.sankhya?.origin).toBe('https://placfestas.sankhyacloud.com.br');
+    for (const url of [
+      'https://placfestas-teste.sankhyacloud.com.br',
+      'https://outra.sankhyacloud.com.br',
+      'https://placfestas.sankhyacloud.com.br.evil.com',
+      'http://placfestas.sankhyacloud.com.br',
+      'https://placfestas.sankhyacloud.com.br/mge',
+    ]) {
+      const refused = problemsOf(() => parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: url }));
+      expect(refused.problems.join('\n'), url).toMatch(/VERIFIER_SANKHYA_BASE_URL/);
+    }
+    const unknown = problemsOf(() => parseVerifierEnv({ ...prod, VERIFIER_ENVIRONMENT: 'staging', VERIFIER_SANKHYA_BASE_URL: 'https://placfestas.sankhyacloud.com.br' }));
+    expect(unknown.problems.join('\n')).toMatch(/VERIFIER_ENVIRONMENT/);
+  });
+
   it('requires NODE_ENV and a long shared secret, and never echoes secret values', () => {
     expect(problemsOf(() => parseVerifierEnv({ VERIFIER_SHARED_SECRET: SECRET })).problems.join('\n')).toMatch(/NODE_ENV/);
     expect(problemsOf(() => parseVerifierEnv({ NODE_ENV: 'production' })).problems.join('\n')).toMatch(/VERIFIER_SHARED_SECRET/);

@@ -72,7 +72,7 @@ export AWS_EC2_METADATA_DISABLED AWS_PAGER AWS_REQUEST_CHECKSUM_CALCULATION AWS_
 
 s3() { aws --endpoint-url "$OFFSITE_S3_ENDPOINT" "$@"; }
 
-dump="$(ls -1t /backups/sf-staging-*.dump 2>/dev/null | head -n 1 || true)"
+dump="$(ls -1t /backups/"${SF_BACKUP_PREFIX:-sf-staging}"-*.dump 2>/dev/null | head -n 1 || true)"
 [ -n "$dump" ] && [ -f "$dump" ] || fail "no dump found in /backups."
 base="$(basename "$dump")"
 [ -f "$dump.sha256" ] || fail "$base has no .sha256."

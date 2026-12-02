@@ -54,12 +54,12 @@ has_marker "$target_db" || fail "the restore target database name must contain \
 if [ "${1:-}" != "" ]; then
   case "$1" in
     */*|*..*|-*) fail "the dump name must be a plain file name (no \"/\", no \"..\")." ;;
-    sf-staging-*.dump) ;;
-    *) fail "the dump name must look like sf-staging-<UTC>.dump." ;;
+    "${SF_BACKUP_PREFIX:-sf-staging}"-*.dump) ;;
+    *) fail "the dump name must look like ${SF_BACKUP_PREFIX:-sf-staging}-<UTC>.dump." ;;
   esac
   dump="/backups/$1"
 else
-  dump="$(ls -1t /backups/sf-staging-*.dump 2>/dev/null | head -n 1 || true)"
+  dump="$(ls -1t /backups/"${SF_BACKUP_PREFIX:-sf-staging}"-*.dump 2>/dev/null | head -n 1 || true)"
 fi
 [ -n "$dump" ] && [ -f "$dump" ] || { echo "ops-restore-check: no dump found in /backups." >&2; exit 1; }
 

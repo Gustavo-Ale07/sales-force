@@ -27,8 +27,10 @@ if [ -n "$P_PASS_RAW" ]; then
 fi
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-tmp="/backups/.sf-staging-${stamp}.dump.partial"
-final="/backups/sf-staging-${stamp}.dump"
+# File-name prefix: `sf-staging` by default; the production stack sets SF_BACKUP_PREFIX=sf-production so a dump's name says whose it is.
+prefix="${SF_BACKUP_PREFIX:-sf-staging}"
+tmp="/backups/.${prefix}-${stamp}.dump.partial"
+final="/backups/${prefix}-${stamp}.dump"
 base="$(basename "$final")"
 
 # A failed or interrupted run never leaves a partial dump behind.
@@ -43,7 +45,7 @@ mv "$tmp" "$final"
 echo "ops-backup: wrote $base ($(wc -c < "$final") bytes)"
 
 # Keep the newest $keep dumps.
-ls -1t /backups/sf-staging-*.dump 2>/dev/null | tail -n +$((keep + 1)) | while read -r old; do
+ls -1t /backups/"${prefix}"-*.dump 2>/dev/null | tail -n +$((keep + 1)) | while read -r old; do
   rm -f -- "$old" "$old.sha256" "$old.restore-ok"
   echo "ops-backup: pruned $(basename "$old")"
 done

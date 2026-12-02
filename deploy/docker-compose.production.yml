@@ -258,6 +258,9 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       VERIFIER_MODE: ${VERIFIER_MODE:-disabled}
       VERIFIER_SANKHYA_BASE_URL: ${VERIFIER_SANKHYA_BASE_URL:-}
+      # PROD-GL-2: this stack's verifier talks ONLY to the exact production host (login/logout, read-only); the process
+      # refuses any other host, including sandbox hosts, when this is `production`.
+      VERIFIER_ENVIRONMENT: production
       # Container interface on the internal network; there is no published port and no other network.
       VERIFIER_HOST: 0.0.0.0
       VERIFIER_PORT: "3002"
@@ -367,6 +370,8 @@ services:
       - /tmp
     env_file:
       - ${SF_SECRETS_DIR}/backup.env
+    environment:
+      SF_BACKUP_PREFIX: sf-production
     volumes:
       - ./staging/ops-lib.sh:/ops/ops-lib.sh:ro
       - ./staging/ops-backup.sh:/ops/ops-backup.sh:ro
@@ -408,6 +413,8 @@ services:
     env_file:
       - ${SF_SECRETS_DIR}/backup.env
       - ${SF_SECRETS_DIR}/restore-test.env
+    environment:
+      SF_BACKUP_PREFIX: sf-production
     volumes:
       - ./staging/ops-lib.sh:/ops/ops-lib.sh:ro
       - ./staging/ops-restore-check.sh:/ops/ops-restore-check.sh:ro
@@ -440,6 +447,7 @@ services:
       - /tmp:size=16m
     environment:
       HOME: /tmp
+      SF_BACKUP_PREFIX: sf-production
     env_file:
       - ${SF_SECRETS_DIR}/offsite.env
     volumes:
