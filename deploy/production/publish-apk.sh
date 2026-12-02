@@ -25,6 +25,8 @@ OUT="$ROOT/downloads"
 WORK="$(mktemp -d "$ROOT/.apk-XXXXXX")"
 trap 'rm -rf -- "$WORK"' EXIT
 mkdir -p "$OUT"
+# Public download content (no secret): the web container runs as an unprivileged user and must be able to read the folder.
+chmod 755 "$OUT"
 
 curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize 314572800 --max-time 600 -o "$WORK/app.apk" "$URL"
 ACTUAL="$(sha256sum "$WORK/app.apk" | cut -d' ' -f1)"
