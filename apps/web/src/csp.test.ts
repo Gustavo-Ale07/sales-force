@@ -18,6 +18,10 @@ describe("web Content-Security-Policy (nginx)", () => {
     for (const policy of documentPolicies) expect(directive(policy, "script-src")).toBe("script-src 'self'");
   });
 
+  it("lets photos shown from blob URLs load (guarded images: product photos and the user's photo)", () => {
+    for (const policy of documentPolicies) expect(directive(policy, "img-src")).toBe("img-src 'self' data: blob:");
+  });
+
   it("allows 'unsafe-inline' in style-src only", () => {
     for (const policy of documentPolicies) {
       expect(directive(policy, "style-src")).toBe("style-src 'self' 'unsafe-inline'");

@@ -3,7 +3,7 @@ import { auditLog, integrationOrderDryRun, integrationOutbox, salesOrder } from 
 import { defaultUnconfiguredConfiguration, type InstallationConfiguration } from '@salesforce/domain';
 import { budgetedTransport, buildIncluirNotaBody, FakeGateway, FakeOrderBook, RequestBudget, SankhyaGatewayError, type OrderWriteRequest } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditService } from '../../src/iam/audit.service.js';
 import { requeueDeliveredOrder, ResendRefused } from '../../src/integration/order-resend.js';
 import { enqueueOrderEdit, type OrderEditSnapshot } from '../../src/orders/order-edit.js';
@@ -368,6 +368,10 @@ describe('M3: request budget', () => {
   });
 });
 
+// Retry delays carry +-20% jitter (withJitter uses Math.random): fixed at the middle so the tests can advance the clock exactly.
+beforeEach(() => { vi.spyOn(Math, 'random').mockReturnValue(0.5); });
+afterEach(() => { vi.restoreAllMocks(); });
+
 describe('live delivery', () => {
   it('verifies the origin, includes, rereads (never confirms, D-AJ) and ends sent with the ERP number', async () => {
     const w = await world();
@@ -634,7 +638,7 @@ describe('live delivery', () => {
     expect(w.book.count('include')).toBe(1);
   });
 
-  it('exhausted attempts on a temporary error reject with class "exhausted" (D-2)', async () => {
+  it('exhausted attempts on a temporary error never reject: the order keeps waiting at the slowest cadence, nothing is included (policy 15f157f2)', async () => {
     const w = await world();
     for (let i = 0; i < MAX_DELIVERY_ATTEMPTS; i += 1) w.book.script('find', { kind: 'error', error: err('unavailable') });
     const { orderId, outboxId } = await w.seed();
@@ -643,11 +647,12 @@ describe('live delivery', () => {
       w.advance(16 * 60_000);
     }
     expect(await w.outbox(outboxId)).toMatchObject({
-      status: 'rejected',
-      lastErrorClass: 'exhausted',
-      attemptCount: MAX_DELIVERY_ATTEMPTS,
+      status: 'pending',
+      lastErrorClass: 'unavailable',
+      attemptCount: MAX_DELIVERY_ATTEMPTS - 1, // the capped retry does not consume an attempt
     });
-    expect((await w.order(orderId)).status).toBe('rejected');
+    expect((await w.order(orderId)).status).toBe('unknown'); // it waits (never rejected); the include was never called
+    expect((await w.outbox(outboxId)).nextAttemptAt).not.toBeNull();
     expect(w.book.count('include')).toBe(0);
   });
 
@@ -818,6 +823,26 @@ describe('Editar pedido (2026-11-27): delete the unconfirmed note and recreate i
     await w.service.runDue();
     expect(w.book.count('confirm')).toBe(1);
     expect(w.book.count('include')).toBe(2);
+  });
+
+  it('PROD-GL-6: converting a quote to an order (same edit path, new TOP) with erp.confirmAfterInclude on recreates the note under the order TOP and confirms it once', async () => {
+    const { w, orderId, outboxId, oldNumber } = await sentWorld();
+    const base = configuration();
+    await w.setConfiguration({ ...base, erp: { ...(base.erp ?? {}), confirmAfterInclude: true } });
+    const current = await w.order(orderId);
+    const converted = snapshot(current.configVersionId ?? randomUUID());
+    converted.header.topCode = 1000;
+    const queued = await w.database.handle.db.transaction((tx) => enqueueOrderEdit(tx, current, { clientRequestId: randomUUID(), actorAccountId: current.createdByAccountId, snapshot: converted }, new Date(START)));
+    expect(queued.kind).toBe('queued');
+    await w.service.runDue();
+    expect(w.deletes).toEqual([oldNumber]);
+    expect(w.book.count('confirm')).toBe(1);
+    expect(w.book.orders).toHaveLength(1);
+    expect(w.book.orders[0]?.request.topCode).toBe(1000);
+    expect(await w.order(orderId)).toMatchObject({ status: 'sent', topCode: 1000 });
+    expect(await w.outbox(outboxId)).toMatchObject({ status: 'confirmed' });
+    await w.service.runDue();
+    expect(w.book.count('confirm')).toBe(1);
   });
 
   it('deletes the old note once, recreates it with the same origin id and keeps the old NUNOTA in the history', async () => {

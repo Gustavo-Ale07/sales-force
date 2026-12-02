@@ -438,7 +438,8 @@ export class AuthService implements OnModuleInit {
     if (found.role === 'seller') {
       if (linked.length === 0) linkProblem = 'no_link';
     }
-    if (linkProblem === null && isValidSellerCode(directoryCode) && !linked.includes(directoryCode)) {
+    // A manager that shares its seller code with a real seller keeps no link by design (the seller wins the code): never a mismatch.
+    if (linkProblem === null && isValidSellerCode(directoryCode) && !linked.includes(directoryCode) && !(found.role === 'manager' && linked.length === 0)) {
       linkProblem = linked.length === 0 ? 'no_link' : 'mismatch';
     }
     if (linkProblem !== null) {

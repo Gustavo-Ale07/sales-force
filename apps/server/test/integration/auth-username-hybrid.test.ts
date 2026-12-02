@@ -1084,6 +1084,28 @@ describe('role from the ERP at every login (owner ruling 2026-12-02)', () => {
     expect(demoted.user).toMatchObject({ role: 'seller', sellerCodes: [103] });
   });
 
+  it('a manager that shares a seller code never blocks the real seller, whoever logs in first', async () => {
+    for (const managerFirst of [true, false]) {
+      const ctx = await setup({ ...AUTO, managerGroupCode: MANAGER_GROUP });
+      await addSeller(ctx, 103, 'Vendedor Sintetico');
+      await directoryUser(ctx, 'gerente', 4701, 103, true, MANAGER_GROUP);
+      await directoryUser(ctx, 'vendedor', 4702, 103);
+      const loginManager = () => ctx.service.login({ username: 'gerente', password: SANKHYA_PASSWORD }, META);
+      const loginSeller = () => ctx.service.login({ username: 'vendedor', password: SANKHYA_PASSWORD }, META);
+      if (managerFirst) expect((await loginManager()).user.role).toBe('manager');
+      const seller = await loginSeller();
+      expect(seller.user).toMatchObject({ role: 'seller', sellerCodes: [103] });
+      const manager = await loginManager();
+      expect(manager.user.role).toBe('manager');
+      expect(manager.user.sellerCodes ?? []).toEqual([]);
+      const links = await ctx.db.select().from(accountSellerLink);
+      expect(links).toHaveLength(1);
+      const [owner] = await ctx.db.select({ role: account.role }).from(account).where(eq(account.id, links[0]!.accountId));
+      expect(owner?.role).toBe('seller');
+      expect(links[0]).toMatchObject({ sellerCode: 103 });
+    }
+  });
+
   it('a user removed from the manager group and without a seller stops entering', async () => {
     const ctx = await setup({ ...AUTO, managerGroupCode: MANAGER_GROUP });
     await directoryUser(ctx, 'gerente', 4601, null, true, MANAGER_GROUP);

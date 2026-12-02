@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
   card: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md, margin: spacing.xs, gap: 2, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   cardName: { fontSize: 14, fontWeight: "700", color: colors.text, marginTop: spacing.xs, minHeight: 36 },
   cardAction: { marginTop: spacing.xs, alignItems: "stretch" },
-  row: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.md, gap: spacing.sm, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  row: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: spacing.md, paddingHorizontal: spacing.sm, marginBottom: spacing.md, gap: spacing.sm, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   rowInfo: { flex: 1, flexShrink: 1, minWidth: 0, gap: 1 },
   // Reserved action area: "Adicionar" and "- qty +" occupy the same width, so the quantity never pushes the text out.
   rowAction: { width: ROW_ACTION_WIDTH, flexShrink: 0, alignItems: "stretch", justifyContent: "center" },

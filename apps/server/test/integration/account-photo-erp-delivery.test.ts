@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { auditLog, integrationOutbox } from '@salesforce/db';
 import { FakeGateway, FakeUserPhotoBook, SankhyaGatewayError } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditService } from '../../src/iam/audit.service.js';
 import { rejectPendingPhotoErpWrites } from '../../src/iam/photo-erp-invalidation.js';
 import { AccountPhotoRepository } from '../../src/iam/account-photo.repository.js';
@@ -84,6 +84,10 @@ async function world(options: WorldOptions = {}) {
   const audits = async (action: string) => (await db.select().from(auditLog)).filter((r) => r.action === action);
   return { database, store, accountId, book, service, queue, outbox, audits, advance: (ms: number) => void (clock.ms += ms), gateway };
 }
+
+// Retry delays carry +-20% jitter (withJitter uses Math.random): fixed at the middle so the tests can advance the clock exactly.
+beforeEach(() => { vi.spyOn(Math, 'random').mockReturnValue(0.5); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('profile photo delivery to the ERP (fake gateway)', () => {
   it('writes the JPEG to the user of the account (external user id), confirms and drops the image from the payload', async () => {
@@ -243,7 +247,7 @@ describe('profile photo delivery to the ERP (fake gateway)', () => {
     expect(row.nextAttemptAt!.getTime() - START).toBeGreaterThanOrEqual(15 * 60_000);
   });
 
-  it('gives up after the maximum attempts of a persistent transient failure', async () => {
+  it('a persistent transient failure is never a definitive error: after the maximum attempts it keeps waiting at the slowest cadence (policy 15f157f2)', async () => {
     const w = await world({ externalUserId: '77' });
     const { id } = await w.queue('a1');
     for (let i = 0; i < MAX_DELIVERY_ATTEMPTS; i += 1) w.book.script({ kind: 'error', error: err('temporary') });
@@ -252,8 +256,9 @@ describe('profile photo delivery to the ERP (fake gateway)', () => {
       w.advance(30 * 60_000);
     }
     const row = await w.outbox(id);
-    expect(row.status).toBe('rejected');
-    expect(row.attemptCount).toBe(MAX_DELIVERY_ATTEMPTS);
+    expect(row.status).toBe('unknown');
+    expect(row.nextAttemptAt).not.toBeNull();
+    expect(row.attemptCount).toBe(MAX_DELIVERY_ATTEMPTS - 1); // the capped retry does not consume an attempt
   });
 
   it('a row left processing by a dead worker is recovered and sent again', async () => {

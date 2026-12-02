@@ -10,7 +10,7 @@ import {
   type Database,
 } from '@salesforce/db';
 import { decideDirectoryAccess, parseDirectoryUserCode, type DirectoryRefusal } from '@salesforce/domain';
-import { and, count, eq, gte, isNull, ne, sql } from 'drizzle-orm';
+import { and, count, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { errorLogFields, type Logger } from '../observability/logger.js';
 import { uuidv7 } from '../platform/ids.js';
 import { DATABASE, LOGGER } from '../platform/tokens.js';
@@ -208,6 +208,7 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
       const [state] = await tx.select({ lastSuccessAt: syncState.lastSuccessAt }).from(syncState).where(eq(syncState.entity, DIRECTORY_ENTITY));
       const mirrorAgeMs = state?.lastSuccessAt == null ? null : Math.max(0, input.now.getTime() - state.lastSuccessAt.getTime());
 
+      const isManagerUser = input.managerGroupCode != null && reread?.groupCode === input.managerGroupCode;
       let sellerActive = false;
       let otherUsersOfSeller = 0;
       let otherAccountsOfSeller = 0;
@@ -220,16 +221,23 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
         const [users] = await tx
           .select({ n: count() })
           .from(erpDirectoryUser)
-          .where(and(eq(erpDirectoryUser.sellerCode, wantedSeller), isNull(erpDirectoryUser.deletedAt), ne(erpDirectoryUser.code, userCode)));
-        otherUsersOfSeller = users?.n ?? 0;
-        const [accounts] = await tx
-          .select({ n: count() })
-          .from(accountSellerLink)
           .where(
-            existing === undefined
-              ? eq(accountSellerLink.sellerCode, wantedSeller)
-              : and(eq(accountSellerLink.sellerCode, wantedSeller), ne(accountSellerLink.accountId, existing.id)),
+            and(
+              eq(erpDirectoryUser.sellerCode, wantedSeller),
+              isNull(erpDirectoryUser.deletedAt),
+              ne(erpDirectoryUser.code, userCode),
+              // A manager (ERP group) that only shares the seller code never makes the real seller ambiguous: the manager yields (never blocks a seller).
+              ...(isManagerUser || input.managerGroupCode == null ? [] : [or(isNull(erpDirectoryUser.groupCode), ne(erpDirectoryUser.groupCode, input.managerGroupCode))!]),
+            ),
           );
+        otherUsersOfSeller = users?.n ?? 0;
+        // For a seller, a manager's automatic link is not a claim (it is released below); for a manager every other link counts.
+        const claim = [
+          eq(accountSellerLink.sellerCode, wantedSeller),
+          ...(existing === undefined ? [] : [ne(accountSellerLink.accountId, existing.id)]),
+          ...(isManagerUser ? [] : [or(ne(account.role, 'manager'), ne(accountSellerLink.source, 'sankhya_auto'))!]),
+        ];
+        const [accounts] = await tx.select({ n: count() }).from(accountSellerLink).innerJoin(account, eq(account.id, accountSellerLink.accountId)).where(and(...claim));
         otherAccountsOfSeller = accounts?.n ?? 0;
       }
 
@@ -277,6 +285,21 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
       if (version === undefined) {
         await this.audit.record({ action: AUDIT_ACTIONS.directoryLinkRefused, actorAccountId: existing?.id ?? null, detail: { reason: 'no_configuration', userCode } }, tx);
         return { ok: false, refusal: 'no_configuration', accountId: existing?.id ?? null, revoked: false } as const;
+      }
+
+      if (role === 'seller' && sellerCode !== null) {
+        // The real seller wins the seller code: a manager's automatic link to it is released (never the reverse), and that manager's sessions end.
+        const yielded = await tx
+          .select({ id: accountSellerLink.accountId })
+          .from(accountSellerLink)
+          .innerJoin(account, eq(account.id, accountSellerLink.accountId))
+          .where(and(eq(accountSellerLink.sellerCode, sellerCode), eq(accountSellerLink.source, 'sankhya_auto'), eq(account.role, 'manager')));
+        const yieldedIds = yielded.map((r) => r.id).filter((id) => id !== existing?.id);
+        if (yieldedIds.length > 0) {
+          await tx.delete(accountSellerLink).where(and(inArray(accountSellerLink.accountId, yieldedIds), eq(accountSellerLink.source, 'sankhya_auto')));
+          await tx.update(session).set({ revokedAt: input.now }).where(and(inArray(session.accountId, yieldedIds), isNull(session.revokedAt)));
+          await this.audit.record({ action: AUDIT_ACTIONS.directoryLinkRevoked, actorAccountId: null, detail: { reason: 'seller_yielded_to_seller', sellerCode, accounts: yieldedIds.length } }, tx);
+        }
       }
 
       if (existing !== undefined) {

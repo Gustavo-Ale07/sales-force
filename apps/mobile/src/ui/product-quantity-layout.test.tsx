@@ -42,7 +42,7 @@ describe.each(CONDITIONS)("quantity control layout at %s", (_name, width, fontSc
     const row = nodes.find((n) => styleOf(n)["flexDirection"] === "row" && styleOf(n)["gap"] !== undefined)!;
     const rowStyle = styleOf(row);
     // Fixed widths of the row (thumb 48, reserved action, gaps, padding) leave a useful text column.
-    const padding = (rowStyle["padding"] as number) * 2;
+    const padding = (rowStyle["paddingHorizontal"] as number) * 2;
     const gap = rowStyle["gap"] as number;
     const used = 48 + ROW_ACTION_WIDTH + gap * 2 + padding + 2;
     expect(width - used - 2 * 4 /* list margin */).toBeGreaterThanOrEqual(90);
