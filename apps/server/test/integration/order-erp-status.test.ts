@@ -340,8 +340,9 @@ describe('sync.erp.orderStatus - release (liberação), included notes only', ()
       await w.service.runReleaseOnce();
       expect((await billingOf(w, cancelled))?.state).toBe('cancelled');
       expect(await billingOf(w, gone)).toBeUndefined();
-      // Final: not read again.
-      expect(await w.service.runReleaseOnce()).toEqual({ checked: 1, updated: 0 });
+      // PROD-GL-6: 'cancelled' is read again until the absence is confirmed; the deleted note then leaves the lists.
+      await w.service.runReleaseOnce();
+      expect((await w.row(cancelled))?.erpRemovedAt).not.toBeNull();
     });
   });
 
@@ -402,7 +403,7 @@ describe('RT-1 deleted-order detection (runReleaseOnce)', () => {
     expect(await w.row(id)).toMatchObject({ erpRemovedAt: null, erpMissingChecks: 1 });
   });
 
-  it('counts nothing when (almost) the whole batch is absent, when the read fails, or for a cancelled note', async () => {
+  it('counts nothing when (almost) the whole batch is absent or when the read fails; a deleted note (exclusion tables) is removed', async () => {
     const w = await world();
     const ids = [await w.seed(8010), await w.seed(8011), await w.seed(8012)];
     for (let i = 0; i < 3; i += 1) await w.service.runReleaseOnce();
@@ -414,7 +415,8 @@ describe('RT-1 deleted-order detection (runReleaseOnce)', () => {
     w2.book.noteHeaders.set(8021, header);
     w2.book.billing.set(8020, { cancelled: true, invoiced: false, invoicedAt: null, nfeAuthorized: false, items: [] });
     for (let i = 0; i < 3; i += 1) await w2.service.runReleaseOnce();
-    expect(await w2.row(cancelled)).toMatchObject({ erpRemovedAt: null, erpMissingChecks: 0 });
+    // PROD-GL-6: a note with no header is a deleted note even when the exclusion tables hold it (order 26451): it leaves the lists.
+    expect((await w2.row(cancelled))?.erpRemovedAt).not.toBeNull();
     expect((await w2.row(live))?.erpRemovedAt).toBeNull();
 
     const w3 = await world();

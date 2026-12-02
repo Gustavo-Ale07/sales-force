@@ -57,7 +57,8 @@ describe('classifyOrderStage (owner survey 2026-11-23)', () => {
     ['reproved beats review', { hasReprovedRelease: true, pendingReleases: [{ event: 44, cascadeSequence: 1 }] }, 'barred'],
     ['reproved beats financial check', { hasReprovedRelease: true, pendingReleases: [{ event: 3, cascadeSequence: null }] }, 'barred'],
     ['reproved beats dispatch', { hasReprovedRelease: true, statusnota: 'L' }, 'barred'],
-    ['load order beats reproved', { hasReprovedRelease: true, ordemcarga: 2 }, 'in_invoicing'],
+    ['load order beats reproved (confirmed note)', { hasReprovedRelease: true, ordemcarga: 2, statusnota: 'L' }, 'in_invoicing'],
+    ['load order on an unconfirmed note is not invoicing (reproved wins)', { hasReprovedRelease: true, ordemcarga: 2 }, 'barred'],
     ['invoiced beats reproved', { hasReprovedRelease: true, hasInvoiceLink: true }, 'invoiced'],
     ['quotation beats reproved', { hasReprovedRelease: true, isQuotation: true }, 'quotation'],
     ['hasReprovedRelease false is ignored', { hasReprovedRelease: false, statusnota: 'L' }, 'in_dispatch'],
@@ -70,8 +71,11 @@ describe('classifyOrderStage (owner survey 2026-11-23)', () => {
     expect(ORDER_STAGE_CODES).toContain('barred');
   });
 
-  it('precedence: load order beats pending releases', () => {
-    expect(classifyOrderStage(facts({ ordemcarga: 1, pendingReleases: [{ event: 44, cascadeSequence: 1 }] })).code).toBe('in_invoicing');
+  it('PROD-GL-6: a load order never makes an unconfirmed or awaiting-release note "No faturamento"', () => {
+    expect(classifyOrderStage(facts({ ordemcarga: 1, pendingReleases: [{ event: 44, cascadeSequence: 1 }] })).code).toBe('in_review');
+    expect(classifyOrderStage(facts({ ordemcarga: 1, statusnota: 'L', pendingReleases: [{ event: 3, cascadeSequence: null }] })).code).toBe('financial_check');
+    expect(classifyOrderStage(facts({ ordemcarga: 9 })).code).toBe('received');
+    expect(classifyOrderStage(facts({ ordemcarga: 9, statusnota: 'L' })).code).toBe('in_invoicing');
   });
 
   it('precedence: a pending review event beats a pending financial line, and any pending line beats confirmation', () => {

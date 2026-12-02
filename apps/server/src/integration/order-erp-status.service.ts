@@ -234,7 +234,13 @@ export class OrderErpStatusService {
       .limit(ERP_STATUS_BATCH);
     // An order is followed until it is invoiced or cancelled, for at most 60 days (the query above).
     // A removed order stays in the set: reading it again is how it is restored if its note comes back.
-    const due = candidates.filter((row) => row.removedAt !== null || !isFinalBillingState(storedBillingState(decodeReleaseDetail(row.detail))));
+    // PROD-GL-6: a stored 'cancelled' billing state is NOT final for this read: an excluded note lands in the exclusion tables and its
+    // absence must still be counted until the order leaves the lists (it was never read again before, so it stayed forever).
+    const due = candidates.filter((row) => {
+      if (row.removedAt !== null) return true;
+      const state = storedBillingState(decodeReleaseDetail(row.detail));
+      return state === 'cancelled' || !isFinalBillingState(state);
+    });
     if (due.length === 0) return { checked: 0, updated: 0 };
     const numbers = due.flatMap((row) => (row.erpNumber === null ? [] : [row.erpNumber]));
     let readings;
@@ -264,7 +270,7 @@ export class OrderErpStatusService {
     // RT-1 deleted-order detection (order-removal.ts): the read succeeded, so each order is found, confirmed absent (no header, not in
     // the cancellation tables, billing read healthy) or unknown. A suspect batch (partial / mostly absent) counts nothing.
     const presenceOf = (reading: ErpOrderReleaseReading): OrderPresence =>
-      reading.found ? 'found' : reading.billing?.cancelled === true || reading.billingErrorCode !== undefined ? 'unknown' : 'absent';
+      reading.found ? 'found' : reading.billingErrorCode !== undefined ? 'unknown' : 'absent'; // PROD-GL-6: no header = deleted, even when the exclusion tables hold it
     const presences = due.flatMap((row) => {
       const reading = row.erpNumber === null ? undefined : byNumber.get(row.erpNumber);
       return reading === undefined ? [] : [presenceOf(reading)];

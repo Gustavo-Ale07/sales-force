@@ -145,7 +145,8 @@ export function classifyOrderStage(facts: OrderStageFacts, rules: OrderStageRule
   if (facts.nunota === null) return stage(facts.outboxState === 'failed' ? 'send_error' : 'sent_to_force');
   if (facts.isQuotation) return stage('quotation');
   if (facts.hasInvoiceLink) return stage('invoiced');
-  if ((facts.ordemcarga ?? 0) > 0) return stage('in_invoicing');
+  // PROD-GL-6: a load order only counts on a CONFIRMED note with nothing left to release; Sankhya can carry ORDEMCARGA on a note that was only included.
+  if ((facts.ordemcarga ?? 0) > 0 && facts.statusnota === 'L' && facts.pendingReleases.length === 0) return stage('in_invoicing');
   if (facts.hasReprovedRelease === true) return stage('barred');
   if (facts.pendingReleases.some((release) => matchesReview(release, rules))) return stage('in_review', rules.reviewSector);
   if (facts.pendingReleases.length > 0) return stage('financial_check', rules.financialSector);
