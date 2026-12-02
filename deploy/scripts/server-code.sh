@@ -11,9 +11,9 @@
 #
 # staging: uses sf-compose.sh (same project, env file and image tags as the deploy) and refuses to run unless the api container
 # itself reports SF_DEPLOY_ENVIRONMENT=staging. production: exists only as a parameter. The production stack has no compose
-# tooling in this repository yet, so it requires SF_PRODUCTION_COMPOSE (the command that runs `docker compose` for the production
+# tooling via deploy/scripts/sf-compose-production.sh: set SF_PRODUCTION_COMPOSE="bash <repo>/deploy/scripts/sf-compose-production.sh" (the command that runs `docker compose` for the production
 # stack) and the same container-side guard (SF_DEPLOY_ENVIRONMENT=production); without it the script refuses. Do not run it
-# against production before the owner authorizes it.
+# against production without the owner authorization (2026-12-01: authorized once, for the pilot code).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
