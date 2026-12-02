@@ -176,3 +176,10 @@ Ao receber essa linha, o passo seguinte (fora desta rodada) é: validar os gates
 - Não espelhados (jobs desligados nesta rodada): vendedores e usuários do diretório (`AUTH_DIRECTORY_SYNC_ENABLED=0`) e a configuração lida do Sankhya (`CONFIG_SYNC_FROM_SANKHYA=0`; as TOPs 1000/1001 vêm do arquivo de bootstrap).
 - Contas: `admin.force` (local) intacto; gerente `SUP` criada **pendente** (`create-external --pending`: sem senha, sem vendedor); o vínculo se completa no primeiro login pelo verificador, dentro de 14 dias.
 - Envio de pedidos e cadastro de cliente continuam desligados.
+
+## 9. Estado da rodada de 2026-12-02 (leitura de configuração e diretório ligadas)
+
+- `CONFIG_SYNC_FROM_SANKHYA=1` e `AUTH_DIRECTORY_SYNC_ENABLED=1` em `/opt/force-production/config/compose.env` (backup `compose.env.bak-gl3b`); só o worker foi recriado. Nova versão de configuração `sankhya-overlay:plac-production-2026-12-01` (`source_kind=sankhya`, vigente); a de arquivo ficou como histórico. Leitura sem aviso: 7 TOPs com mobilidade (209 ocultas), 24 negociações visíveis (132 ocultas; 20 gravadas em `sales.negotiationTypes`).
+- TOPs elegíveis: 1000, 1001, 1009, 1051, 1061, 2209, 2309. O Force só consome hoje `hasIpi`, `addsIpiToTotal` (IPI zerado) e orçamento; `priceBase`, `bonus`, `sharedDifal` e `alwaysRequiresRelease` são espelhados, mas nenhuma regra os usa. Lacuna: TOP 1061 (amostra grátis) tem base de preço `R` e bonificação, e o Force estima com a tabela de preço.
+- Diretório: 85 vendedores (57 ativos) e 83 usuários (57 com vendedor, 26 sem; códigos 1 a 85). O espelho não traz o login. Clientes 5.582 e produtos 1.859 (V 1.339, R 520). IPI: código 0 (`<sem IPI>`, 526 produtos vendáveis) e 8 (`SUSPENSÃO IPI`, nenhum produto) vêm sem alíquota e valem "isento" (`rate_missing`), nunca 0% real.
+- Testes de integração (Testcontainers) dos itens PROD-GL-3: NÃO executados (sem Docker local; VPS compartilhada não usada; CI sem execução: runs 158 a 164 cancelados sem job, 165 pendente). Testes unitários: sankhya 625 e server/unit (66 arquivos) verdes.
