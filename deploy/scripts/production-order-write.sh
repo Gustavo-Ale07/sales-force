@@ -42,5 +42,5 @@ case "$ACTION" in
 esac
 
 cd /opt/force-production/repo
-deploy/scripts/sf-compose-production.sh up -d --no-deps api worker < /dev/null
+bash deploy/scripts/sf-compose-production.sh up -d --no-deps api worker < /dev/null
 echo "envio de pedidos: $ACTION"
