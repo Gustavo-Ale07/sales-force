@@ -16,6 +16,7 @@ import {
   erpSalesHistoryCustomerProduct,
   erpSalesHistoryMonthly,
   erpPositivationOrder,
+  erpSaleOrderTotal,
   erpSellerGoal,
   erpSeller,
 } from '@salesforce/db';
@@ -66,6 +67,8 @@ export const MIRROR_ENTITIES = [
   // Installation parameters and seller discount rules registered inside the ERP (AD_FORCECFG / AD_FORCELIMDESC), appended: never reorder.
   // Billed mobility orders for the goal positivation (read-only), appended: never reorder.
   'positivationOrders',
+  // Month totals of the sale orders (realized of the goals, owner ruling 2026-12-02), appended: never reorder.
+  'saleOrderTotals',
 ] as const satisfies readonly ReadEntity[];
 
 export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
@@ -74,7 +77,7 @@ export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
  * Entities mirrored as an ATOMIC SNAPSHOT REPLACEMENT instead of a hash-diff upsert (sales history): the whole window is read
  * into memory, then the table is emptied and refilled in ONE transaction. They have no content hash, soft delete or seen table.
  */
-export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders'] as const satisfies readonly MirrorEntity[];
+export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals'] as const satisfies readonly MirrorEntity[];
 export type SnapshotReplaceEntity = (typeof SNAPSHOT_REPLACE_ENTITIES)[number];
 export type RowMirrorEntity = Exclude<MirrorEntity, SnapshotReplaceEntity>;
 
@@ -111,6 +114,8 @@ export interface MirrorReadContext {
   readonly description: GatewayDescription;
   /** Sales-history configuration (CFG-3); only the sales-history entities read it. */
   readonly salesHistory?: SalesHistorySyncConfig;
+  /** Sale-order TOPs of the goals realized (SALES_ORDER_REALIZED_TOPS); only saleOrderTotals reads it. */
+  readonly saleOrderTops?: readonly number[];
   readonly signal?: AbortSignal;
   readonly warn: (message: string) => void;
   /** D-V: rows left out per eligibility criterion (counts only); recorded in `sync_state` and the run log. */
@@ -383,7 +388,10 @@ const directoryUsers: MirrorEntitySpec = {
   read: (context) =>
     mapped<DirectoryUser>(context.gateway.readDirectoryUsers(readOptions(context)), (row) => ({
       key: [keyColumn('directoryUsers', 'code', row.code)],
-      content: { sellerCode: row.sellerCode === null ? null : keyColumn('directoryUsers', 'sellerCode', row.sellerCode) },
+      content: {
+        sellerCode: row.sellerCode === null ? null : keyColumn('directoryUsers', 'sellerCode', row.sellerCode),
+        groupCode: row.groupCode === null ? null : keyColumn('directoryUsers', 'groupCode', row.groupCode),
+      },
     })),
 };
 
@@ -653,11 +661,33 @@ const positivationOrders: SnapshotReplaceSpec = {
     })),
 };
 
+const saleOrderTotals: SnapshotReplaceSpec = {
+  entity: 'saleOrderTotals',
+  requires: ['saleOrderTotals'],
+  table: erpSaleOrderTotal,
+  read: (context) => {
+    const topCodes = context.saleOrderTops ?? [];
+    if (topCodes.length === 0) {
+      throw new SankhyaGatewayError('validation', {
+        code: 'sale_order_tops_not_configured',
+        message: 'saleOrderTotals: SALES_ORDER_REALIZED_TOPS is missing; the read was refused.',
+      });
+    }
+    return mappedPlain(context.gateway.readSaleOrderTotals({ ...readOptions(context), config: { topCodes } }), (row) => ({
+      sellerCode: keyColumn('saleOrderTotals', 'sellerCode', row.sellerCode),
+      month: monthStart('saleOrderTotals', row.month),
+      orderCount: nonNegativeCount('saleOrderTotals', 'orderCount', row.orderCount),
+      totalAmount: requiredDecimal('saleOrderTotals', 'totalAmount', row.totalAmount, 14, 2),
+    }));
+  },
+};
+
 export const SNAPSHOT_REPLACE_SPECS: Readonly<Record<SnapshotReplaceEntity, SnapshotReplaceSpec>> = {
   salesHistoryMonthly,
   salesHistoryCustomerProduct,
   sellerGoals,
   positivationOrders,
+  saleOrderTotals,
 };
 
 export const MIRROR_SPECS: Readonly<Record<RowMirrorEntity, MirrorEntitySpec>> = {

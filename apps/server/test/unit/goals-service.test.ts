@@ -6,7 +6,6 @@ import type { GoalsRepository } from '../../src/goals/goals.repository.js';
 import type { CurrentUser } from '../../src/iam/current-user.js';
 import type { PolicyService } from '../../src/iam/policy.service.js';
 import type { MirrorRepository } from '../../src/mirror/mirror.repository.js';
-import type { SalesHistoryRepository } from '../../src/sales-history/sales-history.repository.js';
 
 const NOW = new Date('2026-11-26T15:00:00Z');
 
@@ -62,23 +61,20 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
     async positivationSyncedAt() {
       return positivationSynced ? new Date('2026-11-26T03:30:00Z') : null;
     },
+    async saleOrdersSyncedAt() {
+      return synced ? new Date('2026-11-26T03:15:00Z') : null;
+    },
+    async monthSaleOrderTotals() {
+      return [
+        { sellerCode: 10, month: '2026-11', orderCount: 2, totalAmount: '250.00' },
+        { sellerCode: 20, month: '2026-11', orderCount: 1, totalAmount: '500.00' },
+      ];
+    },
     async monthPositivationOrders() {
       return orders;
     },
   } as unknown as GoalsRepository;
-  const history = {
-    async monthlySyncedAt() {
-      return synced ? new Date('2026-11-26T03:15:00Z') : null;
-    },
-    async monthlyBuckets() {
-      return [
-        { customerCode: 1, sellerCode: 10, month: '2026-11', topCode: 1, topKind: 'sale', noteCount: 1, totalAmount: '250.00' },
-        { customerCode: 3, sellerCode: 20, month: '2026-11', topCode: 1, topKind: 'sale', noteCount: 1, totalAmount: '500.00' },
-        { customerCode: 2, sellerCode: 10, month: '2026-11', topCode: 9, topKind: 'return', noteCount: 1, totalAmount: '40.00' },
-      ];
-    },
-  } as unknown as SalesHistoryRepository;
-  const service = new GoalsService(policy, mirror, goals, history, () => NOW);
+  const service = new GoalsService(policy, mirror, goals, () => NOW);
   return { service, seen };
 }
 

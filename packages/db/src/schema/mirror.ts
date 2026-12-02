@@ -243,6 +243,25 @@ export const erpPositivationOrder = pgTable(
   ],
 );
 
+// Read-only mirror of the month's sale-order totals (goal REALIZED, owner ruling 2026-12-02): one row per seller and negotiation month,
+// replaced as a whole snapshot. Orders of the configured TOPs that keep ERP mobility, billed or not, not cancelled. No cost or margin (P-20).
+export const erpSaleOrderTotal = pgTable(
+  'erp_sale_order_total',
+  {
+    sellerCode: integer('seller_code').notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    orderCount: integer('order_count').notNull(),
+    totalAmount: numeric('total_amount', { precision: 14, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_sale_order_total_pk', columns: [t.sellerCode, t.month] }),
+    check('erp_sale_order_total_values_chk', sql`${t.orderCount} >= 0 and ${t.totalAmount} >= 0 and extract(day from ${t.month}) = 1`),
+    // Serves: the month read of every goals request.
+    index('erp_sale_order_total_month_idx').on(t.month),
+  ],
+);
+
 export const erpSalesHistoryMonthly = pgTable(
   'erp_sales_history_monthly',
   {
@@ -301,6 +320,8 @@ export const erpDirectoryUser = pgTable(
     code: integer('code').primaryKey(),
     /** `null` = the ERP user has no seller. */
     sellerCode: integer('seller_code'),
+    /** TSIUSU.CODGRUPO; `null` = none/unknown. Decides the manager role at login. */
+    groupCode: integer('group_code'),
     ...mirrorColumns(),
   },
   (t) => [

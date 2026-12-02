@@ -118,8 +118,8 @@ export const DEMO_DIRECTORY_USER_WITHOUT_SELLER = 9100;
 
 function buildDirectoryUsers(sellers: readonly Seller[]): DirectoryUser[] {
   return [
-    ...sellers.map((seller, index) => ({ code: DEMO_DIRECTORY_USER_FIRST_CODE + index, sellerCode: seller.code })),
-    { code: DEMO_DIRECTORY_USER_WITHOUT_SELLER, sellerCode: null },
+    ...sellers.map((seller, index) => ({ code: DEMO_DIRECTORY_USER_FIRST_CODE + index, sellerCode: seller.code, groupCode: null })),
+    { code: DEMO_DIRECTORY_USER_WITHOUT_SELLER, sellerCode: null, groupCode: null },
   ];
 }
 

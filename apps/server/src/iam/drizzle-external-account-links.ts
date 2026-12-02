@@ -9,7 +9,7 @@ import {
   syncState,
   type Database,
 } from '@salesforce/db';
-import { decideDirectorySeller, parseDirectoryUserCode, type DirectoryRefusal } from '@salesforce/domain';
+import { decideDirectoryAccess, parseDirectoryUserCode, type DirectoryRefusal } from '@salesforce/domain';
 import { and, count, eq, gte, isNull, ne, sql } from 'drizzle-orm';
 import { errorLogFields, type Logger } from '../observability/logger.js';
 import { uuidv7 } from '../platform/ids.js';
@@ -147,9 +147,17 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
     });
   }
 
-  async syncFromDirectory(input: { externalUserId: string; now: Date; maxMirrorAgeMs: number; allowCreate: boolean }): Promise<DirectorySyncOutcome> {
+  async syncFromDirectory(input: { externalUserId: string; now: Date; maxMirrorAgeMs: number; allowCreate: boolean; managerGroupCode?: number | null }): Promise<DirectorySyncOutcome> {
     const userCode = parseDirectoryUserCode(input.externalUserId);
-    if (userCode === null) return { ok: false, refusal: 'invalid_identity', accountId: null, revoked: false };
+    if (userCode === null) {
+      // An operator's non-seller account (e.g. the SUP manager, CODUSU 0) is never managed here, whatever its identity looks like.
+      const [operator] = await this.db
+        .select({ id: account.id, role: account.role })
+        .from(account)
+        .where(eq(account.externalUserId, input.externalUserId));
+      if (operator !== undefined && operator.role !== 'seller') return { ok: true, accountId: operator.id, action: 'not_managed' };
+      return { ok: false, refusal: 'invalid_identity', accountId: null, revoked: false };
+    }
 
     // Unknown (null) never blocks, and a failing source is unknown, not blocked: only an explicit true counts (and the domain
     // ignores it on a stale mirror).
@@ -167,7 +175,7 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
       if (wantedSeller !== null) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'seller-link:' + String(wantedSeller)}, 0))`);
       // The worker may have moved the user while we waited for the lock: lock the seller we will actually decide on too.
       const [reread] = await tx
-        .select({ sellerCode: erpDirectoryUser.sellerCode })
+        .select({ sellerCode: erpDirectoryUser.sellerCode, groupCode: erpDirectoryUser.groupCode })
         .from(erpDirectoryUser)
         .where(and(eq(erpDirectoryUser.code, userCode), isNull(erpDirectoryUser.deletedAt)));
       const settled = reread?.sellerCode ?? null;
@@ -177,12 +185,14 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
       }
 
       const [existing] = await tx
-        .select({ id: account.id, role: account.role })
+        .select({ id: account.id, role: account.role, handle: account.email })
         .from(account)
         .where(eq(account.externalUserId, input.externalUserId))
         // Serializes concurrent logins of the same directory user. (force_api holds UPDATE on `account`.)
         .for('update');
-      if (existing !== undefined && existing.role !== 'seller') return { ok: true, accountId: existing.id, action: 'not_managed' } as const;
+      // Only accounts this sync created (its own handle) follow the ERP role; an operator's manager/admin/technical account is never touched.
+      const autoCreated = existing !== undefined && existing.handle === externalAccountHandle(input.externalUserId);
+      if (existing !== undefined && existing.role !== 'seller' && !(existing.role === 'manager' && autoCreated)) return { ok: true, accountId: existing.id, action: 'not_managed' } as const;
       if (existing === undefined && !input.allowCreate) return { ok: false, refusal: 'user_missing', accountId: null, revoked: false } as const;
 
       const [link] =
@@ -223,21 +233,29 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
         otherAccountsOfSeller = accounts?.n ?? 0;
       }
 
-      const decision = decideDirectorySeller(
-        { user: reread === undefined ? null : { sellerCode: wantedSeller }, userBlocked, sellerActive, otherUsersOfSeller, otherAccountsOfSeller, mirrorAgeMs },
+      const decision = decideDirectoryAccess(
+        {
+          user: reread === undefined ? null : { sellerCode: wantedSeller, groupCode: reread.groupCode },
+          managerGroupCode: input.managerGroupCode ?? null,
+          userBlocked,
+          sellerActive,
+          otherUsersOfSeller,
+          otherAccountsOfSeller,
+          mirrorAgeMs,
+        },
         input.maxMirrorAgeMs,
       );
 
       if (!decision.ok) {
         const accountId = existing?.id ?? null;
         let revoked = false;
-        if (existing !== undefined && link !== undefined && DEFINITIVE.has(decision.refusal)) {
+        if (existing !== undefined && (link !== undefined || existing.role === 'manager') && DEFINITIVE.has(decision.refusal)) {
           await rejectPendingPhotoErpWrites(tx, existing.id, 'erp_user_changed', input.now);
           await tx.delete(accountSellerLink).where(and(eq(accountSellerLink.accountId, existing.id), eq(accountSellerLink.source, 'sankhya_auto')));
           await tx.update(session).set({ revokedAt: input.now }).where(and(eq(session.accountId, existing.id), isNull(session.revokedAt)));
           revoked = true;
           await this.audit.record(
-            { action: AUDIT_ACTIONS.directoryLinkRevoked, actorAccountId: existing.id, detail: { reason: decision.refusal, sellerCode: link.sellerCode, userCode } },
+            { action: AUDIT_ACTIONS.directoryLinkRevoked, actorAccountId: existing.id, detail: { reason: decision.refusal, sellerCode: link?.sellerCode ?? null, userCode } },
             tx,
           );
         } else if (input.allowCreate) {
@@ -251,6 +269,7 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
       }
 
       const sellerCode = decision.sellerCode;
+      const role = decision.role;
       const [version] = await tx
         .select({ id: installationConfigurationVersion.id })
         .from(installationConfigurationVersion)
@@ -261,6 +280,38 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
       }
 
       if (existing !== undefined) {
+        if (existing.role !== role && !autoCreated) return { ok: true, accountId: existing.id, action: 'not_managed' } as const;
+        if (existing.role !== role) {
+          // The ERP moved the user between the manager group and the sellers: follow it (never keep the old role), re-sign-in required.
+          if (!input.allowCreate) {
+            // A session re-check never changes the role, but the old role must not outlive the ERP change: end the sessions;
+            // the next real login applies the new role.
+            await tx.update(session).set({ revokedAt: input.now }).where(and(eq(session.accountId, existing.id), isNull(session.revokedAt)));
+            await this.audit.record(
+              { action: AUDIT_ACTIONS.accountSellerLinked, actorAccountId: existing.id, detail: { previousRole: existing.role, role, source: 'sankhya_auto', sessionsRevoked: true } },
+              tx,
+            );
+            return { ok: true, accountId: existing.id, action: 'role_changed' } as const;
+          }
+          await rejectPendingPhotoErpWrites(tx, existing.id, 'erp_user_changed', input.now);
+          await tx.update(account).set({ role }).where(eq(account.id, existing.id));
+          await tx.delete(accountSellerLink).where(and(eq(accountSellerLink.accountId, existing.id), eq(accountSellerLink.source, 'sankhya_auto')));
+          if (sellerCode !== null) await tx.insert(accountSellerLink).values({ accountId: existing.id, sellerCode, configVersionId: version.id, source: 'sankhya_auto' });
+          await tx.update(session).set({ revokedAt: input.now }).where(and(eq(session.accountId, existing.id), isNull(session.revokedAt)));
+          await this.audit.record(
+            { action: AUDIT_ACTIONS.accountSellerLinked, actorAccountId: existing.id, detail: { sellerCode, previousRole: existing.role, role, source: 'sankhya_auto' } },
+            tx,
+          );
+          return { ok: true, accountId: existing.id, action: 'role_changed' } as const;
+        }
+        if (sellerCode === null) {
+          // A manager the ERP no longer ties to a valid seller keeps no automatic link.
+          if (link !== undefined) {
+            await tx.delete(accountSellerLink).where(and(eq(accountSellerLink.accountId, existing.id), eq(accountSellerLink.source, 'sankhya_auto')));
+            return { ok: true, accountId: existing.id, action: 'relinked' } as const;
+          }
+          return { ok: true, accountId: existing.id, action: 'unchanged' } as const;
+        }
         if (link === undefined) {
           // A re-check never grants: a link someone removed stays removed until the next real login.
           if (!input.allowCreate) return { ok: true, accountId: existing.id, action: 'not_managed' } as const;
@@ -283,7 +334,7 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
         return { ok: true, accountId: existing.id, action: 'relinked' } as const;
       }
 
-      const [seller] = await tx.select({ name: erpSeller.name }).from(erpSeller).where(eq(erpSeller.code, sellerCode));
+      const [seller] = sellerCode === null ? [] : await tx.select({ name: erpSeller.name }).from(erpSeller).where(eq(erpSeller.code, sellerCode));
       const id = uuidv7(input.now.getTime());
       const inserted = await tx
         .insert(account)
@@ -292,7 +343,7 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
           email: externalAccountHandle(input.externalUserId),
           displayName: seller?.name ?? externalAccountHandle(input.externalUserId),
           passwordHash: UNUSABLE_PASSWORD_HASH,
-          role: 'seller',
+          role,
           status: 'active',
           createdAt: input.now,
           externalUserId: input.externalUserId,
@@ -304,9 +355,9 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
         await this.audit.record({ action: AUDIT_ACTIONS.directoryLinkRefused, actorAccountId: null, detail: { reason: 'conflict', userCode } }, tx);
         return { ok: false, refusal: 'conflict', accountId: null, revoked: false } as const;
       }
-      await tx.insert(accountSellerLink).values({ accountId: id, sellerCode, configVersionId: version.id, source: 'sankhya_auto' });
+      if (sellerCode !== null) await tx.insert(accountSellerLink).values({ accountId: id, sellerCode, configVersionId: version.id, source: 'sankhya_auto' });
       await this.audit.record(
-        { action: AUDIT_ACTIONS.accountCreated, actorAccountId: null, detail: { accountId: id, role: 'seller', sellerCode, source: 'sankhya_directory' } },
+        { action: AUDIT_ACTIONS.accountCreated, actorAccountId: null, detail: { accountId: id, role, sellerCode, source: 'sankhya_directory' } },
         tx,
       );
       return { ok: true, accountId: id, action: 'created' } as const;

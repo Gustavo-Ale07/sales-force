@@ -61,11 +61,12 @@ import { getDemoDataset, type DemoDataset } from './demo-data.js';
 import {
   buildDemoSalesNotes,
   demoPositivationOrders,
+  demoSaleOrderTotals,
   demoSalesHistoryCustomerProduct,
   demoSalesHistoryMonthly,
   type DemoSalesNote,
 } from './demo-sales-history.js';
-import type { SalesHistoryReadOptions } from '../sales-history.js';
+import type { SaleOrderReadOptions, SalesHistoryReadOptions } from '../sales-history.js';
 
 export interface FakeGatewayFault {
   readonly entity: ReadEntity;
@@ -207,6 +208,9 @@ export class FakeGateway implements SankhyaGateway {
   }
   readPositivationOrders(options?: ReadOptions) {
     return this.#snapshot('positivationOrders', demoPositivationOrders(this.#notes()), options);
+  }
+  readSaleOrderTotals(options: SaleOrderReadOptions) {
+    return this.#snapshot('saleOrderTotals', demoSaleOrderTotals(this.#notes(), options.config), options);
   }
   readIpiRates(options?: ReadOptions) {
     return this.#snapshot('ipiRates', this.#dataset.ipiRates, options);

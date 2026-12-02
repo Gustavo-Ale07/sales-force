@@ -21,6 +21,8 @@ export const externalLoginFields = {
   EXTERNAL_AUTO_PROVISION: z.enum(['0', '1'], { error: "must be '0' or '1'." }).default('0'),
   /** Must be `1` before EXTERNAL_AUTO_PROVISION=1: the owner confirmed (probe) that the decoded login id equals TSIUSU.CODUSU. Otherwise a wrong id means a wrong seller scope. */
   EXTERNAL_IDUSU_IS_CODUSU_VALIDATED: z.enum(['0', '1'], { error: "must be '0' or '1'." }).default('0'),
+  /** ERP group (TSIUSU.CODGRUPO) whose members are `manager` at first login and on every later one (owner ruling 2026-12-02). Unset = no manager group: every user is a seller or refused. */
+  EXTERNAL_MANAGER_GROUP_CODE: z.preprocess((v) => (v === undefined || v === '' ? undefined : v), z.coerce.number({ error: 'must be a positive integer.' }).int({ error: 'must be a positive integer.' }).min(1, { error: 'must be a positive integer.' }).max(2_147_483_647, { error: 'must be a positive integer.' }).optional()),
   /** Oldest the mirror of the user -> seller relation may be before an automatic link is refused (fail closed). */
   EXTERNAL_DIRECTORY_MAX_AGE_MINUTES: integerField({ min: 5, max: 1440 }, 120),
 };

@@ -498,6 +498,20 @@
       "when": 1796217914621,
       "tag": "0070_erp_user_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796222978333,
+      "tag": "0071_erp_sale_order_total",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796224222133,
+      "tag": "0072_erp_directory_user_group",
+      "breakpoints": true
     }
   ]
 }

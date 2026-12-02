@@ -120,6 +120,8 @@ export interface AuthAppOptions {
   readonly productImageSettings?: Partial<ProductImageSettings>;
   /** Object store of the profile photos (default none: the photo routes answer 503). */
   readonly accountPhotoStore?: ObjectStore;
+  /** Read-only store of the ERP user photos (default none: no ERP photo is served). */
+  readonly erpUserPhotoStore?: ObjectStore;
   /** Opens the API-side enqueue of orders for the ERP (default off, as shipped). */
   readonly orderEnqueueEnabled?: boolean;
   /** Opens the customer edit route (default off, as shipped). */
@@ -151,6 +153,7 @@ export async function startAuthApp(
 
   const imageDeps = {
     ...(options.accountPhotoStore === undefined ? {} : { accountPhotoStore: options.accountPhotoStore }),
+    ...(options.erpUserPhotoStore === undefined ? {} : { erpUserPhotoStore: options.erpUserPhotoStore }),
     ...(options.profilePhotoErpWriteEnabled === undefined ? {} : { profilePhotoErpWriteEnabled: options.profilePhotoErpWriteEnabled }),
     ...(options.productImageSource === undefined ? {} : { productImageSource: options.productImageSource }),
     ...(options.productImageSettings === undefined ? {} : { productImageSettings: options.productImageSettings }),

@@ -43,7 +43,7 @@ const SYNCED = new Date('2026-09-18T00:00:00.000Z');
 /** Provisioning tests opt in explicitly: the default link mode is PRE_LINKED (no login ever creates an account). */
 const AUTO = { linkMode: 'VERIFIED_AUTO_PROVISION' } as const;
 
-async function setup(options: { external?: boolean; linkMode?: ExternalLinkMode; minFailureMs?: number; blockSource?: DirectoryBlockSource } = {}) {
+async function setup(options: { external?: boolean; managerGroupCode?: number; linkMode?: ExternalLinkMode; minFailureMs?: number; blockSource?: DirectoryBlockSource } = {}) {
   const database = await createMigratedDatabase(postgres);
   opened.push(() => database.handle.close());
   const db = database.handle.db;
@@ -57,6 +57,7 @@ async function setup(options: { external?: boolean; linkMode?: ExternalLinkMode;
         verifyTimeoutMs: 200,
         minFailureMs: options.minFailureMs ?? 0,
         ...(options.linkMode === undefined ? {} : { linkMode: options.linkMode }),
+        ...(options.managerGroupCode === undefined ? {} : { managerGroupCode: options.managerGroupCode }),
       }) : base;
   const verifier = new FakeExternalIdentityVerifier();
   const audit = new AuditService(db, clock.fn);
@@ -90,16 +91,16 @@ async function addSeller(ctx: Ctx, code: number, name: string, opts: { active?: 
 }
 
 /** A directory user: what the verifier answers AND what the ERP relation mirror says (CODUSU -> CODVEND). */
-async function directoryUser(ctx: Ctx, login: string, codusu: number, codvend: number | null, active = true) {
+async function directoryUser(ctx: Ctx, login: string, codusu: number, codvend: number | null, active = true, groupCode: number | null = null) {
   ctx.verifier.users.set(login, {
     password: SANKHYA_PASSWORD,
     identity: { externalUserId: String(codusu), displayName: '', sellerCode: codvend, active },
   });
-  await mirrorDirectoryUser(ctx, codusu, codvend);
+  await mirrorDirectoryUser(ctx, codusu, codvend, { groupCode });
 }
 
-async function mirrorDirectoryUser(ctx: Ctx, codusu: number, codvend: number | null, opts: { deleted?: boolean } = {}) {
-  const values = { sellerCode: codvend, contentHash: `d${codusu}-${codvend ?? 'x'}`, syncedAt: SYNCED, deletedAt: opts.deleted === true ? SYNCED : null };
+async function mirrorDirectoryUser(ctx: Ctx, codusu: number, codvend: number | null, opts: { deleted?: boolean; groupCode?: number | null } = {}) {
+  const values = { sellerCode: codvend, groupCode: opts.groupCode ?? null, contentHash: `d${codusu}-${codvend ?? 'x'}`, syncedAt: SYNCED, deletedAt: opts.deleted === true ? SYNCED : null };
   await ctx.db.insert(erpDirectoryUser).values({ code: codusu, ...values }).onConflictDoUpdate({ target: erpDirectoryUser.code, set: values });
   await markDirectoryFresh(ctx);
 }
@@ -1046,5 +1047,70 @@ describe('SankhyaIdentityVerifier (client of the internal verifier)', () => {
     expect(await make(() => Response.json({ nonsense: true })).verify(credentials, signal)).toEqual({ fail: 'unavailable' });
     expect(await make(() => new Response('not json', { status: 200 })).verify(credentials, signal)).toEqual({ fail: 'unavailable' });
     expect(await make(() => { throw new Error('ECONNREFUSED'); }).verify(credentials, signal)).toEqual({ fail: 'unavailable' });
+  });
+});
+
+describe('role from the ERP at every login (owner ruling 2026-12-02)', () => {
+  const MANAGER_GROUP = 10;
+
+  it('manager group -> manager; active seller -> seller with that seller; no seller outside the group -> refused', async () => {
+    const ctx = await setup({ ...AUTO, managerGroupCode: MANAGER_GROUP });
+    await addSeller(ctx, 103, 'Vendedor Sintetico');
+    await directoryUser(ctx, 'gerente', 4601, null, true, MANAGER_GROUP);
+    await directoryUser(ctx, 'vendedor', 4602, 103);
+    await directoryUser(ctx, 'semvend', 4603, null);
+
+    const manager = await ctx.service.login({ username: 'gerente', password: SANKHYA_PASSWORD }, META);
+    expect(manager.user.role).toBe('manager');
+    const seller = await ctx.service.login({ username: 'vendedor', password: SANKHYA_PASSWORD }, META);
+    expect(seller.user).toMatchObject({ role: 'seller', sellerCodes: [103] });
+    const none = await failure(ctx.service.login({ username: 'semvend', password: SANKHYA_PASSWORD }, META));
+    expect(none.code).toBe('access_not_configured');
+    const rows = await ctx.db.select({ role: account.role, handle: account.email }).from(account);
+    expect(rows.map((r) => r.role).sort()).toEqual(['manager', 'seller']);
+  });
+
+  it('a manager with an active seller is also linked to it; the role follows the ERP in both directions at the next login', async () => {
+    const ctx = await setup({ ...AUTO, managerGroupCode: MANAGER_GROUP });
+    await addSeller(ctx, 103, 'Vendedor Sintetico');
+    await directoryUser(ctx, 'maria', 4604, 103);
+    expect((await ctx.service.login({ username: 'maria', password: SANKHYA_PASSWORD }, META)).user.role).toBe('seller');
+    await mirrorDirectoryUser(ctx, 4604, 103, { groupCode: MANAGER_GROUP });
+    const promoted = await ctx.service.login({ username: 'maria', password: SANKHYA_PASSWORD }, META);
+    expect(promoted.user.role).toBe('manager');
+    expect(await ctx.db.select().from(account)).toHaveLength(1);
+    await mirrorDirectoryUser(ctx, 4604, 103, { groupCode: null });
+    const demoted = await ctx.service.login({ username: 'maria', password: SANKHYA_PASSWORD }, META);
+    expect(demoted.user).toMatchObject({ role: 'seller', sellerCodes: [103] });
+  });
+
+  it('a user removed from the manager group and without a seller stops entering', async () => {
+    const ctx = await setup({ ...AUTO, managerGroupCode: MANAGER_GROUP });
+    await directoryUser(ctx, 'gerente', 4601, null, true, MANAGER_GROUP);
+    await ctx.service.login({ username: 'gerente', password: SANKHYA_PASSWORD }, META);
+    await mirrorDirectoryUser(ctx, 4601, null, { groupCode: null });
+    const refused = await failure(ctx.service.login({ username: 'gerente', password: SANKHYA_PASSWORD }, META));
+    expect(refused.code).toBe('access_not_configured');
+  });
+
+  it('a live manager session ends when the ERP removes the user from the manager group (with and without a seller)', async () => {
+    for (const sellerCode of [null, 103]) {
+      const ctx = await setup({ ...AUTO, managerGroupCode: MANAGER_GROUP });
+      await addSeller(ctx, 103, 'Vendedor Sintetico');
+      await directoryUser(ctx, 'gerente', 4701, sellerCode, true, MANAGER_GROUP);
+      const login = await ctx.service.login({ username: 'gerente', password: SANKHYA_PASSWORD }, META);
+      ctx.clock.advance(61_000);
+      expect((await ctx.service.resolveSession(login.token))?.user.role).toBe('manager');
+      await mirrorDirectoryUser(ctx, 4701, sellerCode, { groupCode: null });
+      ctx.clock.advance(61_000);
+      expect(await ctx.service.resolveSession(login.token)).toBeNull();
+    }
+  });
+
+  it('without a configured manager group nobody becomes a manager', async () => {
+    const ctx = await setup(AUTO);
+    await directoryUser(ctx, 'gerente', 4601, null, true, MANAGER_GROUP);
+    const refused = await failure(ctx.service.login({ username: 'gerente', password: SANKHYA_PASSWORD }, META));
+    expect(refused.code).toBe('access_not_configured');
   });
 });

@@ -8,6 +8,7 @@ import type {
   ForceDiscountLimit,
   SellerGoal,
   PositivationOrder,
+  SaleOrderTotal,
   Customer,
   InstallationConfiguration,
   ListPrice,
@@ -103,6 +104,8 @@ import { USER_PHOTO_UPLOAD_PATH, USER_SAVE_RECORD_PATH, buildUserPhotoRequestTex
 import { decimalFromCell } from '../decimal.js';
 import {
   validateSalesHistoryConfig,
+  validateSaleOrderConfig,
+  type SaleOrderReadOptions,
   type SalesHistoryCustomerProductRow,
   type SalesHistoryMonthlyRow,
   type SalesHistoryReadOptions,
@@ -170,6 +173,7 @@ import {
   FORCE_DISCOUNT_LIMIT_SPEC,
   SELLER_GOAL_SPEC,
   POSITIVATION_ORDER_SPEC,
+  saleOrderTotalsSpec,
   IPI_RATE_SPEC,
   OPEN_TITLE_SPEC,
   salesHistoryCustomerProductSpec,
@@ -489,6 +493,10 @@ export class RealSankhyaGateway implements SankhyaGateway {
   }
   readOpenTitles(options?: ReadOptions) {
     return this.#paged(OPEN_TITLE_SPEC, options);
+  }
+  readSaleOrderTotals(options: SaleOrderReadOptions): Snapshot<SaleOrderTotal> {
+    const config = validateSaleOrderConfig(options.config, new Date(this.#now()).toISOString());
+    return this.#paged(saleOrderTotalsSpec(config), options);
   }
   readSalesHistoryMonthly(options: SalesHistoryReadOptions): Snapshot<SalesHistoryMonthlyRow> {
     // Validated synchronously, before any request: a bad configuration never reaches SQL text.

@@ -111,6 +111,8 @@ export const WorkerEnvSchema = z.object({
    */
   SALES_HISTORY_SALE_TOPS: topListField,
   SALES_HISTORY_RETURN_TOPS: topListField,
+  /** TOP codes whose sale orders (by DTNEG, billed or not, not cancelled) make up the goals realized (owner ruling 2026-12-02). Empty = off. */
+  SALES_ORDER_REALIZED_TOPS: topListField,
   /** `STATUSNOTA` letters of a valid note (comma-separated). Default `L` is the simplest reading, to confirm with the ERP owner. */
   SALES_HISTORY_STATUS_CODES: z
     .string()
@@ -219,6 +221,8 @@ export interface WorkerConfig {
   readonly orderRequestBudget: RequestBudget | null;
   /** CFG-3: the sales-history TOP/status/window configuration; `null` = not configured (the mirror stays off). */
   readonly salesHistory: SalesHistorySyncConfig | null;
+  /** TOPs of the sale orders that make up the goals realized; empty = the saleOrderTotals mirror is off. */
+  readonly saleOrderTops: readonly number[];
 }
 
 /**
@@ -299,5 +303,5 @@ export function loadWorkerConfig(source: EnvSource): WorkerConfig {
   }
   setMaskTargets(sankhyaMaskTargets(source));
   const orderRequestBudget = orderWrite.settings.requestBudget === null ? null : new RequestBudget(orderWrite.settings.requestBudget);
-  return { env, gateway, gatewayDescription: gateway.describe(), orderWrite: orderWrite.settings, customerWrite: customerWrite.settings, profilePhotoWrite: profilePhotoWrite.settings, orderRequestBudget, salesHistory: salesHistory.config };
+  return { env, gateway, gatewayDescription: gateway.describe(), orderWrite: orderWrite.settings, customerWrite: customerWrite.settings, profilePhotoWrite: profilePhotoWrite.settings, orderRequestBudget, salesHistory: salesHistory.config, saleOrderTops: env.SALES_ORDER_REALIZED_TOPS };
 }

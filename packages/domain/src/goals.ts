@@ -1,11 +1,11 @@
 import { Decimal as BaseDecimal } from 'decimal.js';
 import { isZeroDecimal, sumQuantities, sumTotals, type DecimalString } from './money.js';
-import type { SalesHistoryMonthlyBucket } from './sales-history.js';
 
 /**
  * Goals, realized and positivation (RF-GOL-1, RF-GOL-2). Pure functions over data mirrored from the ERP: the Force keeps nothing of its own.
- * The goal is the seller goal of the ERP goal screen (month, value, quantity). The realized value is the sum of the month's sale-TOP notes
- * (the sales-history mirror: valid-note status and sale TOPs are installation configuration, CFG-3); returns and other TOPs never count.
+ * The goal is the seller goal of the ERP goal screen (month, value, quantity). The realized value is the sum of the month's SALE ORDERS
+ * (`SaleOrderTotal`, owner ruling 2026-12-02: configured order TOPs that keep mobility in the ERP, by negotiation date, billed or not,
+ * not cancelled); quotes, bonuses and samples never count. The commission is NOT computed here and keeps the billed amount.
  * Positivation = distinct portfolio customers with at least one BILLED mobility order in the month (owner ruling 2026-11-27; mirror of
  * orders whose child sale note is billed, not cancelled). No commission, no cost or margin (P-20).
  */
@@ -53,6 +53,19 @@ export function positivationCount(portfolio: readonly PortfolioCustomer[], order
   return new Set(portfolio.filter((customer) => billed.has(customer.customerCode)).map((customer) => customer.customerCode)).size;
 }
 
+/**
+ * The month's sale orders of one seller (owner ruling 2026-12-02): the REALIZED value is the sum of the orders of the configured
+ * order TOPs that still have mobility in the ERP, by negotiation date and by the order's seller, from any origin, billed or not,
+ * as long as the order exists and is not cancelled. `sellerCode` 0 = the order has no seller.
+ */
+export interface SaleOrderTotal {
+  readonly sellerCode: number;
+  /** `YYYY-MM` of the negotiation date. */
+  readonly month: string;
+  readonly orderCount: number;
+  readonly totalAmount: DecimalString;
+}
+
 export interface GoalFigure {
   /** `null` = no goal registered for the month (a zero goal is no goal). */
   readonly target: DecimalString | null;
@@ -86,8 +99,8 @@ export interface GoalsOverviewInput {
   /** Sellers in the caller's scope; `null` = every seller. */
   readonly sellerCodes: readonly number[] | null;
   readonly goals: readonly SellerGoal[];
-  /** Sales-history buckets of the month for ANY note seller; `null` = the sales history was never mirrored. */
-  readonly buckets: readonly SalesHistoryMonthlyBucket[] | null;
+  /** Sale-order totals per seller and month for ANY seller; `null` = the sale orders were never mirrored (realized unavailable). */
+  readonly saleOrders: readonly SaleOrderTotal[] | null;
   /** Billed mobility orders of ANY seller; `null` = the positivation mirror was never read (no data), an empty list = zero. */
   readonly positivationOrders: readonly PositivationOrder[] | null;
   /** Portfolio customers of the scope with their owning seller. */
@@ -112,7 +125,7 @@ function positivationOf(customers: readonly PortfolioCustomer[], orders: readonl
 
 function rowOf(
   goals: readonly SellerGoal[],
-  sales: readonly SalesHistoryMonthlyBucket[] | null,
+  sales: readonly SaleOrderTotal[] | null,
   customers: readonly PortfolioCustomer[],
   orders: readonly PositivationOrder[] | null,
   month: string,
@@ -132,7 +145,7 @@ export function buildGoalsOverview(input: GoalsOverviewInput): GoalsOverview {
   const inScope = (sellerCode: number) => scope === null || scope.has(sellerCode);
 
   const goals = resolveSellerGoals(input.goals.filter((goal) => goal.month === input.month && inScope(goal.sellerCode)));
-  const monthSales = input.buckets === null ? null : input.buckets.filter((row) => row.month === input.month && row.topKind === 'sale' && row.noteCount > 0);
+  const monthSales = input.saleOrders === null ? null : input.saleOrders.filter((row) => row.month === input.month && row.orderCount > 0);
   const sales = monthSales === null ? null : monthSales.filter((row) => inScope(row.sellerCode));
   const portfolio = input.portfolio.filter((customer) => inScope(customer.sellerCode));
 

@@ -1,0 +1,1 @@
+ALTER TABLE "erp_directory_user" ADD COLUMN "group_code" integer;

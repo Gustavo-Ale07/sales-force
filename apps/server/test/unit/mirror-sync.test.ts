@@ -42,7 +42,7 @@ async function collect(entity: keyof typeof MIRROR_SPECS, gateway: MirrorGateway
 async function countAny(entity: (typeof MIRROR_ENTITIES)[number], gateway: MirrorGateway): Promise<number> {
   if (!isSnapshotReplaceEntity(entity)) return (await collect(entity, gateway)).length;
   let n = 0;
-  const context = { gateway, description: gateway.describe(), warn: () => undefined, salesHistory: SALES_HISTORY };
+  const context = { gateway, description: gateway.describe(), warn: () => undefined, salesHistory: SALES_HISTORY, saleOrderTops: [DEMO_SALE_TOP] };
   for await (const batch of SNAPSHOT_REPLACE_SPECS[entity].read(context)) n += batch.length;
   return n;
 }
@@ -240,6 +240,7 @@ describe('mapping', () => {
       readForceDiscountLimits: (o) => gateway.readForceDiscountLimits(o),
       readSellerGoals: (o) => gateway.readSellerGoals(o),
       readPositivationOrders: (o) => gateway.readPositivationOrders(o),
+      readSaleOrderTotals: (o) => gateway.readSaleOrderTotals(o),
       readIpiRates: (o) => gateway.readIpiRates(o),
       readOpenTitles: (o) => gateway.readOpenTitles(o),
       readSalesHistoryMonthly: (o) => gateway.readSalesHistoryMonthly(o),
@@ -345,6 +346,7 @@ describe('schedules, queues and locks', () => {
       postalCodes: '20 */6 * * *',
       sellerGoals: '40 */2 * * *',
       positivationOrders: '40 */2 * * *',
+    saleOrderTotals: '40 */2 * * *',
     });
     expect(Object.values(mirrorSchedulesFromSettings({ ...settings, SYNC_MIRROR_ENABLED: false })).every((cron) => cron === null)).toBe(
       true,

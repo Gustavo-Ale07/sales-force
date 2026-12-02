@@ -72,6 +72,8 @@ export interface ExternalLoginConfig {
   readonly linkMode?: ExternalLinkMode;
   /** Oldest mirror of the ERP user -> seller relation an automatic link is accepted on; older = refused (default 2 h). */
   readonly directoryMaxAgeMs?: number;
+  /** ERP group whose members get the `manager` role from the directory (null/omitted = none). */
+  readonly managerGroupCode?: number | null;
   /** Upper bound of one verification (the caller's signal can only shorten it). */
   readonly verifyTimeoutMs: number;
   /** Failed external logins answer no sooner than this, so timing does not tell the failure causes apart. */
@@ -145,6 +147,7 @@ export function authConfigFromEnv(env: ParsedApiEnv): AuthConfig {
     ...(env.EXTERNAL_AUTO_PROVISION === '1' ? { linkMode: 'VERIFIED_AUTO_PROVISION' as const } : {}),
     ...(env.EXTERNAL_IDUSU_IS_CODUSU_VALIDATED === '1' ? { idusuIsCodusuValidated: true } : {}),
     directoryMaxAgeMs: env.EXTERNAL_DIRECTORY_MAX_AGE_MINUTES * MINUTE_MS,
+    managerGroupCode: env.EXTERNAL_MANAGER_GROUP_CODE ?? null,
     verifyTimeoutMs: EXTERNAL_VERIFY_TIMEOUT_MS,
     minFailureMs: EXTERNAL_MIN_FAILURE_MS,
     verifier: { url: env.externalVerifier.url, sharedSecret: new CredentialSecret(env.externalVerifier.sharedSecret) },

@@ -1,10 +1,11 @@
-import type { PositivationOrder } from '@salesforce/domain';
+import type { PositivationOrder, SaleOrderTotal } from '@salesforce/domain';
 import { canonicalDecimal } from '../decimal.js';
 import {
   validateSalesHistoryConfig,
   type SalesHistoryCustomerProductRow,
   type SalesHistoryMonthlyRow,
   type SalesHistoryReadConfig,
+  type SaleOrderReadConfig,
   monthKey,
 } from '../sales-history.js';
 import type { DemoDataset } from './demo-data.js';
@@ -190,4 +191,21 @@ export function demoPositivationOrders(notes: readonly DemoSalesNote[]): Positiv
     .filter((n) => n.topCode === DEMO_SALE_TOP && n.status === 'L' && n.billingDate !== null)
     .map((n): PositivationOrder => ({ customerCode: n.customerCode, sellerCode: n.sellerCode, month: (n.billingDate as string).slice(0, 7), orderNumber: n.noteId }))
     .sort((a, b) => compareArrays([a.customerCode, a.orderNumber, monthKey(a.month)], [b.customerCode, b.orderNumber, monthKey(b.month)]));
+}
+
+/** Synthetic sale-order totals: the demo notes of the configured TOPs, by negotiation month and seller (billed or not; the demo has no cancelled order). */
+export function demoSaleOrderTotals(notes: readonly DemoSalesNote[], config: SaleOrderReadConfig): SaleOrderTotal[] {
+  const groups = new Map<string, { sellerCode: number; month: string; count: number; total: bigint }>();
+  for (const n of notes) {
+    if (!config.topCodes.includes(n.topCode)) continue;
+    const month = n.negotiationDate.slice(0, 7);
+    const key = `${n.sellerCode}|${month}`;
+    const g = groups.get(key) ?? { sellerCode: n.sellerCode, month, count: 0, total: 0n };
+    g.count += 1;
+    g.total += toUnits(n.amount);
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .map((g): SaleOrderTotal => ({ sellerCode: g.sellerCode, month: g.month, orderCount: g.count, totalAmount: fromUnits(g.total) }))
+    .sort((a, b) => compareArrays([a.sellerCode, monthKey(a.month)], [b.sellerCode, monthKey(b.month)]));
 }

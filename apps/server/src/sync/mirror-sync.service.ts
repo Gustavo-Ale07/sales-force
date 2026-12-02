@@ -63,6 +63,8 @@ export interface MirrorSyncDeps {
   readonly readScope?: () => Promise<ReadScope>;
   /** Sales-history TOP/status/window configuration (CFG-3). Absent or `null` = the sales-history entities are not configured. */
   readonly salesHistory?: SalesHistorySyncConfig | null;
+  /** TOPs of the goals realized (SALES_ORDER_REALIZED_TOPS); absent/empty = saleOrderTotals is not configured. */
+  readonly saleOrderTops?: readonly number[];
 }
 
 const REPLACE_CHUNK_ROWS = 500;
@@ -194,6 +196,10 @@ export class MirrorSyncService {
     // Not configured is a normal state of an installation that does not use sales history: no read, no sync_state row.
     // Only the two sales-history tables need the TOP configuration; the seller goals (TGFMET) and the billed mobility orders read
     // nothing of it (they were wrongly skipped with it, so goals and "realizado" stayed empty in production, 2026-12-02).
+    if (entity === 'saleOrderTotals' && (this.deps.saleOrderTops ?? []).length === 0) {
+      logger.info({ entity }, 'mirror sync skipped: SALES_ORDER_REALIZED_TOPS is not configured');
+      return { entity, outcome: 'not_configured', stats: null };
+    }
     if (needsSalesHistoryConfig(entity) && (this.deps.salesHistory ?? null) === null) {
       logger.info({ entity }, 'mirror sync skipped: the sales-history TOPs are not configured');
       return { entity, outcome: 'not_configured', stats: null };
@@ -312,6 +318,7 @@ export class MirrorSyncService {
       description: gateway.describe(),
       warn: (message: string) => logger.warn({ entity }, message),
       ...(salesHistory === undefined ? {} : { salesHistory }),
+      ...(this.deps.saleOrderTops === undefined ? {} : { saleOrderTops: this.deps.saleOrderTops }),
       ...(signal === undefined ? {} : { signal }),
     };
     const readStartedAt = Date.now();

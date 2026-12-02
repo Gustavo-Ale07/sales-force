@@ -21,6 +21,7 @@ import type {
   ForceDiscountLimit,
   SellerGoal,
   PositivationOrder,
+  SaleOrderTotal,
   IpiRate,
   OpenTitle,
 } from '@salesforce/domain';
@@ -28,7 +29,7 @@ import type { SankhyaProductMediaPort } from './media.js';
 import type { SankhyaUserPhotoReadPort } from './user-photo.js';
 import type { ReadScope } from './read-scope.js';
 import type { ConfigurationFacts } from './configuration-facts.js';
-import type { SalesHistoryCustomerProductRow, SalesHistoryMonthlyRow, SalesHistoryReadOptions } from './sales-history.js';
+import type { SaleOrderReadOptions, SalesHistoryCustomerProductRow, SalesHistoryMonthlyRow, SalesHistoryReadOptions } from './sales-history.js';
 
 /**
  * `SankhyaGateway`: the ERP boundary (P-02, P-03, STACK-2). Inputs and outputs are Sales Force-shaped
@@ -52,6 +53,7 @@ export type ReadEntity =
   | 'forceDiscountLimits'
   | 'sellerGoals'
   | 'positivationOrders'
+  | 'saleOrderTotals'
   | 'ipiRates'
   | 'openTitles'
   | 'salesHistoryMonthly'
@@ -76,6 +78,7 @@ export const READ_ENTITIES: readonly ReadEntity[] = [
   'forceDiscountLimits',
   'sellerGoals',
   'positivationOrders',
+  'saleOrderTotals',
   'ipiRates',
   'openTitles',
   'salesHistoryMonthly',
@@ -171,6 +174,8 @@ export interface SankhyaReadPort {
   readSellerGoals(options?: ReadOptions): Snapshot<SellerGoal>;
   /** Ordered by `(customerCode, orderNumber, month)`. Mobility orders with a billed child sale note (RF-GOL-2 positivation), last 12 months; read in full on every run. */
   readPositivationOrders(options?: ReadOptions): Snapshot<PositivationOrder>;
+  /** Ordered by `(sellerCode, month)`. Sale-order totals (owner ruling 2026-12-02): orders of the configured TOPs that keep ERP mobility, by negotiation month and the order seller, not cancelled; read in full on every run. */
+  readSaleOrderTotals(options: SaleOrderReadOptions): Snapshot<SaleOrderTotal>;
   /** Ordered by `Neighborhood.code`. */
   readNeighborhoods(options?: ReadOptions): Snapshot<Neighborhood>;
   /** Ordered by `Street.code`. */
@@ -185,6 +190,8 @@ export interface SankhyaReadPort {
   readSellerGoals(options?: ReadOptions): Snapshot<SellerGoal>;
   /** Ordered by `(customerCode, orderNumber, month)`. Mobility orders with a billed child sale note (RF-GOL-2 positivation), last 12 months; read in full on every run. */
   readPositivationOrders(options?: ReadOptions): Snapshot<PositivationOrder>;
+  /** Ordered by `(sellerCode, month)`. Sale-order totals (owner ruling 2026-12-02): orders of the configured TOPs that keep ERP mobility, by negotiation month and the order seller, not cancelled; read in full on every run. */
+  readSaleOrderTotals(options: SaleOrderReadOptions): Snapshot<SaleOrderTotal>;
   /** Ordered by `IpiRate.code`. IPI rates (TGFIPI) for the display estimate; read in full on every run. */
   readIpiRates(options?: ReadOptions): Snapshot<IpiRate>;
   /** Ordered by `OpenTitle.nufin`. Open receivable titles (read-only financial information, D-I); a complete snapshot every run. */

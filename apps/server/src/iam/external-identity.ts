@@ -74,7 +74,7 @@ export type DirectorySyncOutcome =
       readonly accountId: string;
       /** `created`: new seller account + link; `linked`: existing account got its automatic link; `relinked`: the ERP moved the seller;
        *  `unchanged`: link already current; `not_managed`: not an automatic seller account (manual link or another role): untouched. */
-      readonly action: 'created' | 'linked' | 'relinked' | 'unchanged' | 'not_managed';
+      readonly action: 'created' | 'linked' | 'relinked' | 'unchanged' | 'not_managed' | 'role_changed';
     }
   | {
       readonly ok: false;
@@ -114,7 +114,7 @@ export interface ExternalAccountLinks {
    * missing mirror, no seller, inactive/ambiguous/claimed seller or any conflict is a refusal, never a guess. A definitive refusal on an
    * automatic link removes that link and revokes the account's sessions; a stale mirror changes nothing. Idempotent.
    */
-  syncFromDirectory(input: { externalUserId: string; now: Date; maxMirrorAgeMs: number; allowCreate: boolean }): Promise<DirectorySyncOutcome>;
+  syncFromDirectory(input: { externalUserId: string; now: Date; maxMirrorAgeMs: number; allowCreate: boolean; managerGroupCode?: number | null }): Promise<DirectorySyncOutcome>;
   /**
    * AUTH-13: for a link the sync never governs (manual, or another role), revokes the account's sessions when the ERP says the user
    * is blocked on a FRESH mirror. The link record is never touched. Unknown/false/failing source or a stale mirror changes nothing.

@@ -50,6 +50,37 @@ export type DirectoryDecision =
   | { readonly ok: true; readonly sellerCode: number }
   | { readonly ok: false; readonly refusal: DirectoryRefusal };
 
+export interface DirectoryAccessFacts extends Omit<DirectoryFacts, 'user'> {
+  /** `null` = the user is not in the mirror (or soft-deleted). `groupCode` is TSIUSU.CODGRUPO (null when unknown). */
+  readonly user: { readonly sellerCode: number | null; readonly groupCode: number | null } | null;
+  /** The ERP group whose members are managers (installation configuration); `null` = no manager group configured. */
+  readonly managerGroupCode: number | null;
+}
+
+export type DirectoryAccessDecision =
+  | { readonly ok: true; readonly role: 'manager' | 'seller'; readonly sellerCode: number | null }
+  | { readonly ok: false; readonly refusal: DirectoryRefusal };
+
+/**
+ * Role of a verified ERP user, read from the ERP itself at every login (owner ruling 2026-12-02): a member of the manager group is a
+ * `manager` (linked to its seller only when that seller is valid, active and unclaimed; never required); any other user needs an
+ * active, unambiguous, unclaimed seller and is a `seller`; a user with neither gets nothing (`no_seller`). Staleness, missing user and
+ * a blocked user refuse first, exactly as for sellers.
+ */
+export function decideDirectoryAccess(facts: DirectoryAccessFacts, maxMirrorAgeMs: number): DirectoryAccessDecision {
+  const isManager = facts.managerGroupCode !== null && facts.user?.groupCode === facts.managerGroupCode;
+  if (!isManager) {
+    const seller = decideDirectorySeller({ ...facts, user: facts.user === null ? null : { sellerCode: facts.user.sellerCode } }, maxMirrorAgeMs);
+    return seller.ok ? { ok: true, role: 'seller', sellerCode: seller.sellerCode } : seller;
+  }
+  if (facts.mirrorAgeMs === null || facts.mirrorAgeMs > maxMirrorAgeMs) return { ok: false, refusal: 'directory_stale' };
+  if (facts.user === null) return { ok: false, refusal: 'user_missing' };
+  if (facts.userBlocked === true) return { ok: false, refusal: 'user_blocked' };
+  const sellerCode = facts.user.sellerCode;
+  const linkable = isValidSellerCode(sellerCode) && facts.sellerActive && facts.otherUsersOfSeller === 0 && facts.otherAccountsOfSeller === 0;
+  return { ok: true, role: 'manager', sellerCode: linkable ? sellerCode : null };
+}
+
 /** The ERP user code as the identity carries it: a plain positive decimal that fits a 32-bit integer. */
 export function parseDirectoryUserCode(externalUserId: string): number | null {
   if (!/^[1-9]\d{0,9}$/.test(externalUserId)) return null;

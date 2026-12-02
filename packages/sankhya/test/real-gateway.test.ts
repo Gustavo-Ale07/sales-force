@@ -131,6 +131,7 @@ describe('capabilities and NotImplemented paths', () => {
       forceDiscountLimits: 'supported',
       sellerGoals: 'supported',
       positivationOrders: 'supported',
+      saleOrderTotals: 'supported',
       ipiRates: 'supported',
       openTitles: 'supported',
       salesHistoryMonthly: 'supported',
@@ -516,6 +517,17 @@ describe('sales history: generated SQL (read-only, aggregated in the ERP)', () =
     );
     expect(sql.at(-1)).toMatch(/^SELECT COUNT\(\*\) AS TOTAL FROM \(SELECT 1 AS X FROM TGFCAB WHERE .+ GROUP BY .+\)$/);
     for (const text of sql) expect(text).not.toMatch(/CUSTO|MARGEM|COMIS|NOMEPARC|CGC_CPF|RAZAOSOCIAL/i);
+  });
+
+  it('sale-order totals: orders of the configured TOPs with ERP mobility, not cancelled, by negotiation month', async () => {
+    const { gateway, mock } = setup({ pageSize: 5 });
+    await collect(gateway.readSaleOrderTotals({ config: { topCodes: [2309, 1001, 1001], windowMonths: 3 } }));
+    const [page] = mock.queries().map((q) => q.sql ?? '');
+    expect(page).toContain("TIPMOV = 'P' AND NVL(CANCELADO, 'N') <> 'S' AND CODTIPOPER IN (1001, 2309)");
+    expect(page).toContain("AD_MOBILIDADE = 'S'");
+    expect(page).toContain("GROUP BY NVL(CODVEND, 0), TO_CHAR(DTNEG, 'YYYY-MM')");
+    expect(page).not.toMatch(/STATUSNOTA|CUSTO|MARGEM|COMIS|NOMEPARC/i);
+    expect(() => gateway.readSaleOrderTotals({ config: { topCodes: [] } })).toThrow(SankhyaGatewayError);
   });
 
   it('customer x product: TGFITE joined to TGFCAB with GROUP BY', async () => {

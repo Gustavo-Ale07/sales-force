@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideDirectorySeller, parseDirectoryUserCode, type DirectoryFacts } from '../src/index.js';
+import { decideDirectoryAccess, decideDirectorySeller, parseDirectoryUserCode, type DirectoryFacts } from '../src/index.js';
 
 const MAX = 2 * 60 * 60 * 1000;
 const good: DirectoryFacts = { user: { sellerCode: 5 }, sellerActive: true, otherUsersOfSeller: 0, otherAccountsOfSeller: 0, mirrorAgeMs: 1000 };
@@ -55,5 +55,24 @@ describe('decideDirectorySeller', () => {
 
   it('reports ambiguity before a claim by another account', () => {
     expect(decideDirectorySeller({ ...good, otherUsersOfSeller: 2, otherAccountsOfSeller: 1 }, MAX)).toEqual({ ok: false, refusal: 'seller_ambiguous' });
+  });
+});
+
+describe('decideDirectoryAccess', () => {
+  const base = { ...good, user: { sellerCode: 5, groupCode: null as number | null }, managerGroupCode: 10 as number | null };
+  it('manager group member is a manager, linked to its seller only when that seller is valid, active and unclaimed', () => {
+    expect(decideDirectoryAccess({ ...base, user: { sellerCode: 5, groupCode: 10 } }, MAX)).toEqual({ ok: true, role: 'manager', sellerCode: 5 });
+    expect(decideDirectoryAccess({ ...base, user: { sellerCode: null, groupCode: 10 } }, MAX)).toEqual({ ok: true, role: 'manager', sellerCode: null });
+    expect(decideDirectoryAccess({ ...base, user: { sellerCode: 5, groupCode: 10 }, sellerActive: false }, MAX)).toEqual({ ok: true, role: 'manager', sellerCode: null });
+  });
+  it('any other user with an active seller is a seller; without a seller it is refused', () => {
+    expect(decideDirectoryAccess(base, MAX)).toEqual({ ok: true, role: 'seller', sellerCode: 5 });
+    expect(decideDirectoryAccess({ ...base, user: { sellerCode: null, groupCode: 3 } }, MAX)).toEqual({ ok: false, refusal: 'no_seller' });
+  });
+  it('no configured manager group never makes a manager; stale, missing and blocked refuse first', () => {
+    expect(decideDirectoryAccess({ ...base, managerGroupCode: null, user: { sellerCode: null, groupCode: 10 } }, MAX)).toEqual({ ok: false, refusal: 'no_seller' });
+    expect(decideDirectoryAccess({ ...base, user: { sellerCode: 5, groupCode: 10 }, mirrorAgeMs: null }, MAX)).toEqual({ ok: false, refusal: 'directory_stale' });
+    expect(decideDirectoryAccess({ ...base, user: null }, MAX)).toEqual({ ok: false, refusal: 'user_missing' });
+    expect(decideDirectoryAccess({ ...base, user: { sellerCode: 5, groupCode: 10 }, userBlocked: true }, MAX)).toEqual({ ok: false, refusal: 'user_blocked' });
   });
 });

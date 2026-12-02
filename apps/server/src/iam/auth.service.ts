@@ -386,7 +386,7 @@ export class AuthService implements OnModuleInit {
     if (
       (settings.linkMode ?? 'PRE_LINKED') === 'VERIFIED_AUTO_PROVISION' &&
       this.roleMayHoldSession('seller', true) &&
-      (existingRole === null || existingRole === 'seller')
+      (existingRole === null || existingRole === 'seller' || existingRole === 'manager')
     ) {
       // Explicit VERIFIED_AUTO_PROVISION only (never the default). The login proved the directory identity; the Force account and
       // its seller link come ONLY from the official ERP user -> seller relation (mirrored), in one transaction: created on the first
@@ -398,6 +398,7 @@ export class AuthService implements OnModuleInit {
           now,
           maxMirrorAgeMs: settings.directoryMaxAgeMs ?? DEFAULT_DIRECTORY_MAX_AGE_MS,
           allowCreate: true,
+          managerGroupCode: settings.managerGroupCode ?? null,
         });
         if (!sync.ok) this.noteStaleMirror(sync.refusal, settings.directoryMaxAgeMs ?? DEFAULT_DIRECTORY_MAX_AGE_MS);
         if (!sync.ok) return this.failExternal('external_directory_refused', sync.accountId, failCtx, 'access', sync.refusal);
@@ -608,15 +609,27 @@ export class AuthService implements OnModuleInit {
       // A manual (administrator) link is never governed by the mirror's relation: only `sankhya_auto` links follow the ERP seller (AUTH-13 adds the blocked fact).
       if (!(await links.hasAutomaticLink(accountId))) {
         // AUTH-13: the one fact that also ends a manual (or non-seller) external login: the ERP blocks the user. The link record stays.
-        return !(await links.revokeSessionsIfDirectoryBlocked({ externalUserId, now, maxMirrorAgeMs: settings.directoryMaxAgeMs ?? DEFAULT_DIRECTORY_MAX_AGE_MS }));
+        if (await links.revokeSessionsIfDirectoryBlocked({ externalUserId, now, maxMirrorAgeMs: settings.directoryMaxAgeMs ?? DEFAULT_DIRECTORY_MAX_AGE_MS })) return false;
+        // An account created by the automatic sign-in may hold no link (a manager without a seller): its role still follows the ERP.
+        // Any other account returns `not_managed` here and is untouched.
+        const roleSync = await links.syncFromDirectory({
+          externalUserId,
+          now,
+          maxMirrorAgeMs: settings.directoryMaxAgeMs ?? DEFAULT_DIRECTORY_MAX_AGE_MS,
+          allowCreate: false,
+          managerGroupCode: settings.managerGroupCode ?? null,
+        });
+        if (roleSync.ok) return roleSync.action !== 'role_changed';
+        return !roleSync.revoked;
       }
       const sync = await links.syncFromDirectory({
         externalUserId,
         now,
         maxMirrorAgeMs: settings.directoryMaxAgeMs ?? DEFAULT_DIRECTORY_MAX_AGE_MS,
         allowCreate: false,
+        managerGroupCode: settings.managerGroupCode ?? null,
       });
-      if (sync.ok) return sync.action !== 'relinked';
+      if (sync.ok) return sync.action !== 'relinked' && sync.action !== 'role_changed';
       this.noteStaleMirror(sync.refusal, settings.directoryMaxAgeMs ?? DEFAULT_DIRECTORY_MAX_AGE_MS);
       return !sync.revoked;
     } catch (error) {

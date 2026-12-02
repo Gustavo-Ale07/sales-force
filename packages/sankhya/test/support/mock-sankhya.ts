@@ -260,6 +260,37 @@ function answerPositivation(sql: string, tables: ErpTables): HttpResponse | null
 }
 
 /**
+ * Interprets ONLY the sale-order totals read (TGFCAB orders grouped by seller and negotiation month): TIPMOV 'P', not cancelled,
+ * TOP in the configured list and flagged AD_MOBILIDADE = 'S' in TGFTOP, DTNEG from the window start.
+ */
+function answerSaleOrders(sql: string, tables: ErpTables): HttpResponse | null {
+  if (!sql.includes("NVL(CANCELADO, 'N') <> 'S'") || !sql.includes("GROUP BY NVL(CODVEND, 0), TO_CHAR(DTNEG")) return null;
+  const tops = (/CODTIPOPER IN \(([\d, ]+)\) AND/.exec(sql)?.[1] ?? '').split(',').map((v) => Number(v.trim()));
+  const since = /DTNEG >= TO_DATE\('(\d{4}-\d{2}-\d{2})'/.exec(sql)?.[1] ?? '';
+  const mobility = new Set((tables['TGFTOP'] ?? []).filter((row) => row['AD_MOBILIDADE'] === 'S').map((row) => Number(row['CODTIPOPER'])));
+  const groups = new Map<string, { seller: number; month: string; count: number; amount: bigint }>();
+  for (const row of tables['TGFCAB'] ?? []) {
+    if (row['TIPMOV'] !== 'P' || row['CANCELADO'] === 'S') continue;
+    const top = Number(row['CODTIPOPER']);
+    if (!tops.includes(top) || !mobility.has(top)) continue;
+    const date = String(row['DTNEG'] ?? '');
+    if (date === '' || date < since) continue;
+    const seller = Number(row['CODVEND'] ?? 0);
+    const month = date.slice(0, 7);
+    const g = groups.get(`${seller}|${month}`) ?? { seller, month, count: 0, amount: 0n };
+    g.count += 1;
+    g.amount += micro(row['VLRNOTA']);
+    groups.set(`${seller}|${month}`, g);
+  }
+  const ordered = [...groups.values()].sort((a, b) => a.seller - b.seller || a.month.localeCompare(b.month));
+  if (sql.startsWith('SELECT COUNT(*) AS TOTAL FROM (SELECT 1 AS X FROM ')) return ok(['TOTAL'], [[ordered.length]]);
+  const paging = /OFFSET (\d+) ROWS FETCH NEXT (\d+) ROWS ONLY$/.exec(sql);
+  if (paging === null) throw new Error(`mock cannot interpret SQL: ${sql}`);
+  const page = ordered.slice(Number(paging[1]), Number(paging[1]) + Number(paging[2]));
+  return ok(['CODVEND', 'MES', 'QTDPEDIDOS', 'VLRTOTAL'], page.map((g) => [g.seller, g.month, g.count, fromMicro(g.amount)]));
+}
+
+/**
  * Interprets ONLY the two sales-history aggregate shapes (GROUP BY) the adapter emits: it parses the filter out of the SQL text
  * (status, TOP, date field, window start), aggregates the TGFCAB / TGFITE rows and pages the result.
  */
@@ -520,6 +551,8 @@ export class MockSankhya {
     if (goals !== null) return goals;
     const positivation = answerPositivation(sql, this.tables);
     if (positivation !== null) return positivation;
+    const saleOrders = answerSaleOrders(sql, this.tables);
+    if (saleOrders !== null) return saleOrders;
     const aggregate = answerSalesHistory(sql, this.tables);
     if (aggregate !== null) return aggregate;
     const signatures = MEDIA_SIGNATURES_RE.exec(sql);

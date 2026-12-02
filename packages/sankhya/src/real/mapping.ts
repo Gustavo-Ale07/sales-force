@@ -11,6 +11,7 @@ import type {
   ForceDiscountLimit,
   SellerGoal,
   PositivationOrder,
+  SaleOrderTotal,
   IpiRate,
   IsoTimestamp,
   OpenTitle,
@@ -31,6 +32,7 @@ import {
   type SalesHistoryCustomerProductRow,
   type SalesHistoryMonthlyRow,
   type ValidatedSalesHistoryConfig,
+  type ValidatedSaleOrderConfig,
 } from '../sales-history.js';
 
 /**
@@ -264,13 +266,14 @@ export const SELLER_SPEC: EntitySpec<Seller> = {
 export const DIRECTORY_USER_SPEC: EntitySpec<DirectoryUser> = {
   entity: 'directoryUsers',
   table: 'TSIUSU',
-  select: ['CODUSU', 'CODVEND'],
-  columns: ['CODUSU', 'CODVEND'],
+  select: ['CODUSU', 'CODVEND', 'CODGRUPO'],
+  columns: ['CODUSU', 'CODVEND', 'CODGRUPO'],
   where: 'CODUSU > 0',
   orderBy: 'CODUSU',
   map: (row) => {
     const sellerCode = row.nullableInt('CODVEND');
-    return { code: row.int('CODUSU'), sellerCode: sellerCode === null || sellerCode <= 0 ? null : sellerCode };
+    const groupCode = row.nullableInt('CODGRUPO');
+    return { code: row.int('CODUSU'), sellerCode: sellerCode === null || sellerCode <= 0 ? null : sellerCode, groupCode: groupCode === null || groupCode <= 0 ? null : groupCode };
   },
   keyOf: (user) => [user.code],
 };
@@ -1014,6 +1017,43 @@ export const POSITIVATION_ORDER_SPEC: EntitySpec<PositivationOrder> = {
   },
   keyOf: (order) => [order.customerCode, order.orderNumber, monthKey(order.month)],
 };
+
+/**
+ * Sale-order totals (owner ruling 2026-12-02): the REALIZED value of a seller in a month is the sum of the orders (TGFCAB TIPMOV 'P')
+ * of the configured order TOPs, by negotiation date (DTNEG) and by the order's seller, from any origin, billed or not, not cancelled.
+ * The TOPs come from configuration; the mobility flag is checked here (`TGFTOP.AD_MOBILIDADE = 'S'`), so an operation that loses
+ * mobility leaves the sum without any screen change. Every interpolated value comes from `validateSaleOrderConfig`. NEEDS VALIDATION
+ * in production at the first read: that VLRNOTA of an order holds its total (compare with the sales screen).
+ */
+export function saleOrderTotalsSpec(config: ValidatedSaleOrderConfig): EntitySpec<SaleOrderTotal> {
+  const month = "TO_CHAR(DTNEG, 'YYYY-MM')";
+  return {
+    entity: 'saleOrderTotals',
+    table: 'TGFCAB',
+    select: ['NVL(CODVEND, 0) AS CODVEND', `${month} AS MES`, 'COUNT(*) AS QTDPEDIDOS', 'SUM(NVL(VLRNOTA, 0)) AS VLRTOTAL'],
+    columns: ['CODVEND', 'MES', 'QTDPEDIDOS', 'VLRTOTAL'],
+    where: [
+      "TIPMOV = 'P'",
+      "NVL(CANCELADO, 'N') <> 'S'",
+      `CODTIPOPER IN (${config.topCodes.join(', ')})`,
+      "CODTIPOPER IN (SELECT T.CODTIPOPER FROM TGFTOP T WHERE T.AD_MOBILIDADE = 'S')",
+      `DTNEG >= TO_DATE('${config.since}', 'YYYY-MM-DD')`,
+    ].join(' AND '),
+    groupBy: `NVL(CODVEND, 0), ${month}`,
+    orderBy: 'CODVEND, MES',
+    map: (row) => {
+      const mes = row.text('MES');
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return row.reject('MES', 'is not a YYYY-MM month');
+      return {
+        sellerCode: row.int('CODVEND'),
+        month: mes,
+        orderCount: row.int('QTDPEDIDOS'),
+        totalAmount: row.nullableDecimal('VLRTOTAL') ?? '0',
+      };
+    },
+    keyOf: (r) => [r.sellerCode, monthKey(r.month)],
+  };
+}
 
 /**
  * AD_FORCECFG (Sandbox 2026-11-26: columns ID NUMBER(10) NOT NULL, DIASSEMSYNC NUMBER(10), CODTABPADRAO NUMBER(10); 0 rows).

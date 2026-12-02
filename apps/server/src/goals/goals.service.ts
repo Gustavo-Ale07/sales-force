@@ -5,7 +5,6 @@ import type { CurrentUser } from '../iam/current-user.js';
 import { PolicyService } from '../iam/policy.service.js';
 import { MirrorRepository } from '../mirror/mirror.repository.js';
 import { CLOCK, type Clock } from '../platform/tokens.js';
-import { SalesHistoryRepository } from '../sales-history/sales-history.repository.js';
 import { GoalsRepository } from './goals.repository.js';
 
 /** Business month (`YYYY-MM`) in America/Sao_Paulo. */
@@ -27,7 +26,6 @@ export class GoalsService {
     @Inject(PolicyService) private readonly policy: PolicyService,
     @Inject(MirrorRepository) private readonly mirror: MirrorRepository,
     @Inject(GoalsRepository) private readonly goals: GoalsRepository,
-    @Inject(SalesHistoryRepository) private readonly history: SalesHistoryRepository,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -39,12 +37,12 @@ export class GoalsService {
     const [goals, goalsSyncedAt, salesSyncedAt, positivationSyncedAt, portfolio, sellers] = await Promise.all([
       this.goals.monthGoals(scope, month),
       this.goals.syncedAt(),
-      this.history.monthlySyncedAt(),
+      this.goals.saleOrdersSyncedAt(),
       this.goals.positivationSyncedAt(),
       this.mirror.portfolioCustomers(scope),
       showTeam ? this.mirror.listSellers({ scope, active: true }) : Promise.resolve([]),
     ]);
-    const buckets = salesSyncedAt === null ? null : await this.history.monthlyBuckets({ scope: { kind: 'all' }, fromMonth: month, toMonth: month });
+    const saleOrders = salesSyncedAt === null ? null : await this.goals.monthSaleOrderTotals(month);
 
     const positivationOrders = positivationSyncedAt === null ? null : await this.goals.monthPositivationOrders(month);
 
@@ -52,7 +50,7 @@ export class GoalsService {
       month,
       sellerCodes: scope.kind === 'all' ? null : scope.sellerCodes,
       goals,
-      buckets,
+      saleOrders,
       portfolio,
       positivationOrders,
     });

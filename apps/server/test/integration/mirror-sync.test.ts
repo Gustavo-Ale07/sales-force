@@ -41,6 +41,7 @@ const TABLES: Record<MirrorEntity, string> = {
   postalCodes: 'erp_postal_code',
   sellerGoals: 'erp_seller_goal',
   positivationOrders: 'erp_positivation_order',
+  saleOrderTotals: 'erp_sale_order_total',
   ipiRates: 'erp_ipi_rate',
   openTitles: 'erp_open_title',
   salesHistoryMonthly: 'erp_sales_history_monthly',
@@ -94,6 +95,7 @@ function serviceFor(
   return new MirrorSyncService({
     db: database.handle,
     gateway,
+    saleOrderTops: [DEMO_SALE_TOP],
     logger: createLogger({ level: 'silent', service: 'worker' }),
     now,
     salesHistory,
@@ -510,7 +512,7 @@ describe('mirror jobs through pg-boss (retry / dead-letter)', () => {
       for (const entity of MIRROR_ENTITIES) {
         const expected = ['cities', 'neighborhoods', 'streets', 'postalCodes'].includes(entity)
           ? DEFAULT_MIRROR_CRONS.addresses
-          : entity === 'sellerGoals' || entity === 'positivationOrders'
+          : entity === 'sellerGoals' || entity === 'positivationOrders' || entity === 'saleOrderTotals'
             ? DEFAULT_MIRROR_CRONS.goals
             : '0 3 * * *';
         expect(registered.find((schedule) => schedule.name === mirrorQueueName(entity))?.cron).toBe(expected);

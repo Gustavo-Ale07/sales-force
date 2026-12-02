@@ -132,6 +132,44 @@ export function validateSalesHistoryConfig(config: SalesHistoryReadConfig, nowIs
   };
 }
 
+/**
+ * Sale-order totals (owner ruling 2026-12-02): which order TOPs count as the REALIZED value is installation configuration; the
+ * mobility flag (`TGFTOP.AD_MOBILIDADE = 'S'`) is checked by the ERP query itself, so a TOP that loses mobility leaves the sum.
+ */
+export interface SaleOrderReadConfig {
+  /** Order TOPs that may count (1 to 50 positive integers). Supplied by configuration, never a literal. */
+  readonly topCodes: readonly number[];
+  /** Calendar months in the window, the current month included; default 12. */
+  readonly windowMonths?: number;
+}
+
+export interface SaleOrderReadOptions extends ReadOptions {
+  readonly config: SaleOrderReadConfig;
+}
+
+export interface ValidatedSaleOrderConfig {
+  readonly topCodes: readonly number[];
+  /** Inclusive window start, `YYYY-MM-DD`. */
+  readonly since: string;
+}
+
+export function validateSaleOrderConfig(config: SaleOrderReadConfig, nowIso: string): ValidatedSaleOrderConfig {
+  if (typeof config !== 'object' || config === null) throw invalid('the sale-order configuration is missing');
+  const tops = config.topCodes;
+  if (!Array.isArray(tops) || tops.length < 1 || tops.length > MAX_TOP_CODES) throw invalid(`topCodes must list 1 to ${MAX_TOP_CODES} TOP codes`);
+  for (const top of tops) {
+    if (typeof top !== 'number' || !Number.isSafeInteger(top) || top < 1 || top > 999_999) throw invalid('every TOP code must be a positive integer');
+  }
+  const months = config.windowMonths ?? DEFAULT_SALES_HISTORY_WINDOW_MONTHS;
+  if (typeof months !== 'number' || !Number.isInteger(months) || months < 1 || months > MAX_WINDOW_MONTHS) {
+    throw invalid(`windowMonths must be an integer from 1 to ${MAX_WINDOW_MONTHS}`);
+  }
+  const day = validDay(nowIso.slice(0, 10));
+  if (day === null) throw invalid('the reference day is not a valid date');
+  const since = new Date(Date.UTC(day.y, day.m - 1 - (months - 1), 1)).toISOString().slice(0, 10);
+  return { topCodes: [...new Set(tops)].sort((a, b) => a - b), since };
+}
+
 /** The month number used in row keys: `YYYY-MM` to `YYYY * 100 + MM`. */
 export function monthKey(month: string): number {
   return Number(month.slice(0, 4)) * 100 + Number(month.slice(5, 7));

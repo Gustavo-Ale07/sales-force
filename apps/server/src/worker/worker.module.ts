@@ -97,6 +97,7 @@ export class WorkerModule {
       readonly startupSync?: readonly MirrorEntity[];
       /** CFG-3 sales-history configuration; absent/null = those entities are not configured. */
       readonly salesHistory?: SalesHistorySyncConfig | null;
+      readonly saleOrderTops?: readonly number[];
     },
     media?: ProductMediaWiring,
     orderDelivery?: OrderDeliveryWiring,
@@ -122,6 +123,7 @@ export class WorkerModule {
                     now,
                     readScope: () => loadCurrentReadScope(db.db),
                     ...(mirror.salesHistory === undefined ? {} : { salesHistory: mirror.salesHistory }),
+                    ...(mirror.saleOrderTops === undefined ? {} : { saleOrderTops: mirror.saleOrderTops }),
                   });
             // Automatic consistency pass (owner 2026-11-25): OFF unless CONSISTENCY_CHECK_ENABLED is set; read-only, never affects the sync.
             if (mirrorService !== undefined && mirror !== undefined && isConsistencyCheckEnabled(process.env)) {
