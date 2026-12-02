@@ -162,3 +162,9 @@ Legenda: **Sandbox** = já existe/validado no Sandbox; **Produção** = estado c
 > "Estruturas do item 6 prontas e conferidas pelos SELECTs; ligue o envio de pedidos em produção."
 
 Ao receber essa linha, o passo seguinte (fora desta rodada) é: validar os gates de §5.10, abrir `SANKHYA_ORDER_WRITE_ENABLED`/`ERP_ORDER_ENQUEUE_ENABLED` para produção por nova decisão (hoje o gateway recusa a chave fora do staging), `SANKHYA_ORDER_ORIGIN_FIELD=AD_FORCEORIGEM`, um pedido controlado e a conferência da nota pela equipe da Plac.
+
+## 7. Estado da rodada de 2026-12-02 (PROD-GL-2)
+
+- No ar: release da produção, HTTPS (certbot) em `vendas.sistemasplac.com.br`, APK 1.0.0 em `/downloads`, backups `sf-production-*` com restauração testada, verificador de produção (`VERIFIER_MODE=live`, host exato `placfestas.sankhyacloud.com.br`), `API_AUTH_MODE=external`, `EXTERNAL_AUTO_PROVISION=0`, admin local `admin.force`.
+- **Aberto, bloqueia a leitura do Sankhya (espelho):** o worker em `SANKHYA_MODE=live` recebe `HTTP 404` na autenticação (`/authenticate`) quando `SANKHYA_BASE_URL` é o host do cliente (`placfestas.sankhyacloud.com.br`). A autenticação OAuth e o gateway vivem no host da API Sankhya (no Sandbox, `api.sandbox.sankhya.com.br`; em produção, `api.sankhya.com.br`, ver `sankhya-spike.md` §9.1), enquanto o login humano do verificador usa o host do cliente. O gateway só aceita o host do cliente em produção (SNK-3). Trocar a lista de hosts de produção exige decisão do dono (nova entrada em `decisions.md`); não foi alterada. Enquanto isso o espelho de produção contém só linhas do gateway sintético da rodada anterior (clientes 230, vendedores 12 etc.), que **não são dados reais**.
+- Contas do piloto: `account create-external` pede a senha Sankhya do próprio usuário (terminal, sem eco); só o dono pode executar.
