@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const STAGING_HOST = 'force.sistemasplac.com.br';
+const STAGING_HOST = 'force-teste.sistemasplac.com.br';
 const env = {
   ...process.env,
   APP_VARIANT: 'production',

@@ -7,7 +7,7 @@ const variant = jest.requireActual("../../app-variant") as {
   stagingProblems(env: Env, config?: Cfg): string[];
 };
 
-const STG = { APP_VARIANT: "staging", EXPO_PUBLIC_API_URL: "https://force-staging.sistemasplac.com.br" };
+const STG = { APP_VARIANT: "staging", EXPO_PUBLIC_API_URL: "https://force-teste.sistemasplac.com.br" };
 const base: Cfg = {
   name: "Force",
   scheme: "salesforce",
@@ -88,7 +88,7 @@ describe("app variant", () => {
   });
 
   it.each([
-    "", "   ", "http://force-staging.sistemasplac.com.br", "force-staging.sistemasplac.com.br", "https://force-staging.sistemasplac.com.br/api",
+    "", "   ", "http://force-teste.sistemasplac.com.br", "force-teste.sistemasplac.com.br", "https://force-teste.sistemasplac.com.br/api",
     "https://localhost", "https://localhost:3000", "https://127.0.0.1", "https://10.0.2.2:3000", "https://10.1.2.3", "https://192.168.0.10",
     "https://172.16.0.1", "https://172.31.255.1", "https://169.254.1.1", "https://[::1]", "https://[fd00::1]", "https://intranet", "https://pc.local",
     "https://user@host.example.com", "https://2130706433", "https://0x7f000001",

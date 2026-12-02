@@ -11,7 +11,7 @@ deploy/scripts/sf-compose.sh -f /opt/force-staging/config/compose.write-sandbox.
 sleep 20
 deploy/scripts/sf-compose.sh -f /opt/force-staging/config/compose.write-live.yml up -d --no-deps --force-recreate worker < /dev/null
 sleep 25
-curl -s -o /dev/null -w "ready=%{http_code}\n" https://force.sistemasplac.com.br/api/v1/ready
+curl -s -o /dev/null -w "ready=%{http_code}\n" https://force-teste.sistemasplac.com.br/api/v1/ready
 deploy/scripts/deploy-staging.sh --print-deployed-sha
 deploy/scripts/sf-compose.sh exec -T worker env < /dev/null | grep -E "^SANKHYA_(ORDER_WRITE|ENVIRONMENT)"
 deploy/scripts/sf-compose.sh exec -T worker node dist/cli/consistency-verify.js < /dev/null 2>&1 | grep -E "^totals"

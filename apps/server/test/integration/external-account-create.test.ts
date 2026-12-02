@@ -249,6 +249,17 @@ describe('pending external account (no password asked)', () => {
     expect((await ctx.db.select().from(auditLog)).map((r) => r.action)).toContain('account.external_linked');
   });
 
+  it('the ordinary login entry point forwards a pending account to the directory (it was judged bad_password locally, 2026-12-02)', async () => {
+    const ctx = await setup();
+    const id = await pending(ctx);
+    const auth = authOf(ctx);
+    await expect(auth.login({ username: 'sup', password: 'wrong-wrong-wrong' }, META)).rejects.toBeDefined();
+    expect((await ctx.db.select().from(account).where(eq(account.id, id)))[0]?.externalUserId).toBeNull();
+    const opened = await auth.login({ username: 'sup', password: SANKHYA_PASSWORD }, META);
+    expect(opened.user).toMatchObject({ accountId: id, role: 'manager' });
+    expect((await ctx.db.select().from(account).where(eq(account.id, id)))[0]?.externalUserId).toBe(EXTERNAL_ID);
+  });
+
   it('never claims a local account (the administrator keeps its real hash), an inactive account or an identity already bound', async () => {
     const ctx = await setup();
     await createTestAccount(ctx.database.handle, { username: 'admin.force', role: 'admin' });

@@ -14,7 +14,7 @@ Status: implementação local; **nada foi implantado nem publicado em servidor**
 
 ## Fluxo de publicação ponta a ponta
 
-Endereço do ambiente: `https://force.sistemasplac.com.br`. Os arquivos ficam em `https://force.sistemasplac.com.br/downloads-files/` e a página para o usuário é `https://force.sistemasplac.com.br/downloads`.
+Endereço do ambiente: `https://force-teste.sistemasplac.com.br`. Os arquivos ficam em `https://force-teste.sistemasplac.com.br/downloads-files/` e a página para o usuário é `https://force-teste.sistemasplac.com.br/downloads`.
 
 1. **Baixar o APK do EAS** no PC do dono (painel do EAS, build do perfil `staging`). Anotar `versionName` e `versionCode` do build.
 2. **Gerar os arquivos de publicação** no PC do dono, na raiz do repositório:
@@ -66,7 +66,7 @@ Pasta e arquivos precisam ser legíveis por todos (755/644): o nginx do `web` ro
 ## Testes com curl (após o deploy e a cópia dos arquivos)
 
 ```
-H=https://force.sistemasplac.com.br
+H=https://force-teste.sistemasplac.com.br
 curl -sI $H/downloads-files/downloads.json       # esperado: 200, content-type: application/json
 curl -sI $H/downloads-files/latest-staging.json  # esperado: 200, content-type: application/json
 curl -sI $H/downloads-files/force-staging-12.apk # esperado: 200, content-type: application/vnd.android.package-archive

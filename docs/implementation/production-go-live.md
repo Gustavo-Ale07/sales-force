@@ -13,7 +13,7 @@ Regra desta rodada: **o Force não escreve em nada do Sankhya de produção.** E
 | Segredos | `/opt/force-staging/config/secrets` | `/opt/force-production/config/secrets` (0700, arquivos 0600, dono `force-deploy`) |
 | Banco | volume/serviço do projeto staging | volume/serviço do projeto production (`postgres` próprio, rede `backend` própria) |
 | Portas (loopback) | 13000 api / 18080 web | 23000 api / 28080 web |
-| Domínio | `force.sistemasplac.com.br` | `vendas.sistemasplac.com.br` (**PROPOSED**; DNS A → 72.62.11.35 a criar pelo dono) |
+| Domínio | `force-teste.sistemasplac.com.br` | `force.sistemasplac.com.br` (PROD-GL-4, 2026-12-02; substitui `vendas`) |
 | TLS | nginx do host + certbot | nginx do host + certbot (site próprio `deploy/production/nginx-vendas.conf`) |
 | Sankhya | só Sandbox | só leitura do `placfestas.sankhyacloud.com.br`, sem credenciais até o dono instalar |
 | Backups | `/var/backups/salesforce-staging` | `/var/backups/salesforce-production` |
@@ -165,7 +165,7 @@ Ao receber essa linha, o passo seguinte (fora desta rodada) é: validar os gates
 
 ## 7. Estado da rodada de 2026-12-02 (PROD-GL-2)
 
-- No ar: release da produção, HTTPS (certbot) em `vendas.sistemasplac.com.br`, APK 1.0.0 em `/downloads`, backups `sf-production-*` com restauração testada, verificador de produção (`VERIFIER_MODE=live`, host exato `placfestas.sankhyacloud.com.br`), `API_AUTH_MODE=external`, `EXTERNAL_AUTO_PROVISION=0`, admin local `admin.force`.
+- No ar: release da produção, HTTPS (certbot) em `force.sistemasplac.com.br`, APK 1.0.0 em `/downloads`, backups `sf-production-*` com restauração testada, verificador de produção (`VERIFIER_MODE=live`, host exato `placfestas.sankhyacloud.com.br`), `API_AUTH_MODE=external`, `EXTERNAL_AUTO_PROVISION=0`, admin local `admin.force`.
 - **Aberto, bloqueia a leitura do Sankhya (espelho):** o worker em `SANKHYA_MODE=live` recebe `HTTP 404` na autenticação (`/authenticate`) quando `SANKHYA_BASE_URL` é o host do cliente (`placfestas.sankhyacloud.com.br`). A autenticação OAuth e o gateway vivem no host da API Sankhya (no Sandbox, `api.sandbox.sankhya.com.br`; em produção, `api.sankhya.com.br`, ver `sankhya-spike.md` §9.1), enquanto o login humano do verificador usa o host do cliente. O gateway só aceita o host do cliente em produção (SNK-3). Trocar a lista de hosts de produção exige decisão do dono (nova entrada em `decisions.md`); não foi alterada. Enquanto isso o espelho de produção contém só linhas do gateway sintético da rodada anterior (clientes 230, vendedores 12 etc.), que **não são dados reais**.
 - Contas do piloto: `account create-external` pede a senha Sankhya do próprio usuário (terminal, sem eco); só o dono pode executar.
 
@@ -183,3 +183,7 @@ Ao receber essa linha, o passo seguinte (fora desta rodada) é: validar os gates
 - TOPs elegíveis: 1000, 1001, 1009, 1051, 1061, 2209, 2309. O Force só consome hoje `hasIpi`, `addsIpiToTotal` (IPI zerado) e orçamento; `priceBase`, `bonus`, `sharedDifal` e `alwaysRequiresRelease` são espelhados, mas nenhuma regra os usa. Lacuna: TOP 1061 (amostra grátis) tem base de preço `R` e bonificação, e o Force estima com a tabela de preço.
 - Diretório: 85 vendedores (57 ativos) e 83 usuários (57 com vendedor, 26 sem; códigos 1 a 85). O espelho não traz o login. Clientes 5.582 e produtos 1.859 (V 1.339, R 520). IPI: código 0 (`<sem IPI>`, 526 produtos vendáveis) e 8 (`SUSPENSÃO IPI`, nenhum produto) vêm sem alíquota e valem "isento" (`rate_missing`), nunca 0% real.
 - Testes de integração (Testcontainers) dos itens PROD-GL-3: NÃO executados (sem Docker local; VPS compartilhada não usada; CI sem execução: runs 158 a 164 cancelados sem job, 165 pendente). Testes unitários: sankhya 625 e server/unit (66 arquivos) verdes.
+
+## Endereços oficiais (PROD-GL-4, 2026-12-02)
+
+Produção `force.sistemasplac.com.br` (nginx → 23000/28080, certificado existente); staging `force-teste.sistemasplac.com.br` (→ 13000/18080, certificado novo); `vendas` removido (site e certificado). Decisão: `docs/decisions.md` §3.29. Pré-requisito de DNS do dono: registros A de `force` e `force-teste` → 72.62.11.35.

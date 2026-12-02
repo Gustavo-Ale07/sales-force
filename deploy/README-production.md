@@ -43,9 +43,9 @@ Volta às imagens da release anterior (mantidas). Migrações são expand→migr
 - Cópia fora do servidor (offsite): pendente de provedor (V-04); até lá o backup está só na VPS — declarado.
 
 ## TLS e domínio
-1. DNS: registro A `vendas.sistemasplac.com.br` → 72.62.11.35 (dono).
-2. `sudo cp deploy/production/nginx-vendas.conf /etc/nginx/sites-available/vendas.sistemasplac.com.br` + link em `sites-enabled`; `sudo nginx -t && sudo systemctl reload nginx`.
-3. `sudo certbot --nginx -d vendas.sistemasplac.com.br`.
+1. DNS: registro A `force.sistemasplac.com.br` → 72.62.11.35 (dono).
+2. `sudo cp deploy/production/nginx-force.conf /etc/nginx/sites-available/force.sistemasplac.com.br` + link em `sites-enabled`; `sudo nginx -t && sudo systemctl reload nginx`.
+3. `sudo certbot --nginx -d force.sistemasplac.com.br`.
 
 ## Credenciais do Sankhya de produção (somente o dono)
 Só leitura. Editar no servidor, sem colar em chat:

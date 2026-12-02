@@ -18,6 +18,7 @@ import {
   type ExternalIdentityVerifier,
   type ExternalVerifyResult,
 } from './external-identity.js';
+import { UNUSABLE_PASSWORD_HASH } from './drizzle-external-account-links.js';
 import { AUTH_CONFIG, EXTERNAL_ACCOUNT_LINKS, EXTERNAL_IDENTITY_VERIFIER, PASSWORD_HASHER } from './iam-tokens.js';
 import type { PasswordHasher } from './password-hasher.js';
 import { isChannelAllowed, type Channel } from './policy.js';
@@ -216,8 +217,15 @@ export class AuthService implements OnModuleInit {
 
     // Only a name with no local account (or one linked to a directory user) reaches the directory: a local verdict (wrong
     // password, disabled account, role not admitted) is final and a local password is never forwarded.
+    // A PENDING external account (no identity yet, unusable stored hash; PROD-GL-3) has no local password to be wrong about: its
+    // login is the directory's verdict, so it is forwarded too (it was judged `bad_password` locally and never reached the verifier).
+    const pendingExternal =
+      failure === 'bad_password' && found !== null && found.externalUserId === null && found.passwordHash === UNUSABLE_PASSWORD_HASH;
     if (
-      (failure === 'unknown_account' || failure === 'external_account_local_login' || failure === 'seller_local_password') &&
+      (failure === 'unknown_account' ||
+        failure === 'external_account_local_login' ||
+        failure === 'seller_local_password' ||
+        pendingExternal) &&
       this.config.externalLogin?.enabled === true &&
       this.externalVerifier !== undefined &&
       this.externalLinks !== undefined

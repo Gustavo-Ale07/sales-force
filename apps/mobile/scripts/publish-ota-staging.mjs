@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const API_URL = 'https://force.sistemasplac.com.br';
+const API_URL = 'https://force-teste.sistemasplac.com.br';
 const env = {
   ...process.env,
   APP_VARIANT: 'staging',
@@ -50,11 +50,11 @@ if (bundles.length === 0) {
   console.error('Nenhum bundle android exportado: nada foi publicado.');
   process.exit(1);
 }
-const hasUrl = bundles.some((f) => readFileSync(f).includes('force.sistemasplac.com.br'));
+const hasUrl = bundles.some((f) => readFileSync(f).includes('force-teste.sistemasplac.com.br'));
 if (!hasUrl) {
-  console.error('O bundle exportado NAO contem force.sistemasplac.com.br (variaveis nao inlinadas): nada foi publicado.');
+  console.error('O bundle exportado NAO contem force-teste.sistemasplac.com.br (variaveis nao inlinadas): nada foi publicado.');
   process.exit(1);
 }
-console.log('Bundle conferido: contem force.sistemasplac.com.br.');
+console.log('Bundle conferido: contem force-teste.sistemasplac.com.br.');
 
 run(['eas-cli', 'update', '--branch', 'staging', '--clear-cache', '--message', message, '--environment', 'preview', '--non-interactive']);

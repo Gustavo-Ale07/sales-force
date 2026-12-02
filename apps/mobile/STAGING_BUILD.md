@@ -9,7 +9,7 @@ Status: owner-approved 2026-10-02 for staging only. The agent has not executed a
 | `APP_VARIANT` | unset / `development` | `staging` |
 | Android package / iOS bundle id | `br.com.plac.salesforce.dev` | `br.com.plac.force.staging` |
 | Name / scheme | Force / `salesforce` | Sales Force STG / `salesforce-stg` |
-| API | LAN/dev (`EXPO_PUBLIC_API_URL`, http allowed only by the existing dev-only cleartext flags) | `https://force.sistemasplac.com.br`, https only |
+| API | LAN/dev (`EXPO_PUBLIC_API_URL`, http allowed only by the existing dev-only cleartext flags) | `https://force-teste.sistemasplac.com.br`, https only |
 | Bundle | dev client or local standalone (unchanged) | standalone release bundle: no Metro, no dev client |
 
 Production id (owner ruling 2026-10-28: `br.com.plac.force`; staging = production id + `.staging`) is not set anywhere. A Play/App Store id change later means a new app: decide before launch.
@@ -54,11 +54,11 @@ The `staging` profile in `eas.json` sets `APP_VARIANT`, `SF_BUILD_PROFILE=stagin
 3. From `apps/mobile`: `eas init` (links the project; this writes `extra.eas.projectId`/`owner` into the config, review and commit that diff deliberately).
 4. `eas credentials --platform android` and select the `staging` profile: let EAS generate the managed keystore.
 5. Back up the credentials immediately: in the same menu download the keystore, store it with its alias/passwords in the company password manager/secure vault (outside the repo); record the SHA-1/SHA-256 fingerprints. Losing the key means users must reinstall under a new key.
-6. Confirm the API is live at `https://force.sistemasplac.com.br` with a valid certificate (the guard checks the URL shape, not reachability).
+6. Confirm the API is live at `https://force-teste.sistemasplac.com.br` with a valid certificate (the guard checks the URL shape, not reachability).
 7. Build: `eas build --platform android --profile staging`. Install via the internal distribution link; verify the app shows "Sales Force STG", logs in against staging, and that a `http://` URL is refused.
 8. Staging sends nothing to production Sankhya; do not put secrets in `eas.json` env (all values there are public and inlined into the bundle). Secrets, if ever needed, use EAS secrets and never `EXPO_PUBLIC_*`.
 
-Validate locally without Expo servers: `APP_VARIANT=staging EXPO_PUBLIC_API_URL=https://force.sistemasplac.com.br EXPO_OFFLINE=1 npx expo config --type public`.
+Validate locally without Expo servers: `APP_VARIANT=staging EXPO_PUBLIC_API_URL=https://force-teste.sistemasplac.com.br EXPO_OFFLINE=1 npx expo config --type public`.
 
 ## Updates URL (EXPO_UPDATES_URL)
 
@@ -70,11 +70,11 @@ Validate locally without Expo servers: `APP_VARIANT=staging EXPO_PUBLIC_API_URL=
 
 ## OTA (`eas update`): always `--clear-cache` (owner rule, 2026-11-24)
 
-**Único caminho (owner rule, 2026-11-25): `node apps/mobile/scripts/publish-ota-staging.mjs "<o que mudou>"`. Nunca rode `eas update` solto.** O script define `APP_VARIANT`, `SF_BUILD_PROFILE`, `EXPO_PUBLIC_BUILD_PROFILE`, `EXPO_PUBLIC_API_URL` e `EXPO_UPDATES_URL`, exporta o bundle android com `--clear`, aborta sem publicar se o bundle não contiver `force.sistemasplac.com.br` e só então roda `eas update --branch staging --clear-cache --environment preview`. Motivo: o OTA de `edaed6e` saiu sem a variável e o app abriu com "Servidor não configurado".
+**Único caminho (owner rule, 2026-11-25): `node apps/mobile/scripts/publish-ota-staging.mjs "<o que mudou>"`. Nunca rode `eas update` solto.** O script define `APP_VARIANT`, `SF_BUILD_PROFILE`, `EXPO_PUBLIC_BUILD_PROFILE`, `EXPO_PUBLIC_API_URL` e `EXPO_UPDATES_URL`, exporta o bundle android com `--clear`, aborta sem publicar se o bundle não contiver `force-teste.sistemasplac.com.br` e só então roda `eas update --branch staging --clear-cache --environment preview`. Motivo: o OTA de `edaed6e` saiu sem a variável e o app abriu com "Servidor não configurado".
 
-Every `eas update` MUST be run with `--clear-cache`, with `EXPO_PUBLIC_API_URL` set to the staging API (`https://force.sistemasplac.com.br`) in the same command:
+Every `eas update` MUST be run with `--clear-cache`, with `EXPO_PUBLIC_API_URL` set to the staging API (`https://force-teste.sistemasplac.com.br`) in the same command:
 
-`EXPO_PUBLIC_API_URL=https://force.sistemasplac.com.br npx eas update --branch staging --clear-cache --message "<what changed>"`
+`EXPO_PUBLIC_API_URL=https://force-teste.sistemasplac.com.br npx eas update --branch staging --clear-cache --message "<what changed>"`
 
 Why: Metro reuses cached bundles. A bundle produced without `EXPO_PUBLIC_API_URL` has the empty value inlined at build time, and the app then boots with "Servidor não configurado". Without `--clear-cache` an update can silently reuse that contaminated cache.
 
