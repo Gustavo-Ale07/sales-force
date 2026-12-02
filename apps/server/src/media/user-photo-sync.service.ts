@@ -290,7 +290,9 @@ export class UserPhotoSyncService {
     }
 
     const inspected = inspectImage(source, settings.maxBytes);
-    if (!inspected.ok) {
+    // 'corrupt' (a missing end marker, common with photos stored in the ERP with trailing bytes) is not final here: the renderer decodes
+    // and re-encodes the image, so a truly broken file still fails below ('render_failed'). Other rejections stay final.
+    if (!inspected.ok && inspected.reason !== 'corrupt') {
       fail(inspected.reason);
       return;
     }
