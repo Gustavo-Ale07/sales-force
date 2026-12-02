@@ -1,5 +1,5 @@
 import { integrationOutbox, salesOrder, type DbHandle } from '@salesforce/db';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { AUDIT_ACTIONS, type AuditService } from '../iam/audit.service.js';
 
 export interface ResendResult {
@@ -28,6 +28,8 @@ export async function requeueDeliveredOrder(
   now: Date,
   /** Who asked (the ops CLI has no account: null). Recorded in the audit event. */
   actorAccountId: string | null = null,
+  /** Automatic re-confirmation (PROD-GL-6 complement): merged into the delivery payload and recorded in the audit detail. */
+  options: { readonly payloadPatch?: Record<string, unknown>; readonly reason?: string } = {},
 ): Promise<ResendResult> {
   return database.db.transaction(async (tx) => {
     const [order] = await tx.select().from(salesOrder).where(eq(salesOrder.id, orderId)).for('update');
@@ -55,7 +57,7 @@ export async function requeueDeliveredOrder(
 
     await tx
       .update(integrationOutbox)
-      .set({ status: 'pending', nextAttemptAt: now, lastStep: 'verifying_origin', lastErrorClass: null, lastErrorMessage: null, updatedAt: now })
+      .set({ status: 'pending', nextAttemptAt: now, lastStep: 'verifying_origin', lastErrorClass: null, lastErrorMessage: null, updatedAt: now, ...(options.payloadPatch === undefined ? {} : { payload: sql`coalesce(${integrationOutbox.payload}, '{}'::jsonb) || ${JSON.stringify(options.payloadPatch)}::jsonb` }) })
       .where(eq(integrationOutbox.id, row.id));
     await tx
       .update(salesOrder)
@@ -65,7 +67,7 @@ export async function requeueDeliveredOrder(
       {
         action: AUDIT_ACTIONS.orderErpResendRequested,
         actorAccountId,
-        detail: { orderId, outboxId: row.id, originId: row.originId, erpNumber: order.erpNumber },
+        detail: { orderId, outboxId: row.id, originId: row.originId, erpNumber: order.erpNumber, ...(options.reason === undefined ? {} : { reason: options.reason }) },
       },
       tx,
     );

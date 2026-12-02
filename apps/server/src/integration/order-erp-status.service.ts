@@ -5,6 +5,7 @@ import {
   billingItemQuantities,
   billingStateOf,
   classifyOrderStage,
+  decideReconfirm,
   isFinalBillingState,
   mapErpOrderStatus,
   resolveOrderStageRules,
@@ -28,6 +29,7 @@ import {
 } from '../orders/release-events.js';
 import { uuidv7 } from '../platform/ids.js';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
+import { requeueDeliveredOrder } from './order-resend.js';
 import { decideRemoval, isSuspectBatch, type OrderPresence } from './order-removal.js';
 import type { Clock } from '../platform/tokens.js';
 
@@ -360,7 +362,7 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
     logger.warn({ errorCode: CONFIGURATION_UNAVAILABLE_CODE }, 'order stage read skipped: no valid installation configuration');
     return { checked: 0, updated: 0, failed: true, failure };
   }
-  const { rules, quotationTopCode } = configured;
+  const { rules, quotationTopCode, confirmAfterInclude } = configured;
   const since = new Date(now.getTime() - ERP_STATUS_MAX_AGE_DAYS * 24 * 3600_000);
   const reuseBefore = new Date(now.getTime() - (options.reuseMs ?? 0));
   const windowStart = new Date(now.getTime() - rules.finalRereadWindowHours * 3600_000);
@@ -409,6 +411,7 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
   const withQueueRows = new Set(
     (await db.db.select({ orderId: salesOrderReleasePending.orderId }).from(salesOrderReleasePending).where(inArray(salesOrderReleasePending.orderId, due.map((row) => row.id)))).map((r) => r.orderId),
   );
+  const reconfirmKeys = confirmAfterInclude ? await loadReconfirmKeys(db, due.map((row) => row.id)) : new Map<string, string | null>();
   const assigneeErrorCodes = new Set<string>();
   let updated = 0;
   for (const row of due) {
@@ -430,6 +433,7 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
       },
       rules,
     );
+    await reconfirmWhenReleased(deps, row.id, reading, stage.code === 'quotation', confirmAfterInclude, reconfirmKeys);
     // Release queue: the pending lines of an order held by Pedidos/Financeiro; any other stage (released, in invoicing, invoiced,
     // quotation) has none, so a line released in Sankhya leaves the queue on this very read.
     const holdsRelease = stage.code === 'in_review' || stage.code === 'financial_check';
@@ -539,7 +543,59 @@ export async function syncReleaseQueue(db: DbHandle, input: ReleaseQueueSync): P
   });
 }
 
-async function loadStageConfiguration(db: DbHandle): Promise<{ rules: OrderStageRules; quotationTopCode: number | null } | null> {
+/** The release cycle already confirmed again for each order (stored on its delivery row), null = none yet. */
+async function loadReconfirmKeys(db: DbHandle, orderIds: readonly string[]): Promise<Map<string, string | null>> {
+  const rows = await db.db
+    .select({ orderId: integrationOutbox.aggregateId, payload: integrationOutbox.payload, createdAt: integrationOutbox.createdAt })
+    .from(integrationOutbox)
+    .where(and(eq(integrationOutbox.aggregateType, 'sales_order'), eq(integrationOutbox.operation, 'send_order'), inArray(integrationOutbox.aggregateId, [...orderIds])))
+    .orderBy(asc(integrationOutbox.createdAt));
+  const keys = new Map<string, string | null>();
+  for (const row of rows) {
+    const key = (row.payload as { reconfirmKey?: unknown } | null)?.reconfirmKey;
+    keys.set(row.orderId, typeof key === 'string' ? key : null);
+  }
+  return keys;
+}
+
+/**
+ * PROD-GL-6 complement (owner 2026-12-02): every release of a sent order is approved and the note is still not confirmed, so the
+ * delivery of that order is queued again. The worker then looks the note up by the origin id and only confirms it (SNK-4: never a
+* second include); only an order with a Force delivery row is eligible, so nothing born outside the Force is ever confirmed.
+ * Once per release cycle (key stored on the delivery row). A denied or pending release is left alone. Failures are logged, never thrown.
+ */
+async function reconfirmWhenReleased(
+  deps: OrderErpStatusDeps,
+  orderId: string,
+  reading: { readonly statusNota: string | null; readonly pendingReleases: readonly unknown[]; readonly hasReprovedRelease?: boolean; readonly releaseLines?: readonly { readonly event: number; readonly cascadeSequence: number | null; readonly released: boolean; readonly reproved: boolean }[] },
+  isQuotation: boolean,
+  enabled: boolean,
+  keys: ReadonlyMap<string, string | null>,
+): Promise<void> {
+  if (!enabled || !keys.has(orderId)) return;
+  const decision = decideReconfirm({
+    enabled,
+    isQuotation,
+    statusNota: reading.statusNota,
+    pendingReleaseCount: reading.pendingReleases.length,
+    hasReprovedRelease: reading.hasReprovedRelease === true,
+    releaseLines: reading.releaseLines,
+    lastReconfirmKey: keys.get(orderId) ?? null,
+  });
+  if (decision.action !== 'reconfirm') return;
+  try {
+    const now = deps.now();
+    await requeueDeliveredOrder(deps.db, new AuditService(deps.db.db, () => now), orderId, now, null, {
+      payloadPatch: { reconfirmKey: decision.key },
+      reason: 'releases_approved_reconfirm',
+    });
+    deps.logger.info({ orderId }, 'every release approved and the note is not confirmed: confirmation queued again');
+  } catch (error) {
+    deps.logger.warn({ orderId, error: error instanceof Error ? error.name : 'unknown' }, 'confirmation after the releases could not be queued; the next read retries');
+  }
+}
+
+async function loadStageConfiguration(db: DbHandle): Promise<{ rules: OrderStageRules; quotationTopCode: number | null; confirmAfterInclude: boolean } | null> {
   const [current] = await db.db
     .select({ payload: installationConfigurationVersion.payload })
     .from(installationConfigurationVersion)
@@ -547,7 +603,11 @@ async function loadStageConfiguration(db: DbHandle): Promise<{ rules: OrderStage
   if (current === undefined) return null;
   const validated = validateInstallationConfiguration(current.payload);
   if (!validated.ok) return null;
-  return { rules: resolveOrderStageRules(validated.value.erp?.orderStage), quotationTopCode: validated.value.sales.quotationTopCode };
+  return {
+    rules: resolveOrderStageRules(validated.value.erp?.orderStage),
+    quotationTopCode: validated.value.sales.quotationTopCode,
+    confirmAfterInclude: validated.value.erp?.confirmAfterInclude === true,
+  };
 }
 
 function sameDetail(a: StoredReleaseDetail, b: StoredReleaseDetail | null): boolean {

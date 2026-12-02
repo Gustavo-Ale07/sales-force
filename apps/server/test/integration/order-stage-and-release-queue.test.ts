@@ -626,3 +626,66 @@ describe('erpStage on the order DTOs: scope and restricted data', () => {
     expect(detail.body.erpStage.stage).toBe('in_review');
   });
 });
+
+describe('PROD-GL-6 complement: confirm again once every release is approved (owner 2026-12-02)', () => {
+  const cfg = (on: boolean): InstallationConfiguration => ({ ...DEMO_CONFIGURATION, erp: { ...(DEMO_CONFIGURATION.erp ?? {}), confirmAfterInclude: on } }) as InstallationConfiguration;
+  const approved = [{ event: 44, cascadeSequence: 1, released: true, reproved: false }, { event: 44, cascadeSequence: 2, released: true, reproved: false }];
+
+  async function sentWithDelivery(on: boolean, withDelivery = true, payload: Record<string, unknown> = {}) {
+    const w = await world(cfg(on));
+    const id = await w.seed({ erpNumber: 9301, sellerCode: 103, accountEmail: SELLER1 });
+    const pool = w.app.database.handle.pool;
+    if (withDelivery) {
+      await pool.query(
+        `INSERT INTO integration_outbox (id, aggregate_type, aggregate_id, operation, payload, origin_id, status, next_attempt_at, created_at) VALUES ($1, 'sales_order', $2::uuid, 'send_order', $3::jsonb, $4, 'confirmed', NULL, now())`,
+        [randomUUID(), id, JSON.stringify(payload), id],
+      );
+    }
+    const state = async () => {
+      const order = (await pool.query('SELECT status FROM sales_order WHERE id = $1', [id])).rows[0] as { status: string };
+      const outbox = (await pool.query("SELECT status, payload FROM integration_outbox WHERE aggregate_id = $1 AND operation = 'send_order'", [id])).rows[0] as { status: string; payload: Record<string, unknown> } | undefined;
+      return { order: order.status, outbox: outbox?.status, key: outbox?.payload?.reconfirmKey };
+    };
+    return { w, id, state };
+  }
+
+  it('every release approved and the note still not confirmed: the delivery is queued again once, with the cycle key', async () => {
+    const { w, state } = await sentWithDelivery(true);
+    w.book.stageFacts.set(9301, facts({ statusNota: 'A', releaseLines: approved }));
+    await w.service.runStageOnce();
+    expect(await state()).toEqual({ order: 'queued', outbox: 'pending', key: '44:1,44:2' });
+  });
+
+  it.each([
+    ['a release is still pending', { statusNota: 'A', pendingReleases: [{ event: 44, cascadeSequence: 2 }], releaseLines: [approved[0]!, { event: 44, cascadeSequence: 2, released: false, reproved: false }] }],
+    ['a release was denied', { statusNota: 'A', hasReprovedRelease: true, releaseLines: [approved[0]!, { event: 44, cascadeSequence: 2, released: true, reproved: true }] }],
+    ['the note is already confirmed', { statusNota: 'L', releaseLines: approved }],
+    ['the Force never opened a release', { statusNota: 'A', releaseLines: [] }],
+  ] as [string, Facts][])('does not queue anything when %s', async (_name, over) => {
+    const { w, state } = await sentWithDelivery(true);
+    w.book.stageFacts.set(9301, facts(over));
+    await w.service.runStageOnce();
+    expect(await state()).toEqual({ order: 'sent', outbox: 'confirmed', key: undefined });
+  });
+
+  it('never for an order that did not come from the Force (no Force delivery row), and never with confirmAfterInclude off', async () => {
+    const foreign = await sentWithDelivery(true, false);
+    foreign.w.book.stageFacts.set(9301, facts({ statusNota: 'A', releaseLines: approved }));
+    await foreign.w.service.runStageOnce();
+    expect((await foreign.state()).order).toBe('sent');
+    const off = await sentWithDelivery(false);
+    off.w.book.stageFacts.set(9301, facts({ statusNota: 'A', releaseLines: approved }));
+    await off.w.service.runStageOnce();
+    expect(await off.state()).toEqual({ order: 'sent', outbox: 'confirmed', key: undefined });
+  });
+
+  it('the same release cycle is never confirmed twice; a new level starts a new cycle', async () => {
+    const { w, state } = await sentWithDelivery(true, true, { reconfirmKey: '44:1,44:2' });
+    w.book.stageFacts.set(9301, facts({ statusNota: 'A', releaseLines: approved }));
+    await w.service.runStageOnce();
+    expect(await state()).toEqual({ order: 'sent', outbox: 'confirmed', key: '44:1,44:2' });
+    w.book.stageFacts.set(9301, facts({ statusNota: 'A', releaseLines: [...approved, { event: 44, cascadeSequence: 3, released: true, reproved: false }] }));
+    await w.service.runStageOnce();
+    expect(await state()).toEqual({ order: 'queued', outbox: 'pending', key: '44:1,44:2,44:3' });
+  });
+});
