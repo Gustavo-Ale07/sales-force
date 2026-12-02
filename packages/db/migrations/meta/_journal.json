@@ -491,6 +491,13 @@
       "when": 1796132982843,
       "tag": "0069_order_erp_ipi_amount",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796217914621,
+      "tag": "0070_erp_user_photo",
+      "breakpoints": true
     }
   ]
 }

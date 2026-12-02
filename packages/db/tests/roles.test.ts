@@ -61,6 +61,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   integration_outbox: { api: SIUD, worker: ['SELECT', 'UPDATE'] },
   integration_order_dry_run: { api: [], worker: ['SELECT', 'INSERT', 'DELETE'] },
   product_media: { api: S, worker: SIUD },
+  erp_user_photo: { api: S, worker: SIUD },
   cnpj_lookup_cache: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: [] },
   device: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: [] },
   device_setting: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: [] },

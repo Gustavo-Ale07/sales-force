@@ -55,6 +55,12 @@ export const PRODUCT_IMAGE_SETTINGS = Symbol('PRODUCT_IMAGE_SETTINGS');
 /** `ObjectStore` for profile photos, or null when the installation has no photo storage configured (the routes answer 503). */
 export const ACCOUNT_PHOTO_STORE = Symbol('ACCOUNT_PHOTO_STORE');
 
+/**
+ * Read-only `ObjectStore` holding the ERP user photos the worker stored (owner item 1b), or null when the installation has no
+ * photo directory (no ERP photo is then served). The API never writes to it.
+ */
+export const ERP_USER_PHOTO_STORE = Symbol('ERP_USER_PHOTO_STORE');
+
 /** Injected time source; tests replace it (no hidden `Date.now()` in application services). */
 export type Clock = () => Date;
 export const systemClock: Clock = () => new Date();

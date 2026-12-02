@@ -16,6 +16,7 @@ import {
   DATASET_IDENTITY,
   DATABASE,
   DATABASE_HANDLE,
+  ERP_USER_PHOTO_STORE,
   LOGGER,
   CUSTOMER_CONFIRM_WAIT,
   CUSTOMER_EDIT_ENABLED,
@@ -43,6 +44,8 @@ export interface InfrastructureDeps {
   readonly productImageSettings?: Partial<ProductImageSettings>;
   /** API only: object store for profile photos (default none: the photo routes answer 503). */
   readonly accountPhotoStore?: ObjectStore;
+  /** API only: read-only store of the ERP user photos stored by the worker (default none: no ERP photo is served). */
+  readonly erpUserPhotoStore?: ObjectStore;
   /** API only: queue submitted orders for the ERP (default false = submission stays disabled, SNK-6). */
   readonly orderEnqueueEnabled?: boolean;
   /** API only: accept customer creations (default false). The worker has its own flag. */
@@ -90,6 +93,7 @@ export class InfrastructureModule {
       { provide: EVENT_STREAM_ENABLED, useValue: deps.eventStreamEnabled ?? false },
       { provide: EVENT_STREAM_LIMITS, useValue: { perAccount: 5, total: 200, ...deps.eventStreamLimits } satisfies EventStreamLimits },
       { provide: ACCOUNT_PHOTO_STORE, useValue: deps.accountPhotoStore ?? null },
+      { provide: ERP_USER_PHOTO_STORE, useValue: deps.erpUserPhotoStore ?? null },
       { provide: PRODUCT_IMAGE_SOURCE, useValue: deps.productImageSource ?? new NoImageSource() },
       { provide: PRODUCT_IMAGE_SETTINGS, useValue: { ...DEFAULT_PRODUCT_IMAGE_SETTINGS, ...deps.productImageSettings } },
     ];

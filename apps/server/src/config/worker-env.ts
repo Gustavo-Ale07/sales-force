@@ -176,6 +176,20 @@ export const WorkerEnvSchema = z.object({
   /** Consecutive runs a product may fail with the ERP unavailable before it is parked as `source_unavailable`. */
   PRODUCT_MEDIA_SOURCE_FAILURE_LIMIT: integerField({ min: 1, max: 20 }, 3),
   /**
+   * ERP user photos (`media.user-photos`, owner item 1b): reads `TSIUSU.FOTO` (read-only) and stores one normalized avatar per
+   * user in the same persistent directory as the product photos. Off by default; `true` requires `PRODUCT_MEDIA_DIR`. The fake
+   * gateway's images follow PRODUCT_MEDIA_ALLOW_FAKE_GATEWAY.
+   */
+  USER_PHOTO_SYNC_ENABLED: z
+    .enum(['true', 'false'], { error: "must be 'true' or 'false'." })
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** Daily, 04:10 (after the product photos): user photos change rarely. */
+  USER_PHOTO_SYNC_CRON: cronField('10 4 * * *'),
+  /** Largest ERP user photo downloaded (announced sizes above are refused without a transfer). */
+  USER_PHOTO_MAX_BYTES: integerField({ min: 1024, max: 10 * 1024 * 1024 }, 2 * 1024 * 1024),
+  USER_PHOTO_SYNC_CONCURRENCY: integerField({ min: 1, max: 8 }, 2),
+  /**
    * SNK-7 D-4: header TOPs whose orders are included in the ERP but never confirmed (the quotation TOP 1000
    * must stay unconfirmed). Comma-separated; read only when order writing is enabled. NEEDS VALIDATION against
    * the installation's TOP list; empty = confirm every order.
@@ -244,6 +258,9 @@ export function loadWorkerConfig(source: EnvSource): WorkerConfig {
       extra.push(...mediaDirProblems(parsed.PRODUCT_MEDIA_DIR));
       if (parsed.PRODUCT_MEDIA_SYNC_ENABLED && parsed.PRODUCT_MEDIA_DIR === undefined) {
         extra.push('PRODUCT_MEDIA_DIR: is required when PRODUCT_MEDIA_SYNC_ENABLED=true (persistent directory of the photo store).');
+      }
+      if (parsed.USER_PHOTO_SYNC_ENABLED && parsed.PRODUCT_MEDIA_DIR === undefined) {
+        extra.push('PRODUCT_MEDIA_DIR: is required when USER_PHOTO_SYNC_ENABLED=true (persistent directory of the photo store).');
       }
       if (parsed.PRODUCT_MEDIA_ALLOW_FAKE_GATEWAY && parsed.NODE_ENV === 'production' && values['ALLOW_FAKE_GATEWAY'] !== '1') {
         extra.push('PRODUCT_MEDIA_ALLOW_FAKE_GATEWAY: is only honoured when the worker already allows the fake gateway (ALLOW_FAKE_GATEWAY=1).');

@@ -12,6 +12,8 @@ import type { MirrorEntity } from '../sync/mirror-entities.js';
 import type { MirrorSchedules } from '../sync/schedules.js';
 import { ProductMediaSyncService, type MediaGateway, type ProductMediaSettings } from '../media/product-media-sync.service.js';
 import type { ObjectStore } from '../media/object-store.js';
+import { UserPhotoSyncService, type UserPhotoGateway, type UserPhotoSettings } from '../media/user-photo-sync.service.js';
+import { SharpUserPhotoRenderer, type UserPhotoRenderer } from '../media/user-photo-renderer.js';
 import { SharpThumbnailRenderer, type ThumbnailRenderer } from '../media/thumbnail-renderer.js';
 import { AuditService } from '../iam/audit.service.js';
 import { ExpoPushSender } from '../notifications/expo-push.sender.js';
@@ -43,6 +45,16 @@ export interface ProductMediaWiring {
   readonly cron: string;
   /** Thumbnail renderer; absent = sharp (tests inject their own). */
   readonly renderer?: ThumbnailRenderer;
+}
+
+/** ERP user photo synchronization wiring (owner item 1b); passed only when USER_PHOTO_SYNC_ENABLED=true. Read port only. */
+export interface UserPhotoWiring {
+  readonly gateway: UserPhotoGateway;
+  readonly store: ObjectStore;
+  readonly settings: UserPhotoSettings;
+  readonly cron: string;
+  /** Renderer; absent = sharp (tests inject their own). */
+  readonly renderer?: UserPhotoRenderer;
 }
 
 /** ERP order delivery wiring (SNK-7); passed only when the order-write switch is on. */
@@ -91,6 +103,7 @@ export class WorkerModule {
     configurationSync?: ConfigurationSyncWiring,
     customerDelivery?: CustomerDeliveryWiring,
     profilePhotoDelivery?: ProfilePhotoDeliveryWiring,
+    userPhotos?: UserPhotoWiring,
   ): DynamicModule {
     return {
       module: WorkerModule,
@@ -160,6 +173,22 @@ export class WorkerModule {
                         now,
                         settings: media.settings,
                         readScope: () => loadCurrentReadScope(db.db),
+                      }),
+                    },
+                  }),
+              ...(userPhotos === undefined
+                ? {}
+                : {
+                    userPhotos: {
+                      cron: userPhotos.cron,
+                      service: new UserPhotoSyncService({
+                        db,
+                        gateway: userPhotos.gateway,
+                        store: userPhotos.store,
+                        renderer: userPhotos.renderer ?? new SharpUserPhotoRenderer(),
+                        logger,
+                        now,
+                        settings: userPhotos.settings,
                       }),
                     },
                   }),

@@ -1,5 +1,5 @@
 import { DEFAULT_LIVE_REQUEST_BUDGET } from '../request-budget.js';
-import { SANDBOX_WRITE_HOSTS, writeHostRefusal } from './host-allowlist.js';
+import { PRODUCTION_WRITE_HOSTS, SANDBOX_WRITE_HOSTS, writeHostRefusal } from './host-allowlist.js';
 
 /**
  * The single typed reader of the order-write switches (SNK-7 S1, D-1). Only the worker process uses it
@@ -58,13 +58,24 @@ export function deployEnvironmentProblem(env: Env): string | null {
 }
 
 /**
- * Whether ERP order submission may be switched on in this deployment: only `staging`. Outside a production-mode
+ * PROD-GL-5 (owner decision 2026-12-02): the production installation may submit orders to the production Sankhya only when this
+ * variable carries exactly this literal. It is the explicit, auditable authorization; nothing else opens production writes.
+ */
+export const PRODUCTION_ORDER_WRITE_AUTHORIZATION = 'PROD-GL-5';
+
+export function productionOrderWriteAuthorized(env: Env): boolean {
+  return value(env, 'SANKHYA_ORDER_WRITE_PROD_AUTH') === PRODUCTION_ORDER_WRITE_AUTHORIZATION;
+}
+
+/**
+ * Whether ERP order submission may be switched on in this deployment: `staging`, or `production` carrying the PROD-GL-5 marker. Outside a production-mode
  * process (local development, tests) an unset variable keeps the previous behaviour; production, an unknown value
  * or an unset variable under NODE_ENV=production is refused.
  */
 export function orderWriteAllowedHere(env: Env): boolean {
   const raw = value(env, 'SF_DEPLOY_ENVIRONMENT')?.toLowerCase();
   if (raw === 'staging') return true;
+  if (raw === 'production') return productionOrderWriteAuthorized(env);
   return raw === undefined && value(env, 'NODE_ENV')?.toLowerCase() !== 'production';
 }
 
@@ -117,23 +128,34 @@ export function parseOrderWriteSettings(env: Env): { settings: OrderWriteSetting
   // I1: the gate is the deployment environment, not NODE_ENV (staging runs with NODE_ENV=production by design).
   if (mode !== 'off' && !orderWriteAllowedHere(env)) {
     problems.push(
-      `SANKHYA_ORDER_WRITE_ENABLED=true (mode ${mode}) is only accepted when SF_DEPLOY_ENVIRONMENT=staging (ERP order submission stays disabled elsewhere, SNK-6).`,
+      `SANKHYA_ORDER_WRITE_ENABLED=true (mode ${mode}) is only accepted when SF_DEPLOY_ENVIRONMENT=staging, or production with SANKHYA_ORDER_WRITE_PROD_AUTH=PROD-GL-5 (otherwise ERP order submission stays disabled, SNK-6).`,
     );
   }
 
   if (mode === 'live') {
-    if (value(env, 'SANKHYA_MODE')?.toLowerCase() !== 'live') {
-      problems.push("SANKHYA_ORDER_WRITE_MODE=live requires SANKHYA_MODE=live (the real adapter against the Sandbox).");
-    }
-    if (value(env, 'SANKHYA_ENVIRONMENT')?.toLowerCase() !== 'sandbox') {
-      problems.push("SANKHYA_ORDER_WRITE_MODE=live is refused unless SANKHYA_ENVIRONMENT=sandbox (SNK-3, SNK-6).");
-    }
-    if (value(env, 'SF_DEPLOY_ENVIRONMENT')?.toLowerCase() !== 'staging') {
-      problems.push('SANKHYA_ORDER_WRITE_MODE=live requires an explicit SF_DEPLOY_ENVIRONMENT=staging; production or unset is refused (production never writes to Sankhya, SNK-7).');
-    }
+    const deploy = value(env, 'SF_DEPLOY_ENVIRONMENT')?.toLowerCase();
     const baseUrl = value(env, 'SANKHYA_BASE_URL');
-    if (baseUrl === undefined || writeHostRefusal(baseUrl) !== null) {
-      problems.push(`SANKHYA_ORDER_WRITE_MODE=live requires SANKHYA_BASE_URL to be exactly one of the Sandbox write hosts fixed in code (${SANDBOX_WRITE_HOSTS.length} allowed).`);
+    if (value(env, 'SANKHYA_MODE')?.toLowerCase() !== 'live') {
+      problems.push('SANKHYA_ORDER_WRITE_MODE=live requires SANKHYA_MODE=live (the real adapter).');
+    }
+    if (deploy === 'production') {
+      // PROD-GL-5: production writes only against the production Sankhya, with the explicit marker (checked above) and the fixed host list.
+      if (value(env, 'SANKHYA_ENVIRONMENT')?.toLowerCase() !== 'production') {
+        problems.push('SANKHYA_ORDER_WRITE_MODE=live in the production installation requires SANKHYA_ENVIRONMENT=production (PROD-GL-5).');
+      }
+      if (baseUrl === undefined || writeHostRefusal(baseUrl, PRODUCTION_WRITE_HOSTS) !== null) {
+        problems.push(`SANKHYA_ORDER_WRITE_MODE=live in the production installation requires SANKHYA_BASE_URL to be exactly one of the production write hosts fixed in code (${PRODUCTION_WRITE_HOSTS.length} allowed, PROD-GL-5).`);
+      }
+    } else {
+      if (value(env, 'SANKHYA_ENVIRONMENT')?.toLowerCase() !== 'sandbox') {
+        problems.push('SANKHYA_ORDER_WRITE_MODE=live is refused unless SANKHYA_ENVIRONMENT=sandbox (SNK-3, SNK-6).');
+      }
+      if (deploy !== 'staging') {
+        problems.push('SANKHYA_ORDER_WRITE_MODE=live requires an explicit SF_DEPLOY_ENVIRONMENT=staging, or production with the PROD-GL-5 authorization; unset is refused.');
+      }
+      if (baseUrl === undefined || writeHostRefusal(baseUrl) !== null) {
+        problems.push(`SANKHYA_ORDER_WRITE_MODE=live requires SANKHYA_BASE_URL to be exactly one of the Sandbox write hosts fixed in code (${SANDBOX_WRITE_HOSTS.length} allowed).`);
+      }
     }
     if (gates !== '1') {
       problems.push('SANKHYA_ORDER_WRITE_MODE=live requires SANKHYA_ORDER_WRITE_GATES_CLOSED=1 (the owner confirms gates SNK-4 / V-11 / V-13 are closed).');

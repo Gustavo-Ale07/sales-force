@@ -73,3 +73,36 @@ export const productMedia = pgTable(
     ),
   ],
 );
+
+/**
+ * Photo of an ERP user (`TSIUSU.FOTO`, owner item 1b), mirrored READ-ONLY by the worker as a normalized rendition
+ * stored in the object store (`user-photos/<code>/<sha256>`). Keyed by the ERP user code (0 allowed: the technical
+ * user). An account shows it as its avatar when it has no own upload (`account_photo` always wins). Not
+ * synchronizable, no FK (the directory mirror holds only users above 0 and the account link is resolved at read time).
+ */
+export const erpUserPhoto = pgTable(
+  'erp_user_photo',
+  {
+    userCode: integer('user_code').primaryKey(),
+    contentType: text('content_type').notNull(),
+    /** Size of the stored rendition. */
+    byteLength: integer('byte_length').notNull(),
+    /** sha256 hex of the stored rendition. */
+    contentHash: text('content_hash').notNull(),
+    storageKey: text('storage_key').notNull(),
+    /** Source-reported length and sampled fingerprint at fetch time (cheap change detection). */
+    sourceLength: integer('source_length').notNull(),
+    sourceFingerprint: text('source_fingerprint').notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('erp_user_photo_user_code_chk', sql`${t.userCode} >= 0`),
+    check('erp_user_photo_content_type_chk', sql`${t.contentType} in ('image/webp', 'image/jpeg', 'image/png')`),
+    check('erp_user_photo_content_hash_chk', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check('erp_user_photo_byte_length_chk', sql`${t.byteLength} > 0`),
+    check('erp_user_photo_source_length_chk', sql`${t.sourceLength} > 0`),
+    check('erp_user_photo_storage_key_chk', sql`char_length(${t.storageKey}) between 1 and 512`),
+  ],
+);

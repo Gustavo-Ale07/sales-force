@@ -18,6 +18,8 @@ import type { MirrorSchedules } from '../sync/schedules.js';
 import type { ProductMediaSyncService } from '../media/product-media-sync.service.js';
 import { MirrorSyncJob } from './jobs/mirror-sync.job.js';
 import { ProductMediaSyncJob } from './jobs/product-media-sync.job.js';
+import { UserPhotoSyncJob } from './jobs/user-photo-sync.job.js';
+import type { UserPhotoSyncService } from '../media/user-photo-sync.service.js';
 import { SyncHeartbeatJob } from './jobs/sync-heartbeat.job.js';
 import type { OrderDeliveryService } from '../integration/order-delivery.service.js';
 import type { OrderErpStatusService } from '../integration/order-erp-status.service.js';
@@ -103,6 +105,8 @@ export interface WorkerRuntimeDeps {
    * earlier configuration is dropped.
    */
   readonly media?: { readonly service: ProductMediaSyncService; readonly cron: string };
+  /** ERP user photo synchronization (owner item 1b). Present only when USER_PHOTO_SYNC_ENABLED=true; same semantics as `media`. */
+  readonly userPhotos?: { readonly service: UserPhotoSyncService; readonly cron: string };
   /**
    * ERP order delivery (SNK-7). Present only when the order-write switch is on (mode dry_run or live);
    * absent = no handler, and a schedule stored by an earlier configuration is dropped.
@@ -211,6 +215,8 @@ export class WorkerRuntime {
       const mirrorHandlers = mirror === undefined ? [] : MIRROR_ENTITIES.map((entity) => new MirrorSyncJob(entity, mirror.service));
       const { media } = this.deps;
       const mediaHandlers = media === undefined ? [] : [new ProductMediaSyncJob(media.service)];
+      const { userPhotos } = this.deps;
+      const userPhotoHandlers = userPhotos === undefined ? [] : [new UserPhotoSyncJob(userPhotos.service)];
       const { orderDelivery } = this.deps;
       const orderHandlers =
         orderDelivery === undefined
@@ -242,6 +248,7 @@ export class WorkerRuntime {
         ...refreshHandlers,
         ...mirrorHandlers,
         ...mediaHandlers,
+        ...userPhotoHandlers,
         ...orderHandlers,
         ...customerHandlers,
         ...configurationHandlers,
@@ -286,6 +293,15 @@ export class WorkerRuntime {
           await boss.unschedule(QUEUE_NAMES.mediaProducts);
         } else {
           await boss.schedule(QUEUE_NAMES.mediaProducts, media.cron, {});
+        }
+      }
+
+      if (queues.some((spec) => spec.name === QUEUE_NAMES.mediaUserPhotos)) {
+        if (userPhotos === undefined) {
+          // Disabled: drop a schedule stored by an earlier configuration.
+          await boss.unschedule(QUEUE_NAMES.mediaUserPhotos);
+        } else {
+          await boss.schedule(QUEUE_NAMES.mediaUserPhotos, userPhotos.cron, {});
         }
       }
 

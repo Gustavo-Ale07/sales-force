@@ -140,10 +140,21 @@ function CommercialHome() {
                   </TileLink>
                 ) : null}
               </StatGrid>
-              <p className="m-0 text-xs text-fg-muted">
-                Metas atualizadas em <DateText value={goals.data.goalsSyncedAt} withTime fallback="nunca" /> · Vendas em{" "}
-                <DateText value={goals.data.salesSyncedAt} withTime fallback="nunca" />
-              </p>
+              {goals.data.goalsSyncedAt !== null || goals.data.salesSyncedAt !== null ? (
+                <p className="m-0 text-xs text-fg-muted">
+                  {goals.data.goalsSyncedAt !== null ? (
+                    <>
+                      Metas atualizadas em <DateText value={goals.data.goalsSyncedAt} withTime />
+                    </>
+                  ) : null}
+                  {goals.data.goalsSyncedAt !== null && goals.data.salesSyncedAt !== null ? " · " : null}
+                  {goals.data.salesSyncedAt !== null ? (
+                    <>
+                      Vendas em <DateText value={goals.data.salesSyncedAt} withTime />
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
             </>
           )}
         </section>

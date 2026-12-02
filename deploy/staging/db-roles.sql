@@ -57,6 +57,7 @@
 --                                           SELECT ... FOR SHARE on the customer row, and PostgreSQL requires an UPDATE privilege for any
 --                                           row lock. Smallest grant that satisfies it; no other erp_* column is writable by the API.
 --   product_media                         S           S I U D     worker product-photo job writes metadata (DELETE: orphan cleanup); API reads it to serve photos
+--   erp_user_photo                        S           S I U D     worker user-photo job mirrors TSIUSU.FOTO (rendition metadata; DELETE: photo removed in the ERP); API reads it as the avatar fallback
 --   sales_order                           S I U D     -              orders.repository (status moves are UPDATEs; DELETE only for an order that never reached Sankhya, D-Y)
 --   sales_order_item                      S I U D     S I U D      orders.repository (lines are replaced: DELETE + INSERT; worker UPDATE: adoptErpPrices writes the Sankhya price)
 --   sales_order_approval                  S I U       -              orders approvals (discount approval requests: INSERT on submit, UPDATE on decision or invalidation; never deleted)
@@ -313,6 +314,7 @@ BEGIN
       ('erp_price_table_version',            'force_api',    'SELECT'),
       ('erp_list_price',                     'force_api',    'SELECT'),
       ('product_media',                      'force_api',    'SELECT'),
+      ('erp_user_photo',                     'force_api',    'SELECT'),
       ('installation_configuration_version', 'force_worker', 'SELECT, INSERT'),
       ('integration_outbox',                 'force_worker', 'SELECT, UPDATE'),
       ('integration_order_dry_run',          'force_worker', 'SELECT, INSERT, DELETE'),
@@ -350,7 +352,8 @@ BEGIN
       ('activity_task',                   'force_worker', 'SELECT, UPDATE'),
       ('notification',                    'force_worker', 'SELECT, INSERT, UPDATE'),
       ('push_device',                     'force_worker', 'SELECT, UPDATE'),
-      ('product_media',                      'force_worker', 'SELECT, INSERT, UPDATE, DELETE')
+      ('product_media',                      'force_worker', 'SELECT, INSERT, UPDATE, DELETE'),
+      ('erp_user_photo',                     'force_worker', 'SELECT, INSERT, UPDATE, DELETE')
     ) AS m(tbl, grantee, privs)
   LOOP
     IF to_regclass(format('public.%I', g.tbl)) IS NOT NULL THEN

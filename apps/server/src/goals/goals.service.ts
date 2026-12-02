@@ -42,7 +42,7 @@ export class GoalsService {
       this.history.monthlySyncedAt(),
       this.goals.positivationSyncedAt(),
       this.mirror.portfolioCustomers(scope),
-      showTeam ? this.mirror.listSellers({ scope }) : Promise.resolve([]),
+      showTeam ? this.mirror.listSellers({ scope, active: true }) : Promise.resolve([]),
     ]);
     const buckets = salesSyncedAt === null ? null : await this.history.monthlyBuckets({ scope: { kind: 'all' }, fromMonth: month, toMonth: month });
 
@@ -63,7 +63,8 @@ export class GoalsService {
       salesSyncedAt: salesSyncedAt?.toISOString() ?? null,
       total: overview.total,
       bySeller: showTeam
-        ? overview.bySeller.map((row) => ({ ...row, sellerName: names.get(row.sellerCode) ?? null }))
+        ? // Only ACTIVE sellers are listed (no "<SEM VENDEDOR>", no inactive code); the total above still counts everything in scope.
+          overview.bySeller.filter((row) => names.has(row.sellerCode)).map((row) => ({ ...row, sellerName: names.get(row.sellerCode) ?? null }))
         : [],
     };
   }

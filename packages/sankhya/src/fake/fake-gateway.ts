@@ -24,6 +24,14 @@ import {
   type ReadProductMediaSignaturesOptions,
 } from '../media.js';
 import {
+  assertUserPhotoBytesOptions,
+  assertUserPhotoSignaturesOptions,
+  userPhotoChangedDuringRead,
+  type ReadUserPhotoBytesOptions,
+  type ReadUserPhotoSignaturesOptions,
+  type UserPhotoSignature,
+} from '../user-photo.js';
+import {
   READ_ENTITIES,
   type GatewayDescription,
   type ReadEntity,
@@ -97,6 +105,8 @@ export interface FakeGatewayMediaOptions {
    * bytes mean "no photo" (like the ERP).
    */
   readonly images?: ReadonlyMap<number, Uint8Array>;
+  /** Photo bytes per ERP user code (0 allowed), read LIVE like `images`. Empty bytes mean "no photo". */
+  readonly userImages?: ReadonlyMap<number, Uint8Array>;
   /** Per-product failure raised by readProductMediaBytes for that product. */
   readonly failures?: ReadonlyMap<number, SankhyaGatewayError>;
   /** When true both media reads reject with a retryable unavailable error. */
@@ -313,6 +323,30 @@ export class FakeGateway implements SankhyaGateway {
     const bytes = this.#media.images?.get(options.productCode);
     if (bytes === undefined || bytes.length !== options.expectedLength) {
       throw mediaChangedDuringRead(options.productCode, 'length differs from the announced one');
+    }
+    return Uint8Array.from(bytes);
+  }
+
+  async readUserPhotoSignatures(options: ReadUserPhotoSignaturesOptions): Promise<readonly UserPhotoSignature[]> {
+    const after = assertUserPhotoSignaturesOptions(options);
+    options.signal?.throwIfAborted();
+    this.#failIfMediaUnavailable();
+    const images = this.#media.userImages;
+    if (images === undefined) return [];
+    return [...images.entries()]
+      .filter(([code, bytes]) => code >= 0 && code > after && bytes.length > 0)
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, options.limit)
+      .map(([userCode, bytes]) => ({ userCode, byteLength: bytes.length, fingerprint: mediaFingerprintOfBytes(bytes) }));
+  }
+
+  async readUserPhotoBytes(options: ReadUserPhotoBytesOptions): Promise<Uint8Array> {
+    assertUserPhotoBytesOptions(options);
+    options.signal?.throwIfAborted();
+    this.#failIfMediaUnavailable();
+    const bytes = this.#media.userImages?.get(options.userCode);
+    if (bytes === undefined || bytes.length !== options.expectedLength) {
+      throw userPhotoChangedDuringRead(options.userCode, 'length differs from the announced one');
     }
     return Uint8Array.from(bytes);
   }

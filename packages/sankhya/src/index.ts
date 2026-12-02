@@ -23,6 +23,12 @@ export {
   type ReadProductMediaSignaturesOptions,
   type SankhyaProductMediaPort,
 } from './media.js';
+export {
+  type ReadUserPhotoBytesOptions,
+  type ReadUserPhotoSignaturesOptions,
+  type SankhyaUserPhotoReadPort,
+  type UserPhotoSignature,
+} from './user-photo.js';
 export { selectEffectiveVersions, customerExclusion, type ReadScope, type CustomerEligibilityScope, type CustomerExclusion } from './read-scope.js';
 export {
   BootstrapFileConfigurationSource,
@@ -36,6 +42,8 @@ export {
 export {
   FORBIDDEN_ORIGIN_FIELDS,
   ORDER_WRITE_DISABLED,
+  PRODUCTION_ORDER_WRITE_AUTHORIZATION,
+  productionOrderWriteAuthorized,
   isValidOriginField,
   parseOrderWriteSettings,
   type OrderWriteMode,
@@ -47,7 +55,7 @@ export {
   parseCustomerWriteSettings,
   type CustomerWriteSettings,
 } from './write/customer-write-config.js';
-export { SANDBOX_WRITE_HOSTS, assertSandboxHost, writeHostRefusal } from './write/host-allowlist.js';
+export { PRODUCTION_WRITE_HOSTS, SANDBOX_WRITE_HOSTS, assertProductionWriteHost, assertSandboxHost, writeHostRefusal } from './write/host-allowlist.js';
 export * from './configuration-facts.js';
 export {
   PLAC_CONFIGURATION_FACTS,

@@ -25,6 +25,7 @@ import type {
   OpenTitle,
 } from '@salesforce/domain';
 import type { SankhyaProductMediaPort } from './media.js';
+import type { SankhyaUserPhotoReadPort } from './user-photo.js';
 import type { ReadScope } from './read-scope.js';
 import type { ConfigurationFacts } from './configuration-facts.js';
 import type { SalesHistoryCustomerProductRow, SalesHistoryMonthlyRow, SalesHistoryReadOptions } from './sales-history.js';
@@ -105,7 +106,7 @@ export interface GatewayDescription {
      * `sandbox_only` = real adapter in live write mode, Sandbox hosts only; `simulated` = the fake.
      */
     readonly writes: {
-      readonly submitOrder: 'not_implemented' | 'sandbox_only' | 'simulated';
+      readonly submitOrder: 'not_implemented' | 'sandbox_only' | 'production' | 'simulated';
       /** Customer (partner) upsert, D-AR; same meaning of the three values. */
       readonly upsertPartner: 'not_implemented' | 'sandbox_only' | 'simulated';
     };
@@ -217,6 +218,7 @@ export interface SankhyaReadPort {
 export interface SankhyaGateway
   extends SankhyaReadPort,
     SankhyaProductMediaPort,
+    SankhyaUserPhotoReadPort,
     SankhyaWritePort,
     SankhyaPartnerWritePort,
     SankhyaProfilePhotoPort,

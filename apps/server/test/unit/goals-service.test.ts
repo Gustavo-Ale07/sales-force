@@ -21,7 +21,7 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
     { customerCode: 1, sellerCode: 10, month: '2026-11', orderNumber: 100 },
     { customerCode: 3, sellerCode: 20, month: '2026-11', orderNumber: 101 },
   ];
-  const seen = { goalScope: undefined as CustomerScope | undefined, portfolioScope: undefined as CustomerScope | undefined, sellersListed: 0 };
+  const seen = { goalScope: undefined as CustomerScope | undefined, portfolioScope: undefined as CustomerScope | undefined, sellersListed: 0, sellersActiveFilter: undefined as boolean | undefined };
   const policy = {
     async accessContext() {
       if (scope instanceof AppError) throw scope;
@@ -37,12 +37,14 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
         { customerCode: 3, sellerCode: 20 },
       ].filter((c) => s.kind === 'all' || s.sellerCodes.includes(c.sellerCode));
     },
-    async listSellers() {
+    async listSellers(input?: { active?: boolean }) {
       seen.sellersListed += 1;
+      seen.sellersActiveFilter = input?.active;
       return [
         { code: 10, name: 'Ana', active: true },
         { code: 20, name: 'Bruno', active: true },
-      ];
+        { code: 30, name: '<SEM VENDEDOR>', active: false },
+      ].filter((seller) => input?.active === undefined || seller.active === input.active);
     },
   } as unknown as MirrorRepository;
   const goals = {
@@ -51,6 +53,7 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
       return [
         { sellerCode: 10, month: '2026-11', revenueTarget: '1000.00', quantityTarget: '50.000000' },
         { sellerCode: 20, month: '2026-11', revenueTarget: '2000.00', quantityTarget: '0.000000' },
+        { sellerCode: 30, month: '2026-11', revenueTarget: '500.00', quantityTarget: '0.000000' },
       ].filter((g) => s.kind === 'all' || s.sellerCodes.includes(g.sellerCode));
     },
     async syncedAt() {
@@ -92,9 +95,10 @@ describe('GoalsService (unit)', () => {
   });
 
   it('a manager or admin sees the team inside the scope, with seller names', async () => {
-    const { service } = build({ kind: 'all' });
+    const { service, seen } = build({ kind: 'all' });
     const result = await service.get(user('manager'));
-    expect(result.total.revenue.target).toBe('3000.00');
+    expect(result.total.revenue.target).toBe('3500.00');
+    expect(seen.sellersActiveFilter).toBe(true);
     expect(result.total.revenue.realized).toBe('750.00');
     expect(result.total.positivation).toEqual({ positivated: 2, total: 3, percent: '66.7' });
     expect(result.bySeller.map((row) => [row.sellerCode, row.sellerName])).toEqual([

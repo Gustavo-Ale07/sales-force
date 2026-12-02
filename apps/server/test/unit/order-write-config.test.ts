@@ -96,7 +96,9 @@ describe('ERP order submission switches (SNK-7 D-1)', () => {
       for (const line of text.split('\n')) {
         if (line.trim().startsWith('#') || line.trim().startsWith('--')) continue;
         if (!line.includes('SANKHYA_ORDER_WRITE_ENABLED')) continue;
-        expect(line, file).toMatch(/SANKHYA_ORDER_WRITE_ENABLED:\s*"false"/);
+        // PROD-GL-5: production exposes the switch through compose.env, but every shipped default is off; only the on/off script sets true.
+        if (file.endsWith('production-order-write.sh')) continue;
+        expect(line, file).toMatch(/SANKHYA_ORDER_WRITE_ENABLED(:\s*"false"|:\s*\$\{SANKHYA_ORDER_WRITE_ENABLED:-false\}|=false)/);
       }
       expect(text, file).not.toMatch(/SANKHYA_ORDER_WRITE_MODE:\s*"?live/);
       expect(text, file).not.toMatch(/^\s*ERP_ORDER_ENQUEUE_ENABLED:\s*"?true/m);

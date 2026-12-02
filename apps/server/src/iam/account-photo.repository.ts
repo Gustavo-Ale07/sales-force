@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { account, accountPhoto, accountSellerLink, erpDirectoryUser, integrationOutbox, type Database } from '@salesforce/db';
+import { account, accountPhoto, accountSellerLink, erpDirectoryUser, erpUserPhoto, integrationOutbox, type Database } from '@salesforce/db';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 
@@ -11,6 +11,15 @@ export interface AccountPhotoRecord {
   readonly contentHash: string;
   readonly storageKey: string;
   readonly updatedAt: Date;
+}
+
+/** A stored ERP user photo (metadata only; the bytes are in the object store). */
+export interface ErpUserPhotoRecord {
+  readonly userCode: number;
+  readonly contentType: string;
+  readonly byteLength: number;
+  readonly contentHash: string;
+  readonly storageKey: string;
 }
 
 export interface AccountPhotoWrite {
@@ -42,6 +51,12 @@ export class AccountPhotoRepository {
 
   async find(accountId: string, writer: Writer = this.db): Promise<AccountPhotoRecord | null> {
     const [row] = await writer.select().from(accountPhoto).where(eq(accountPhoto.accountId, accountId));
+    return row ?? null;
+  }
+
+  /** The stored photo of one ERP user (`erp_user_photo`, written by the worker), or null. Read-only here. */
+  async findErpPhoto(userCode: number): Promise<ErpUserPhotoRecord | null> {
+    const [row] = await this.db.select().from(erpUserPhoto).where(eq(erpUserPhoto.userCode, userCode));
     return row ?? null;
   }
 

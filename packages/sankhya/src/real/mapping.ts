@@ -890,6 +890,40 @@ export function productMediaLengthSql(productCode: number): string {
   return `SELECT ${MEDIA_LEN} AS LEN FROM TGFPRO WHERE CODPROD = ${productCode}`;
 }
 
+// ---- user photo (TSIUSU.FOTO) READ transport (owner item 1b) ---------------------------------------
+// Same chunked, hex, SELECT-only flow as the product photo. The user code 0 (technical SUP user) is included
+// (`CODUSU >= 0`), unlike DIRECTORY_USER_SPEC. The BLOB is never selected raw.
+
+const USER_PHOTO_LEN = 'DBMS_LOB.GETLENGTH(FOTO)';
+export const USER_PHOTO_SIGNATURE_COLUMNS: readonly string[] = ['CODUSU', 'LEN', 'W0', 'W1', 'W2', 'W3', 'W4'];
+export const USER_PHOTO_CHUNK_COLUMNS: readonly string[] = ['H'];
+export const USER_PHOTO_LENGTH_COLUMNS: readonly string[] = ['LEN'];
+
+/** Keyset-paged: length and five sampled 32-byte windows per row (offsets mirror `mediaSampleOffsets`). Never selects the BLOB. */
+export function userPhotoSignaturesSql(afterCode: number, limit: number): string {
+  const window = (offset: string) => `RAWTOHEX(DBMS_LOB.SUBSTR(FOTO, ${MEDIA_SAMPLE_BYTES}, ${offset}))`;
+  const offsets = [
+    '1',
+    ...MEDIA_SAMPLE_PERCENTS.map((p) => `GREATEST(1, TRUNC(${USER_PHOTO_LEN} * ${p} / 100))`),
+    `GREATEST(1, ${USER_PHOTO_LEN} - ${MEDIA_SAMPLE_BYTES - 1})`,
+  ];
+  const windows = offsets.map((offset, i) => `${window(offset)} AS W${i}`);
+  return (
+    `SELECT CODUSU, ${USER_PHOTO_LEN} AS LEN, ${windows.join(', ')} FROM TSIUSU` +
+    ` WHERE CODUSU >= 0 AND CODUSU > ${afterCode} AND FOTO IS NOT NULL AND ${USER_PHOTO_LEN} > 0` +
+    ` ORDER BY CODUSU FETCH FIRST ${limit} ROWS ONLY`
+  );
+}
+
+/** `offset` is 1-based, `bytes` <= 2000. */
+export function userPhotoChunkSql(userCode: number, offset: number, bytes: number): string {
+  return `SELECT RAWTOHEX(DBMS_LOB.SUBSTR(FOTO, ${bytes}, ${offset})) AS H FROM TSIUSU WHERE CODUSU = ${userCode}`;
+}
+
+export function userPhotoLengthSql(userCode: number): string {
+  return `SELECT ${USER_PHOTO_LEN} AS LEN FROM TSIUSU WHERE CODUSU = ${userCode}`;
+}
+
 /**
  * TSICEP (Sandbox 2026-11-26: 4152 rows). PK CEP, 8 digits without hyphen; CODCID, CODBAI, CODEND link to the registry (0 = none).
  * Only the links are read; the INTERVALO column is not used. A row whose CEP is not 8 digits, or with no city, is discarded.

@@ -34,12 +34,21 @@ import {
   type ReadProductMediaSignaturesOptions,
 } from '../media.js';
 import {
+  assertUserPhotoBytesOptions,
+  assertUserPhotoSignaturesOptions,
+  userPhotoChangedDuringRead,
+  type ReadUserPhotoBytesOptions,
+  type ReadUserPhotoSignaturesOptions,
+  type UserPhotoSignature,
+} from '../user-photo.js';
+import {
   UnavailableConfigurationSource,
   type ConfigurationSource,
 } from '../configuration-source.js';
 import {
   NotImplementedError,
   AmbiguousOriginError,
+  GatewayConfigError,
   SankhyaGatewayError,
   classifyHttpFailure,
   parseRetryAfterMs,
@@ -99,7 +108,7 @@ import {
   type SalesHistoryReadOptions,
 } from '../sales-history.js';
 import { ORDER_WRITE_DISABLED, isValidOriginField, type OrderWriteSettings } from '../write/order-write-config.js';
-import { assertSandboxHost } from '../write/host-allowlist.js';
+import { assertProductionWriteHost, assertSandboxHost } from '../write/host-allowlist.js';
 import { INCLUIR_NOTA_PATH, buildIncluirNotaRequestText, parseIncluirNotaResponse } from '../write/incluir-nota.js';
 import { CONFIRMAR_NOTA_PATH, buildConfirmarNotaRequestText, parseConfirmarNotaResponse } from '../write/confirmar-nota.js';
 import type { ConfirmOrderResult } from '../write/confirmar-nota.js';
@@ -138,6 +147,12 @@ import {
   PRODUCT_MEDIA_CHUNK_COLUMNS,
   PRODUCT_MEDIA_LENGTH_COLUMNS,
   PRODUCT_MEDIA_SIGNATURE_COLUMNS,
+  USER_PHOTO_CHUNK_COLUMNS,
+  USER_PHOTO_LENGTH_COLUMNS,
+  USER_PHOTO_SIGNATURE_COLUMNS,
+  userPhotoChunkSql,
+  userPhotoLengthSql,
+  userPhotoSignaturesSql,
   productMediaChunkSql,
   productMediaLengthSql,
   productMediaSignaturesSql,
@@ -279,7 +294,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
         readMechanism: 'sql_ordered_paging',
         // The partner mapper is NEEDS VALIDATION (Sandbox test T1-T9) and stays closed unless the worker opened the customer switch.
         writes: {
-          submitOrder: this.#orderWrite.mode === 'live' ? 'sandbox_only' : 'not_implemented',
+          submitOrder: this.#orderWrite.mode === 'live' ? (this.#environmentKind === 'production' ? 'production' : 'sandbox_only') : 'not_implemented',
           upsertPartner: this.#customerWrite.enabled ? 'sandbox_only' : 'not_implemented',
         },
       },
@@ -674,6 +689,85 @@ export class RealSankhyaGateway implements SankhyaGateway {
     const length = new RowReader('products', PRODUCT_MEDIA_LENGTH_COLUMNS, check.rows[0] ?? [], 0).nullableInt('LEN');
     if (check.rows.length !== 1 || length !== expectedLength) {
       throw mediaChangedDuringRead(productCode, 'the stored length differs after reading');
+    }
+    return bytes;
+  }
+
+  // ---- ERP user photos, READ ONLY (owner item 1b) -----------------------------------------------
+
+  /** One keyset page of users that hold a photo (user 0 included); the image itself is never selected. */
+  async readUserPhotoSignatures(options: ReadUserPhotoSignaturesOptions): Promise<readonly UserPhotoSignature[]> {
+    const after = assertUserPhotoSignaturesOptions(options);
+    options.signal?.throwIfAborted();
+    const page = await this.#query(userPhotoSignaturesSql(after, options.limit), USER_PHOTO_SIGNATURE_COLUMNS, options.signal);
+    if (page.rows.length > options.limit) {
+      throw new SankhyaGatewayError('validation', {
+        code: 'invalid_gateway_response',
+        message: 'The ERP returned more user photo rows than requested.',
+      });
+    }
+    const result: UserPhotoSignature[] = [];
+    let previous = after;
+    for (const [index, cells] of page.rows.entries()) {
+      const row = new RowReader('directoryUsers', USER_PHOTO_SIGNATURE_COLUMNS, cells, index);
+      const userCode = row.int('CODUSU');
+      const byteLength = row.int('LEN');
+      if (userCode <= previous || userCode < 0) {
+        throw new SankhyaGatewayError('temporary', {
+          code: 'snapshot_inconsistent',
+          message: 'users: photo rows came back duplicated or out of order. The page was rejected; retry.',
+        });
+      }
+      previous = userCode;
+      if (byteLength < 1) row.reject('LEN', 'is not a positive size');
+      const windows = mediaSampleOffsets(byteLength).map((offset, i) => {
+        const hex = row.text(`W${i}`);
+        if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length !== mediaSampleWidth(byteLength, offset) * 2) {
+          row.reject(`W${i}`, 'is not the expected hex window');
+        }
+        return hex;
+      });
+      result.push({ userCode, byteLength, fingerprint: mediaFingerprint(byteLength, windows) });
+    }
+    return result;
+  }
+
+  /** Sequential 2000-byte hex chunks, verified against the announced length and re-checked at the end. Nothing partial is returned. */
+  async readUserPhotoBytes(options: ReadUserPhotoBytesOptions): Promise<Uint8Array> {
+    assertUserPhotoBytesOptions(options);
+    const { userCode, expectedLength, signal } = options;
+    signal?.throwIfAborted();
+    const bytes = new Uint8Array(expectedLength);
+    let filled = 0;
+    while (filled < expectedLength) {
+      signal?.throwIfAborted();
+      const want = Math.min(MEDIA_CHUNK_BYTES, expectedLength - filled);
+      const page = await this.#query(userPhotoChunkSql(userCode, filled + 1, want), USER_PHOTO_CHUNK_COLUMNS, signal);
+      if (page.rows.length > 1) {
+        throw new SankhyaGatewayError('validation', {
+          code: 'invalid_gateway_response',
+          message: `User ${userCode}: the ERP returned more than one row for a single photo chunk (offset ${filled + 1}).`,
+        });
+      }
+      const cell = page.rows.length === 1 ? page.rows[0]?.[0] : undefined;
+      if (typeof cell !== 'string') throw userPhotoChangedDuringRead(userCode, `no data at offset ${filled + 1}`);
+      if (cell.length !== want * 2 || !/^[0-9a-fA-F]*$/.test(cell)) {
+        if (cell.length < want * 2 && /^[0-9a-fA-F]*$/.test(cell) && cell.length % 2 === 0) {
+          throw userPhotoChangedDuringRead(userCode, `short chunk at offset ${filled + 1}`);
+        }
+        throw new SankhyaGatewayError('validation', {
+          code: 'invalid_media_chunk',
+          message: `User ${userCode}: the photo chunk at offset ${filled + 1} is not hex data of the expected size.`,
+        });
+      }
+      for (let i = 0; i < want; i += 1) bytes[filled + i] = Number.parseInt(cell.slice(i * 2, i * 2 + 2), 16);
+      filled += want;
+    }
+    signal?.throwIfAborted();
+    const check = await this.#query(userPhotoLengthSql(userCode), USER_PHOTO_LENGTH_COLUMNS, signal);
+    const length = new RowReader('directoryUsers', USER_PHOTO_LENGTH_COLUMNS, check.rows[0] ?? [], 0).nullableInt('LEN');
+    if (check.rows.length !== 1 || length !== expectedLength) {
+      throw userPhotoChangedDuringRead(userCode, 'the stored length differs after reading');
     }
     return bytes;
   }
@@ -1324,7 +1418,19 @@ export class RealSankhyaGateway implements SankhyaGateway {
       const send = async (): Promise<HttpResponse> => {
         const token = await this.#tokens.getToken(signal);
         const url = `${this.#origin}${path}`;
-        assertSandboxHost(url);
+        if (this.#environmentKind === 'production') {
+          // PROD-GL-5: the production gateway writes only with the order delivery in live mode (customer and photo writes stay refused
+          // by their own configs), and only to the fixed production hosts.
+          if (this.#orderWrite.mode !== 'live') {
+            throw new GatewayConfigError(['Refusing a write: the production gateway writes only with the order delivery in live mode (PROD-GL-5).']);
+          }
+          if (path !== INCLUIR_NOTA_PATH && path !== CONFIRMAR_NOTA_PATH && path !== EXCLUIR_NOTAS_PATH) {
+            throw new GatewayConfigError(['Refusing a write: in production only the order services (include, confirm, delete) may be called (PROD-GL-5).']);
+          }
+          assertProductionWriteHost(url);
+        } else {
+          assertSandboxHost(url);
+        }
         assertRequestUrlAllowed(url, this.#allowedHosts);
         return this.#transport({
           method: 'POST',

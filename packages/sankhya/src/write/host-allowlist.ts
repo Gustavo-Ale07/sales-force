@@ -18,7 +18,7 @@ export type WriteHostRefusal =
   | 'port_not_allowed'
   | 'host_not_allowed';
 
-export function writeHostRefusal(rawUrl: string): WriteHostRefusal | null {
+export function writeHostRefusal(rawUrl: string, hosts: readonly string[] = SANDBOX_WRITE_HOSTS): WriteHostRefusal | null {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -30,7 +30,7 @@ export function writeHostRefusal(rawUrl: string): WriteHostRefusal | null {
   if (url.port !== '') return 'port_not_allowed';
   // `URL` lower-cases the host and converts IDN to punycode; a trailing dot is kept, so it is rejected
   // by the exact comparison below (never stripped silently).
-  if (!SANDBOX_WRITE_HOSTS.includes(url.hostname)) return 'host_not_allowed';
+  if (!hosts.includes(url.hostname)) return 'host_not_allowed';
   return null;
 }
 
@@ -43,5 +43,20 @@ export function assertSandboxHost(rawUrl: string): void {
   if (refusal === null) return;
   throw new GatewayConfigError([
     `Refusing an order write: the target is not an allowed Sandbox write host (${refusal}). Writes are limited to the Sankhya Sandbox hosts fixed in code (SNK-3, SNK-6, SNK-7).`,
+  ]);
+}
+
+/**
+ * PROD-GL-5 (owner decision 2026-12-02): the only Sankhya PRODUCTION hosts an order write may reach, and only from the production
+ * installation with the explicit authorization marker (see `order-write-config.ts`). Fixed in code, never configurable.
+ */
+export const PRODUCTION_WRITE_HOSTS: readonly string[] = Object.freeze(['api.sankhya.com.br', 'placfestas.sankhyacloud.com.br']);
+
+/** Throws a `GatewayConfigError` unless the URL is exactly one of the production write hosts (PROD-GL-5). */
+export function assertProductionWriteHost(rawUrl: string): void {
+  const refusal = writeHostRefusal(rawUrl, PRODUCTION_WRITE_HOSTS);
+  if (refusal === null) return;
+  throw new GatewayConfigError([
+    `Refusing an order write: the target is not an allowed production write host (${refusal}). Production writes are limited to the Sankhya production hosts fixed in code (PROD-GL-5).`,
   ]);
 }

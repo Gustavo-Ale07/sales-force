@@ -6,10 +6,10 @@ import { AppError } from '../http/app-error.js';
 import { isObjectStoreError, type ObjectStore } from '../media/object-store.js';
 import { flattenStoredRendition, isAccountPhotoError, renderAccountPhoto, toErpJpeg } from '../media/account-photo-renderer.js';
 import { errorLogFields, type Logger } from '../observability/logger.js';
-import { ACCOUNT_PHOTO_STORE, CLOCK, LOGGER, PROFILE_PHOTO_ERP_WRITE_ENABLED, type Clock } from '../platform/tokens.js';
+import { ACCOUNT_PHOTO_STORE, CLOCK, ERP_USER_PHOTO_STORE, LOGGER, PROFILE_PHOTO_ERP_WRITE_ENABLED, type Clock } from '../platform/tokens.js';
 import { uuidv7 } from '../platform/ids.js';
 import { rejectPendingPhotoErpWrites } from './photo-erp-invalidation.js';
-import { AccountPhotoRepository, type AccountPhotoRecord, type PhotoErpUser } from './account-photo.repository.js';
+import { AccountPhotoRepository, type AccountPhotoRecord, type ErpUserPhotoRecord, type PhotoErpUser } from './account-photo.repository.js';
 import { AUDIT_ACTIONS, AuditService } from './audit.service.js';
 import type { CurrentUser } from './current-user.js';
 
@@ -45,13 +45,32 @@ export class AccountPhotoService {
     @Inject(LOGGER) private readonly logger: Logger,
     // Spike S1.8: closed unless the owner opens ERP_PROFILE_PHOTO_ENQUEUE_ENABLED (staging only). Absent = closed.
     @Optional() @Inject(PROFILE_PHOTO_ERP_WRITE_ENABLED) private readonly erpWriteEnabled: boolean = false,
+    // Owner item 1b: read-only store of the ERP user photos the worker stored. Absent / null = the fallback is off.
+    @Optional() @Inject(ERP_USER_PHOTO_STORE) private readonly erpStore: ObjectStore | null = null,
   ) {}
 
-  /** The version to publish in the session, or null (no photo, or photo storage not configured). */
+  /**
+   * The version to publish in the session, or null (no photo, or photo storage not configured). The account's own upload
+   * always wins; without one, the stored photo of the ERP user linked to the account (owner item 1b) is the avatar.
+   */
   async versionOf(accountId: string): Promise<string | null> {
-    if (this.store === null) return null;
-    const record = await this.photos.find(accountId);
-    return record === null ? null : photoVersionOf(record);
+    if (this.store !== null) {
+      const record = await this.photos.find(accountId);
+      if (record !== null) return photoVersionOf(record);
+    }
+    const erp = await this.erpPhotoOf(accountId);
+    return erp === null ? null : photoVersionOf(erp);
+  }
+
+  /**
+   * The stored ERP photo of the account's OWN linked ERP user (never a parameter naming another user): the user code comes from
+   * the account's external user id, else from its single directory user (`resolveErpUser`). None / ambiguous = no photo.
+   */
+  private async erpPhotoOf(accountId: string): Promise<ErpUserPhotoRecord | null> {
+    if (this.erpStore === null) return null;
+    const erpUser = await this.photos.resolveErpUser(accountId);
+    if (erpUser.kind !== 'user') return null;
+    return this.photos.findErpPhoto(erpUser.code);
   }
 
   async put(user: CurrentUser, body: PutProfilePhotoRequest): Promise<ProfilePhoto> {
@@ -156,9 +175,22 @@ export class AccountPhotoService {
   }
 
   async serve(user: CurrentUser, ifNoneMatch: string | undefined): Promise<ServedAccountPhoto | null> {
-    const store = this.requireStore();
-    const record = await this.photos.find(user.accountId);
-    if (record === null) return null;
+    if (this.store === null && this.erpStore === null) throw new AppError('service_unavailable');
+    // The own upload wins; the ERP photo of the linked ERP user is only the fallback.
+    const own = this.store === null ? null : await this.photos.find(user.accountId);
+    if (own !== null) return this.deliver(user.accountId, own, this.requireStore(), ifNoneMatch, 'account photo');
+    const erp = await this.erpPhotoOf(user.accountId);
+    if (erp === null || this.erpStore === null) return null;
+    return this.deliver(user.accountId, erp, this.erpStore, ifNoneMatch, 'erp user photo');
+  }
+
+  private async deliver(
+    accountId: string,
+    record: { readonly storageKey: string; readonly byteLength: number; readonly contentHash: string },
+    store: ObjectStore,
+    ifNoneMatch: string | undefined,
+    what: string,
+  ): Promise<ServedAccountPhoto> {
     const etag = `"${photoVersionOf(record)}"`;
     if (matchesIfNoneMatch(ifNoneMatch, etag)) return { kind: 'not_modified', etag };
     let bytes: Uint8Array | null;
@@ -169,7 +201,7 @@ export class AccountPhotoService {
     }
     if (bytes === null) {
       // The record exists but the object is gone: a storage defect, not "no photo".
-      this.logger.error({ accountId: user.accountId }, 'account photo object is missing');
+      this.logger.error({ accountId }, `${what} object is missing`);
       throw new AppError('service_unavailable');
     }
     try {

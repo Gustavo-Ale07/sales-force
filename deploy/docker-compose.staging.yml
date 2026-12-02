@@ -221,6 +221,11 @@ services:
       PRODUCT_MEDIA_VERIFY_OBJECTS: ${PRODUCT_MEDIA_VERIFY_OBJECTS:-true}
       PRODUCT_MEDIA_ALLOW_FAKE_GATEWAY: ${PRODUCT_MEDIA_ALLOW_FAKE_GATEWAY:-false}
       PRODUCT_MEDIA_SOURCE_FAILURE_LIMIT: ${PRODUCT_MEDIA_SOURCE_FAILURE_LIMIT:-3}
+      # ERP user photos (TSIUSU.FOTO, read-only) as the avatar fallback; same volume. OFF by default.
+      USER_PHOTO_SYNC_ENABLED: ${USER_PHOTO_SYNC_ENABLED:-false}
+      USER_PHOTO_SYNC_CRON: ${USER_PHOTO_SYNC_CRON:-10 4 * * *}
+      USER_PHOTO_MAX_BYTES: ${USER_PHOTO_MAX_BYTES:-2097152}
+      USER_PHOTO_SYNC_CONCURRENCY: ${USER_PHOTO_SYNC_CONCURRENCY:-2}
     volumes:
       - product_media:/var/lib/sales-force/product-media
     command: ["node", "dist/main-worker.js"]

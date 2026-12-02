@@ -79,10 +79,21 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
               value={`${positivationText(query.data.total.positivation)} (${percentText(query.data.total.positivation?.percent ?? null)})`}
             />
           </StatGrid>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Metas atualizadas em <DateText value={query.data.goalsSyncedAt} withTime fallback="nunca" /> · Vendas em{" "}
-            <DateText value={query.data.salesSyncedAt} withTime fallback="nunca" />
-          </p>
+          {query.data.goalsSyncedAt !== null || query.data.salesSyncedAt !== null ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {query.data.goalsSyncedAt !== null ? (
+                <>
+                  Metas atualizadas em <DateText value={query.data.goalsSyncedAt} withTime />
+                </>
+              ) : null}
+              {query.data.goalsSyncedAt !== null && query.data.salesSyncedAt !== null ? " · " : null}
+              {query.data.salesSyncedAt !== null ? (
+                <>
+                  Vendas em <DateText value={query.data.salesSyncedAt} withTime />
+                </>
+              ) : null}
+            </p>
+          ) : null}
           {query.data.bySeller.length === 0 ? (
             query.data.total.revenue.target === null ? (
               <Card className="mt-4">

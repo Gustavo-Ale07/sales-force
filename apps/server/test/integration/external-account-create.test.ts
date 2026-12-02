@@ -269,10 +269,12 @@ describe('pending external account (no password asked)', () => {
     expect((await accountRows(ctx)).find((r) => r.email === 'admin.force')?.externalUserId ?? null).toBeNull();
     // an identity already bound to another account is not re-bound to a pending one
     ctx.verifier.users.set('first', { password: SANKHYA_PASSWORD, identity: { externalUserId: EXTERNAL_ID, displayName: '', sellerCode: null, active: true } });
-    await create(ctx, { username: 'first', role: 'admin', sellerCode: undefined });
+    const firstId = await create(ctx, { username: 'first', role: 'admin', sellerCode: undefined });
     const second = await pending(ctx, { username: 'second' });
     ctx.verifier.users.set('second', { password: SANKHYA_PASSWORD, identity: { externalUserId: EXTERNAL_ID, displayName: '', sellerCode: null, active: true } });
-    await expect(auth.loginExternal({ login: 'second', password: SANKHYA_PASSWORD }, META)).rejects.toBeDefined();
+    // the directory identity belongs to the account already bound to it: the session is that account's, never the pending one's
+    const viaBound = await auth.loginExternal({ login: 'second', password: SANKHYA_PASSWORD }, META);
+    expect(viaBound.user.accountId).toBe(firstId);
     expect((await ctx.db.select().from(account).where(eq(account.id, second)))[0]?.externalUserId).toBeNull();
   });
 
@@ -288,8 +290,9 @@ describe('pending external account (no password asked)', () => {
     const ctx = await setup();
     expect(await refusal(pending(ctx, { username: 'adm', role: 'admin' }))).toBe('invalid_role');
     expect(await refusal(pending(ctx, { username: 'tec', role: 'technical' }))).toBe('invalid_role');
-    // a pending seller whose seller is not in the mirror is refused by the access checks: the identity must stay unbound
+    // a pending seller whose ERP seller is inactive is refused by the access checks: the identity must stay unbound
     const id = await pending(ctx, { username: 'vend', role: 'seller', sellerCode: 103 });
+    await ctx.db.update(erpSeller).set({ active: false }).where(eq(erpSeller.code, 103));
     ctx.verifier.users.set('vend', { password: SANKHYA_PASSWORD, identity: { externalUserId: '77', displayName: '', sellerCode: null, active: true } });
     await expect(authOf(ctx).loginExternal({ login: 'vend', password: SANKHYA_PASSWORD }, META)).rejects.toBeDefined();
     expect((await ctx.db.select().from(account).where(eq(account.id, id)))[0]?.externalUserId).toBeNull();

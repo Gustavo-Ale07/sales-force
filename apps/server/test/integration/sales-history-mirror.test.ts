@@ -150,6 +150,15 @@ describe('sales-history mirror (stage D block 1, atomic snapshot replacement)', 
     expect((await stateOf(database, 'salesHistoryMonthly'))?.status).toBe('succeeded');
   });
 
+  it('seller goals and billed orders do not depend on the sales-history TOPs (production had them skipped, 2026-12-02)', async () => {
+    const database = await migrated();
+    const gateway = new FakeGateway({ dataset, salesNotes: notes });
+    const goals = await service(database, gateway, null).run('sellerGoals');
+    const orders = await service(database, gateway, null).run('positivationOrders');
+    expect(goals.outcome).toBe('completed');
+    expect(orders.outcome).toBe('completed');
+  });
+
   it('without a TOP configuration nothing is read and nothing is recorded', async () => {
     const database = await migrated();
     const result = await service(database, new FakeGateway({ dataset, salesNotes: notes }), null).run('salesHistoryMonthly');

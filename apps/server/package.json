@@ -24,6 +24,8 @@
     "start:server-code": "node dist/server-code-cli.js",
     "product-media:bootstrap": "tsx --env-file-if-exists=../../.env src/product-media-bootstrap.ts",
     "start:product-media-bootstrap": "node dist/product-media-bootstrap.js",
+    "user-photo:bootstrap": "tsx --env-file-if-exists=../../.env src/user-photo-bootstrap.ts",
+    "start:user-photo-bootstrap": "node dist/user-photo-bootstrap.js",
     "seed": "tsx --env-file-if-exists=../../.env src/seed.ts",
     "config:bootstrap": "tsx --env-file-if-exists=../../.env src/config-bootstrap.ts",
     "account": "tsx --env-file-if-exists=../../.env src/account-cli.ts",

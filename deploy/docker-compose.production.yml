@@ -143,6 +143,9 @@ services:
       SF_DATASET_ID: ${SF_DATASET_ID:?SF_DATASET_ID is required in production mode}
       # No SF_ALLOW_DEMO_ACCOUNTS and no ALLOW_DEV_AUTH: staging has no demo data and no dev authentication.
       # No SANKHYA_*: the API never reads Sankhya settings (STACK-2/3).
+      # PROD-GL-5: queue submitted orders for the ERP. Off unless compose.env turns both on (the marker must be PROD-GL-5; api-env.ts refuses anything else).
+      ERP_ORDER_ENQUEUE_ENABLED: ${ERP_ORDER_ENQUEUE_ENABLED:-false}
+      ERP_ORDER_PRODUCTION_AUTHORIZED: ${ERP_ORDER_PRODUCTION_AUTHORIZED:-}
       # Directory (Sankhya user) login through the internal verifier (AUTH-5). OFF unless compose.env sets it to 1;
       # when on, the shared secret comes from api.env (same value as in verifier.env) and the API refuses to boot without it.
       EXTERNAL_LOGIN_ENABLED: ${EXTERNAL_LOGIN_ENABLED:-0}
@@ -198,9 +201,13 @@ services:
       # Both come from compose.env (fake + ALLOW_FAKE_GATEWAY=1 in the example): no implicit fake gateway.
       SANKHYA_MODE: ${SANKHYA_MODE:?SANKHYA_MODE must be set explicitly (fake or live)}
       ALLOW_FAKE_GATEWAY: ${ALLOW_FAKE_GATEWAY:-}
-      # SNK-7 D-1: ERP order submission is hard-coded OFF in shipped config (and the order switches are refused unless
-      # SF_DEPLOY_ENVIRONMENT=staging, I1). Turning it on is an owner decision, never a variable default.
-      SANKHYA_ORDER_WRITE_ENABLED: "false"
+      # PROD-GL-5 (owner decision 2026-12-02): order submission to the production Sankhya is OFF unless compose.env sets the switches below
+      # (turn it off in one command: deploy/scripts/production-order-write.sh off). Customer and photo writes stay hard-coded off.
+      SANKHYA_ORDER_WRITE_ENABLED: ${SANKHYA_ORDER_WRITE_ENABLED:-false}
+      SANKHYA_ORDER_WRITE_MODE: ${SANKHYA_ORDER_WRITE_MODE:-off}
+      SANKHYA_ORDER_WRITE_GATES_CLOSED: ${SANKHYA_ORDER_WRITE_GATES_CLOSED:-}
+      SANKHYA_ORDER_ORIGIN_FIELD: ${SANKHYA_ORDER_ORIGIN_FIELD:-}
+      SANKHYA_ORDER_WRITE_PROD_AUTH: ${SANKHYA_ORDER_WRITE_PROD_AUTH:-}
       # Spike S1.8: the profile photo write to Sankhya (TSIUSU.FOTO) is hard-coded OFF in shipped config; opening it is an owner decision.
       SANKHYA_PROFILE_PHOTO_WRITE_ENABLED: "false"
       # PRODUCTION: this installation never writes to Sankhya in the pilot (every write switch hard-coded off; the gateway also refuses
@@ -227,6 +234,11 @@ services:
       PRODUCT_MEDIA_VERIFY_OBJECTS: ${PRODUCT_MEDIA_VERIFY_OBJECTS:-true}
       PRODUCT_MEDIA_ALLOW_FAKE_GATEWAY: ${PRODUCT_MEDIA_ALLOW_FAKE_GATEWAY:-false}
       PRODUCT_MEDIA_SOURCE_FAILURE_LIMIT: ${PRODUCT_MEDIA_SOURCE_FAILURE_LIMIT:-3}
+      # ERP user photos (TSIUSU.FOTO, read-only) as the avatar fallback; same volume. OFF by default.
+      USER_PHOTO_SYNC_ENABLED: ${USER_PHOTO_SYNC_ENABLED:-false}
+      USER_PHOTO_SYNC_CRON: ${USER_PHOTO_SYNC_CRON:-10 4 * * *}
+      USER_PHOTO_MAX_BYTES: ${USER_PHOTO_MAX_BYTES:-2097152}
+      USER_PHOTO_SYNC_CONCURRENCY: ${USER_PHOTO_SYNC_CONCURRENCY:-2}
     volumes:
       - product_media:/var/lib/sales-force/product-media
     command: ["node", "dist/main-worker.js"]

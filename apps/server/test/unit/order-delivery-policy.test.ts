@@ -61,8 +61,18 @@ describe('decideFailure', () => {
     expect(decideFailure(err('unavailable'), facts({ phase: 'confirm', mayExist: true, hasErpNumber: true, attemptCount: MAX_DELIVERY_ATTEMPTS })).kind).toBe('park');
   });
 
+  it('PROD-GL-5: a repeated auth failure at include (nothing created) is rejected with a clear permission error', () => {
+    expect(decideFailure(err('auth'), facts({ phase: 'include', attemptCount: 2, mayExist: false, hasErpNumber: false }))).toEqual({
+      kind: 'reject',
+      errorClass: 'auth',
+      errorCode: 'erp_permission_denied',
+    });
+    expect(decideFailure(err('auth'), facts({ phase: 'include', attemptCount: 1 }))).toMatchObject({ kind: 'retry' });
+    expect(decideFailure(err('auth'), facts({ phase: 'include', attemptCount: 5, hasErpNumber: true }))).toMatchObject({ kind: 'retry' });
+  });
+
   it('auth retries slowly without consuming an attempt', () => {
-    expect(decideFailure(err('auth'), facts({ attemptCount: 3 }))).toEqual({
+    expect(decideFailure(err('auth'), facts({ attemptCount: 1 }))).toEqual({
       kind: 'retry',
       status: 'pending',
       delayMs: AUTH_RETRY_DELAY_MS,

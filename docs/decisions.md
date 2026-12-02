@@ -1073,3 +1073,17 @@ O dono pediu o verificador de identidade na producao (AUTH-5, STACK-2a). **Relax
 **(b) Aplicacao.** nginx do host: force-teste serve o staging (13000/18080), force serve a producao (23000/28080). `STAGING_DOMAIN`/`PRODUCTION_DOMAIN` e `SF_PUBLIC_API_URL` de cada ambiente passam a ter o novo host (CORS, cookies, links publicos `/p/<token>` e pagina `/downloads` derivam deles). Codigo de servidor rotacionado nos dois ambientes (o endereco vai dentro do codigo; os codigos antigos deixam de valer). O app de producao nao traz endereco fixo (origem vem do codigo de servidor); o fallback `EXPO_PUBLIC_API_URL` do perfil staging e o guard dos scripts OTA passam para force-teste.
 
 **(c) Login de conta pendente (causa).** Em `AUTH_MODE=external`, uma conta pendente (sem identidade, hash inutilizavel) era julgada localmente como `bad_password` e nunca chegava ao verificador; so nomes sem conta ou ligados chegavam. Corrigido: a conta pendente tambem e encaminhada ao diretorio (a conta so e ligada depois de todas as verificacoes de acesso). Teste de regressao em `external-account-create.test.ts`.
+
+### 3.30 PROD-GL-5: envio de pedidos do Force para o Sankhya de PRODUCAO (owner decision 2026-12-02; APPROVED)
+
+**(a) Decisao.** Liga o envio de orcamento e pedido, a edicao e a conversao de orcamento em pedido do Force para o Sankhya de producao (mesmo conjunto que funciona no staging). Passa a valer junto: orcamento de escrita de 300 requisicoes/min (`SANKHYA_ORDER_WRITE_REQUEST_BUDGET=300`), varredura de pedido parado, idempotencia por origem em `TGFCAB.AD_FORCEORIGEM` (SNK-4/5) e expedicao "N".
+
+**(b) Continua DESLIGADO em producao.** `confirmAfterInclude` (confirmar a nota apos incluir), cadastro e edicao de cliente, escrita de foto. O staging continua somente no Sandbox.
+
+**(c) Como o codigo permite.** Antes o codigo recusava o envio fora do staging. Agora so aceita em producao com a autorizacao explicita `SANKHYA_ORDER_WRITE_PROD_AUTH=PROD-GL-5` (worker) e `ERP_ORDER_PRODUCTION_AUTHORIZED=PROD-GL-5` com `SF_ERP_ENVIRONMENT=production` (API), `SANKHYA_ENVIRONMENT=production`, host fixo em codigo (`PRODUCTION_WRITE_HOSTS`: api.sankhya.com.br, placfestas.sankhyacloud.com.br), `GATES_CLOSED=1` e campo de origem `AD_FORCEORIGEM`. Testes: `packages/sankhya/test/order-write-production.test.ts`, `apps/server/test/unit/env.test.ts`, `order-write-config.test.ts`.
+
+**(d) Primeiro pedido.** Nenhum pedido e criado em producao pelo desenvolvimento: o primeiro e do dono, pelo Force, e prova a permissao de escrita do usuario de integracao. Sem permissao, a entrega e rejeitada de forma visivel apos a segunda tentativa (`erp_permission_denied`, texto ao vendedor e log), nunca fica parada em silencio.
+
+**(e) Vendedor do pedido.** O vendedor do pedido e sempre o do cliente (`customer.sellerCode`); o SUP, sem vendedor no Sankhya, nao entra no pedido.
+
+**(f) Desligar com um comando.** `ssh plac-vps 'sudo -n -u force-deploy bash -s -- off' < deploy/scripts/production-order-write.sh` (e `on` para religar).

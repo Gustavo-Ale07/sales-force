@@ -133,6 +133,8 @@ Legenda: **Sandbox** = já existe/validado no Sandbox; **Produção** = estado c
 - `AD_FORCECFG` e `AD_FORCELIMDESC`: existem vazias no Sandbox e **sem uso** (CFG-9). Não criar em produção.
 - Qualquer outro `AD_FORCE*`: nenhum é exigido pelo código além de `AD_FORCEORIGEM`.
 
+> **PROD-GL-5 (2026-12-02):** o dono decidiu ligar o envio (`decisions.md` §3.30). As validações abaixo seguem **não cumpridas antes do primeiro pedido**: 1, 3 e 4 só podem ser provadas pelo primeiro pedido do dono, pelo Force (nenhum pedido é criado em produção pelo desenvolvimento); a 2 (DESCMAX nulo) também só aparece com um pedido real. Falha de permissão aparece ao vendedor como "usuário de integração sem permissão" e no log. Desligar: `deploy/scripts/production-order-write.sh off`.
+
 ### 5.10 Antes de ligar o envio (validações que dependem de produção, NEEDS VALIDATION)
 1. O gatilho `INX_TRG_TGFCAB_QTDVOL_ZERO` existe só em produção e **nunca foi exercitado** com pedido do Force (§9.56). Validar no primeiro pedido controlado.
 2. `DESCMAX` nulo em 2.108 produtos ativos: comportamento do evento de desconto (evento 2) com nulo não foi validado.

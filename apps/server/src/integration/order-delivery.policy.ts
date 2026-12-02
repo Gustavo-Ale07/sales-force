@@ -12,6 +12,8 @@ const BASE_DELAY_MS = 30_000;
 const MAX_DELAY_MS = 15 * 60_000;
 /** An authentication failure is retried slowly and does not consume an attempt (repeating it can lock the integration user). */
 export const AUTH_RETRY_DELAY_MS = 15 * 60_000;
+/** PROD-GL-5: attempts (including the current one) after which a repeated auth failure at include becomes a visible rejection. */
+export const AUTH_REJECT_AFTER_ATTEMPTS = 2;
 /** A row left `processing` longer than this lost its worker; it becomes `unknown` and is re-verified by origin. */
 export const STALE_PROCESSING_MS = 10 * 60_000;
 
@@ -92,6 +94,12 @@ export function decideFailure(error: unknown, facts: FailureFacts): DeliveryOutc
       return facts.mayExist || facts.hasErpNumber ? park(failure) : reject(failure);
     }
     case 'auth':
+      // PROD-GL-5 item 3: the token is already renewed once inside the gateway, so an auth failure that repeats while
+      // nothing was included is a missing write permission of the integration user (or wrong credentials). It must not
+      // sit silent: after the second attempt the delivery is rejected with a clear, resendable error ("Falha no envio").
+      if (facts.attemptCount >= AUTH_REJECT_AFTER_ATTEMPTS && !facts.hasErpNumber && facts.phase === 'include') {
+        return { kind: 'reject', errorClass: 'auth', errorCode: 'erp_permission_denied' };
+      }
       return {
         kind: 'retry',
         status: meanwhile,

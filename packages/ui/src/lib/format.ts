@@ -154,10 +154,12 @@ export function formatDocument(value: string | null | undefined, fallback = "—
 
 export function initials(name: string | null | undefined): string {
   if (!name) return "?";
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const first = words[0]?.[0] ?? "";
-  const last = words.length > 1 ? (words[words.length - 1]?.[0] ?? "") : "";
-  return (first + last).toUpperCase() || "?";
+  // Letters only: "Suporte (gerente)" is "SG", never "S(".
+  const words = name.split(/\s+/).map((w) => w.replace(/[^\p{L}]/gu, "")).filter(Boolean);
+  const first = words[0] === undefined ? "" : (Array.from(words[0])[0] ?? "");
+  const lastWord = words.length > 1 ? words[words.length - 1] : undefined;
+  const last = lastWord === undefined ? "" : (Array.from(lastWord)[0] ?? "");
+  return (first + last).toLocaleUpperCase("pt-BR") || "?";
 }
 
 export { NBSP };

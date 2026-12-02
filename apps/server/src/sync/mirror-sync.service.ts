@@ -71,6 +71,10 @@ function isReplaceSpec(spec: MirrorEntitySpec | SnapshotReplaceSpec): spec is Sn
   return isSnapshotReplaceEntity(spec.entity);
 }
 
+function needsSalesHistoryConfig(entity: MirrorEntity): boolean {
+  return entity === 'salesHistoryMonthly' || entity === 'salesHistoryCustomerProduct';
+}
+
 /** Serializes async work inside one process. */
 class ProcessMutex {
   #tail: Promise<unknown> = Promise.resolve();
@@ -188,7 +192,9 @@ export class MirrorSyncService {
     const description = gateway.describe();
 
     // Not configured is a normal state of an installation that does not use sales history: no read, no sync_state row.
-    if (isSnapshotReplaceEntity(entity) && (this.deps.salesHistory ?? null) === null) {
+    // Only the two sales-history tables need the TOP configuration; the seller goals (TGFMET) and the billed mobility orders read
+    // nothing of it (they were wrongly skipped with it, so goals and "realizado" stayed empty in production, 2026-12-02).
+    if (needsSalesHistoryConfig(entity) && (this.deps.salesHistory ?? null) === null) {
       logger.info({ entity }, 'mirror sync skipped: the sales-history TOPs are not configured');
       return { entity, outcome: 'not_configured', stats: null };
     }

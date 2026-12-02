@@ -50,6 +50,8 @@ runMain('api', async () => {
     trustProxy: env.TRUST_PROXY,
     // Profile photos: the API writes its own store (never the ERP). Unset = the photo routes answer 503.
     ...(env.ACCOUNT_PHOTO_DIR === undefined ? {} : { accountPhotoStore: new FilesystemObjectStore(env.ACCOUNT_PHOTO_DIR) }),
+    // ERP user photos (owner item 1b): read-only view of what the worker stored next to the product photos. Unset = none served.
+    ...(env.PRODUCT_MEDIA_DIR === undefined ? {} : { erpUserPhotoStore: new FilesystemObjectStore(env.PRODUCT_MEDIA_DIR) }),
     // Product photos: read-only view of what the worker stored (never the ERP). Unset = no product has an image.
     ...(env.PRODUCT_MEDIA_DIR === undefined
       ? {}

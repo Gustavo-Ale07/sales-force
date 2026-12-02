@@ -67,6 +67,9 @@ describe("documents", () => {
     expect(initials("Ana Maria Ribeiro")).toBe("AR");
     expect(initials("Ana")).toBe("A");
     expect(initials(null)).toBe("?");
+    expect(initials("Suporte (gerente)")).toBe("SG");
+    expect(initials("(gerente)")).toBe("G");
+    expect(initials("() -")).toBe("?");
   });
 });
 

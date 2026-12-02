@@ -8,8 +8,10 @@ export function roleLabel(account: Account): string {
 
 /** Up to two initials for the avatar fallback. */
 export function initialsOf(displayName: string): string {
-  const parts = displayName.trim().split(/\s+/).filter((part) => part.length > 0);
-  const first = parts[0]?.[0] ?? "";
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
-  return (first + last).toUpperCase() || "?";
+  // Letters only: "Suporte (gerente)" is "SG", never "S(".
+  const parts = displayName.split(/\s+/).map((part) => part.replace(/[^\p{L}]/gu, "")).filter((part) => part.length > 0);
+  const first = parts[0] === undefined ? "" : (Array.from(parts[0])[0] ?? "");
+  const lastWord = parts.length > 1 ? parts[parts.length - 1] : undefined;
+  const last = lastWord === undefined ? "" : (Array.from(lastWord)[0] ?? "");
+  return (first + last).toLocaleUpperCase("pt-BR") || "?";
 }

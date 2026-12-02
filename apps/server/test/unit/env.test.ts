@@ -458,6 +458,16 @@ describe('API order enqueue switch (SNK-6, SNK-7)', () => {
       );
     });
 
+    it('PROD-GL-5: production accepts it only with the marker and a production dataset identity', () => {
+      const prod = { ...STAGING_RUN, SF_DEPLOY_ENVIRONMENT: 'production', SF_ERP_ENVIRONMENT: 'production', SF_DATASET_ID: 'plac-production-1', ERP_ORDER_ENQUEUE_ENABLED: 'true' };
+      expect(parseApiEnv({ ...prod, ERP_ORDER_PRODUCTION_AUTHORIZED: 'PROD-GL-5' }).ERP_ORDER_ENQUEUE_ENABLED).toBe(true);
+      expect(problemsOf(() => parseApiEnv(prod)).join('\n')).toContain('PROD-GL-5');
+      expect(problemsOf(() => parseApiEnv({ ...prod, ERP_ORDER_PRODUCTION_AUTHORIZED: 'true' })).join('\n')).toContain('PROD-GL-5');
+      expect(problemsOf(() => parseApiEnv({ ...prod, ERP_ORDER_PRODUCTION_AUTHORIZED: 'PROD-GL-5', SF_ERP_ENVIRONMENT: 'sandbox', SF_DATASET_ID: 'acme-sandbox-1' })).join('\n')).toContain('PROD-GL-5');
+      // the marker never opens customer or photo enqueue in production
+      expect(problemsOf(() => parseApiEnv({ ...prod, ERP_ORDER_PRODUCTION_AUTHORIZED: 'PROD-GL-5', ERP_CUSTOMER_ENQUEUE_ENABLED: 'true' })).join('\n')).toContain('ERP_CUSTOMER_ENQUEUE_ENABLED');
+    });
+
     it('refuses to boot with NODE_ENV=production and the variable empty or missing', () => {
       for (const patch of [{}, { SF_DEPLOY_ENVIRONMENT: '' }, { SF_DEPLOY_ENVIRONMENT: 'prod-eu' }]) {
         expect(problemsOf(() => parseApiEnv({ ...STAGING_RUN, ...patch })).join('\n')).toContain('SF_DEPLOY_ENVIRONMENT');

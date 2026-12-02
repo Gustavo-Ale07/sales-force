@@ -34,3 +34,13 @@ Flow: `PUT /me/photo` -> JPEG derived from the stored WebP (flattened on white, 
 How the owner opens and tests it (only the owner, only the Sandbox, only with the account "sup", which needs `external_user_id` or a seller link to exactly one ERP user): set both flags to `true` on staging (the worker also needs the Sandbox settings), upload a photo, wait one sweep, check the outbox row (`status = 'confirmed'`) and verify `TSIUSU.FOTO` of that user by SELECT. Close both flags afterwards.
 
 NEEDS VALIDATION (S1.8): the write wire (`CRUDServiceProvider.saveRecord` on entity `Usuario`, base64 BLOB encoding) is not confirmed against the Sandbox; permission of the API user to write `TSIUSU`; size limit and refusal text; `ACCOUNTNOMEFOTO` (could not be read, never filled).
+
+## Foto do usuario ERP como avatar (leitura, item 1b)
+
+A foto `TSIUSU.FOTO` do usuario Sankhya vinculado aparece como avatar da conta (site e app) quando a conta nao tem foto propria. Somente leitura; nao usa a flag de escrita.
+
+- Worker: `UserPhotoSyncService` le assinaturas (tamanho + impressao) via `DbExplorerSP`, baixa so o que mudou, normaliza (WebP quadrado, ate 256 px) e grava em `PRODUCT_MEDIA_DIR` (`user-photos/<codusu>/<hash>`) + tabela `erp_user_photo` (migracao 0070). Inclui o usuario 0 (a lista parte de -1); o diretorio de usuarios nao muda.
+- API: `AccountPhotoService.serve()/versionOf()`: foto propria sempre vence; senao a foto do usuario ERP da PROPRIA conta (`externalUserId`, ou o unico usuario do vinculo de vendedor). Sem vinculo ou ambiguo, sem foto. Nunca a foto de outro usuario.
+- Flags (worker): `USER_PHOTO_SYNC_ENABLED` (padrao false; exige `PRODUCT_MEDIA_DIR`), `USER_PHOTO_SYNC_CRON` (`10 4 * * *`), `USER_PHOTO_MAX_BYTES` (2 MiB), `USER_PHOTO_SYNC_CONCURRENCY` (2).
+- Ativar: definir `USER_PHOTO_SYNC_ENABLED=true` no compose.env, rodar `queue:install` (fila nova `media.user-photos`), recriar worker, e carga inicial com `pnpm user-photo:bootstrap` (`node dist/user-photo-bootstrap.js`; `--dry-run`, `--limit`, `--prune`).
+- A poda recusa lista vazia e remocao de mais de 50% sem `--allow-large-prune`.

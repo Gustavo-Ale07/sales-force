@@ -44,6 +44,7 @@ export const ApiEnvSchema = z.object({
    * SNK-7: queue a submitted order for the ERP (the worker delivers it). `false` by default and refused in
    * production (SNK-6): ERP order submission stays disabled until its write-safety gates close.
    */
+  ERP_ORDER_PRODUCTION_AUTHORIZED: z.string().optional(),
   ERP_ORDER_ENQUEUE_ENABLED: z
     .enum(['true', 'false'], { error: "must be 'true' or 'false'." })
     .default('false')
@@ -219,8 +220,18 @@ export function parseApiEnv(source: EnvSource): ParsedApiEnv {
     if (parsed.NODE_ENV === 'production' && parsed.SF_DEPLOY_ENVIRONMENT === undefined) {
       problems.push("SF_DEPLOY_ENVIRONMENT: is required when NODE_ENV=production ('staging' or 'production'); empty means refused.");
     }
-    if (parsed.ERP_ORDER_ENQUEUE_ENABLED && parsed.SF_DEPLOY_ENVIRONMENT !== 'staging' && !(parsed.SF_DEPLOY_ENVIRONMENT === undefined && parsed.NODE_ENV !== 'production')) {
-      problems.push('ERP_ORDER_ENQUEUE_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging (ERP order submission stays disabled elsewhere, SNK-6).');
+    // PROD-GL-5 (owner decision 2026-12-02): production may queue orders only with the explicit marker and a production dataset identity.
+    const productionOrdersAuthorized =
+      parsed.SF_DEPLOY_ENVIRONMENT === 'production' && parsed.ERP_ORDER_PRODUCTION_AUTHORIZED === 'PROD-GL-5' && parsed.SF_ERP_ENVIRONMENT === 'production';
+    if (
+      parsed.ERP_ORDER_ENQUEUE_ENABLED &&
+      parsed.SF_DEPLOY_ENVIRONMENT !== 'staging' &&
+      !productionOrdersAuthorized &&
+      !(parsed.SF_DEPLOY_ENVIRONMENT === undefined && parsed.NODE_ENV !== 'production')
+    ) {
+      problems.push(
+        'ERP_ORDER_ENQUEUE_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging, or production with ERP_ORDER_PRODUCTION_AUTHORIZED=PROD-GL-5 and SF_ERP_ENVIRONMENT=production (otherwise ERP order submission stays disabled, SNK-6).',
+      );
     }
     if (parsed.ERP_CUSTOMER_ENQUEUE_ENABLED && parsed.SF_DEPLOY_ENVIRONMENT !== 'staging' && !(parsed.SF_DEPLOY_ENVIRONMENT === undefined && parsed.NODE_ENV !== 'production')) {
       problems.push('ERP_CUSTOMER_ENQUEUE_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging (customer creation stays disabled elsewhere).');

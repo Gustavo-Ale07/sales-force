@@ -179,6 +179,9 @@ export function runGatewayContract(label: string, subject: ContractSubject): voi
         'ensureStreet',
         // Spike S1.8: the profile photo write (TSIUSU.FOTO), guarded by SANKHYA_PROFILE_PHOTO_WRITE_ENABLED in the worker.
         'writeUserPhoto',
+        // Item 1b: read-only ERP user photos (signature + bytes) for the mirror; reads only.
+        'readUserPhotoSignatures',
+        'readUserPhotoBytes',
       ]);
       const names = new Set<string>();
       for (let proto: object | null = Object.getPrototypeOf(gateway); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {

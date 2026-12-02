@@ -342,7 +342,11 @@ const MEDIA_SIGNATURES_RE =
   /^SELECT CODPROD, DBMS_LOB\.GETLENGTH\(IMAGEM\) AS LEN, .+ FROM TGFPRO WHERE (.+) AND CODPROD > (\d+) AND IMAGEM IS NOT NULL AND DBMS_LOB\.GETLENGTH\(IMAGEM\) > 0 ORDER BY CODPROD FETCH FIRST (\d+) ROWS ONLY$/;
 const MEDIA_CHUNK_RE = /^SELECT RAWTOHEX\(DBMS_LOB\.SUBSTR\(IMAGEM, (\d+), (\d+)\)\) AS H FROM TGFPRO WHERE CODPROD = (\d+)$/;
 const MEDIA_LENGTH_RE = /^SELECT DBMS_LOB\.GETLENGTH\(IMAGEM\) AS LEN FROM TGFPRO WHERE CODPROD = (\d+)$/;
-const COUNT_RE = /^SELECT COUNT\(\*\) AS TOTAL FROM (\w+)(?: WHERE (.+))?$/;
+const USER_PHOTO_SIGNATURES_RE =
+  /^SELECT CODUSU, DBMS_LOB\.GETLENGTH\(FOTO\) AS LEN, .+ FROM TSIUSU WHERE CODUSU >= 0 AND CODUSU > (-?\d+) AND FOTO IS NOT NULL AND DBMS_LOB\.GETLENGTH\(FOTO\) > 0 ORDER BY CODUSU FETCH FIRST (\d+) ROWS ONLY$/;
+const USER_PHOTO_CHUNK_RE = /^SELECT RAWTOHEX\(DBMS_LOB\.SUBSTR\(FOTO, (\d+), (\d+)\)\) AS H FROM TSIUSU WHERE CODUSU = (\d+)$/;
+const USER_PHOTO_LENGTH_RE = /^SELECT DBMS_LOB\.GETLENGTH\(FOTO\) AS LEN FROM TSIUSU WHERE CODUSU = (\d+)$/;
+const COUNT_RE =/^SELECT COUNT\(\*\) AS TOTAL FROM (\w+)(?: WHERE (.+))?$/;
 
 function keyColumns(orderBy: string): string[] {
   return orderBy.split(',').map((c) => c.trim());
@@ -410,6 +414,8 @@ export class MockSankhya {
   beforeQuery: ((sql: string) => void | Promise<void>) | undefined;
   /** Synthetic image bytes per CODPROD (the TGFPRO.IMAGEM BLOB stand-in). Mutable by tests. */
   blobs = new Map<number, Uint8Array>();
+  /** Synthetic photo bytes per CODUSU (the TSIUSU.FOTO BLOB stand-in). Mutable by tests. */
+  userBlobs = new Map<number, Uint8Array>();
   authCount = 0;
   maxInFlight = 0;
   #inFlight = 0;
@@ -536,6 +542,34 @@ export class MockSankhya {
           return [row['CODPROD'], bytes.length, ...windows];
         });
       return ok(['CODPROD', 'LEN', 'W0', 'W1', 'W2', 'W3', 'W4'], rows);
+    }
+    const userSignatures = USER_PHOTO_SIGNATURES_RE.exec(sql);
+    if (userSignatures) {
+      const [, after, limit] = userSignatures as unknown as [string, string, string];
+      const rows = [...this.userBlobs.entries()]
+        .filter(([code, bytes]) => code >= 0 && code > Number(after) && bytes.length > 0)
+        .sort((a, b) => a[0] - b[0])
+        .slice(0, Number(limit))
+        .map(([code, bytes]) => {
+          const windows = mediaSampleOffsets(bytes.length).map((o) =>
+            toHex(bytes.subarray(o - 1, o - 1 + mediaSampleWidth(bytes.length, o))).toUpperCase(),
+          );
+          return [code, bytes.length, ...windows];
+        });
+      return ok(['CODUSU', 'LEN', 'W0', 'W1', 'W2', 'W3', 'W4'], rows);
+    }
+    const userChunk = USER_PHOTO_CHUNK_RE.exec(sql);
+    if (userChunk) {
+      const [, n, offset, code] = userChunk as unknown as [string, string, string, string];
+      const bytes = this.userBlobs.get(Number(code));
+      if (bytes === undefined) return ok(['H'], []);
+      const start = Number(offset) - 1;
+      return ok(['H'], [[toHex(bytes.subarray(start, start + Number(n))).toUpperCase()]]);
+    }
+    const userLength = USER_PHOTO_LENGTH_RE.exec(sql);
+    if (userLength) {
+      const bytes = this.userBlobs.get(Number(userLength[1]));
+      return ok(['LEN'], bytes === undefined ? [] : [[bytes.length]]);
     }
     const chunk = MEDIA_CHUNK_RE.exec(sql);
     if (chunk) {

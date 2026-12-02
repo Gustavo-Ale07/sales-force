@@ -68,7 +68,7 @@ runMain('worker', async () => {
               // dry_run needs no origin field (D-1): a marked placeholder keeps the stored payload shape without
               // naming an ERP column; live never reaches here without the real one.
               originField: orderWrite.originField ?? DRY_RUN_ORIGIN_FIELD_PLACEHOLDER,
-              target: { environment: 'sandbox' },
+              target: { environment: gatewayDescription.environmentKind === 'production' ? 'production' : 'sandbox' },
             },
           },
       // CFG-8: configuration read from Sankhya exists only when explicitly enabled (default off).
@@ -80,6 +80,21 @@ runMain('worker', async () => {
         : undefined,
       // Spike S1.8: the photo write exists only with its switch on, which loadWorkerConfig already limited to staging + Sandbox.
       profilePhotoWrite.enabled ? { gateway } : undefined,
+      // Owner item 1b: the ERP user photos (read-only) exist only with their own switch, in the same persistent directory as the product photos.
+      env.USER_PHOTO_SYNC_ENABLED && env.PRODUCT_MEDIA_DIR !== undefined
+        ? {
+            gateway,
+            store: new FilesystemObjectStore(env.PRODUCT_MEDIA_DIR),
+            cron: env.USER_PHOTO_SYNC_CRON,
+            settings: {
+              maxBytes: env.USER_PHOTO_MAX_BYTES,
+              verifyObjects: env.PRODUCT_MEDIA_VERIFY_OBJECTS,
+              pageSize: 100,
+              concurrency: env.USER_PHOTO_SYNC_CONCURRENCY,
+              allowFakeGateway: env.PRODUCT_MEDIA_ALLOW_FAKE_GATEWAY,
+            },
+          }
+        : undefined,
     ),
     { logger: new NestPinoLogger(logger), abortOnError: false },
   );

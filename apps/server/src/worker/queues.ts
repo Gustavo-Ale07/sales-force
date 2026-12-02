@@ -17,6 +17,8 @@ export const QUEUE_NAMES = {
   syncHeartbeat: 'sync.heartbeat',
   /** Product photo synchronization (ERP -> object store). Registered and scheduled only when enabled by configuration. */
   mediaProducts: 'media.products',
+  /** ERP user photo synchronization (TSIUSU.FOTO -> object store, read-only). Registered and scheduled only when enabled by configuration. */
+  mediaUserPhotos: 'media.user-photos',
   /** Sweep of due `integration_outbox` order deliveries (SNK-7). Scheduled only while order writing is enabled. */
   integrationOrderDeliver: 'integration.order.deliver',
   /** Sweep of due `customer.upsert` outbox rows (D-AR). Registered and scheduled only while customer writing is enabled. */
@@ -122,6 +124,8 @@ export const QUEUE_REGISTRY: readonly QueueSpec[] = [
   ...MIRROR_ENTITIES.map((entity): QueueSpec => ({ name: mirrorQueueName(entity), options: MIRROR_QUEUE_OPTIONS })),
   // Product photos: a first full run can take long, hence the larger `expireInSeconds` (2 h).
   { name: QUEUE_NAMES.mediaProducts, options: { ...MIRROR_QUEUE_OPTIONS, expireInSeconds: 7200 } },
+  // ERP user photos: a few dozen users at most; the next scheduled run is the retry of a failed one beyond the queue backoff.
+  { name: QUEUE_NAMES.mediaUserPhotos, options: { ...MIRROR_QUEUE_OPTIONS, expireInSeconds: 1800 } },
   // Order delivery sweeps (SNK-7): the outbox row carries retries and backoff (D-2), so pg-boss never
   // retries a sweep; the next minute's tick is the retry. `short` keeps at most one queued.
   {
