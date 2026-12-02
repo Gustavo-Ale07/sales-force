@@ -25,7 +25,11 @@ export interface CreateGatewayDependencies {
 const LIVE_ENVIRONMENTS: readonly Exclude<EnvironmentKind, 'demo' | 'production'>[] = ['sandbox', 'homologation'];
 
 /** The one Sankhya account host the production installation may read (SNK-3). */
-const PRODUCTION_SANKHYA_HOST = 'placfestas.sankhyacloud.com.br';
+const PRODUCTION_SANKHYA_ACCOUNT_HOST = 'placfestas.sankhyacloud.com.br';
+/** The production Sankhya API host: OAuth `/authenticate` and `/gateway/v1` live here, not on the account host (PROD-GL-3). */
+const PRODUCTION_SANKHYA_API_HOST = 'api.sankhya.com.br';
+/** The only two hosts the production installation may reach, read-only (SNK-3, PROD-GL-3). */
+const PRODUCTION_SANKHYA_HOSTS: readonly string[] = [PRODUCTION_SANKHYA_API_HOST, PRODUCTION_SANKHYA_ACCOUNT_HOST];
 
 function present(value: string | undefined): value is string {
   return value !== undefined && value.trim() !== '';
@@ -89,8 +93,8 @@ export function createGateway(env: GatewayEnvironment, deps: CreateGatewayDepend
       problems.push(
         'SANKHYA_ENVIRONMENT=production is refused: production is never a development, CI or staging target; only the production installation (SF_DEPLOY_ENVIRONMENT=production) may read it (SNK-3, U-03).',
       );
-    } else if (origin !== undefined && new URL(origin).host !== PRODUCTION_SANKHYA_HOST) {
-      problems.push('SANKHYA_BASE_URL: the production installation reads only the production Sankhya account host.');
+    } else if (origin !== undefined && !PRODUCTION_SANKHYA_HOSTS.includes(new URL(origin).host)) {
+      problems.push('SANKHYA_BASE_URL: the production installation reads only the production Sankhya API host or account host.');
     } else {
       environmentKind = 'production';
     }
@@ -98,6 +102,11 @@ export function createGateway(env: GatewayEnvironment, deps: CreateGatewayDepend
     problems.push('SANKHYA_ENVIRONMENT: the production installation reads only the production Sankhya (never the Sandbox or homologation).');
   } else if (LIVE_ENVIRONMENTS.some((kind) => kind === environmentRaw)) {
     environmentKind = environmentRaw as 'sandbox' | 'homologation';
+    // Sandbox and homologation never reach a production Sankhya host (PROD-GL-3).
+    if (origin !== undefined && PRODUCTION_SANKHYA_HOSTS.includes(new URL(origin).host)) {
+      problems.push('SANKHYA_BASE_URL: a production Sankhya host is refused outside the production installation (SNK-3).');
+      environmentKind = undefined;
+    }
   } else {
     problems.push("SANKHYA_ENVIRONMENT is required in live mode: 'sandbox' or 'homologation'.");
   }

@@ -52,6 +52,21 @@ export class InMemoryExternalAccountLinks implements ExternalAccountLinks {
     return Promise.resolve(this.links.get(externalUserId) ?? null);
   }
 
+  /** Pending accounts by lower-case login (test double of the operator-created, not yet linked account). */
+  readonly pending = new Map<string, string>();
+
+  findPendingAccountId(login: string): Promise<string | null> {
+    return Promise.resolve(this.pending.get(login.trim().toLowerCase()) ?? null);
+  }
+
+  claimPendingLink(accountId: string, login: string, externalUserId: string): Promise<boolean> {
+    const key = login.trim().toLowerCase();
+    if (this.pending.get(key) !== accountId || this.links.has(externalUserId)) return Promise.resolve(false);
+    this.pending.delete(key);
+    this.links.set(externalUserId, accountId);
+    return Promise.resolve(true);
+  }
+
   /** Accounts holding an automatic (`sankhya_auto`) link; any other account is treated as manual. */
   readonly automaticAccounts = new Set<string>();
 

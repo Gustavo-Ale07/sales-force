@@ -77,6 +77,24 @@ describe('createGateway', () => {
     expect(problemsOf({ ...prod, SANKHYA_BASE_URL: `https://${TEST_HOST}`, SANKHYA_ALLOWED_HOSTS: TEST_HOST }).join('\n')).toContain('SANKHYA_BASE_URL');
     // the production installation never reads the Sandbox
     expect(problemsOf({ ...LIVE_ENV, SF_DEPLOY_ENVIRONMENT: 'production' }).join('\n')).toContain('SANKHYA_ENVIRONMENT');
+    // PROD-GL-3: the production API host (OAuth + gateway) is accepted too, and nothing else
+    const API_HOST = 'api.sankhya.com.br';
+    const prodApi = { ...prod, SANKHYA_BASE_URL: `https://${API_HOST}`, SANKHYA_ALLOWED_HOSTS: API_HOST };
+    expect(problemsOf(prodApi)).toEqual([]);
+    expect(createGateway(prodApi, { transport: () => Promise.reject(new Error('never called')) }).describe()).toMatchObject({ environmentKind: 'production', host: API_HOST });
+    expect(problemsOf({ ...prodApi, SANKHYA_BASE_URL: 'https://api.sandbox.sankhya.com.br', SANKHYA_ALLOWED_HOSTS: 'api.sandbox.sankhya.com.br' }).join('\n')).toContain('SANKHYA_BASE_URL');
+    expect(problemsOf({ ...prodApi, SANKHYA_BASE_URL: 'https://api.sankhya.com.br.evil.test', SANKHYA_ALLOWED_HOSTS: 'api.sankhya.com.br.evil.test' }).join('\n')).toContain('SANKHYA_BASE_URL');
+    // sandbox and homologation refuse both production hosts
+    for (const host of [API_HOST, PROD_HOST]) {
+      for (const environment of ['sandbox', 'homologation']) {
+        const problems = problemsOf({ ...LIVE_ENV, SANKHYA_ENVIRONMENT: environment, SANKHYA_BASE_URL: `https://${host}`, SANKHYA_ALLOWED_HOSTS: host });
+        expect(problems.join('\n')).toContain('production Sankhya host is refused');
+      }
+    }
+    // the API host with write switches stays refused in production
+    for (const write of ['SANKHYA_ORDER_WRITE_ENABLED', 'SANKHYA_CUSTOMER_WRITE_ENABLED', 'SANKHYA_PROFILE_PHOTO_WRITE_ENABLED']) {
+      expect(problemsOf({ ...prodApi, [write]: 'true' }).length).toBeGreaterThan(0);
+    }
     // every write switch stays refused in production
     for (const write of ['SANKHYA_ORDER_WRITE_ENABLED', 'SANKHYA_CUSTOMER_WRITE_ENABLED', 'SANKHYA_PROFILE_PHOTO_WRITE_ENABLED']) {
       expect(problemsOf({ ...prod, [write]: 'true' }).length).toBeGreaterThan(0);

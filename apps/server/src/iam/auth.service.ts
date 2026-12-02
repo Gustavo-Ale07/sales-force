@@ -399,6 +399,14 @@ export class AuthService implements OnModuleInit {
         return this.failExternal('external_directory_refused', null, failCtx);
       }
     }
+    // PROD-GL-3: an operator-created PENDING account (no password asked of the person) completes its link here, at the person's own
+    // first verified login. Match is by the login the directory just authenticated; no auto-provisioning, no group mapping.
+    // A pending (operator-created, not yet linked) account is only FOUND here; the identity is bound after every access check below.
+    let pendingAccountId: string | null = null;
+    if (accountId === null) {
+      pendingAccountId = await links.findPendingAccountId(login, now);
+      accountId = pendingAccountId;
+    }
     const found = accountId === null ? null : await this.accounts.findById(accountId);
     if (found === null) return this.failExternal('external_unmapped', null, failCtx);
     if (found.status !== 'active') return this.failExternal('external_account_disabled', found.id, failCtx);
@@ -444,6 +452,12 @@ export class AuthService implements OnModuleInit {
         if (!(await links.isSellerActive(code))) sellersActive = false;
       }
       if (!sellersActive) return this.failExternal('external_seller_inactive', found.id, failCtx);
+    }
+
+    // Every check passed: complete the first-login link of a pending account (once, audited in its own transaction). Fail closed.
+    if (pendingAccountId !== null) {
+      const linked = await links.claimPendingLink(pendingAccountId, login, identity.externalUserId, auditMeta);
+      if (!linked) return this.failExternal('external_unmapped', found.id, failCtx);
     }
 
     const token = generateSessionToken();

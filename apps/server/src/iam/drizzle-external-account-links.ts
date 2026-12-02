@@ -10,9 +10,10 @@ import {
   type Database,
 } from '@salesforce/db';
 import { decideDirectorySeller, parseDirectoryUserCode, type DirectoryRefusal } from '@salesforce/domain';
-import { and, count, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, count, eq, gte, isNull, ne, sql } from 'drizzle-orm';
+import { errorLogFields, type Logger } from '../observability/logger.js';
 import { uuidv7 } from '../platform/ids.js';
-import { DATABASE } from '../platform/tokens.js';
+import { DATABASE, LOGGER } from '../platform/tokens.js';
 import { rejectPendingPhotoErpWrites } from './photo-erp-invalidation.js';
 import { AUDIT_ACTIONS, AuditService } from './audit.service.js';
 import { UnvalidatedDirectoryBlockSource, type DirectoryBlockSource, type DirectorySyncOutcome, type ExternalAccountLinks } from './external-identity.js';
@@ -20,6 +21,9 @@ import { DIRECTORY_BLOCK_SOURCE } from './iam-tokens.js';
 
 /** Not an Argon2id string: `PasswordHasher.verify` answers false on it, so a provisioned account has no local password. */
 export const UNUSABLE_PASSWORD_HASH = '!external-directory-account';
+
+/** How long an operator-created pending account stays claimable by a first login (PROD-GL-3); afterwards the operator must recreate it. */
+export const PENDING_LINK_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** Login handle of a provisioned account (stored in the legacy `account.email` column, which holds the login identifier). */
 export const externalAccountHandle = (externalUserId: string): string => `sankhya:${externalUserId}`;
@@ -46,11 +50,67 @@ export class DrizzleExternalAccountLinks implements ExternalAccountLinks {
     @Inject(DATABASE) private readonly db: Database,
     @Inject(AuditService) private readonly audit: AuditService,
     @Optional() @Inject(DIRECTORY_BLOCK_SOURCE) private readonly blockSource: DirectoryBlockSource = new UnvalidatedDirectoryBlockSource(),
+    @Optional() @Inject(LOGGER) private readonly logger?: Logger,
   ) {}
 
   async findAccountId(externalUserId: string): Promise<string | null> {
     const [row] = await this.db.select({ id: account.id }).from(account).where(eq(account.externalUserId, externalUserId));
     return row?.id ?? null;
+  }
+
+  async findPendingAccountId(login: string, now: Date): Promise<string | null> {
+    const normalized = login.trim().toLowerCase();
+    if (normalized === '') return null;
+    // Only an active account with NO identity yet, the unusable (directory-only) password and a recent creation qualifies, so a local
+    // administrator/technical account (real hash) can never be claimed by a directory user that shares its login text, and an
+    // account nobody completed within the window stops being claimable.
+    const [row] = await this.db
+      .select({ id: account.id })
+      .from(account)
+      .where(
+        and(
+          sql`lower(${account.email}) = ${normalized}`,
+          isNull(account.externalUserId),
+          eq(account.passwordHash, UNUSABLE_PASSWORD_HASH),
+          eq(account.status, 'active'),
+          gte(account.createdAt, new Date(now.getTime() - PENDING_LINK_WINDOW_MS)),
+        ),
+      );
+    return row?.id ?? null;
+  }
+
+  async claimPendingLink(
+    accountId: string,
+    login: string,
+    externalUserId: string,
+    auditMeta: Readonly<Record<string, string | null>>,
+  ): Promise<boolean> {
+    const normalized = login.trim().toLowerCase();
+    if (normalized === '' || externalUserId === '') return false;
+    try {
+      return await this.db.transaction(async (tx) => {
+        const claimed = await tx
+          .update(account)
+          .set({ externalUserId })
+          .where(
+            and(
+              eq(account.id, accountId),
+              sql`lower(${account.email}) = ${normalized}`,
+              isNull(account.externalUserId),
+              eq(account.passwordHash, UNUSABLE_PASSWORD_HASH),
+              eq(account.status, 'active'),
+            ),
+          )
+          .returning({ id: account.id });
+        if (claimed.length !== 1) return false;
+        await this.audit.record({ action: AUDIT_ACTIONS.accountExternalLinked, actorAccountId: accountId, detail: { ...auditMeta, accountId } }, tx);
+        return true;
+      });
+    } catch (error) {
+      // identity already bound to another account (unique index) or a storage/audit error: the transaction rolled back, nothing linked
+      this.logger?.warn({ ...errorLogFields(error) }, 'could not complete the link of a pending external account (fail closed)');
+      return false;
+    }
   }
 
   async hasAutomaticLink(accountId: string): Promise<boolean> {

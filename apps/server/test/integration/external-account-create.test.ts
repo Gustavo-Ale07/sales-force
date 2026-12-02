@@ -201,3 +201,86 @@ describe('ExternalAccountService.createExternalAccount', () => {
     await expect(new Argon2idPasswordHasher(config.passwordHash).verify(UNUSABLE_PASSWORD_HASH, SANKHYA_PASSWORD)).resolves.toBe(false);
   });
 });
+
+/** PROD-GL-3: pending accounts, created without the person's password; the link completes at the person's own first login. */
+describe('pending external account (no password asked)', () => {
+  function authOf(ctx: Ctx) {
+    const clock = new TestClock();
+    const config = testAuthConfig({ externalLogin: { enabled: true, verifyTimeoutMs: 200, minFailureMs: 0 } });
+    return new AuthService(
+      config,
+      new Argon2idPasswordHasher(config.passwordHash),
+      new AccountRepository(ctx.db),
+      new SessionRepository(ctx.db),
+      new ThrottleRepository(ctx.db),
+      new AuditService(ctx.db, clock.fn),
+      clock.fn,
+      createLogger({ level: 'debug', service: 'api', destination: captureLogs().stream }),
+      ctx.verifier,
+      new DrizzleExternalAccountLinks(ctx.db, new AuditService(ctx.db, clock.fn)),
+    );
+  }
+  const pending = (ctx: Ctx, over: Partial<Parameters<ExternalAccountService['createExternalAccount']>[0]> = {}) =>
+    ctx.service.createExternalAccount({ username: 'SUP', displayName: 'Suporte', role: 'manager', ...over }, SIGNAL);
+
+  it('creates a manager with no identity, an unusable password, no seller link and never calls the verifier', async () => {
+    const ctx = await setup();
+    const id = await pending(ctx);
+    const [row] = await ctx.db.select().from(account).where(eq(account.id, id));
+    expect(row).toMatchObject({ email: 'sup', role: 'manager', status: 'active', externalUserId: null, passwordHash: UNUSABLE_PASSWORD_HASH });
+    expect(await ctx.db.select().from(accountSellerLink)).toHaveLength(0);
+    expect(ctx.verifier.calls).toHaveLength(0);
+    expect((await ctx.db.select().from(auditLog)).map((r) => r.action)).toEqual(['account.created']);
+  });
+
+  it('cannot sign in before its own first login completes the link, and the first valid login binds the verified identity', async () => {
+    const ctx = await setup();
+    const id = await pending(ctx);
+    const auth = authOf(ctx);
+    // someone else's directory identity under a different login never matches the pending account
+    ctx.verifier.users.set('other', { password: SANKHYA_PASSWORD, identity: { externalUserId: '9', displayName: '', sellerCode: null, active: true } });
+    await expect(auth.loginExternal({ login: 'other', password: SANKHYA_PASSWORD }, META)).rejects.toBeDefined();
+    // wrong password for the pending login: nothing is linked
+    await expect(auth.loginExternal({ login: 'sup', password: 'wrong-wrong-wrong' }, META)).rejects.toBeDefined();
+    expect((await ctx.db.select().from(account).where(eq(account.id, id)))[0]?.externalUserId).toBeNull();
+    const opened = await auth.loginExternal({ login: 'sup', password: SANKHYA_PASSWORD }, META);
+    expect(opened.user).toMatchObject({ accountId: id, role: 'manager' });
+    expect((await ctx.db.select().from(account).where(eq(account.id, id)))[0]?.externalUserId).toBe(EXTERNAL_ID);
+    expect((await ctx.db.select().from(auditLog)).map((r) => r.action)).toContain('account.external_linked');
+  });
+
+  it('never claims a local account (the administrator keeps its real hash), an inactive account or an identity already bound', async () => {
+    const ctx = await setup();
+    await createTestAccount(ctx.database.handle, { username: 'admin.force', role: 'admin' });
+    ctx.verifier.users.set('admin.force', { password: SANKHYA_PASSWORD, identity: { externalUserId: '555', displayName: '', sellerCode: null, active: true } });
+    const auth = authOf(ctx);
+    await expect(auth.loginExternal({ login: 'admin.force', password: SANKHYA_PASSWORD }, META)).rejects.toBeDefined();
+    expect((await accountRows(ctx)).find((r) => r.email === 'admin.force')?.externalUserId ?? null).toBeNull();
+    // an identity already bound to another account is not re-bound to a pending one
+    ctx.verifier.users.set('first', { password: SANKHYA_PASSWORD, identity: { externalUserId: EXTERNAL_ID, displayName: '', sellerCode: null, active: true } });
+    await create(ctx, { username: 'first', role: 'admin', sellerCode: undefined });
+    const second = await pending(ctx, { username: 'second' });
+    ctx.verifier.users.set('second', { password: SANKHYA_PASSWORD, identity: { externalUserId: EXTERNAL_ID, displayName: '', sellerCode: null, active: true } });
+    await expect(auth.loginExternal({ login: 'second', password: SANKHYA_PASSWORD }, META)).rejects.toBeDefined();
+    expect((await ctx.db.select().from(account).where(eq(account.id, second)))[0]?.externalUserId).toBeNull();
+  });
+
+  it('keeps the explicit seller link for a pending seller and still refuses an existing login', async () => {
+    const ctx = await setup();
+    const id = await pending(ctx, { role: 'seller', sellerCode: 103 });
+    expect((await ctx.db.select().from(accountSellerLink).where(eq(accountSellerLink.accountId, id))).map((l) => l.sellerCode)).toEqual([103]);
+    expect(await refusal(pending(ctx))).toBe('username_taken');
+    expect(await refusal(pending(ctx, { username: 'x', role: 'seller' }))).toBe('seller_code_required');
+  });
+
+  it('refuses a pending admin/technical account and does not bind the identity when an access check refuses the login', async () => {
+    const ctx = await setup();
+    expect(await refusal(pending(ctx, { username: 'adm', role: 'admin' }))).toBe('invalid_role');
+    expect(await refusal(pending(ctx, { username: 'tec', role: 'technical' }))).toBe('invalid_role');
+    // a pending seller whose seller is not in the mirror is refused by the access checks: the identity must stay unbound
+    const id = await pending(ctx, { username: 'vend', role: 'seller', sellerCode: 103 });
+    ctx.verifier.users.set('vend', { password: SANKHYA_PASSWORD, identity: { externalUserId: '77', displayName: '', sellerCode: null, active: true } });
+    await expect(authOf(ctx).loginExternal({ login: 'vend', password: SANKHYA_PASSWORD }, META)).rejects.toBeDefined();
+    expect((await ctx.db.select().from(account).where(eq(account.id, id)))[0]?.externalUserId).toBeNull();
+  });
+});

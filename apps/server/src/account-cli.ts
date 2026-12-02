@@ -70,6 +70,8 @@ runMain('account-cli', async () => {
       name: { type: 'string' },
       role: { type: 'string' },
       'password-stdin': { type: 'boolean', default: false },
+      // create-external only: create the account PENDING, with no password asked; the link completes at the person's first login.
+      pending: { type: 'boolean', default: false },
       'seller-code': { type: 'string' },
     },
   });
@@ -97,10 +99,11 @@ runMain('account-cli', async () => {
   }
 
   let password = '';
-  if (command === 'create-external') {
+  if (values.pending && command !== 'create-external') fail('--pending applies only to create-external');
+  if (command === 'create-external' && !values.pending) {
     password = await readSecretLine('Sankhya password (not shown): ', values['password-stdin']);
     if (password === '') fail('the Sankhya password is required (terminal prompt, or the first line of stdin with --password-stdin)');
-  } else if (command !== 'unlock') {
+  } else if (command !== 'unlock' && command !== 'create-external') {
     password = values['password-stdin'] ? await readFirstStdinLine() : (env.ACCOUNT_PASSWORD ?? '');
     if (password === '') fail('a password is required: set ACCOUNT_PASSWORD or pipe it in with --password-stdin');
   }
@@ -127,11 +130,21 @@ runMain('account-cli', async () => {
           systemClock,
         ).attributeTo(operatorIdentity(process.env));
         await external.createExternalAccount(
-          { username: loginName, displayName: name, role, sellerCode: rawSeller === undefined ? undefined : Number(rawSeller), password },
+          {
+            username: loginName,
+            displayName: name,
+            role,
+            sellerCode: rawSeller === undefined ? undefined : Number(rawSeller),
+            ...(values.pending ? {} : { password }),
+          },
           AbortSignal.timeout(20_000),
         );
         password = '';
-        process.stdout.write('external account created/linked successfully\n');
+        process.stdout.write(
+          values.pending
+            ? 'external account created PENDING: the link completes at the first login of that person through the verifier\n'
+            : 'external account created/linked successfully\n',
+        );
       } else if (command === 'create') {
         const role = values.role ?? fail('--role is required (admin, manager, seller, technical or operations)');
         if (!(ACCOUNT_ROLES as readonly string[]).includes(role)) fail('--role must be admin, manager, seller, technical or operations');

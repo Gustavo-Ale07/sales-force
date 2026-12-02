@@ -93,6 +93,17 @@ export type DirectorySyncOutcome =
  */
 export interface ExternalAccountLinks {
   findAccountId(externalUserId: string): Promise<string | null>;
+  /**
+   * Read-only: the id of the operator-created PENDING account (no Sankhya identity yet, unusable local password, active, created
+   * within the pending window) whose login equals the one just verified, or null. A local admin/technical account is never one.
+   */
+  findPendingAccountId(login: string, now: Date): Promise<string | null>;
+  /**
+   * Completes the link of that pending account, once, AFTER every access check passed: binds the verified `externalUserId` and
+   * audits it in the same transaction. True only when this call bound it (identity already bound elsewhere, a concurrent claim or
+   * a storage error all answer false: fail closed, nothing is linked).
+   */
+  claimPendingLink(accountId: string, login: string, externalUserId: string, auditMeta: Readonly<Record<string, string | null>>): Promise<boolean>;
   /** True when the account holds at least one AUTOMATIC (`sankhya_auto`) seller link; manual links never count. */
   hasAutomaticLink(accountId: string): Promise<boolean>;
   /** True when the mirrored seller exists, is not deleted and is active in the ERP. */

@@ -56,8 +56,11 @@ export interface CreateExternalAccountInput {
   readonly displayName: string;
   readonly role: string;
   readonly sellerCode?: number | undefined;
-  /** The Sankhya password of that user: used once for the verifier call and then dropped; never persisted, logged or audited. */
-  readonly password: string;
+  /**
+   * The Sankhya password of that user: used once for the verifier call and then dropped; never persisted, logged or audited.
+   * Omitted = PENDING account (PROD-GL-3): created without any password; the identity link completes at the person's first login.
+   */
+  readonly password?: string | undefined;
 }
 
 /**
@@ -93,29 +96,40 @@ export class ExternalAccountService {
       throw new ExternalAccountError('seller_code_not_allowed');
     }
 
+    // A pending account is claimed by whoever first proves that login in the directory, so it never carries a local-only privileged role.
+    if (input.password === undefined && (role === 'admin' || role === 'technical')) throw new ExternalAccountError('invalid_role');
+
     await this.precheck(username, input.sellerCode);
 
-    let result;
-    try {
-      result = await this.verifier.verify({ login: input.username.trim(), password: new CredentialSecret(input.password) }, signal);
-    } catch {
-      throw new ExternalAccountError('verifier_unavailable');
+    // PENDING account: no password is asked of anyone. The directory identity stays empty and is bound at the person's own first
+    // verified login (ExternalAccountLinks.claimPendingLink); until then the account cannot sign in.
+    let externalUserId: string | null = null;
+    if (input.password !== undefined) {
+      let result;
+      try {
+        result = await this.verifier.verify({ login: input.username.trim(), password: new CredentialSecret(input.password) }, signal);
+      } catch {
+        throw new ExternalAccountError('verifier_unavailable');
+      }
+      if ('fail' in result) {
+        if (result.fail === 'rate_limited') throw new ExternalAccountError('verifier_rate_limited');
+        if (result.fail === 'unavailable') throw new ExternalAccountError('verifier_unavailable');
+        throw new ExternalAccountError('invalid_credentials');
+      }
+      const identity = result.ok;
+      if (identity.active !== true) throw new ExternalAccountError('identity_inactive');
+      if (typeof identity.externalUserId !== 'string' || identity.externalUserId === '') throw new ExternalAccountError('invalid_credentials');
+      externalUserId = identity.externalUserId;
     }
-    if ('fail' in result) {
-      if (result.fail === 'rate_limited') throw new ExternalAccountError('verifier_rate_limited');
-      if (result.fail === 'unavailable') throw new ExternalAccountError('verifier_unavailable');
-      throw new ExternalAccountError('invalid_credentials');
-    }
-    const identity = result.ok;
-    if (identity.active !== true) throw new ExternalAccountError('identity_inactive');
-    if (typeof identity.externalUserId !== 'string' || identity.externalUserId === '') throw new ExternalAccountError('invalid_credentials');
 
     const now = this.clock();
     const id = uuidv7(now.getTime());
     await this.db.transaction(async (tx) => {
       await this.checkUsernameFree(tx, username);
-      const [bound] = await tx.select({ id: account.id }).from(account).where(eq(account.externalUserId, identity.externalUserId));
-      if (bound !== undefined) throw new ExternalAccountError('external_identity_taken');
+      if (externalUserId !== null) {
+        const [bound] = await tx.select({ id: account.id }).from(account).where(eq(account.externalUserId, externalUserId));
+        if (bound !== undefined) throw new ExternalAccountError('external_identity_taken');
+      }
       let configVersionId: string | null = null;
       if (role === 'seller') {
         await this.lockUsableSeller(tx, input.sellerCode as number);
@@ -131,13 +145,13 @@ export class ExternalAccountService {
           role,
           status: 'active',
           createdAt: now,
-          externalUserId: identity.externalUserId,
+          externalUserId,
         })
         .onConflictDoNothing()
         .returning({ id: account.id });
       if (inserted.length === 0) {
         // A concurrent operator won: report which rule it was (the transaction is rolled back by the throw).
-        const [bound] = await tx.select({ id: account.id }).from(account).where(eq(account.externalUserId, identity.externalUserId));
+        const [bound] = externalUserId === null ? [] : await tx.select({ id: account.id }).from(account).where(eq(account.externalUserId, externalUserId));
         throw new ExternalAccountError(bound === undefined ? 'username_taken' : 'external_identity_taken');
       }
       if (role === 'seller') {
@@ -147,7 +161,7 @@ export class ExternalAccountService {
         accountId: id,
         role,
         ...(role === 'seller' ? { sellerCode: input.sellerCode as number } : {}),
-        source: 'operator_external',
+        source: externalUserId === null ? 'operator_external_pending' : 'operator_external',
         ...(this.#operator === null ? {} : { operator: this.#operator }),
       };
       await this.audit.record({ action: AUDIT_ACTIONS.accountCreated, actorAccountId: null, detail }, tx);

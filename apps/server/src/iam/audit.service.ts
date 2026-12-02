@@ -16,6 +16,8 @@ export const AUDIT_ACTIONS = {
   accountPasswordChanged: 'account.password_changed',
   accountStatusChanged: 'account.status_changed',
   accountSellerLinked: 'account.seller_linked',
+  /** A pending operator-created account (no Sankhya identity yet) completed its link at the person's own first verified login (ids only). */
+  accountExternalLinked: 'account.external_linked',
   /** The account set or replaced its own profile photo (version and size only; never image content). */
   accountPhotoChanged: 'account.photo_changed',
   /** The account removed its own profile photo. */
