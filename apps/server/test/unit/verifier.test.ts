@@ -324,10 +324,20 @@ describe('verifier environment (fail closed on boot)', () => {
       'https://placfestas.sankhyacloud.com.br.evil.com',
       'http://placfestas.sankhyacloud.com.br',
       'https://placfestas.sankhyacloud.com.br/mge',
+      'https://x@placfestas.sankhyacloud.com.br',
+      'https://placfestas.sankhyacloud.com.br.',
+      'https://placfestas.sankhyacloud.com.br:8443',
+      'https://placfestas.sankhyacloud.com.br?x=1',
+      'https://placfestas.sankhyacloud.com.br#x',
     ]) {
       const refused = problemsOf(() => parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: url }));
       expect(refused.problems.join('\n'), url).toMatch(/VERIFIER_SANKHYA_BASE_URL/);
     }
+    const upper = parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: 'https://PLACFESTAS.sankhyacloud.com.br' });
+    expect(upper.sankhya?.origin).toBe('https://placfestas.sankhyacloud.com.br');
+    // The default (sandbox) mode must never accept the production host.
+    const sandboxMode = problemsOf(() => parseVerifierEnv({ ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_SANKHYA_BASE_URL: 'https://placfestas.sankhyacloud.com.br' }));
+    expect(sandboxMode.problems.join('\n')).toMatch(/VERIFIER_SANKHYA_BASE_URL/);
     const unknown = problemsOf(() => parseVerifierEnv({ ...prod, VERIFIER_ENVIRONMENT: 'staging', VERIFIER_SANKHYA_BASE_URL: 'https://placfestas.sankhyacloud.com.br' }));
     expect(unknown.problems.join('\n')).toMatch(/VERIFIER_ENVIRONMENT/);
   });
