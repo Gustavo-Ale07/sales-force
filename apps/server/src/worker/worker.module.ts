@@ -158,7 +158,7 @@ export class WorkerModule {
             const externalOrders =
               orderStatusService === undefined || mirror === undefined
                 ? undefined
-                : new ExternalOrderMirrorService({ db, gateway: mirror.gateway as unknown as ExternalOrderSource, logger, now, erpEnvironment: process.env.SF_ERP_ENVIRONMENT ?? null });
+                : new ExternalOrderMirrorService({ db, gateway: mirror.gateway as unknown as ExternalOrderSource, logger, now, erpEnvironment: process.env.SF_ERP_ENVIRONMENT ?? process.env.SANKHYA_ENVIRONMENT ?? null });
             return new WorkerRuntime({
               logger,
               db,
