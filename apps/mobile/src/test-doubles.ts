@@ -250,6 +250,7 @@ export function fakeLocalOrders(drafts: DraftRecord[] = [], overrides: Partial<L
       if (filters.group !== "all" && (filters.group === "unsent") !== unsent) return false;
       if (filters.statuses.length > 0 && !filters.statuses.includes(d.status)) return false;
       if (filters.customer !== null && d.customerCode !== filters.customer.code) return false;
+      if ((filters.sellers?.length ?? 0) > 0 && !(filters.sellers ?? []).some((seller) => seller.code === d.sellerCode)) return false;
       if (text === "") return true;
       return d.customerName.toLowerCase().includes(text) || String(d.customerCode) === text || String(d.remoteDraftNumber) === text;
     });

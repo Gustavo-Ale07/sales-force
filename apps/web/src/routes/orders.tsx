@@ -43,10 +43,11 @@ import { detectPreset, PERIOD_PRESET_OPTIONS, presetRange, todayInSaoPaulo, type
 import { PrintOrderButton } from "../components/print-order-button";
 import { QueryError } from "../components/query-error";
 import { useRefreshOrdersInView } from "../lib/realtime";
-import { customerQueryOptions, orderEntryConfigurationQueryOptions, ordersQueryOptions, type OrdersParams } from "../lib/api-queries";
-import { useApi } from "../lib/app-context";
+import { customerQueryOptions, orderEntryConfigurationQueryOptions, ordersQueryOptions, sellersQueryOptions, type OrdersParams } from "../lib/api-queries";
+import { useApi, useAppServices } from "../lib/app-context";
 import { deliveryErrorText, formatCount, orderReference, orderReviewLabel, orderReviewReasons, orderStatusLabels } from "../lib/labels";
-import { MAX_ORDER_PRODUCTS, ORDER_DATE_FIELDS, ORDER_STAGE_FILTERS, ORDER_STATUSES, SENT_ORDER_STAGES, UNSENT_ORDER_STATUSES, type OrdersSearch } from "../lib/route-search";
+import { MAX_ORDER_PRODUCTS, ORDER_DATE_FIELDS, ORDER_STAGE_FILTERS, ORDER_STATUSES, SENT_ORDER_STAGES, UNSENT_ORDER_STATUSES, sellerListOf, sellerQueryOf, type OrdersSearch } from "../lib/route-search";
+import { sessionQueryOptions } from "../lib/auth-client";
 import { asDate, asOneOf, compact } from "../lib/search-params";
 import { useSearchBox } from "../lib/use-search-box";
 import { isOrderDeletable } from "@salesforce/domain";
@@ -148,16 +149,26 @@ function ItemPreview({ names, total }: { names: readonly string[]; total: number
 
 export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPageProps) {
   const api = useApi();
-  const { products, ...rest } = params;
+  const { products, sellerCode: _sellerCode, sellerCodes: _sellerCodes, ...rest } = params;
   const stageFilter = params.stage;
   const apiParams: OrdersParams = {
     ...rest,
     ...(products ? { productCodes: products.join(",") } : {}),
+    ...sellerQueryOf(params),
     page: params.page ?? 1,
     pageSize: params.pageSize ?? 25,
     sort: params.sort ?? "-updatedAt",
   };
   const query = useQuery(ordersQueryOptions(api, apiParams));
+  // The seller filter and the seller under each order are for the profiles that see more than one seller (owner 2026-12-03).
+  const { authClient } = useAppServices();
+  const session = useQuery(sessionQueryOptions(authClient));
+  const seesTeam = session.data?.role === "manager" || session.data?.role === "admin";
+  const sellers = useQuery({ ...sellersQueryOptions(api), enabled: seesTeam });
+  const sellerOptions = sellers.data?.items ?? [];
+  const sellerNames = new Map(sellerOptions.map((seller) => [seller.code, seller.name] as const));
+  const withSellers = seesTeam && sellerOptions.length > 1;
+  const pickedSellers = sellerListOf(params);
   // RT-1: the orders in view are re-read in Sankhya when the list opens and when the tab returns.
   useRefreshOrdersInView((query.data?.items ?? []).map((item) => item.id));
   const [deleting, setDeleting] = useState<{ id: string; label: string } | null>(null);
@@ -176,7 +187,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
   const [customMode, setCustomMode] = useState(false);
   const preset: PeriodPreset = customMode ? "custom" : detected;
   const hasFilters =
-    params.search !== undefined || params.status !== undefined || stageFilter !== undefined || params.customerCode !== undefined || hasPeriod || selectedProducts.length > 0 || params.productSearch !== undefined;
+    params.search !== undefined || params.status !== undefined || stageFilter !== undefined || params.customerCode !== undefined || pickedSellers.length > 0 || hasPeriod || selectedProducts.length > 0 || params.productSearch !== undefined;
   const clearAll = () => onSearchChange(compact({ group: params.group, sort: params.sort, pageSize: params.pageSize }));
   const sheetSections: FilterSheetSection[] = [
     { key: "group", label: "Pedidos", mode: "single", options: GROUP_OPTIONS },
@@ -192,6 +203,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
           : UNSENT_ORDER_STATUSES.map((status) => ({ value: status, label: orderStatusLabels[status].label }));
       },
     },
+    ...(withSellers ? [{ key: "seller", label: "Vendedor", mode: "multiple" as const, options: sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name })) }] : []),
     { key: "period", label: "Período", mode: "single", options: PERIOD_PRESET_OPTIONS },
     ...(selectedProducts.length > 1 ? [{ key: "match", label: "Correspondência dos produtos", mode: "single" as const, options: PRODUCT_MATCH_OPTIONS }] : []),
   ];
@@ -199,15 +211,17 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
     group: [group],
     situation:
       group === "all" ? [] : group === "sent" ? (stageFilter === undefined ? [] : [stageFilter]) : params.status === undefined ? [] : [params.status],
+    seller: pickedSellers.map(String),
     period: [preset],
     match: [params.productMatch ?? "any"],
   };
   // The default view (Todos, todo o período, qualquer produto) is not a filter.
   const sheetCount =
-    (group === "all" ? 0 : 1) + (params.status !== undefined || stageFilter !== undefined ? 1 : 0) + (preset === "all" ? 0 : 1) + (selectedProducts.length > 1 && params.productMatch === "all" ? 1 : 0);
+    (group === "all" ? 0 : 1) + (params.status !== undefined || stageFilter !== undefined ? 1 : 0) + (preset === "all" ? 0 : 1) + (pickedSellers.length > 0 ? 1 : 0) + (selectedProducts.length > 1 && params.productMatch === "all" ? 1 : 0);
   const applySheet = (next: FilterSheetValues) => {
     const nextGroup: "sent" | "unsent" | "all" = next.group?.[0] === "sent" ? "sent" : next.group?.[0] === "unsent" ? "unsent" : "all";
     const situation = next.situation?.[0];
+    const nextSellers = withSellers ? (next.seller ?? []).map(Number) : pickedSellers;
     const nextPreset = (next.period?.[0] ?? "all") as PeriodPreset;
     setCustomMode(nextPreset === "custom");
     const range = nextPreset === "custom" ? { from: params.from, to: params.to } : presetRange(nextPreset, today);
@@ -218,6 +232,8 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
         group: nextGroup === "all" ? undefined : nextGroup,
         status: nextGroup === "unsent" ? asOneOf(situation ?? "", ORDER_STATUSES) : undefined,
         stage: nextGroup === "sent" ? asOneOf(situation ?? "", ORDER_STAGE_FILTERS) : undefined,
+        sellerCode: nextSellers.length === 1 ? nextSellers[0] : undefined,
+        sellerCodes: nextSellers.length > 1 ? nextSellers : undefined,
         from: range.from,
         to: range.to,
         dateField: nextPreset === "all" ? undefined : params.dateField,
@@ -261,6 +277,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
         activeCount={
           [params.status, stageFilter, params.customerCode].filter((value) => value !== undefined).length +
           (hasPeriod ? 1 : 0) +
+          (pickedSellers.length > 0 ? 1 : 0) +
           (selectedProducts.length > 0 || params.productSearch !== undefined ? 1 : 0)
         }
       >
@@ -372,6 +389,9 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
                     </TableCell>
                     <TableCell wrap card="title" className="min-w-[10rem] max-sm:order-first">
                       {titleCase(order.customerName)}
+                      {seesTeam && order.sellerCode !== null && sellerNames.has(order.sellerCode) ? (
+                        <span className="mt-0.5 block text-xs font-normal text-fg-muted">Vendedor: {titleCase(sellerNames.get(order.sellerCode) ?? "")}</span>
+                      ) : null}
                       <ItemPreview names={order.itemPreview} total={order.itemCount} />
                     </TableCell>
                     <TableCell card="hide">

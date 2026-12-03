@@ -10,8 +10,8 @@ cd /opt/force-production/repo || exit 1
 C=deploy/scripts/sf-compose-production.sh
 echo "$(date -u +%FT%TZ) $1 inicio"
 case "${1:-}" in
-  backup) "$C" --profile ops run --rm backup ;;
-  restore-check) "$C" --profile ops run --rm restore-check ;;
+  backup) bash "$C" --profile ops run --rm backup ;;
+  restore-check) bash "$C" --profile ops run --rm restore-check ;;
   *) echo "uso: backup-cron.sh backup|restore-check"; exit 2 ;;
 esac
 rc=$?

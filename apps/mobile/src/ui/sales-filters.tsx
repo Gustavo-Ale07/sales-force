@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { DraftStatus } from "@salesforce/mobile-db";
 import type { CustomerListItem, CustomerRepository, ProductRepository } from "../data/ports";
@@ -8,6 +8,7 @@ import { saleBadge } from "../offline/sales-status";
 import { colors, radius, spacing } from "../theme";
 import { ChipRow, Options, Sheet, type FilterChip } from "./customer-filters";
 import { CustomerPicker } from "./customer-picker";
+import { Icon } from "./icons";
 import { ProductMultiPicker } from "./product-multi-picker";
 
 const PERIOD_LABEL: Record<SalesPeriod, string> = { all: "Todo o período", today: "Hoje", "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", custom: "Personalizado" };
@@ -17,7 +18,7 @@ const PERIOD_OPTIONS = (Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((value) 
 const UNSENT_FILTER_STATUSES: readonly DraftStatus[] = ["pending_sync", "syncing", "sync_error", "conflict", "needs_review"];
 
 export function countActiveSalesFilters(filters: SalesFilters): number {
-  return (filters.statuses.length > 0 ? 1 : 0) + ((filters.stages?.length ?? 0) > 0 ? 1 : 0) + (filters.customer !== null ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + ((filters.products?.length ?? 0) > 0 ? 1 : 0);
+  return (filters.statuses.length > 0 ? 1 : 0) + ((filters.stages?.length ?? 0) > 0 ? 1 : 0) + (filters.customer !== null ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + ((filters.products?.length ?? 0) > 0 ? 1 : 0) + ((filters.sellers?.length ?? 0) > 0 ? 1 : 0);
 }
 
 function periodChipLabel(filters: SalesFilters): string {
@@ -51,6 +52,9 @@ export function SalesFilterChips({ filters, onChange }: { filters: SalesFilters;
   if ((filters.stages?.length ?? 0) > 0) {
     chips.push({ key: "stage", label: (filters.stages ?? []).map((code) => STAGE_FILTER_OPTIONS.find((option) => option.value === code)?.label ?? code).join(", "), remove: () => onChange({ ...filters, stages: [] }) });
   }
+  if ((filters.sellers?.length ?? 0) > 0) {
+    chips.push({ key: "sellers", label: (filters.sellers ?? []).map((seller) => seller.name).join(", "), remove: () => onChange({ ...filters, sellers: [] }) });
+  }
   if ((filters.products?.length ?? 0) > 0) {
     const count = filters.products?.length ?? 0;
     chips.push({ key: "products", label: count === 1 ? "1 produto" : `${count} produtos`, remove: () => onChange({ ...filters, products: [] }) });
@@ -75,6 +79,20 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
   const [picking, setPicking] = useState(false);
   const [pickingProducts, setPickingProducts] = useState(false);
   const group = draft.group;
+  // Only a device that holds more than one seller's orders (a manager's) offers the seller filter (owner 2026-12-03).
+  const [sellerOptions, setSellerOptions] = useState<readonly { code: number; name: string }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void customers.sellers?.().then((found) => {
+      if (alive) setSellerOptions(found.map((seller) => ({ code: seller.code, name: seller.name ?? `Vendedor ${seller.code}` })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")));
+    }, () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [customers]);
+  const pickedSellers = draft.sellers ?? [];
+  const toggleSeller = (seller: { code: number; name: string }) =>
+    setDraft({ ...draft, sellers: pickedSellers.some((picked) => picked.code === seller.code) ? pickedSellers.filter((picked) => picked.code !== seller.code) : [...pickedSellers, seller] });
   const statusOptions = [
     { value: "all", label: "Todos" },
     ...UNSENT_FILTER_STATUSES.map((status) => ({ value: status as string, label: saleBadge({ status, remoteId: null }).label })),
@@ -105,6 +123,22 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
             </Pressable>
           )}
         </View>
+        {sellerOptions.length > 1 && (
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Vendedor</Text>
+            {sellerOptions.map((seller) => {
+              const on = pickedSellers.some((picked) => picked.code === seller.code);
+              return (
+                <Pressable key={seller.code} style={[styles.field, on && styles.fieldOn]} onPress={() => toggleSeller(seller)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={seller.name}>
+                  <View style={styles.sellerRow}>
+                    <Text style={[styles.fieldText, styles.sellerName]}>{seller.name}</Text>
+                    {on ? <Icon name="check" color={colors.navy} size={18} /> : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         {group === "unsent" && (
           <Options
             label="Situação"
@@ -221,6 +255,9 @@ const styles = StyleSheet.create({
   groupTitle: { fontSize: 14, fontWeight: "700", color: colors.textMuted },
   field: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, justifyContent: "center", backgroundColor: colors.surface },
   fieldText: { fontSize: 15, color: colors.text, fontWeight: "600" },
+  sellerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
+  sellerName: { flexShrink: 1 },
+  fieldOn: { borderColor: colors.navy },
   fieldPlaceholder: { color: colors.textMuted, fontWeight: "400" },
   inline: { minHeight: 44, justifyContent: "center" },
   clearText: { color: colors.red, fontSize: 13, fontWeight: "700" },

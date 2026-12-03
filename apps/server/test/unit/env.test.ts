@@ -468,6 +468,19 @@ describe('API order enqueue switch (SNK-6, SNK-7)', () => {
       expect(problemsOf(() => parseApiEnv({ ...prod, ERP_ORDER_PRODUCTION_AUTHORIZED: 'PROD-GL-5', ERP_CUSTOMER_ENQUEUE_ENABLED: 'true' })).join('\n')).toContain('ERP_CUSTOMER_ENQUEUE_ENABLED');
     });
 
+    it('PROD-GL-7: production accepts customer create and edit only with the marker and a production dataset identity', () => {
+      const prod = { ...STAGING_RUN, SF_DEPLOY_ENVIRONMENT: 'production', SF_ERP_ENVIRONMENT: 'production', SF_DATASET_ID: 'plac-production-1', ERP_CUSTOMER_ENQUEUE_ENABLED: 'true' };
+      const open = parseApiEnv({ ...prod, ERP_CUSTOMER_PRODUCTION_AUTHORIZED: 'PROD-GL-7', ERP_CUSTOMER_EDIT_ENABLED: 'true' });
+      expect(open.ERP_CUSTOMER_ENQUEUE_ENABLED).toBe(true);
+      expect(open.ERP_CUSTOMER_EDIT_ENABLED).toBe(true);
+      expect(problemsOf(() => parseApiEnv(prod)).join('\n')).toContain('PROD-GL-7');
+      expect(problemsOf(() => parseApiEnv({ ...prod, ERP_CUSTOMER_PRODUCTION_AUTHORIZED: 'PROD-GL-5' })).join('\n')).toContain('PROD-GL-7');
+      expect(problemsOf(() => parseApiEnv({ ...prod, ERP_CUSTOMER_PRODUCTION_AUTHORIZED: 'PROD-GL-7', SF_ERP_ENVIRONMENT: 'sandbox', SF_DATASET_ID: 'acme-sandbox-1' })).join('\n')).toContain('PROD-GL-7');
+      // edit still needs creation open, and the photo enqueue is never opened by this marker
+      expect(problemsOf(() => parseApiEnv({ ...prod, ERP_CUSTOMER_ENQUEUE_ENABLED: 'false', ERP_CUSTOMER_PRODUCTION_AUTHORIZED: 'PROD-GL-7', ERP_CUSTOMER_EDIT_ENABLED: 'true' })).join('\n')).toContain('ERP_CUSTOMER_EDIT_ENABLED');
+      expect(problemsOf(() => parseApiEnv({ ...prod, ERP_CUSTOMER_PRODUCTION_AUTHORIZED: 'PROD-GL-7', ERP_PROFILE_PHOTO_ENQUEUE_ENABLED: 'true' })).join('\n')).toContain('ERP_PROFILE_PHOTO_ENQUEUE_ENABLED');
+    });
+
     it('refuses to boot with NODE_ENV=production and the variable empty or missing', () => {
       for (const patch of [{}, { SF_DEPLOY_ENVIRONMENT: '' }, { SF_DEPLOY_ENVIRONMENT: 'prod-eu' }]) {
         expect(problemsOf(() => parseApiEnv({ ...STAGING_RUN, ...patch })).join('\n')).toContain('SF_DEPLOY_ENVIRONMENT');

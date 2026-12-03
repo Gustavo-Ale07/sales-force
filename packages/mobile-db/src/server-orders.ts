@@ -27,11 +27,18 @@ export interface ServerOrderSummary {
   readonly updatedAt: string;
   /** SHARE-1: absent (an older server) reads as `seller`. */
   readonly origin?: "seller" | "customer_link";
+  /** Owner 2026-12-03: the seller of the order (absent on an older server). */
+  readonly sellerCode?: number | null;
 }
 
 export interface ServerOrdersSource {
   /** Every order of the signed-in account (`GET /orders?mine=true`, all pages). A failed read THROWS. */
   fetchServerOrders?(): Promise<readonly ServerOrderSummary[]>;
+  /**
+   * A manager's device (owner 2026-12-03): the account's own orders plus the whole team's recent ones, as the server's scope lets the account see them.
+   * Bounded so the device stays light (see the source). Used in place of `fetchServerOrders` for that profile only.
+   */
+  fetchTeamOrders?(): Promise<readonly ServerOrderSummary[]>;
 }
 
 export interface MergeResult {
@@ -156,12 +163,12 @@ export async function mergeServerOrders(
         await tx.execute(
           `INSERT INTO local_order_draft (local_id, owner_account_id, client_request_id, customer_code, customer_name, negotiation_type_code, top_code, carrier_code, freight_type, notes,
              status, remote_id, remote_version, remote_draft_number, estimated_total, created_at, updated_at, dataset_environment, dataset_id, eligibility,
-             send_state, send_code, send_error, erp_number, origin)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, ?, ?, 'eligible', ?, ?, ?, ?, ?)`,
+             send_state, send_code, send_error, erp_number, origin, seller_code)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, ?, ?, 'eligible', ?, ?, ?, ?, ?, ?)`,
           [
             localId, ownerAccountId, `server-${summary.id}`, detail.customerCode, detail.customerName, detail.negotiationTypeCode, detail.topCode, detail.carrierCode, detail.freightType ?? null,
             detail.notes, summary.id, summary.version, detail.draftNumber, detail.estimatedTotal, summary.createdAt, summary.updatedAt, confirmed.environment, confirmed.datasetId,
-            send.state, send.code, send.error, summary.erpNumber, summary.origin === "customer_link" ? "customer_link" : "seller",
+            send.state, send.code, send.error, summary.erpNumber, summary.origin === "customer_link" ? "customer_link" : "seller", summary.sellerCode ?? null,
           ],
         );
         await writeItems(tx, localId, detail);
@@ -193,8 +200,8 @@ export async function mergeServerOrders(
         await writeItems(tx, localId, detail);
       }
       await tx.execute(
-        "UPDATE local_order_draft SET send_state = ?, send_code = ?, send_error = ?, erp_number = COALESCE(?, erp_number), origin = ?, updated_at = ? WHERE local_id = ?",
-        [send.state, send.code, send.error, summary.erpNumber, summary.origin === "customer_link" ? "customer_link" : "seller", summary.updatedAt, localId],
+        "UPDATE local_order_draft SET send_state = ?, send_code = ?, send_error = ?, erp_number = COALESCE(?, erp_number), origin = ?, seller_code = COALESCE(?, seller_code), updated_at = ? WHERE local_id = ?",
+        [send.state, send.code, send.error, summary.erpNumber, summary.origin === "customer_link" ? "customer_link" : "seller", summary.sellerCode ?? null, summary.updatedAt, localId],
       );
       return true;
     });

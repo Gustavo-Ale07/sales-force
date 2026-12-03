@@ -47,6 +47,8 @@ export interface DraftFilter {
   readonly productMatch?: "any" | "all";
   /** Text of a product description (or a product code): orders with a line that contains it. Combines with `productCodes`. */
   readonly productSearch?: string;
+  /** Sellers of the order (any of them); only a manager's device holds orders of more than one seller. Absent/empty = every seller. */
+  readonly sellerCodes?: readonly number[];
   /** Customer name (contains), customer code or Force order number (exact), local id (prefix). */
   readonly text?: string;
 }
@@ -79,6 +81,10 @@ function whereOf(filter: DraftFilter): { sql: string; params: SqlValue[] } {
     const stages = filter.erpStages.flatMap((code) => (code === AWAITING_RELEASE ? [...AWAITING_RELEASE_STAGES] : [code]));
     clauses.push(`d.erp_stage IN (${marks(stages)})`);
     params.push(...stages);
+  }
+  if (filter.sellerCodes !== undefined && filter.sellerCodes.length > 0) {
+    clauses.push(`d.seller_code IN (${marks(filter.sellerCodes)})`);
+    params.push(...filter.sellerCodes);
   }
   if (filter.customerCode !== undefined) {
     clauses.push("d.customer_code = ?");

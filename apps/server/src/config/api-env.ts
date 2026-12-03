@@ -53,6 +53,8 @@ export const ApiEnvSchema = z.object({
    * D-AR: accept customer creations (`POST /customers`). `false` by default and accepted only on staging: the worker
    * writes to the ERP only when its own `SANKHYA_CUSTOMER_WRITE_ENABLED` is also on (Sandbox only).
    */
+  /** PROD-GL-7 (owner decision 2026-12-03): the literal that lets the production installation accept customer create/edit. */
+  ERP_CUSTOMER_PRODUCTION_AUTHORIZED: z.string().optional(),
   ERP_CUSTOMER_ENQUEUE_ENABLED: z
     .enum(['true', 'false'], { error: "must be 'true' or 'false'." })
     .default('false')
@@ -233,8 +235,11 @@ export function parseApiEnv(source: EnvSource): ParsedApiEnv {
         'ERP_ORDER_ENQUEUE_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging, or production with ERP_ORDER_PRODUCTION_AUTHORIZED=PROD-GL-5 and SF_ERP_ENVIRONMENT=production (otherwise ERP order submission stays disabled, SNK-6).',
       );
     }
-    if (parsed.ERP_CUSTOMER_ENQUEUE_ENABLED && parsed.SF_DEPLOY_ENVIRONMENT !== 'staging' && !(parsed.SF_DEPLOY_ENVIRONMENT === undefined && parsed.NODE_ENV !== 'production')) {
-      problems.push('ERP_CUSTOMER_ENQUEUE_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging (customer creation stays disabled elsewhere).');
+    // PROD-GL-7 (owner decision 2026-12-03): production may accept customer create/edit only with the explicit marker and a production dataset identity.
+    const productionCustomersAuthorized =
+      parsed.SF_DEPLOY_ENVIRONMENT === 'production' && parsed.ERP_CUSTOMER_PRODUCTION_AUTHORIZED === 'PROD-GL-7' && parsed.SF_ERP_ENVIRONMENT === 'production';
+    if (parsed.ERP_CUSTOMER_ENQUEUE_ENABLED && parsed.SF_DEPLOY_ENVIRONMENT !== 'staging' && !productionCustomersAuthorized && !(parsed.SF_DEPLOY_ENVIRONMENT === undefined && parsed.NODE_ENV !== 'production')) {
+      problems.push('ERP_CUSTOMER_ENQUEUE_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging, or production with ERP_CUSTOMER_PRODUCTION_AUTHORIZED=PROD-GL-7 and SF_ERP_ENVIRONMENT=production (customer creation stays disabled elsewhere).');
     }
     if (parsed.ERP_PROFILE_PHOTO_ENQUEUE_ENABLED && parsed.SF_DEPLOY_ENVIRONMENT !== 'staging' && !(parsed.SF_DEPLOY_ENVIRONMENT === undefined && parsed.NODE_ENV !== 'production')) {
       problems.push('ERP_PROFILE_PHOTO_ENQUEUE_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging (the photo write to the ERP stays disabled elsewhere, SNK-6).');
@@ -242,8 +247,8 @@ export function parseApiEnv(source: EnvSource): ParsedApiEnv {
     if (parsed.ERP_CUSTOMER_EDIT_ENABLED && !parsed.ERP_CUSTOMER_ENQUEUE_ENABLED) {
       problems.push('ERP_CUSTOMER_EDIT_ENABLED: requires ERP_CUSTOMER_ENQUEUE_ENABLED=true (customer edit builds on the customer write path).');
     }
-    if (parsed.ERP_CUSTOMER_EDIT_ENABLED && parsed.SF_DEPLOY_ENVIRONMENT !== 'staging' && !(parsed.SF_DEPLOY_ENVIRONMENT === undefined && parsed.NODE_ENV !== 'production')) {
-      problems.push('ERP_CUSTOMER_EDIT_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging (customer edit stays disabled elsewhere).');
+    if (parsed.ERP_CUSTOMER_EDIT_ENABLED && parsed.SF_DEPLOY_ENVIRONMENT !== 'staging' && !productionCustomersAuthorized && !(parsed.SF_DEPLOY_ENVIRONMENT === undefined && parsed.NODE_ENV !== 'production')) {
+      problems.push('ERP_CUSTOMER_EDIT_ENABLED: is only accepted when SF_DEPLOY_ENVIRONMENT=staging, or production with the PROD-GL-7 authorization (customer edit stays disabled elsewhere).');
     }
     if (parsed.SF_ERP_ENVIRONMENT !== undefined && parsed.SF_DATASET_ID === undefined) {
       problems.push('SF_DATASET_ID: is required when SF_ERP_ENVIRONMENT is set (set both or neither).');

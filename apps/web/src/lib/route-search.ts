@@ -59,6 +59,9 @@ export interface OrdersSearch {
   /** Sales tab: `sent` (Enviados), `unsent` (Não enviados) or, when absent, every order (Todos). */
   group?: "sent" | "unsent";
   customerCode?: number;
+  /** Seller filter of Vendas (manager and admin; owner 2026-12-03): one seller as sellerCode, two or more as sellerCodes. */
+  sellerCode?: number;
+  sellerCodes?: number[];
   /** Stage in Sankhya; applied by the API (`stage`), so total and pagination follow it. */
   stage?: (typeof ORDER_STAGE_FILTERS)[number];
   /** Period, inclusive, as `YYYY-MM-DD` calendar dates. */
@@ -111,6 +114,7 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
     group: sent ? ("sent" as const) : unsent ? ("unsent" as const) : undefined,
     status,
     customerCode: asInt(raw.customerCode, 0),
+    ...sellersOf(raw),
     stage,
     from,
     // An inverted period would be rejected by the API: keep the start and drop the impossible end.

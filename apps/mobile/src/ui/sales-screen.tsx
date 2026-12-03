@@ -33,7 +33,7 @@ export function describeSaleMeta(draft: SalesRow["draft"]): string {
   return `${number} · ${draft.itemCount} ${draft.itemCount === 1 ? "item" : "itens"} · ${formatDateTime(draft.createdAt)}`;
 }
 
-const SaleRowView = memo(function SaleRowView({ row, onOpen }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void }) {
+const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null }) {
   const { draft, value } = row;
   const editable = isEditableSale(draft);
   const saved = saleBadge(draft).label === "Salvo no aparelho";
@@ -51,6 +51,7 @@ const SaleRowView = memo(function SaleRowView({ row, onOpen }: { row: SalesRow; 
         <Text style={styles.value}>{describeSaleValue(value)}</Text>
       </View>
       <Text style={styles.meta} numberOfLines={1}>{describeSaleMeta(draft)}</Text>
+      {sellerName ? <Text style={styles.meta} numberOfLines={1}>Vendedor: {sellerName}</Text> : null}
       <View style={styles.rowBottom}>
         <SaleBadgeView status={draft.status} remoteId={draft.remoteId} lastError={draft.lastError} sendState={draft.sendState} sendCode={draft.sendCode} erpStage={draft.erpStage} />
         <CustomerOrderSeal draft={draft} />
@@ -131,6 +132,17 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
   }, [openRequest, setOpenId]);
   const [changes, setChanges] = useState(0);
   const filtersKey = JSON.stringify(filters);
+  // A manager's device holds the whole team's orders (owner 2026-12-03): the seller's name shows under each order, only when there is more than one seller.
+  const [sellerNames, setSellerNames] = useState<ReadonlyMap<number, string>>(new Map());
+  useEffect(() => {
+    let alive = true;
+    void customers.sellers?.().then((found) => {
+      if (alive) setSellerNames(found.length > 1 ? new Map(found.map((seller) => [seller.code, seller.name ?? `Vendedor ${seller.code}`])) : new Map());
+    }, () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [customers, changes]);
   // Any sync movement or local action refreshes the list and the counters without polling.
   const tick = `${changes}:${refreshSignal}:${syncStatus.phase}:${syncStatus.pending}:${syncStatus.needsAttention}:${syncStatus.lastSyncedAt ?? ""}:${syncStatus.dataRevision ?? 0}`;
   const active = countActiveSalesFilters(filters);
@@ -215,7 +227,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           header={header}
           hideCount
           keyOf={(row) => row.draft.localId}
-          renderItem={(row) => <SaleRowView row={row} onOpen={openSale} />}
+          renderItem={(row) => <SaleRowView row={row} onOpen={openSale} sellerName={row.draft.sellerCode == null ? null : (sellerNames.get(row.draft.sellerCode) ?? null)} />}
           searchLabel="Buscar venda"
           searchPlaceholder="Buscar"
           emptyText={filters.group === "all" ? "Nenhuma venda." : unsent ? "Nenhuma venda pendente." : "Nenhuma venda enviada ainda."}

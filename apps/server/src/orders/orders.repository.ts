@@ -40,6 +40,8 @@ export interface OrderListFilter {
   readonly ids?: readonly string[] | undefined;
   /** Only orders created by this account. */
   readonly createdByAccountId?: string | undefined;
+  /** Only orders of these sellers (inside the scope: it narrows, never widens). */
+  readonly sellerCodes?: readonly number[] | undefined;
   /** Stage following Sankhya, same classification as the list chip (see `stageCondition`). */
   readonly stage?: OrderStageCode | 'awaiting_release' | undefined;
   readonly sort: 'updatedAt' | '-updatedAt' | 'draftNumber' | '-draftNumber' | 'nunota' | '-nunota';
@@ -417,6 +419,7 @@ export class OrdersRepository {
       scopeCondition(filter.scope),
       filter.ids === undefined ? undefined : inArray(salesOrder.id, [...filter.ids]),
       filter.createdByAccountId === undefined ? undefined : eq(salesOrder.createdByAccountId, filter.createdByAccountId),
+      filter.sellerCodes === undefined ? undefined : inSellerCodes(salesOrder.sellerCode, filter.sellerCodes),
       filter.status === undefined ? undefined : eq(salesOrder.status, filter.status),
       filter.group === undefined ? undefined : inArray(salesOrder.status, [...ORDER_GROUP_STATUSES[filter.group]]),
       filter.customerCode === undefined ? undefined : eqInt(salesOrder.customerCode, filter.customerCode),

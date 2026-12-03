@@ -151,6 +151,10 @@ export const OrdersQuerySchema = z.object({
   /** Only orders created by the signed-in account (the resume-draft prompt must never offer someone else's draft). */
   mine: queryBoolean().optional(),
   customerCode: queryInt(0).optional(),
+  /** Only orders of this seller (PAR-1, owner 2026-12-03). Still inside the caller's scope: it narrows, never widens. */
+  sellerCode: queryInt(0).optional(),
+  /** Several sellers at once (additive; `sellerCode` keeps working). */
+  sellerCodes: queryIntList(50).optional(),
   /** Period, inclusive on both ends, as calendar dates in the business time zone (America/Sao_Paulo). */
   from: queryDate().optional(),
   to: queryDate().optional(),

@@ -146,6 +146,10 @@ services:
       # PROD-GL-5: queue submitted orders for the ERP. Off unless compose.env turns both on (the marker must be PROD-GL-5; api-env.ts refuses anything else).
       ERP_ORDER_ENQUEUE_ENABLED: ${ERP_ORDER_ENQUEUE_ENABLED:-false}
       ERP_ORDER_PRODUCTION_AUTHORIZED: ${ERP_ORDER_PRODUCTION_AUTHORIZED:-}
+      # PROD-GL-7 (owner decision 2026-12-03): customer create/edit through the Force. Off unless compose.env turns them on (marker must be PROD-GL-7; api-env.ts refuses anything else).
+      ERP_CUSTOMER_ENQUEUE_ENABLED: ${ERP_CUSTOMER_ENQUEUE_ENABLED:-false}
+      ERP_CUSTOMER_EDIT_ENABLED: ${ERP_CUSTOMER_EDIT_ENABLED:-false}
+      ERP_CUSTOMER_PRODUCTION_AUTHORIZED: ${ERP_CUSTOMER_PRODUCTION_AUTHORIZED:-}
       # Directory (Sankhya user) login through the internal verifier (AUTH-5). OFF unless compose.env sets it to 1;
       # when on, the shared secret comes from api.env (same value as in verifier.env) and the API refuses to boot without it.
       EXTERNAL_LOGIN_ENABLED: ${EXTERNAL_LOGIN_ENABLED:-0}
@@ -203,7 +207,7 @@ services:
       SANKHYA_MODE: ${SANKHYA_MODE:?SANKHYA_MODE must be set explicitly (fake or live)}
       ALLOW_FAKE_GATEWAY: ${ALLOW_FAKE_GATEWAY:-}
       # PROD-GL-5 (owner decision 2026-12-02): order submission to the production Sankhya is OFF unless compose.env sets the switches below
-      # (turn it off in one command: deploy/scripts/production-order-write.sh off). Customer and photo writes stay hard-coded off.
+      # (turn it off in one command: deploy/scripts/production-order-write.sh off). The photo write stays hard-coded off; customer write is PROD-GL-7 below.
       SANKHYA_ORDER_WRITE_ENABLED: ${SANKHYA_ORDER_WRITE_ENABLED:-false}
       SANKHYA_ORDER_WRITE_MODE: ${SANKHYA_ORDER_WRITE_MODE:-off}
       SANKHYA_ORDER_WRITE_GATES_CLOSED: ${SANKHYA_ORDER_WRITE_GATES_CLOSED:-}
@@ -211,10 +215,13 @@ services:
       SANKHYA_ORDER_WRITE_PROD_AUTH: ${SANKHYA_ORDER_WRITE_PROD_AUTH:-}
       # Spike S1.8: the profile photo write to Sankhya (TSIUSU.FOTO) is hard-coded OFF in shipped config; opening it is an owner decision.
       SANKHYA_PROFILE_PHOTO_WRITE_ENABLED: "false"
-      # PRODUCTION: this installation never writes to Sankhya in the pilot (every write switch hard-coded off; the gateway also refuses
-      # them unless SF_DEPLOY_ENVIRONMENT=staging). The write-request budget is fixed at 300/min (30% of the 1,000/min Sankhya limit
+      # PRODUCTION: orders (PROD-GL-5) and customers (PROD-GL-7) write only with their explicit owner markers; the photo write stays hard-coded off. The write-request budget is fixed at 300/min (30% of the 1,000/min Sankhya limit
       # that is shared by all of Plac) so that, the day order submission is turned on, it cannot starve the company's other integrations.
-      SANKHYA_CUSTOMER_WRITE_ENABLED: "false"
+      # PROD-GL-7: the customer write (partner + address registry) opens only with compose.env (deploy/scripts/production-customer-write.sh on PROD-GL-7).
+      SANKHYA_CUSTOMER_WRITE_ENABLED: ${SANKHYA_CUSTOMER_WRITE_ENABLED:-false}
+      SANKHYA_CUSTOMER_WRITE_PROD_AUTH: ${SANKHYA_CUSTOMER_WRITE_PROD_AUTH:-}
+      SANKHYA_CUSTOMER_ORIGIN_FIELD: ${SANKHYA_CUSTOMER_ORIGIN_FIELD:-}
+      SANKHYA_CUSTOMER_PRICE_TABLE: ${SANKHYA_CUSTOMER_PRICE_TABLE:-}
       SANKHYA_ORDER_WRITE_REQUEST_BUDGET: "300"
       # Mandatory and explicit in live mode (scheduled mirror never starts against a real Sankhya by default).
       SYNC_MIRROR_ENABLED: ${SYNC_MIRROR_ENABLED:-}

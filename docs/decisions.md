@@ -1113,3 +1113,24 @@ Defeito na producao (pedido 26451, TOP 1001): excluido no Sankhya, o site e o ap
 
 - **Complemento (owner 2026-12-03; APPROVED): a tela "Aguardando liberação" sai do menu, no site e no app, para todos os perfis.** O codigo da tela e da rota fica guardado (como Tarefas): o endereco so leva ao Inicio (`PHASE1_REMOVED_ROUTES`). A situacao do pedido continua em Vendas e o filtro "Situacao" dos Enviados ganha a opcao "Aguardando liberação" (`stage=awaiting_release` = estagios `in_review` e `financial_check`, ou seja, ha linha de liberacao pendente), no site e no app (PAR-1), sempre dentro do escopo de quem consulta: o gerente ve os pedidos de todos os vendedores do seu escopo; no app a lista local so tem os pedidos da propria conta (`mine=true`). Altera a parte de visibilidade da D-AS: o perfil `operations` (que so tinha essa tela) passa a pousar em "Meu perfil"; nao ha conta `operations` em producao (2026-12-03).
 - **Defeitos de sincronizacao (owner 2026-12-03):** (1) o guarda contra exclusao em massa (RT-1) julgava tambem os pedidos ja removidos e travava a deteccao da proxima exclusao real (pedido 26548); passa a julgar so os pedidos ainda vivos. (2) A entrega reenfileirada (reconfirmacao, reenvio) comeca um relogio novo: nao e marcada como "travada" na hora (26539). (3) O app retoma sozinho em segundos ao acender a tela ou voltar do segundo plano (tentativas em 1,5 · 3 · 5 · 8 · 12 · 20 s) e `backgroundRefresh` informa se funcionou.
+
+
+### 3.35 PROD-GL-7: cadastro e edição de cliente pelo Force no Sankhya de PRODUÇÃO (owner decision 2026-12-03; APPROVED)
+
+**(a) Decisão.** Liga na produção, no site e no app, o cadastro e a edição de cliente com o mesmo comportamento validado no Sandbox (D-AR, D-AP): o cliente nasce ativo, ligado ao vendedor que cadastra, tabela de preço padrão 5 (`SANKHYA_CUSTOMER_PRICE_TABLE`), classificação Revendedor por padrão, boleto das centrais = Imprimir, e o cadastro feito offline sobe antes dos pedidos. A gravação de foto no Sankhya continua desligada. O primeiro cliente é do dono, pelo Force; o desenvolvimento não cria cliente na produção.
+
+**(b) Como o código permite.** Antes o código recusava a escrita de cliente fora do staging. Agora aceita em produção só com `SANKHYA_CUSTOMER_WRITE_PROD_AUTH=PROD-GL-7` (worker), `SANKHYA_ENVIRONMENT=production`, host fixo em código (`PRODUCTION_WRITE_HOSTS`) e o campo de origem `AD_FORCEORIGEM` de `TGFPAR` (SNK-5); na API, `ERP_CUSTOMER_PRODUCTION_AUTHORIZED=PROD-GL-7` com `SF_ERP_ENVIRONMENT=production`. No gateway de produção, além dos três serviços de nota (PROD-GL-5), só o serviço de gravação de registro passa, e só com a chave de cliente aberta; a foto tem chave própria, fechada. Testes: `customer-write-production.test.ts`, `partner-production-gateway.test.ts`, `env.test.ts`.
+
+**(c) Bairro e rua inexistentes.** O Force não recusa: procura pelo nome (sem acento e sem diferença de maiúscula) e, se não existe, cria o bairro (`TSIBAI`) e a rua (`TSIEND`) no Sankhya antes de gravar o cliente, de forma idempotente. Só recusa, ainda no formulário e com mensagem ao vendedor, nome vazio ou inválido para o cadastro do ERP (regra `registryNameProblem`) ou código de bairro/rua/cidade que não existe no espelho.
+
+**(d) Pré-requisito no Sankhya.** O campo `TGFPAR.AD_FORCEORIGEM` (Texto padrão, VARCHAR2(100), aceita nulo) precisa existir na produção; o desenvolvimento não altera o dicionário do Sankhya. Sem ele, o primeiro cadastro falha antes de gravar qualquer coisa e a falha aparece ao vendedor.
+
+**(e) Desligar com um comando.** `ssh plac-vps 'sudo -n -u force-deploy bash -s -- off' < deploy/scripts/production-customer-write.sh` (e `on PROD-GL-7` para religar).
+
+### 3.36 TEAM-1: o gerente vê no app os pedidos de todos os vendedores; filtro por vendedor em Vendas (owner decision 2026-12-03; APPROVED)
+
+**(a) Decisão.** No app, o gerente vê os pedidos de todos os vendedores, como já era no site, e Vendas ganha o filtro "Vendedor" (um ou vários) no site e no app (PAR-1). O nome do vendedor aparece sob o cliente de cada pedido, só quando há mais de um vendedor na lista.
+
+**(b) A regra continua no servidor.** `GET /orders` responde só dentro do escopo da conta (`scope`): vendedor recebe os pedidos do seu vendedor e nenhum de outro; o filtro `sellerCode`/`sellerCodes` só estreita, nunca amplia (teste `orders-seller-filter.test.ts`). O app do vendedor segue lendo só `mine=true`.
+
+**(c) Recorte no aparelho do gerente.** Os pedidos do próprio gerente ficam inteiros; os da equipe, só os atualizados nos últimos 30 dias, no máximo 500 (os mais recentes). O que sai da janela e já está assentado sai do aparelho na próxima sincronização; pedido com trabalho pendente nunca é apagado. Coluna local nova `seller_code` (migração 24, só expansão).

@@ -77,4 +77,11 @@ export const taskMigrations: readonly Migration[] = [
     name: "order_origin",
     statements: [`ALTER TABLE local_order_draft ADD COLUMN origin TEXT NOT NULL DEFAULT 'seller' CHECK (origin IN ('seller', 'customer_link'))`],
   },
+  {
+    // Owner 2026-12-03: the manager sees every seller's orders in the app, with a filter by seller. The seller of the order as the server holds it.
+    // Expand-only (one nullable column): an older row, or an order the device made that was not read back yet, has none.
+    version: 24,
+    name: "order_seller",
+    statements: [`ALTER TABLE local_order_draft ADD COLUMN seller_code INTEGER`],
+  },
 ];

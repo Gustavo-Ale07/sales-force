@@ -6870,6 +6870,8 @@ export interface operations {
                 group?: components["schemas"]["OrderGroup"];
                 mine?: "true" | "false";
                 customerCode?: number;
+                sellerCode?: number;
+                sellerCodes?: string;
                 from?: string;
                 to?: string;
                 dateField?: components["schemas"]["OrderDateField"];

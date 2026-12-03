@@ -48,6 +48,9 @@ export interface RefreshTiming {
 
 const PRICE_TABLE_PAGE_SIZE = 1000;
 const ORDER_STATUS_PAGE_SIZE = 100;
+/** A manager's device keeps the team's orders of the last 30 days, at most 500 (newest first); the manager's own orders stay whole. */
+const TEAM_ORDERS_WINDOW_DAYS = 30;
+const TEAM_ORDERS_MAX = 500;
 
 /** Friendly names of what the server refreshes (the seller's wording; no ERP names). */
 const ENTITY_LABEL: Readonly<Record<string, string>> = {
@@ -110,7 +113,40 @@ function outcomeOf(view: RefreshView): RefreshOutcome {
   return { failed: view.hasWarnings === true, failedSteps: [] };
 }
 
+/**
+ * The source an account syncs from: a manager's device lists the whole team's orders (owner 2026-12-03, `fetchTeamOrders`); every other profile
+ * keeps listing its own orders only. The server's scope is the authorization either way (a seller never receives another seller's order).
+ */
+export function sourceForRole(role: string, source: ReferenceSource): ReferenceSource {
+  return role === "manager" && source.fetchTeamOrders !== undefined ? { ...source, fetchServerOrders: source.fetchTeamOrders } : source;
+}
+
 export function createReferenceSource(api: ApiClient, timing: RefreshTiming = {}): ReferenceSource {
+  /** Reads the orders the query selects, page by page (at most `limit` of them when given). A failed page THROWS. */
+  const readOrders = async (query: { mine?: "true"; from?: string; dateField?: "updatedAt"; sort?: "-updatedAt" }, limit = Number.POSITIVE_INFINITY): Promise<ServerOrderSummary[]> => {
+    const found: ServerOrderSummary[] = [];
+    const pageSize = timing.orderStatusPageSize ?? ORDER_STATUS_PAGE_SIZE;
+    for (let page = 1; ; page += 1) {
+      const view = await callApi(() => api.GET("/orders", { params: { query: { ...query, page, pageSize } } }));
+      for (const order of view.items) {
+        found.push({
+          id: order.id,
+          version: order.version,
+          status: order.status,
+          erpNumber: order.erpNumber,
+          // The same text the site shows under "Precisa de correção" (one function, in the domain).
+          deliveryError: order.status === "rejected" ? deliveryErrorText(order.erpDelivery) : null,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+          origin: order.origin === "customer_link" ? "customer_link" : "seller",
+          sellerCode: order.sellerCode,
+        });
+      }
+      if (found.length >= limit) return found.slice(0, limit);
+      if (view.items.length === 0 || page * pageSize >= view.total) break;
+    }
+    return found;
+  };
   const pollIntervalMs = timing.pollIntervalMs ?? 1500;
   const timeoutMs = timing.timeoutMs ?? 180_000;
   const sleep = timing.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -278,28 +314,17 @@ export function createReferenceSource(api: ApiClient, timing: RefreshTiming = {}
         await callApi(() => api.POST("/orders/{id}/refresh", { params: { path: { id: orderId } } }));
       }),
     // Every order of the signed-in account, wherever it was made (site, another device): the same endpoint the site lists from.
-    fetchServerOrders: () =>
+    fetchServerOrders: () => guard(() => readOrders({ mine: "true" })),
+    // A manager's device (owner 2026-12-03): the manager's own orders, plus the team's orders touched in the last TEAM_ORDERS_WINDOW_DAYS days,
+    // at most TEAM_ORDERS_MAX of them (the newest). The server's scope decides which sellers' orders come: nothing is filtered here.
+    fetchTeamOrders: () =>
       guard(async () => {
-        const found: ServerOrderSummary[] = [];
-        const pageSize = timing.orderStatusPageSize ?? ORDER_STATUS_PAGE_SIZE;
-        for (let page = 1; ; page += 1) {
-          const view = await callApi(() => api.GET("/orders", { params: { query: { mine: "true", page, pageSize } } }));
-          for (const order of view.items) {
-            found.push({
-              id: order.id,
-              version: order.version,
-              status: order.status,
-              erpNumber: order.erpNumber,
-              // The same text the site shows under "Precisa de correção" (one function, in the domain).
-              deliveryError: order.status === "rejected" ? deliveryErrorText(order.erpDelivery) : null,
-              createdAt: order.createdAt,
-              updatedAt: order.updatedAt,
-              origin: order.origin === "customer_link" ? "customer_link" : "seller",
-            });
-          }
-          if (view.items.length === 0 || page * pageSize >= view.total) break;
-        }
-        return found;
+        const own = await readOrders({ mine: "true" });
+        const since = new Date(now() - TEAM_ORDERS_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+        const team = await readOrders({ from: since, dateField: "updatedAt", sort: "-updatedAt" }, TEAM_ORDERS_MAX);
+        const byId = new Map<string, ServerOrderSummary>();
+        for (const order of [...team, ...own]) byId.set(order.id, order);
+        return [...byId.values()];
       }),
     // Same endpoint the site's cascade filter reads; the pull treats a failure here as non-fatal (the previous tree stays).
     // The table the server resolves the catalog against (the `priceContext` of a one-row page), kept for the list's price origin.

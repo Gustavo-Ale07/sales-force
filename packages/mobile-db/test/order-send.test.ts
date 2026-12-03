@@ -233,11 +233,11 @@ describe("migrations v10 (order_send_request) and v11 (order_erp_stage)", () => 
     expect(columnsBefore).not.toContain("send_state");
 
     const report = await runMigrations(old, migrations);
-    expect(report).toEqual({ from: 9, to: 23, applied: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] });
+    expect(report).toEqual({ from: 9, to: 24, applied: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] });
 
     const columnsAfter = await columnsOf(old, "local_order_draft");
-    expect(columnsAfter).toEqual(expect.arrayContaining([...columnsBefore, "send_state", "send_code", "send_error", "send_attempts", "send_next_attempt_at", "send_requested_at", "erp_stage", "erp_stage_json", "erp_number", "discount_over_limit_accepted", "origin"]));
-    expect(columnsAfter).toHaveLength(columnsBefore.length + 12);
+    expect(columnsAfter).toEqual(expect.arrayContaining([...columnsBefore, "send_state", "send_code", "send_error", "send_attempts", "send_next_attempt_at", "send_requested_at", "erp_stage", "erp_stage_json", "erp_number", "discount_over_limit_accepted", "origin", "seller_code"]));
+    expect(columnsAfter).toHaveLength(columnsBefore.length + 13);
     // old values untouched
     const [row] = (await old.query("SELECT * FROM local_order_draft")) as Record<string, unknown>[];
     for (const [key, value] of Object.entries((before as Record<string, unknown>[])[0] as Record<string, unknown>)) expect(row?.[key]).toEqual(value);
@@ -251,8 +251,8 @@ describe("migrations v10 (order_send_request) and v11 (order_erp_stage)", () => 
     expect((await getDraft(old, id))?.sendState).toBe("requested");
   });
 
-  it("is idempotent and the schema version ends at 23", async () => {
-    expect(await readSchemaVersion(db)).toBe(23);
+  it("is idempotent and the schema version ends at 24", async () => {
+    expect(await readSchemaVersion(db)).toBe(24);
     expect((await runMigrations(db, migrations)).applied).toEqual([]);
   });
 

@@ -36,6 +36,8 @@ export interface SalesFilters {
   /** Orders with a line for these products (at most 20), matched `any` (default) or `all`. */
   readonly products?: readonly { readonly code: number; readonly name: string }[];
   readonly productMatch?: "any" | "all";
+  /** Sellers of the order (owner 2026-12-03; only a manager's device holds more than one seller). Absent/empty = every seller. */
+  readonly sellers?: readonly { readonly code: number; readonly name: string }[];
 }
 
 export const EMPTY_SALES_FILTERS: Omit<SalesFilters, "group"> = { statuses: [], stages: [], customer: null, period: "all", customFrom: null, customTo: null };
@@ -136,6 +138,7 @@ export function filterOf(ownerAccountId: string, filters: SalesFilters, text: st
     ...(filters.group === "all" ? {} : { group: filters.group }),
     ...(filters.statuses.length > 0 ? { statuses: filters.statuses } : {}),
     ...(filters.group === "sent" && filters.stages !== undefined && filters.stages.length > 0 ? { erpStages: filters.stages } : {}),
+    ...((filters.sellers?.length ?? 0) > 0 ? { sellerCodes: (filters.sellers ?? []).slice(0, 50).map((seller) => seller.code) } : {}),
     ...(filters.customer === null ? {} : { customerCode: filters.customer.code }),
     ...(from === undefined ? {} : { createdFrom: from }),
     ...(before === undefined ? {} : { createdBefore: before }),

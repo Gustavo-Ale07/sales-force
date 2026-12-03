@@ -120,6 +120,12 @@ export interface RepeatLastOrderResult {
  * blocked and with a valid seller (F4: nobody is chosen on the order, the customer's seller is the
  * attribution). Inactive/blocked -> 409 `customer_ineligible`; no valid seller -> 409 `customer_without_seller`.
  */
+/** The seller filter of the list: `sellerCode` and `sellerCodes` together, `undefined` when none was asked (no narrowing). */
+function sellerFilterOf(one: number | undefined, many: readonly number[] | undefined): number[] | undefined {
+  const all = [...new Set([...(one === undefined ? [] : [one]), ...(many ?? [])])];
+  return all.length === 0 ? undefined : all;
+}
+
 function assertCustomerEligible(customer: CustomerRow): void {
   const block = customerOrderBlock({
     active: customer.active,
@@ -249,6 +255,7 @@ export class OrdersService {
         productSearch: query.productSearch,
         ids: query.ids,
         createdByAccountId: query.mine === true ? user.accountId : undefined,
+        sellerCodes: sellerFilterOf(query.sellerCode, query.sellerCodes),
         stage: query.stage,
         sort: query.sort,
       },

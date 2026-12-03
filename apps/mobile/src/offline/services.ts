@@ -13,7 +13,7 @@ import { createLocalOrdersPort, type LocalOrdersPort } from "./local-orders";
 import { createCustomerEditTransport, createCustomerTransport } from "./customer-transport";
 import { createOfflineFirstRepositories } from "./offline-repositories";
 import { createPendingCustomersPort, type PendingCustomersPort } from "./pending-customers";
-import { createReferenceSource } from "./reference-source";
+import { createReferenceSource, sourceForRole } from "./reference-source";
 import { startSyncEvents, type StreamFetch, type SyncEventTopic } from "./sync-events";
 import { createOfflineSessionStore, type OfflineSessionStore } from "./session";
 import { createOrderTransport } from "./transport";
@@ -104,7 +104,8 @@ export function createOfflineServices(deps: {
         transport,
         customerTransport,
         customerEditTransport,
-        source,
+        // A manager's device lists the whole team (owner 2026-12-03); every other profile keeps its own orders only.
+        source: sourceForRole(account.role, source),
         ownerAccountId: account.id,
         ...(deps.onUnexpectedError === undefined ? {} : { onUnexpectedError: deps.onUnexpectedError }),
         ...(deps.internetState === undefined ? {} : { internetState: deps.internetState }),

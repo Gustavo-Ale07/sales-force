@@ -240,6 +240,8 @@ export interface DraftRecord {
   readonly kind?: DraftKind;
   /** SHARE-1: `customer_link` = the customer built it from the seller's link. Absent reads as `seller`. */
   readonly origin?: OrderOrigin;
+  /** The seller of the order as the server holds it (a manager's device lists the whole team); `null` until read back from the server. */
+  readonly sellerCode?: number | null;
 }
 
 /** The order's Sankhya number: the stored one, else the stage's. The internal Force number is never an identity for the seller. */
@@ -305,7 +307,7 @@ export const DRAFT_COLUMNS = `d.local_id, d.owner_account_id, d.client_request_i
   d.negotiation_type_code, d.top_code, d.carrier_code, d.freight_type, d.notes, d.status, d.remote_id, d.remote_version, d.remote_draft_number, d.estimated_total,
   d.last_error, d.price_review, d.server_snapshot, d.created_at, d.updated_at, d.dataset_environment, d.dataset_id, d.eligibility,
   d.send_state, d.send_code, d.send_error, d.send_attempts, d.send_next_attempt_at, d.send_requested_at,
-  d.erp_stage, d.erp_stage_json, d.erp_number, d.discount_over_limit_accepted, d.kind, d.origin,
+  d.erp_stage, d.erp_stage_json, d.erp_number, d.discount_over_limit_accepted, d.kind, d.origin, d.seller_code,
   (SELECT count(*) FROM local_order_item i WHERE i.draft_local_id = d.local_id) AS item_count`;
 
 function nullableNumber(value: unknown): number | null {
@@ -357,6 +359,7 @@ export function toDraft(row: SqlRow): DraftRecord {
     discountOverLimitAccepted: Number(row.discount_over_limit_accepted ?? 0) === 1,
     kind: row.kind === "recovery" ? "recovery" : "saved",
     origin: row.origin === "customer_link" ? "customer_link" : "seller",
+    sellerCode: nullableNumber(row.seller_code),
   };
 }
 

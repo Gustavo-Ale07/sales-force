@@ -1427,13 +1427,13 @@ export class RealSankhyaGateway implements SankhyaGateway {
         const token = await this.#tokens.getToken(signal);
         const url = `${this.#origin}${path}`;
         if (this.#environmentKind === 'production') {
-          // PROD-GL-5: the production gateway writes only with the order delivery in live mode (customer and photo writes stay refused
-          // by their own configs), and only to the fixed production hosts.
-          if (this.#orderWrite.mode !== 'live') {
-            throw new GatewayConfigError(['Refusing a write: the production gateway writes only with the order delivery in live mode (PROD-GL-5).']);
-          }
-          if (path !== INCLUIR_NOTA_PATH && path !== CONFIRMAR_NOTA_PATH && path !== EXCLUIR_NOTAS_PATH) {
-            throw new GatewayConfigError(['Refusing a write: in production only the order services (include, confirm, delete) may be called (PROD-GL-5).']);
+          // PROD-GL-5 / PROD-GL-7: the production gateway writes only with the order delivery in live mode, and only to the fixed production
+          // hosts. Orders use the three order services; the customer write (PROD-GL-7) additionally uses the generic record save, and only
+          // while its own switch is open (each partner, registry and photo operation also checks its own switch before any call).
+          const orderService = this.#orderWrite.mode === 'live' && (path === INCLUIR_NOTA_PATH || path === CONFIRMAR_NOTA_PATH || path === EXCLUIR_NOTAS_PATH);
+          const customerService = path === PARTNER_SAVE_RECORD_PATH && this.#customerWrite.enabled;
+          if (!orderService && !customerService) {
+            throw new GatewayConfigError(['Refusing a write: in production only the order services (include, confirm, delete, with the order delivery live) and, with the customer write open, the record save may be called (PROD-GL-5, PROD-GL-7).']);
           }
           assertProductionWriteHost(url);
         } else {
