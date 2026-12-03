@@ -97,6 +97,8 @@ export interface LocalOrdersPort {
   confirm?(localId: string): Promise<ConfirmOutcome>;
   /** Reads the order's status once and returns its Sankhya number (`null` = not there yet; offline or failed read = what is stored). Absent = nothing to read. */
   readOrderNumber?(localId: string): Promise<number | null>;
+  /** The local row of an order known by its server id (push tap: the notification carries the server id), or `null` when it is not on this device. */
+  findByRemoteId?(remoteId: string): Promise<string | null>;
   /**
    * "Duplicar como pedido" (D-B): asks the server for a new order draft from a sent quotation, under the dataset the
    * quotation itself was created under, and brings it onto this device. Online only; a retry reuses the same
@@ -278,6 +280,10 @@ export function createLocalOrdersPort(deps: {
       const outcome = await deps.confirmOrder(localId);
       onChanged();
       return outcome;
+    },
+    async findByRemoteId(remoteId) {
+      const rows = await db.query<{ local_id: string }>("SELECT local_id FROM local_order_draft WHERE remote_id = ? AND owner_account_id = ? AND kind = 'saved' LIMIT 1", [remoteId, ownerAccountId]);
+      return rows[0] === undefined ? null : String(rows[0].local_id);
     },
     async readOrderNumber(localId) {
       if (deps.readOrderNumber === undefined) return null;

@@ -28,6 +28,7 @@
         "EXPO_PUBLIC_API_URL": "https://force-teste.sistemasplac.com.br",
         "EXPO_UPDATES_URL": "https://u.expo.dev/1c87d85a-9a13-4e9a-8b95-43dda00748c5"
       },
+      "environment": "preview",
       "channel": "staging"
     },
     "production": {
@@ -42,6 +43,7 @@
         "EXPO_PUBLIC_BUILD_PROFILE": "production",
         "EXPO_UPDATES_URL": "https://u.expo.dev/1c87d85a-9a13-4e9a-8b95-43dda00748c5"
       },
+      "environment": "production",
       "channel": "production"
     }
   }

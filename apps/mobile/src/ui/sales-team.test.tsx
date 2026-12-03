@@ -49,7 +49,12 @@ describe("Vendas no aparelho do gerente", () => {
     expect(screen.getByText("Vendedor: Dora Vendedora")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: /Filtro/ }));
-    await fireEvent.press(await screen.findByRole("checkbox", { name: "Dora Vendedora" }));
+    // Seller is a searchable multi-select inside the Filtro: open it, type (case/accent blind), tick, conclude.
+    await fireEvent.press(await screen.findByRole("button", { name: "Vendedor" }));
+    await fireEvent.changeText(await screen.findByLabelText("Pesquisar vendedor"), "DÓRA");
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Vendedor Carlos Vendedor" })).toBeNull());
+    await fireEvent.press(await screen.findByRole("checkbox", { name: "Vendedor Dora Vendedora" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(screen.queryByText("Ana Mercearia")).toBeNull());
     expect(screen.getByText("Bia Padaria")).toBeTruthy();
@@ -62,6 +67,6 @@ describe("Vendas no aparelho do gerente", () => {
     expect(screen.queryByText(/^Vendedor:/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: /Filtro/ }));
     await screen.findByRole("button", { name: "Aplicar" });
-    expect(screen.queryByRole("checkbox", { name: "Carlos Vendedor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Vendedor" })).toBeNull();
   });
 });

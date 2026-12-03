@@ -27,34 +27,81 @@ function clip(text: string, max: number): string {
   return chars.length <= max ? chars.join('') : `${chars.slice(0, max - 1).join('')}…`;
 }
 
-export type OrderNotificationKind = 'status' | 'invoiced' | 'error';
+/**
+ * One notification per order STEP change (owner decision 2026-12-03). The event is the target step; the dedupe key is
+ * order + target step, so a step is notified at most once per order (received and in_review share `sent`).
+ */
+export type OrderNotificationEvent =
+  | 'sent'
+  | 'financial_check'
+  | 'in_dispatch'
+  | 'in_invoicing'
+  | 'invoiced'
+  | 'barred'
+  | 'send_failed'
+  | 'removed';
+
+export const ORDER_NOTIFICATION_BODIES: Readonly<Record<OrderNotificationEvent, string>> = {
+  sent: 'Pedido enviado. Agora está em conferência.',
+  financial_check: 'Seu pedido passou pela conferência e está na conferência financeira.',
+  in_dispatch: 'Seu pedido foi liberado e está na expedição.',
+  in_invoicing: 'Seu pedido está no faturamento.',
+  invoiced: 'Parabéns! Seu pedido foi faturado.',
+  barred: 'A liberação do seu pedido foi reprovada. Abra para ver.',
+  send_failed: 'O pedido não foi aceito. Abra para ver o motivo.',
+  removed: 'Seu pedido foi excluído no Sankhya.',
+};
+
+/** Keys kept compatible with the notifications created before this rule (`invoiced`, `error`), so none is repeated. */
+const ORDER_EVENT_KEY: Readonly<Record<OrderNotificationEvent, string>> = {
+  sent: 'stage:sent',
+  financial_check: 'stage:financial_check',
+  in_dispatch: 'stage:in_dispatch',
+  in_invoicing: 'stage:in_invoicing',
+  invoiced: 'invoiced',
+  barred: 'stage:barred',
+  send_failed: 'error',
+  removed: 'removed',
+};
+
+/** Notified event of an ERP stage code; `null` = the stage never notifies (Force-side states, quotation). */
+export function orderNotificationEventOfStage(stage: string): OrderNotificationEvent | null {
+  switch (stage) {
+    case 'received':
+    case 'in_review':
+      return 'sent';
+    case 'financial_check':
+    case 'in_dispatch':
+    case 'in_invoicing':
+    case 'invoiced':
+    case 'barred':
+      return stage;
+    case 'send_error':
+      return 'send_failed';
+    default:
+      return null;
+  }
+}
 
 export interface OrderNotificationFacts {
   readonly orderId: string;
   /** Draft number shown to the seller; the ERP number when known. */
   readonly draftNumber: number;
   readonly erpNumber: number | null;
-  readonly kind: OrderNotificationKind;
-  /** Status label as the ERP reports it (only for `status`). */
-  readonly statusLabel?: string | null;
-  readonly statusCode?: number | null;
+  readonly customerName: string;
+  readonly event: OrderNotificationEvent;
 }
 
 export function orderNotification(facts: OrderNotificationFacts): NotificationContent {
-  const ref = facts.erpNumber === null ? `Pedido ${facts.draftNumber}` : `Pedido ${facts.erpNumber}`;
-  const base = { category: 'order' as const, refType: 'order' as const, refId: facts.orderId };
-  if (facts.kind === 'error') {
-    return { ...base, title: clip(`${ref} com erro`, PUSH_TITLE_MAX), body: 'O pedido não foi aceito. Abra para ver o motivo.', dedupeKey: `order:${facts.orderId}:error` };
-  }
-  if (facts.kind === 'invoiced') {
-    return { ...base, title: clip(`${ref} faturado`, PUSH_TITLE_MAX), body: 'O pedido foi faturado.', dedupeKey: `order:${facts.orderId}:invoiced` };
-  }
-  const label = (facts.statusLabel ?? '').trim();
+  const prefix = `Pedido ${facts.erpNumber ?? facts.draftNumber}`;
+  const name = clip(facts.customerName, Math.max(8, PUSH_TITLE_MAX - [...prefix].length - 3));
   return {
-    ...base,
-    title: clip(`${ref} mudou de status`, PUSH_TITLE_MAX),
-    body: clip(label === '' ? 'O status do pedido mudou.' : `Novo status: ${label}`, PUSH_BODY_MAX),
-    dedupeKey: `order:${facts.orderId}:status:${facts.statusCode ?? label}`,
+    category: 'order',
+    refType: 'order',
+    refId: facts.orderId,
+    title: clip(name === '' ? prefix : `${prefix} · ${name}`, PUSH_TITLE_MAX),
+    body: ORDER_NOTIFICATION_BODIES[facts.event],
+    dedupeKey: `order:${facts.orderId}:${ORDER_EVENT_KEY[facts.event]}`,
   };
 }
 

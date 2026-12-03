@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { ProductFilters, ProductListItem, ProductPageRequest, ProductRepository } from "../data/ports";
+import { formatCount } from "../data/display-format";
 import { colors, control, radius, spacing } from "../theme";
 import { PagedListView } from "./paged-list-view";
 import type { PricesOrigin } from "../data/prices-origin";
@@ -76,7 +77,6 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
           ))}
         </View>
       </View>
-      {origin?.source === "none" && <Text style={styles.noOrigin}>Nenhuma tabela de preço se aplica a esta consulta; os produtos aparecem como “Sem preço”.</Text>}
       <ProductFiltersSheet
         visible={filtersOpen}
         filters={filters}
@@ -117,7 +117,7 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
             title,
             describeCount: (total: number, searching: boolean) => {
               const noun = searching || active > 0 ? (total === 1 ? "resultado" : "resultados") : total === 1 ? "produto" : "produtos";
-              return `${total} ${noun}${offlineSuffix}`;
+              return `${formatCount(total)} ${noun}${offlineSuffix}`;
             },
           }
         : {})}
@@ -148,5 +148,4 @@ const styles = StyleSheet.create({
   toggleText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
   toggleTextOn: { color: colors.onNavy },
   cell: { flex: 1, maxWidth: "50%" },
-  noOrigin: { fontSize: 13, color: colors.warning },
 });

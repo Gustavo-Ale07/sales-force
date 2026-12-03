@@ -1134,3 +1134,13 @@ Defeito na producao (pedido 26451, TOP 1001): excluido no Sankhya, o site e o ap
 **(b) A regra continua no servidor.** `GET /orders` responde só dentro do escopo da conta (`scope`): vendedor recebe os pedidos do seu vendedor e nenhum de outro; o filtro `sellerCode`/`sellerCodes` só estreita, nunca amplia (teste `orders-seller-filter.test.ts`). O app do vendedor segue lendo só `mine=true`.
 
 **(c) Recorte no aparelho do gerente.** Os pedidos do próprio gerente ficam inteiros; os da equipe, só os atualizados nos últimos 30 dias, no máximo 500 (os mais recentes). O que sai da janela e já está assentado sai do aparelho na próxima sincronização; pedido com trabalho pendente nunca é apagado. Coluna local nova `seller_code` (migração 24, só expansão).
+
+### 3.37 ORD-ALL: Vendas lista todos os pedidos do Sankhya, os de fora da Força somente leitura (owner decision 2026-12-03; APPROVED)
+
+**(a) Decisão.** Vendas (site e app, PAR-1) lista todo pedido/cotação das operações com Mobilidade ativa (`TGFCAB.TIPMOV = 'P'`, `TGFTOP.AD_MOBILIDADE = 'S'`, não cancelado; nota fiscal fora), qualquer que seja a origem: Força, Vidya ou digitado no Sankhya. O vendedor vê todo pedido em que ele é o vendedor; o gerente vê todos e, filtrando por vendedor, tudo daquele vendedor. A regra continua no servidor (escopo por código de vendedor; nada de outro vendedor chega ao aparelho).
+
+**(b) Pedido nascido fora da Força é somente leitura.** Espelhado como `sales_order` com `origin = 'erp'` (migração 0073), dono = conta técnica desativada `espelho-sankhya@sistema.invalid`. Mostra situação, itens, valores e PDF; editar, converter, enviar, reenviar e excluir são recusados no servidor (`order_not_editable`); o contrato marca `external: true` e `canEdit: false`. Não entra na fila de liberação nem gera notificação.
+
+**(c) Situação e remoção seguem o Sankhya.** A situação vem do mesmo passo de etapa dos pedidos da Força. O espelho (worker, `ExternalOrderMirrorService`) relê a janela a cada 5 minutos; pedido que o Sankhya deixa de devolver (excluído ou cancelado) é retirado após duas leituras completas seguidas e volta se reaparecer; leitura parcial ou ausência em massa (> 20 e > 30 %) não retira nada.
+
+**(d) Janela.** Servidor/site: pedidos de outra origem dos últimos 60 dias de negociação (o mesmo prazo em que a Força segue o pedido); pedidos nascidos na Força ficam sem limite. App do vendedor: todos os seus (inclui os 60 dias); app do gerente: os dele inteiros e os da equipe dos últimos 30 dias, no máximo 500 (TEAM-1).

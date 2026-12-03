@@ -209,6 +209,8 @@ export const OrderListItemSchema = named(
     status: OrderStatusSchema,
     /** Additive (SHARE-1): `customer_link` = the customer built it from a shared link (shown as "Pedido do cliente" while a draft). Absent = `seller`. */
     origin: z.enum(['seller', 'customer_link']).optional(),
+    /** Owner ruling 2026-12-03: true when the order was born in Sankhya (Vidya or typed there) and is only mirrored: read-only, never edited, confirmed, deleted or resent by the Force. Absent = born in the Force. Additive. */
+    external: z.boolean().optional(),
     /** TOP the order carries (D-A): the eligible order TOP or the quotation TOP. `null` on drafts saved before it existed. */
     topCode: codeInt().nullable(),
     /**

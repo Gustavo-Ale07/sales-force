@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { TaskSchema, TasksResponseSchema, NotificationsResponseSchema } from '@salesforce/contracts';
-import { activityTask, notification, pushDevice, salesOrder } from '@salesforce/db';
+import { activityTask, notification, pushDevice } from '@salesforce/db';
 import { DEMO_ACCOUNT_EMAILS, getDemoDataset } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -136,17 +136,24 @@ describe('notifications', () => {
     expect(read.body.unreadCount).toBe(0);
   });
 
-  it('generates order notifications from ERP events once per event (dedupe) with no price data in the push', async () => {
+  it('generates an order notification from the ERP step once (dedupe) with no price data in the push', async () => {
     const sender = new FakeSender();
     const sellerId = idOf('seller1');
     const orderId = randomUUID();
+    const sweep = sweepOf(sender);
+    await sweep.run(); // writes the baseline when it does not exist yet
+    ctx.clock.advance(60_000);
     await ctx.database.handle.pool.query(
-      `insert into sales_order (id, client_request_id, customer_code, seller_code, created_by_account_id, config_version_id, status, erp_status_code, erp_status_label, erp_invoice_number, erp_number, dataset_origin, erp_environment)
-       select $1, $2, $3, 103, $4, $5, 'sent', 3, 'Aprovado', 99887, 4455, 'sankhya', 'sandbox' returning id`.replace(/ returning id/, ''),
+      `insert into sales_order (id, client_request_id, customer_code, seller_code, created_by_account_id, config_version_id, status, erp_number, dataset_origin, erp_environment)
+       values ($1, $2, $3, 103, $4, $5, 'sent', 4455, 'sankhya', 'sandbox')`,
       [orderId, randomUUID(), customer1, sellerId, ctx.accounts.configVersionId],
     );
-    await db().select({ id: salesOrder.id }).from(salesOrder).where(eq(salesOrder.id, orderId));
-    const sweep = sweepOf(sender);
+    await ctx.database.handle.pool.query(
+      `insert into sales_order_erp_stage (order_id, nunota, stage, label, content_hash, updated_at, checked_at)
+       values ($1, 4455, 'invoiced', 'Faturado', 'h', $2, $2)`,
+      [orderId, ctx.clock.fn()],
+    );
+    ctx.clock.advance(60_000);
     await sweep.run();
     await sweep.run();
     const rows = await db().select().from(notification).where(eq(notification.refId, orderId));

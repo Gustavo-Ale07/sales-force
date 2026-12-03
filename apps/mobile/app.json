@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "br.com.plac.salesforce.dev",
-      "versionCode": 4
+      "versionCode": 5
     },
     "extra": {
       "notice": "Identificadores de pacote provisorios de desenvolvimento; o identificador definitivo depende da conta de loja (MOB-3) e nao foi decidido.",
@@ -29,6 +29,13 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#001369",
+          "defaultChannel": "default"
+        }
+      ],
       [
         "expo-image-picker",
         {

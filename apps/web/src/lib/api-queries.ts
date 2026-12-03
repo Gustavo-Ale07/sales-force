@@ -324,8 +324,13 @@ export function ordersQueryOptions(api: ApiClient, params: OrdersParams) {
     queryKey: queryKeys.orders(params),
     queryFn: () => callApi(() => api.GET("/orders", { params: { query: params } })),
     placeholderData: keepPreviousData,
+    // RT-1: the list re-reads itself while open (visible tab only, TanStack pauses hidden tabs) in addition to the SSE ping.
+    refetchInterval: ORDERS_LIST_REFETCH_MS,
   });
 }
+
+export const ORDERS_LIST_REFETCH_MS = 30_000;
+export const ORDER_DETAIL_REFETCH_MS = 15_000;
 
 /** P-09: lines of a draft whose table price changed (empty when nothing to review). */
 export function orderPriceReviewQueryOptions(api: ApiClient, id: string) {
@@ -341,7 +346,9 @@ export function orderQueryOptions(api: ApiClient, id: string) {
     queryKey: queryKeys.order(id),
     queryFn: () => callApi(() => api.GET("/orders/{id}", { params: { path: { id } } })),
     // A delivery in progress or being verified resolves by itself: keep the screen current until it is final.
-    refetchInterval: (query) => (query.state.data?.status === "unknown" || query.state.data?.status === "queued" ? 5_000 : false),
+    // RT-1: an open detail re-reads every 15 s (stage, timeline and actions follow Sankhya); delivery in progress is faster.
+    refetchInterval: (query) => (query.state.data?.status === "unknown" || query.state.data?.status === "queued" ? 5_000 : ORDER_DETAIL_REFETCH_MS),
+    refetchIntervalInBackground: false,
   });
 }
 

@@ -67,6 +67,7 @@ import {
   type DemoSalesNote,
 } from './demo-sales-history.js';
 import type { SaleOrderReadOptions, SalesHistoryReadOptions } from '../sales-history.js';
+import { validateExternalOrderSince, type ExternalOrder, type ExternalOrderItem, type ExternalOrderReadOptions } from '../external-orders.js';
 
 export interface FakeGatewayFault {
   readonly entity: ReadEntity;
@@ -211,6 +212,16 @@ export class FakeGateway implements SankhyaGateway {
   }
   readSaleOrderTotals(options: SaleOrderReadOptions) {
     return this.#snapshot('saleOrderTotals', demoSaleOrderTotals(this.#notes(), options.config), options);
+  }
+  /** The demo dataset has no orders from another origin, so the snapshot is empty. */
+  readExternalOrders(options: ExternalOrderReadOptions) {
+    validateExternalOrderSince(options.since);
+    return this.#snapshot<ExternalOrder>('externalOrders', [], options);
+  }
+  /** Same as `readExternalOrders`: empty. */
+  readExternalOrderItems(options: ExternalOrderReadOptions) {
+    validateExternalOrderSince(options.since);
+    return this.#snapshot<ExternalOrderItem>('externalOrderItems', [], options);
   }
   readIpiRates(options?: ReadOptions) {
     return this.#snapshot('ipiRates', this.#dataset.ipiRates, options);

@@ -12365,6 +12365,9 @@
               "customer_link"
             ]
           },
+          "external": {
+            "type": "boolean"
+          },
           "topCode": {
             "anyOf": [
               {
@@ -13513,6 +13516,9 @@
               "seller",
               "customer_link"
             ]
+          },
+          "external": {
+            "type": "boolean"
           },
           "topCode": {
             "anyOf": [

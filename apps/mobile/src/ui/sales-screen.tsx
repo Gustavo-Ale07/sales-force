@@ -3,9 +3,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { SyncStatus } from "@salesforce/mobile-db";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { CustomerRepository, OrderRepository, ProductRepository, PageRequest } from "../data/ports";
-import { formatBrl } from "../lib/money";
 import type { LocalOrdersPort } from "../offline/local-orders";
-import { EMPTY_SALES_FILTERS, type SalesFilters, type SalesGroupFilter, type SalesRow, type SalesSummary } from "../offline/sales";
+import { EMPTY_SALES_FILTERS, type SalesFilters, type SalesRow } from "../offline/sales";
 import { erpNumberOfDraft, isQuotationDraft, orderIdentity } from "../offline/order-number";
 import { saleActions, saleBadge } from "../offline/sales-status";
 import { colors, control, radius, spacing } from "../theme";
@@ -17,6 +16,7 @@ import { SaleDetailScreen } from "./sale-detail-screen";
 import { SalesFiltersSheet, countActiveSalesFilters } from "./sales-filters";
 import { FilterButton } from "./filter-sheet";
 import { formatDateTime } from "./sync-status";
+import { ORDER_LIST_REFRESH_MS, useForeground, useInterval, type LiveOrdersPort } from "../offline/live-orders";
 
 /** One line under the customer: order number (or none yet), item count and the local creation date. */
 /**
@@ -33,7 +33,7 @@ export function describeSaleMeta(draft: SalesRow["draft"]): string {
   return `${number} · ${draft.itemCount} ${draft.itemCount === 1 ? "item" : "itens"} · ${formatDateTime(draft.createdAt)}`;
 }
 
-const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null }) {
+export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null }) {
   const { draft, value } = row;
   const editable = isEditableSale(draft);
   const saved = saleBadge(draft).label === "Salvo no aparelho";
@@ -88,35 +88,22 @@ export interface SalesScreenProps {
   readonly openRequest?: { readonly localId: string; readonly nonce: number } | null;
   /** Tells the shell whether a sale's detail is open (Android Back closes it first). */
   readonly onDetailChange?: (open: boolean) => void;
+  /** RT-1: re-reads the orders from the server while the list or an order's detail is open (list every 30 s, detail every 15 s). Absent = no polling. */
+  readonly live?: LiveOrdersPort;
+  /** `false` while the editor / new order is on top: the open detail and the list stop following. Default true. */
+  readonly active?: boolean;
 }
 
-type SalesRequest = PageRequest & { readonly filters: SalesFilters; readonly tick: string };
-
-const GROUPS: ReadonlyArray<{ key: SalesGroupFilter; label: string }> = [
-  { key: "all", label: "Todos" },
-  { key: "unsent", label: "Não enviados" },
-  { key: "sent", label: "Enviados" },
-];
-
-function describeSummary(summary: SalesSummary | null, group: SalesGroupFilter): string {
-  if (summary === null) return "";
-  const count = group === "all" ? summary.counts.unsent + summary.counts.sent : group === "unsent" ? summary.counts.unsent : summary.counts.sent;
-  const parts = [`${count} ${count === 1 ? "venda" : "vendas"}`];
-  if (summary.amount !== null) {
-    parts.push(`${formatBrl(summary.amount) ?? summary.amount}${summary.partial ? " (parcial)" : ""}`);
-  }
-  return parts.join(" · ");
-}
+type SalesRequest = PageRequest & { readonly filters: SalesFilters };
 
 /**
  * Central de Vendas: the seller's orders on this device, split into "Não enviados" (not yet accepted by the Force
  * backend) and "Enviados" (accepted by the Force backend — NOT the ERP). Everything is read from the local database,
  * so the whole screen works offline.
  */
-export function SalesScreen({ localOrders, customers, products, orders, orderPdf, syncStatus, connectivity, onUnauthenticated, onNewSale, onContinue, onDuplicate, onEdit, onSyncNow, resetSignal = 0, refreshSignal = 0, openRequest = null, onDetailChange }: SalesScreenProps) {
+export function SalesScreen({ localOrders, customers, products, orders, orderPdf, syncStatus, connectivity, onUnauthenticated, onNewSale, onContinue, onDuplicate, onEdit, onSyncNow, resetSignal = 0, refreshSignal = 0, openRequest = null, onDetailChange, live, active = true }: SalesScreenProps) {
+  const foreground = useForeground();
   const [filters, setFilters] = useState<SalesFilters>({ group: "all", ...EMPTY_SALES_FILTERS });
-  const [search, setSearch] = useState("");
-  const [summary, setSummary] = useState<SalesSummary | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [opened, setOpened] = useState<{ id: string; signal: number } | null>(null);
   const openId = opened !== null && opened.signal === resetSignal ? opened.id : null;
@@ -131,7 +118,6 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
     setOpenId(openRequest.localId);
   }, [openRequest, setOpenId]);
   const [changes, setChanges] = useState(0);
-  const filtersKey = JSON.stringify(filters);
   // A manager's device holds the whole team's orders (owner 2026-12-03): the seller's name shows under each order, only when there is more than one seller.
   const [sellerNames, setSellerNames] = useState<ReadonlyMap<number, string>>(new Map());
   useEffect(() => {
@@ -143,25 +129,23 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
       alive = false;
     };
   }, [customers, changes]);
-  // Any sync movement or local action refreshes the list and the counters without polling.
+  // Any sync movement or local action re-reads the list quietly (rows, scroll, search and filters stay; no spinner).
   const tick = `${changes}:${refreshSignal}:${syncStatus.phase}:${syncStatus.pending}:${syncStatus.needsAttention}:${syncStatus.lastSyncedAt ?? ""}:${syncStatus.dataRevision ?? 0}`;
-  const active = countActiveSalesFilters(filters);
+  const activeFilters = countActiveSalesFilters(filters);
+  const dataRevision = syncStatus.dataRevision ?? 0;
 
-  useEffect(() => {
-    let current = true;
-    localOrders
-      .summarizeSales(filters, search)
-      .then((found) => current && setSummary(found))
-      .catch(() => current && setSummary(null));
-    return () => {
-      current = false;
-    };
-    // `filters` is tracked through its serialized key so an equal object does not refetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localOrders, filtersKey, search, tick]);
+  // RT-1: while the list is what the seller sees (foreground, online, not under the editor) the server's orders are read every 30 s.
+  // One read at a time (the engine is single-flight), none offline, none while a detail is open (the detail follows its own order).
+  useInterval(
+    async () => {
+      await live?.refreshOrders();
+    },
+    ORDER_LIST_REFRESH_MS,
+    live !== undefined && active && foreground && connectivity !== "offline" && openId === null,
+  );
 
   const load = useCallback((request: SalesRequest) => localOrders.listSales(request.filters, request), [localOrders]);
-  const extra = useMemo(() => ({ filters, tick }), [filters, tick]);
+  const extra = useMemo(() => ({ filters }), [filters]);
   const openSale = useCallback(
     (id: string, editable: boolean) => {
       if (editable) onContinue(id);
@@ -171,29 +155,8 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
   );
   const changed = useCallback(() => setChanges((n) => n + 1), []);
 
-  const selectGroup = (group: SalesGroupFilter) => setFilters((current) => (current.group === group ? current : { ...current, group, statuses: [], stages: [] }));
-
   const header = (
     <View style={styles.toolbar}>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {GROUPS.map(({ key, label }) => {
-          const count = summary === null ? undefined : key === "all" ? summary.counts.unsent + summary.counts.sent : summary.counts[key];
-          const selected = filters.group === key;
-          return (
-            <Pressable
-              key={key}
-              style={[styles.tab, selected && styles.tabOn]}
-              onPress={() => selectGroup(key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
-            >
-              <Text style={[styles.tabText, selected && styles.tabTextOn]}>{count === undefined ? label : `${label} (${count})`}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <Text style={styles.summary} numberOfLines={1}>{describeSummary(summary, filters.group)}</Text>
       <SalesFiltersSheet
         visible={filtersOpen}
         filters={filters}
@@ -222,8 +185,8 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
         <PagedListView<SalesRow, SalesRequest>
           load={load}
           extra={extra}
-          searchAside={<FilterButton count={active} onPress={() => setFiltersOpen(true)} />}
-          onSearchChange={setSearch}
+          quietKey={tick}
+          searchAside={<FilterButton count={activeFilters}onPress={() => setFiltersOpen(true)} />}
           header={header}
           hideCount
           keyOf={(row) => row.draft.localId}
@@ -231,7 +194,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           searchLabel="Buscar venda"
           searchPlaceholder="Buscar"
           emptyText={filters.group === "all" ? "Nenhuma venda." : unsent ? "Nenhuma venda pendente." : "Nenhuma venda enviada ainda."}
-          {...(active > 0 ? { filteredEmptyText: "Nenhuma venda encontrada com esses filtros." } : {})}
+          {...(activeFilters - (unsent || filters.group === "sent" ? 1 : 0) > 0 ? { filteredEmptyText: "Nenhuma venda encontrada com esses filtros." } : {})}
           noResultText={(text) => `Nenhuma venda encontrada para “${text}”.`}
           noResultHint="Confira o nome do cliente, o código ou o número do pedido."
           onUnauthenticated={onUnauthenticated}
@@ -251,6 +214,9 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           onDuplicate={onDuplicate}
           {...(onEdit !== undefined ? { onEdit } : {})}
           onSyncNow={onSyncNow}
+          {...(live !== undefined ? { live } : {})}
+          active={active}
+          revision={dataRevision}
         />
       )}
     </View>
@@ -264,19 +230,6 @@ const styles = StyleSheet.create({
   ctaButton: { minHeight: control.heightLarge, borderRadius: radius.md, backgroundColor: colors.red, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: spacing.sm },
   ctaText: { color: colors.onNavy, fontSize: 16, fontWeight: "800" },
   toolbar: { gap: spacing.sm },
-  tabs: { flexDirection: "row", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, overflow: "hidden" },
-  tab: { flex: 1, minHeight: control.height, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
-  tabOn: { backgroundColor: colors.navy },
-  tabText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
-  tabTextOn: { color: colors.onNavy },
-  toolbarRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  tool: { minHeight: control.height, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, flexDirection: "row", alignItems: "center", gap: spacing.xs },
-  toolBadge: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.red, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  toolBadgeText: { color: colors.onNavy, fontSize: 11, fontWeight: "800" },
-  toolOn: { backgroundColor: colors.navy },
-  toolText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
-  toolTextOn: { color: colors.onNavy },
-  summary: { flex: 1, fontSize: 13, color: colors.textMuted },
   row: { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.lg, gap: spacing.xs, marginBottom: spacing.md, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   rowSaved: { borderColor: colors.navy, borderWidth: 2 },
   edit: { marginLeft: "auto", color: colors.red, fontSize: 14, fontWeight: "800" },

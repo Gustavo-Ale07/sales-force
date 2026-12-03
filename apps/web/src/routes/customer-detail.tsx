@@ -18,7 +18,7 @@ import { useApi, useAppServices } from "../lib/app-context";
 import { requireDataset, useLoadedDataset } from "../lib/dataset";
 import { errorStatus } from "../lib/http-error";
 import { describeTemplateError, skippedLinesOf } from "../lib/order-templates";
-import { CustomerStatus } from "./customers";
+import { CustomerStatus, sameName } from "./customers";
 
 function newUuid(): string {
   return globalThis.crypto.randomUUID();
@@ -152,7 +152,7 @@ export function CustomerDetailPage({ code }: { code: number }) {
             {titleCase(customer.name)}
           </span>
         }
-        description={customer.tradeName ? titleCase(customer.tradeName) : undefined}
+        description={customer.tradeName && !sameName(customer.tradeName, customer.name) ? titleCase(customer.tradeName) : undefined}
         badges={<CustomerStatus active={customer.active} blocked={customer.blocked} />}
         actions={
           <>

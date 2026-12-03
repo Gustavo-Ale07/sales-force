@@ -9,7 +9,8 @@ import type { GoalsPort, GoalsSnapshot } from "../offline/goals-service";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import type { TasksPort } from "../offline/tasks-service";
 import { colors, fontSize, radius, spacing } from "../theme";
-import { roleLabel } from "./account-labels";
+import { formatCount } from "../data/display-format";
+import { roleLineOf } from "./account-labels";
 import { moneyText, percentText, positivationText } from "./goals-screen";
 import { formatTaskDateTime } from "./task-dates";
 import { showsHomeSection, showsSummaryTile } from "../phase1";
@@ -67,7 +68,7 @@ function TextTile({ label, value }: { label: string; value: string | null }) {
 function StatTile({ label, value }: { label: string; value: number | null }) {
   return (
     <View style={styles.tile} accessible accessibilityLabel={`${label}: ${value === null ? "indisponível" : value}`}>
-      <Text style={styles.tileValue}>{value === null ? "—" : String(value)}</Text>
+      <Text style={styles.tileValue}>{value === null ? "—" : formatCount(value)}</Text>
       <Text style={styles.tileLabel}>{label}</Text>
     </View>
   );
@@ -191,7 +192,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View>
         <Text style={styles.greeting} accessibilityRole="header">{`Olá, ${account.displayName}`}</Text>
-        <Text style={styles.role}>{roleLabel(account)}</Text>
+        {roleLineOf(account) !== null && <Text style={styles.role}>{roleLineOf(account)}</Text>}
       </View>
 
       <View style={styles.section}>
@@ -229,8 +230,8 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
               <TextTile label="Realizado" value={goalsSnapshot === null ? null : moneyText(goalsSnapshot.data.total.revenue.realized)} />
               <TextTile label="Atingido" value={goalsSnapshot === null ? null : percentText(goalsSnapshot.data.total.revenue.percent)} />
               <TextTile label="Positivação" value={goalsSnapshot === null ? null : positivationText(goalsSnapshot.data.total.positivation)} />
-              <TextTile label="Pedidos pendentes" value={String(syncStatus.pending)} />
-              <TextTile label="Pedidos com erro" value={String(syncStatus.needsAttention)} />
+              <TextTile label="Pedidos pendentes" value={formatCount(syncStatus.pending)} />
+              <TextTile label="Pedidos com erro" value={formatCount(syncStatus.needsAttention)} />
               {showsSummaryTile("tasks") && tasks !== undefined && <TextTile label="Tarefas do dia" value={tasksToday === null ? null : String(tasksToday)} />}
             </View>
           </Pressable>

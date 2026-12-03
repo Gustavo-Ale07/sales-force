@@ -86,6 +86,18 @@ Before publishing, confirm the variable is set in the shell and that the update 
 
 `@salesforce/domain` and `@salesforce/contracts` export from `dist/` (gitignored, built by `tsc -p tsconfig.build.json`). EAS receives the repository without any build output, so Metro ("Bundle JavaScript") could not resolve them. Rule: **EAS has no `dist/`, so the hook compiles the workspace packages.** `apps/mobile/package.json` defines `eas-build-post-install`, which EAS runs after the install: `pnpm --filter @salesforce/domain run build && pnpm --filter @salesforce/contracts run build` (domain first, contracts depends on it). `--filter` resolves from any directory inside the workspace, so the hook works regardless of the working directory. `@salesforce/mobile-db` exports straight from `src` and needs no build; server, web, `sankhya` and `db` are not built. If the mobile app starts importing another dist-based workspace package, add it to the hook (in dependency order).
 
+## Push de etapa do pedido (FCM) — passos de build
+
+O plugin `expo-notifications` está em `app.json` (canal padrão `default`, nome "Avisos", cor navy). `android.googleServicesFile` NÃO está no repositório: `app-variant.js` só o define quando a variável de ambiente `GOOGLE_SERVICES_JSON` aponta para um arquivo que existe. Sem a variável o build funciona normalmente, sem push (a central de Notificações segue funcionando). Pacotes: produção `br.com.plac.force`, staging `br.com.plac.force.staging`. Cada pacote precisa estar registrado como app Android no projeto Firebase, e o `google-services.json` deve conter o pacote do build; um arquivo de pacote diferente quebra o build do Gradle.
+
+1. No Firebase, registre os dois pacotes e baixe o `google-services.json` (um arquivo com os dois clientes, ou um por ambiente).
+2. Suba a chave de serviço FCM V1 do projeto Firebase para as credenciais Android do projeto no EAS (`eas credentials`, Android, Google Service Account Key for FCM V1). Sem ela o Expo não entrega o push.
+3. Crie no EAS uma variável de ambiente do tipo arquivo `GOOGLE_SERVICES_JSON` com o conteúdo do `google-services.json` (`eas env:create --name GOOGLE_SERVICES_JSON --type file ...`), visível ao ambiente do perfil usado. Localmente: `GOOGLE_SERVICES_JSON=<caminho>` antes de `expo prebuild`/`eas build --local`.
+4. Aumente `android.versionCode` (e `version` se a política exigir) em `app.json`/`app-variant.js`; plugin e Firebase são nativos, então é um APK novo, não OTA.
+5. Gere o APK pelo caminho de sempre. Nenhum desses arquivos entra no Git (`.gitignore`: `google-services*.json`, `*service-account*.json`, `credentials/`).
+
+Aparelho: o app pergunta com o próprio diálogo do Force ("Ativar" / "Agora não") antes do pedido do sistema; "Agora não" não pergunta de novo na sessão e volta no próximo login ou em Perfil > Avisos.
+
 ## Not covered
 
 iOS (needs Apple account/EAS credentials; the bundle id is set, nothing else), Play Store, production profile, OTA updates channel, Sentry. No APK was built and signed: the final manifest and signature are unverified until the EAS build exists (check the signer fingerprint with `apksigner verify --print-certs` against the recorded keystore).

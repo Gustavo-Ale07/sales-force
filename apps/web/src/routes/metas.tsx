@@ -20,6 +20,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { QueryError } from "../components/query-error";
 import { goalsQueryOptions } from "../lib/api-queries";
+import { formatCount } from "../lib/labels";
 import { useApi } from "../lib/app-context";
 
 type GoalFigure = ApiSchema<"GoalFigure">;
@@ -47,7 +48,7 @@ function QuantityText({ value }: { value: string | null }) {
 }
 
 function positivationText(figure: Positivation | null): string {
-  return figure === null ? NONE : `${figure.positivated} de ${figure.total}`;
+  return figure === null ? NONE : `${formatCount(figure.positivated)} de ${formatCount(figure.total)}`;
 }
 
 /** Metas e positivação do mês (W-23, RF-GOL-1/2): meta e realizado vêm do espelho do ERP; o vendedor vê o próprio resultado, gerente e administrador veem a equipe. */

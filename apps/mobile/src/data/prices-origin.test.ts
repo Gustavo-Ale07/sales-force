@@ -6,7 +6,7 @@ describe("price origin wording (same as the site)", () => {
   });
 
   it("omits the name when the table has none", () => {
-    expect(priceOriginLabel({ source: "customer", tableCode: 7, tableName: null })).toBe("Tabela 7 (tabela do cliente)");
+    expect(priceOriginLabel({ source: "customer", tableCode: 7, tableName: null })).toBe("Tabela 7");
   });
 
   it("says no table applies when there is none", () => {

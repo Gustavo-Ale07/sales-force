@@ -4,14 +4,13 @@ import type { ConnectivityState } from "../connectivity/connectivity";
 import type { SellerChoice } from "../data/customer-form";
 import type { CustomerDetail, CustomerFinancial, CustomerListItem, CustomerRepository } from "../data/ports";
 import { hasNoSeller, isRefusedCustomer, isUnconfirmedCustomer, NO_SELLER_ORDER_MESSAGE, PENDING_CREDIT_NOTE, PENDING_CUSTOMER_ORDER_MESSAGE } from "../data/pending-status";
-import { formatDocument, titleCase } from "../data/display-format";
+import { formatDocument, formatPhone, titleCase } from "../data/display-format";
 import { colors, fontSize, radius, spacing } from "../theme";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import { EMPTY_SALES_FILTERS, type SalesRow } from "../offline/sales";
 import { BackLink } from "./back-link";
-import { describeCustomerStatus } from "./customers-screen";
-import { SaleBadgeView, describeSaleValue } from "./sale-parts";
-import { describeSaleMeta } from "./sales-screen";
+import { describeCustomerStatus, sameName } from "./customers-screen";
+import { SaleRowView } from "./sales-screen";
 import type { CustomerSharePort } from "../data/customer-share";
 import { ShareLinksSection } from "./customer-share";
 import { SellerPicker } from "./seller-picker";
@@ -29,15 +28,15 @@ function formatDueDate(iso: string): string {
   return `${day}/${month}/${year}`;
 }
 
-/** "2026-11-30T14:05:00Z" -> "30/11/2026 14:05" in the device time zone. */
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return formatDueDate(iso);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
+const CUSTOMER_ORDERS_SHOWN = 500;
 
-const CUSTOMER_ORDERS_SHOWN = 10;
+/** "Rua A, 10, Sala 2 - Centro - Campinas/SP - CEP 13000-000", only with the parts that exist. */
+function describeAddress(registry: NonNullable<CustomerListItem["registry"]>): string {
+  const street = [registry.street, registry.number, registry.complement].filter((part) => part !== null && part !== "").join(", ");
+  const place = [registry.city, registry.state].filter((part) => part !== null && part !== "").join("/");
+  const cep = registry.postalCode ? registry.postalCode.replace(/^(\d{5})(\d{3})$/, "$1-$2") : "";
+  return [street, registry.neighborhood ?? "", place, cep === "" ? "" : `CEP ${cep}`].filter((part) => part !== "").join(" - ");
+}
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -75,6 +74,8 @@ export interface CustomerDetailScreenProps {
   readonly localOrders?: Pick<LocalOrdersPort, "listSales">;
   /** "Repetir último pedido": opens a new order with the same customer and the products and quantities of that order, at today's price. */
   readonly onRepeatLast?: (localId: string) => void;
+  /** Opens an order of the customer in the Vendas detail. */
+  readonly onOpenOrder?: (localId: string) => void;
   /** "Pedidos recorrentes" of the customer (the section is built by the shell). Absent = none. */
   readonly templatesSection?: ReactNode;
   /** SHARE-1: "Enviar para o cliente" and the customer's links with state and revoke, online. Absent = neither. */
@@ -88,7 +89,7 @@ export interface CustomerDetailScreenProps {
  * BUSINESS_RULE_UNDEFINED: whether a blocked/inactive customer may start an order is not decided anywhere (domain
  * `blocked` is "not decided here"; BLOQUEAR semantics NEEDS VALIDATION), so the ficha shows the real status only and never blocks.
  */
-export function CustomerDetailScreen({ customer, customers, connectivity, onBack, onNewOrder, sellers, onAssignSeller, onEdit, onChangeSeller, localOrders, onRepeatLast, templatesSection, customerShare }: CustomerDetailScreenProps) {
+export function CustomerDetailScreen({ customer, customers, connectivity, onBack, onNewOrder, sellers, onAssignSeller, onEdit, onChangeSeller, localOrders, onRepeatLast, onOpenOrder, templatesSection, customerShare }: CustomerDetailScreenProps) {
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [financial, setFinancial] = useState<CustomerFinancial | null>(null);
   const [orders, setOrders] = useState<readonly SalesRow[]>([]);
@@ -133,11 +134,13 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
     if (localOrders === undefined || isPending) return;
     let current = true;
     const filters = { ...EMPTY_SALES_FILTERS, customer: { code: customer.code, name: customer.name } };
-    void Promise.all(((["unsent", "sent"]) as const).map((group) => localOrders.listSales({ ...filters, group }, { search: "", page: 1, pageSize: CUSTOMER_ORDERS_SHOWN })))
-      .then((pages) => {
+    // Every order of the customer, the ones born in Sankhya included (same list and rule as the Vendas screen).
+    void localOrders
+      .listSales({ ...filters, group: "all" }, { search: "", page: 1, pageSize: CUSTOMER_ORDERS_SHOWN })
+      .then((page) => {
         if (!current) return;
-        const rows = pages.flatMap((page) => page.items).sort((a, b) => b.draft.updatedAt.localeCompare(a.draft.updatedAt));
-        setOrders(rows.slice(0, CUSTOMER_ORDERS_SHOWN));
+        const rows = [...page.items].sort((a, b) => b.draft.updatedAt.localeCompare(a.draft.updatedAt));
+        setOrders(rows);
         setOrdersLoaded(true);
       })
       .catch(() => undefined);
@@ -149,9 +152,14 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
   // Same rule as the site: the most recent order recorded in the Force (already accepted by the server) feeds the repeat.
   const lastRecorded = orders.find((row) => row.draft.status === "synced" && row.draft.remoteId !== null);
 
-  const hasTradeName = customer.tradeName !== null && customer.tradeName !== customer.name;
+  const hasTradeName = customer.tradeName !== null && customer.tradeName !== "" && !sameName(customer.tradeName, customer.name);
   const priceTable = customer.priceTableCode === null ? "Sem tabela" : `${customer.priceTableCode}${detail?.priceTableName ? ` — ${detail.priceTableName}` : ""}`;
   const resolved = detail?.resolvedPriceTable;
+  const registry = detail?.registry ?? customer.registry;
+  const address = registry === undefined ? "" : describeAddress(registry);
+  const phone = formatPhone(registry?.phone);
+  const mobile = formatPhone(registry?.mobile);
+  const email = registry?.email ?? "";
 
   return (
     <View style={styles.container}>
@@ -169,10 +177,13 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
         <Section title="Dados principais">
           {!isPending && <Field label="Código" value={String(customer.code)} />}
           <Field label="Razão social" value={titleCase(customer.name)} />
-          <Field label="Nome fantasia" value={customer.tradeName ? titleCase(customer.tradeName) : "—"} />
+          {hasTradeName && <Field label="Nome fantasia" value={titleCase(customer.tradeName)} />}
           <Field label="CNPJ/CPF" value={formatDocument(customer.document)} />
           <Field label="Vendedor preferencial" value={customer.sellerName ?? "—"} />
-          {detail !== null && <Field label="Última sincronização" value={formatDateTime(detail.syncedAt)} />}
+          {address !== "" && <Field label="Endereço" value={address} />}
+          {phone !== "" && <Field label="Telefone" value={phone} />}
+          {mobile !== "" && <Field label="Celular" value={mobile} />}
+          {email !== "" && <Field label="E-mail" value={email} />}
         </Section>
 
         {customer.pending?.needsSeller === true && sellers !== undefined && onAssignSeller !== undefined && (
@@ -191,7 +202,7 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
             {detail !== null && (
               <Field
                 label="Tabela usada nos pedidos"
-                value={resolved == null ? "Sem tabela resolvida (produtos aparecem como “Sem preço”)" : `Tabela ${resolved.code} (${resolved.source === "customer" ? "do cliente" : "alternativa da instalação"})`}
+                value={resolved == null ? "Sem tabela" : `Tabela ${resolved.code}`}
               />
             )}
           </Section>
@@ -220,19 +231,14 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
                 </View>
               ))
             )}
-            <Text style={styles.note}>{`Informação do Sankhya em ${formatDateTime(financial.checkedAt)}. Somente consulta: não bloqueia vendas.`}</Text>
           </Section>
         )}
 
         {localOrders !== undefined && !isPending && ordersLoaded && (
-          <Section title="Pedidos do cliente">
-            {orders.length === 0 && <Text style={styles.note}>Nenhum pedido para este cliente</Text>}
+          <Section title="Vendas">
+            {orders.length === 0 && <Text style={styles.note}>Nenhuma venda</Text>}
             {orders.map((row) => (
-              <View key={row.draft.localId} style={styles.field} accessible accessibilityLabel={`Pedido de ${describeSaleMeta(row.draft)}`}>
-                <Text style={styles.fieldValue}>{describeSaleValue(row.value)}</Text>
-                <Text style={styles.fieldLabel}>{describeSaleMeta(row.draft)}</Text>
-                <SaleBadgeView status={row.draft.status} remoteId={row.draft.remoteId} lastError={row.draft.lastError} sendState={row.draft.sendState} sendCode={row.draft.sendCode} erpStage={row.draft.erpStage} />
-              </View>
+              <SaleRowView key={row.draft.localId} row={row} onOpen={(localId) => onOpenOrder?.(localId)} />
             ))}
           </Section>
         )}

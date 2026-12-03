@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Account } from "../auth/auth-port";
 import { APP_BUILD_LABEL, APP_ENVIRONMENT_LABEL, PRODUCT_NAME } from "../app-info";
@@ -6,14 +6,17 @@ import { colors, radius, spacing } from "../theme";
 import { roleLabel } from "./account-labels";
 import { Avatar } from "./avatar";
 import { PHOTO_OFFLINE_MESSAGE, type PhotoSource, type ProfilePhotoService } from "../photo/profile-photo";
-import { useAppModal } from "./app-modal";
+import type { AppUpdateFlow } from "../update/device-update";
+import { AppModalView, useAppModal, type ModalOptions } from "./app-modal";
 import { SyncPanel, type SyncViewProps } from "./sync-status";
 
 export interface ProfileScreenProps extends SyncViewProps {
   readonly account: Account;
-  /** In-app APK update (Android builds with a channel). Resolves with the final message; absent = no update section. */
-  readonly onCheckUpdate?: (onStatus: (text: string) => void) => Promise<string>;
+  /** Manual update flow (check, then download on request). Absent = no update section. */
+  readonly updateFlow?: AppUpdateFlow;
   readonly onSignOut: () => void;
+  /** Push is off and could be turned on: shows "Ativar avisos de pedido". Absent = no such row. */
+  readonly onEnableNotifications?: () => void;
   /** Orders and customers of this account not yet sent (outbox + queue). Absent = falls back to the sync counters. */
   readonly loadUnsent?: () => Promise<number>;
   /** Profile photo: the file to show and the service behind "Trocar foto" / "Remover foto". Absent = initials only. */
@@ -38,7 +41,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ProfileScreen({ account, onCheckUpdate, onSignOut, loadUnsent, photo, ...sync }: ProfileScreenProps) {
+export function ProfileScreen({ account, updateFlow, onSignOut, onEnableNotifications, loadUnsent, photo, ...sync }: ProfileScreenProps) {
   const modal = useAppModal();
   const [photoBusy, setPhotoBusy] = useState(false);
   const offline = sync.connectivity === "offline";
@@ -81,13 +84,64 @@ export function ProfileScreen({ account, onCheckUpdate, onSignOut, loadUnsent, p
     const confirmed = await modal.confirm({ title: "Remover foto", confirmLabel: "Remover", destructive: true });
     if (confirmed) runPhoto(() => photo.service.remove());
   }
-  const [updateText, setUpdateText] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [updateDialog, setUpdateDialog] = useState<{ readonly key: number; readonly options: ModalOptions } | null>(null);
+  const dialogKey = useRef(0);
+  const openDialog = (options: ModalOptions) => {
+    dialogKey.current += 1;
+    setUpdateDialog({ key: dialogKey.current, options });
+  };
+
   async function checkUpdate() {
-    if (!onCheckUpdate || updating) return;
+    if (!updateFlow || updating) return;
     setUpdating(true);
+    setUpdateDialog(null);
     try {
-      setUpdateText(await onCheckUpdate(setUpdateText));
+      const result = await updateFlow.check();
+      if (result === "available") {
+        openDialog({
+          variant: "confirm",
+          title: "Nova versão disponível",
+          message: "Baixe agora para usar a versão mais recente.",
+          buttons: [
+            { label: "Baixar", role: "primary", onPress: () => void downloadUpdate() },
+            { label: "Agora não", role: "cancel" },
+          ],
+        });
+      } else if (result === "none") {
+        openDialog({ variant: "info", title: "O app está na versão mais recente", buttons: [{ label: "Ok", role: "primary" }] });
+      } else {
+        openDialog({
+          variant: "error",
+          title: "Não foi possível verificar",
+          message: result === "offline" ? "Sem conexão com a internet." : "Tente de novo em instantes.",
+          buttons: [
+            { label: "Tentar de novo", role: "primary", onPress: () => void checkUpdate() },
+            { label: "Fechar", role: "cancel" },
+          ],
+        });
+      }
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  async function downloadUpdate() {
+    if (!updateFlow) return;
+    setUpdating(true);
+    openDialog({ variant: "info", title: "Baixando…", message: "O app reinicia sozinho ao terminar.", busy: true, buttons: [] });
+    try {
+      const result = await updateFlow.download();
+      if (result === "reloading") return;
+      openDialog({
+        variant: "error",
+        title: "Não foi possível baixar",
+        message: result === "offline" ? "Sem conexão com a internet." : "Tente de novo em instantes.",
+        buttons: [
+          { label: "Tentar de novo", role: "primary", onPress: () => void downloadUpdate() },
+          { label: "Fechar", role: "cancel" },
+        ],
+      });
     } finally {
       setUpdating(false);
     }
@@ -139,7 +193,6 @@ export function ProfileScreen({ account, onCheckUpdate, onSignOut, loadUnsent, p
           </View>
         )}
         <Text style={styles.name}>{account.displayName}</Text>
-        <Text style={styles.role}>{roleLabel(account)}</Text>
       </View>
 
       <Section title="Minha conta">
@@ -152,14 +205,21 @@ export function ProfileScreen({ account, onCheckUpdate, onSignOut, loadUnsent, p
         <SyncPanel {...sync} />
       </Section>
 
-      {onCheckUpdate !== undefined && (
-        <Section title="Atualização">
-          <Pressable style={styles.link} onPress={() => void checkUpdate()} disabled={updating} accessibilityRole="button" accessibilityLabel="Verificar atualização do aplicativo">
-            <Text style={styles.linkText}>{updating ? "Atualizando…" : "Verificar atualização"}</Text>
+      {onEnableNotifications !== undefined && (
+        <Section title="Avisos">
+          <Pressable style={styles.link} onPress={onEnableNotifications} accessibilityRole="button" accessibilityLabel="Ativar avisos de pedido">
+            <Text style={styles.linkText}>Ativar avisos de pedido</Text>
           </Pressable>
-          {updateText !== null && <Text style={styles.muted} accessibilityLiveRegion="polite">{updateText}</Text>}
         </Section>
       )}
+      {updateFlow !== undefined && (
+        <Section title="Atualização">
+          <Pressable style={styles.link} onPress={() => void checkUpdate()} disabled={updating} accessibilityRole="button" accessibilityLabel="Verificar atualização do aplicativo">
+            <Text style={styles.linkText}>{updating ? "Verificando…" : "Verificar atualização"}</Text>
+          </Pressable>
+        </Section>
+      )}
+      {updateDialog !== null && <AppModalView key={updateDialog.key} options={updateDialog.options} onClose={() => setUpdateDialog((current) => (current?.key === updateDialog.key ? null : current))} />}
 
       <Section title="Sobre">
         <InfoRow label="Aplicativo" value={PRODUCT_NAME} />

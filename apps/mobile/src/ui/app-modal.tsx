@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle } from "react-native";
 import { colors, spacing } from "../theme";
 
 /**
@@ -29,6 +29,8 @@ export interface ModalOptions {
   readonly detailsLabel?: string;
   /** `details` as a plain (not monospace) list, e.g. items of an order. */
   readonly detailsPlain?: boolean;
+  /** Shows an indeterminate activity indicator under the message (work in progress). */
+  readonly busy?: boolean;
 }
 
 export interface ConfirmOptions {
@@ -170,6 +172,7 @@ export function AppModalView({ options, onClose, copyText }: { options: ModalOpt
           </View>
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
             {options.message !== undefined && options.message !== "" && <Text style={styles.message}>{options.message}</Text>}
+            {options.busy === true && <ActivityIndicator color={colors.navy} size="large" testID="app-modal-busy" />}
             {options.details !== undefined && options.details !== "" && (
               <View>
                 <Pressable onPress={() => setDetailsOpen((open) => !open)} accessibilityRole="button" accessibilityState={{ expanded: detailsOpen }} style={styles.detailsToggle}>

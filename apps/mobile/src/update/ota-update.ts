@@ -26,6 +26,34 @@ function isNetworkError(error: unknown): boolean {
   return /network|offline|internet|timed? ?out|unable to resolve|connect|fetch/.test(text);
 }
 
+export type OtaCheck = "available" | "none" | "offline" | "failed";
+
+/** Asks whether a new OTA exists; downloads nothing. */
+export async function checkOtaUpdate(updates: UpdatesPort): Promise<OtaCheck> {
+  if (!updates.isEnabled) return "none";
+  try {
+    return (await updates.checkForUpdateAsync()).isAvailable ? "available" : "none";
+  } catch (error) {
+    return isNetworkError(error) ? "offline" : "failed";
+  }
+}
+
+/** Downloads the OTA found by the check, saves local work and restarts on it. */
+export async function downloadOtaAndReload(updates: UpdatesPort, beforeReload: () => Promise<void> = runBeforeReloadHooks): Promise<"reloading" | "offline" | "failed"> {
+  try {
+    await updates.fetchUpdateAsync();
+  } catch (error) {
+    return isNetworkError(error) ? "offline" : "failed";
+  }
+  try {
+    await beforeReload();
+    await updates.reloadAsync();
+  } catch {
+    return "failed";
+  }
+  return "reloading";
+}
+
 /**
  * Check -> download -> save local work -> restart on the new bundle. No new update = "none" (nothing changes).
  * Local work is saved before reloadAsync; if the save fails the app is NOT restarted (nothing is lost, "failed").

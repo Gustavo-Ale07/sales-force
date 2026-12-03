@@ -49,7 +49,8 @@ export const discountAuthorityStatuses = ['not_evaluated', 'within_authority', '
 export type DiscountAuthorityStatus = (typeof discountAuthorityStatuses)[number];
 
 /** Who built the order: the seller in the Force, or the customer from a shared link (SHARE-1). Stored only in the Force, never sent to Sankhya. */
-export const orderOrigins = ['seller', 'customer_link'] as const;
+/** `erp` = the order was born in Sankhya (Vidya, typed there), mirrored read-only by the worker (owner ruling 2026-12-03); the Force never edits, confirms, deletes or resends it. */
+export const orderOrigins = ['seller', 'customer_link', 'erp'] as const;
 export type OrderOrigin = (typeof orderOrigins)[number];
 
 export const salesOrder = pgTable(

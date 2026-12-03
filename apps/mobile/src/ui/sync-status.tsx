@@ -108,7 +108,6 @@ export function SyncPanel({ status, connectivity, onSyncNow, quarantinedCount = 
       ))}
       {quarantinedCount > 0 && onOpenQuarantine !== undefined && (
         <View style={styles.quarantine}>
-          <Text style={styles.quarantineText}>Pedidos antigos retidos não são enviados ao Force. Você pode consultá-los ou descartá-los.</Text>
           <Pressable style={styles.quarantineLink} onPress={onOpenQuarantine} accessibilityRole="button" accessibilityLabel="Ver pedidos antigos retidos">
             <Text style={styles.quarantineLinkText}>{`Pedidos antigos retidos (${quarantinedCount})`}</Text>
             <Icon name="arrow" color={colors.text} size={18} />
@@ -211,7 +210,6 @@ const styles = StyleSheet.create({
   syncButtonDisabled: { opacity: 0.5 },
   syncButtonText: { color: colors.onNavy, fontSize: 15, fontWeight: "700" },
   quarantine: { gap: spacing.xs, borderRadius: 6, backgroundColor: colors.errorBackground, padding: spacing.sm },
-  quarantineText: { fontSize: 13, color: colors.text },
   quarantineLink: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 44 },
   quarantineLinkText: { fontSize: 14, fontWeight: "700", color: colors.navy },
   attentionItem: { gap: 2, borderRadius: 6, backgroundColor: colors.errorBackground, padding: spacing.sm },

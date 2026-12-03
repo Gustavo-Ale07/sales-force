@@ -34,9 +34,10 @@ import { useState } from "react";
 import { customerFinancialQueryOptions, customerQueryOptions, ordersQueryOptions } from "../lib/api-queries";
 import { useApi } from "../lib/app-context";
 import { errorStatus } from "../lib/http-error";
-import { orderReference } from "../lib/labels";
+import { deliveryErrorText, formatCount, orderReference, orderReviewLabel, orderReviewReasons } from "../lib/labels";
+import { ErpStageChip } from "./order-stage";
 import { OrderStatusBadge } from "./order-status-badges";
-import { CustomerStatus } from "../routes/customers";
+import { CustomerStatus, sameName } from "../routes/customers";
 import { PHASE1_FICHA_TABS } from "../lib/phase1";
 import { QueryError } from "./query-error";
 
@@ -84,7 +85,7 @@ function CustomerOrders({ customerCode }: { customerCode: number }) {
       ) : query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} retrying={query.isRefetching} title="Não foi possível carregar os pedidos" compact />
       ) : query.data.items.length === 0 ? (
-        <EmptyState compact title="Nenhum pedido para este cliente" description="Crie um novo pedido para começar." />
+        <EmptyState compact title="Nenhum pedido para este cliente" />
       ) : (
         <>
           <Table label="Pedidos do cliente">
@@ -92,7 +93,9 @@ function CustomerOrders({ customerCode }: { customerCode: number }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Pedido</TableHead>
+                <TableHead>Data</TableHead>
                 <TableHead>Situação</TableHead>
+                <TableHead numeric>Itens</TableHead>
                 <TableHead numeric>Total</TableHead>
                 <TableHead>Atualizado em</TableHead>
               </TableRow>
@@ -105,12 +108,26 @@ function CustomerOrders({ customerCode }: { customerCode: number }) {
                       <Link to="/pedidos/$id" params={{ id: order.id }} className="font-medium text-accent hover:underline">
                         {orderReference(order)}
                       </Link>
+                      {order.topName ? <span className="block text-xs text-fg-muted">{order.topName}</span> : null}
                     </TableCell>
                     <TableCell>
-                      <OrderStatusBadge order={order} variant="dot" />
+                      <DateText value={order.createdAt} />
                     </TableCell>
+                    <TableCell>
+                      {order.erpStage && order.status === "sent" ? <ErpStageChip stage={order.erpStage} variant="dot" /> : <OrderStatusBadge order={order} variant="dot" />}
+                      {order.status === "rejected" && deliveryErrorText(order.erpDelivery) ? (
+                        <span className="mt-0.5 block text-fg-muted">{deliveryErrorText(order.erpDelivery)}</span>
+                      ) : null}
+                      {order.review ? (
+                        <span className="mt-0.5 block" title={orderReviewReasons[order.review.customerBlock]}>
+                          <StatusDot tone="warning">{orderReviewLabel}</StatusDot>
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell numeric>{formatCount(order.itemCount)}</TableCell>
                     <TableCell numeric>
-                      <Money value={order.grandTotalEstimated ?? order.estimatedTotal} />
+                      <Money value={order.grandTotalEstimated ?? order.estimatedTotal} fallback="Sem valor" />
+                      {order.isPartial ? <span className="ml-1 text-fg-muted">Valor parcial</span> : null}
                     </TableCell>
                     <TableCell>
                       <DateText value={order.updatedAt} withTime />
@@ -143,6 +160,18 @@ function RegistrationTab({ customerCode }: { customerCode: number }) {
   }
   const customer = query.data;
   const resolved = customer.resolvedPriceTable;
+  const registry = customer.registry;
+  const address = registry
+    ? [
+        [registry.street, registry.number].filter(Boolean).join(", "),
+        registry.complement,
+        registry.neighborhood,
+        [registry.city, registry.state].filter(Boolean).join("/"),
+        registry.postalCode,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-3 lg:grid-cols-2">
@@ -152,12 +181,13 @@ function RegistrationTab({ customerCode }: { customerCode: number }) {
             <KeyValueList>
               <KeyValue label="Código">{customer.code}</KeyValue>
               <KeyValue label="Razão social">{titleCase(customer.name)}</KeyValue>
-              <KeyValue label="Nome fantasia">{customer.tradeName ? titleCase(customer.tradeName) : "—"}</KeyValue>
+              {customer.tradeName && !sameName(customer.tradeName, customer.name) ? <KeyValue label="Nome fantasia">{titleCase(customer.tradeName)}</KeyValue> : null}
               <KeyValue label="CNPJ/CPF">{formatDocument(customer.document)}</KeyValue>
               <KeyValue label="Vendedor preferencial">{customer.sellerName ?? "—"}</KeyValue>
-              <KeyValue label="Última sincronização">
-                <DateText value={customer.syncedAt} withTime />
-              </KeyValue>
+              <KeyValue label="Endereço">{address || "—"}</KeyValue>
+              <KeyValue label="Telefone">{registry?.phone || "—"}</KeyValue>
+              <KeyValue label="Celular">{registry?.mobile || "—"}</KeyValue>
+              <KeyValue label="E-mail">{registry?.email || "—"}</KeyValue>
             </KeyValueList>
           </CardBody>
         </Card>
@@ -170,9 +200,9 @@ function RegistrationTab({ customerCode }: { customerCode: number }) {
               </KeyValue>
               <KeyValue label="Tabela usada nos pedidos">
                 {resolved === null ? (
-                  <span>Sem tabela resolvida (produtos aparecem como “Sem preço”)</span>
+                  <span>Nenhuma</span>
                 ) : (
-                  `Tabela ${resolved.code} (${resolved.source === "customer" ? "do cliente" : "alternativa da instalação"})`
+                  `Tabela ${resolved.code}`
                 )}
               </KeyValue>
             </KeyValueList>
@@ -260,7 +290,7 @@ function FinanceTab({ customerCode }: { customerCode: number }) {
         <CardHeader title="Títulos em aberto" />
         {data.titles.length === 0 ? (
           <CardBody>
-            <EmptyState compact title="Nenhum título em aberto" description="O Sankhya não informa títulos a receber em aberto para este cliente." />
+            <EmptyState compact title="Nenhum título em aberto" />
           </CardBody>
         ) : (
           <Table label="Títulos em aberto">
@@ -294,7 +324,7 @@ function FinanceTab({ customerCode }: { customerCode: number }) {
         )}
       </Card>
       <p className="text-xs text-fg-muted">
-        Informação do Sankhya em <DateText value={data.checkedAt} withTime />. Somente consulta: não bloqueia vendas.
+        Informação do Sankhya em <DateText value={data.checkedAt} withTime />.
       </p>
     </div>
   );
@@ -310,7 +340,7 @@ export interface CustomerFichaTabsProps {
 export function CustomerFichaTabs({ customerCode, initialTab = "cadastro" }: CustomerFichaTabsProps) {
   return (
     <Tabs defaultValue={initialTab}>
-      <TabsList aria-label="Ficha do cliente">
+      <TabsList aria-label="Ficha do cliente" className="overflow-x-visible">
         {tabs.map(({ value, label }) => (
           <TabsTrigger key={value} value={value} className="tracking-normal">
             {label}

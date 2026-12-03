@@ -102,6 +102,7 @@ import {
 } from '../write/profile-photo-contract.js';
 import { USER_PHOTO_UPLOAD_PATH, USER_SAVE_RECORD_PATH, buildUserPhotoRequestText, buildUserPhotoUpload, parseUserPhotoResponse, parseUserPhotoUploadResponse } from '../write/profile-photo-wire.js';
 import { decimalFromCell } from '../decimal.js';
+import { validateExternalOrderSince, type ExternalOrder, type ExternalOrderItem, type ExternalOrderReadOptions } from '../external-orders.js';
 import {
   validateSalesHistoryConfig,
   validateSaleOrderConfig,
@@ -174,6 +175,8 @@ import {
   SELLER_GOAL_SPEC,
   POSITIVATION_ORDER_SPEC,
   saleOrderTotalsSpec,
+  externalOrderSpec,
+  externalOrderItemSpec,
   IPI_RATE_SPEC,
   OPEN_TITLE_SPEC,
   salesHistoryCustomerProductSpec,
@@ -497,6 +500,13 @@ export class RealSankhyaGateway implements SankhyaGateway {
   readSaleOrderTotals(options: SaleOrderReadOptions): Snapshot<SaleOrderTotal> {
     const config = validateSaleOrderConfig(options.config, new Date(this.#now()).toISOString());
     return this.#paged(saleOrderTotalsSpec(config), options);
+  }
+  readExternalOrders(options: ExternalOrderReadOptions): Snapshot<ExternalOrder> {
+    // Validated synchronously, before any request: a bad date never reaches SQL text.
+    return this.#paged(externalOrderSpec(validateExternalOrderSince(options.since)), options);
+  }
+  readExternalOrderItems(options: ExternalOrderReadOptions): Snapshot<ExternalOrderItem> {
+    return this.#paged(externalOrderItemSpec(validateExternalOrderSince(options.since)), options);
   }
   readSalesHistoryMonthly(options: SalesHistoryReadOptions): Snapshot<SalesHistoryMonthlyRow> {
     // Validated synchronously, before any request: a bad configuration never reaches SQL text.

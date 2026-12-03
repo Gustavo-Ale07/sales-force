@@ -132,6 +132,8 @@ describe('capabilities and NotImplemented paths', () => {
       sellerGoals: 'supported',
       positivationOrders: 'supported',
       saleOrderTotals: 'supported',
+      externalOrders: 'supported',
+      externalOrderItems: 'supported',
       ipiRates: 'supported',
       openTitles: 'supported',
       salesHistoryMonthly: 'supported',

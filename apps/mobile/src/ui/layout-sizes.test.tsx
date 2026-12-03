@@ -44,19 +44,18 @@ describe.each(CONDITIONS)("layout at %s", (_name, width, height, fontScale) => {
     await screen.findByText(/Ana Mercearia/);
   }
 
-  it("the summary is one line and the card name is capped so the value never wraps", async () => {
+  it("the card name is capped so the value never wraps, and no summary line competes for the width", async () => {
     await renderSales();
-    const summary = await screen.findByText(/^[0-9]+ vendas?/);
-    expect(summary.props.numberOfLines).toBe(1);
+    expect(screen.queryByText(/^[0-9]+ vendas?/)).toBeNull();
     expect(screen.getByText(/Ana Mercearia/).props.numberOfLines).toBeGreaterThanOrEqual(1);
   });
 
-  it("the touch targets are at least 44 points (new sale, Filtros, Não enviados / Enviados, search)", async () => {
+  it("the touch targets are at least 44 points (new sale, Filtro) and there are no tabs outside the Filtro", async () => {
     await renderSales();
     const heightOf = (node: { props: { style?: unknown } }) => (StyleSheet.flatten(node.props.style as never) as { minHeight?: number; height?: number }).minHeight ?? (StyleSheet.flatten(node.props.style as never) as { height?: number }).height ?? 0;
     expect(heightOf(screen.getByRole("button", { name: "Novo pedido" }))).toBeGreaterThanOrEqual(44);
     expect(heightOf(screen.getByRole("button", { name: "Filtro" }))).toBeGreaterThanOrEqual(44);
-    for (const tab of screen.getAllByRole("tab")) expect(heightOf(tab)).toBeGreaterThanOrEqual(44);
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
   });
 
   it("the header indicator is a fixed 44 x 44 target that fits the fixed header height", async () => {

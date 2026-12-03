@@ -24,6 +24,7 @@ import {
   type OrderDeliverySettings,
 } from '../integration/order-delivery.service.js';
 import { OrderErpStatusService } from '../integration/order-erp-status.service.js';
+import { ExternalOrderMirrorService, type ExternalOrderSource } from '../integration/external-order-mirror.service.js';
 import type { RequestBudget, SankhyaPartnerWritePort, SankhyaProfilePhotoPort, SankhyaReadPort } from '@salesforce/sankhya';
 import { CustomerDeliveryService, type CustomerDeliverySettings } from '../integration/customer-delivery.service.js';
 import { CustomerPayloadRetention, CustomerRefusalRetention } from '../integration/customer-payload-retention.js';
@@ -153,6 +154,11 @@ export class WorkerModule {
                 : new ConfigurationSyncService({ db, gateway: configurationSync.gateway, audit: new AuditService(db.db, now), logger, now });
             const orderStatusService =
               orderDelivery === undefined ? undefined : new OrderErpStatusService({ db, gateway: orderDelivery.gateway, logger, now, originField: orderDelivery.settings.originField });
+            // Orders born in Sankhya (Vidya, typed there) are mirrored read-only so Vendas lists every order of the mobility operations.
+            const externalOrders =
+              orderStatusService === undefined || mirror === undefined
+                ? undefined
+                : new ExternalOrderMirrorService({ db, gateway: mirror.gateway as unknown as ExternalOrderSource, logger, now, erpEnvironment: process.env.SF_ERP_ENVIRONMENT ?? null });
             return new WorkerRuntime({
               logger,
               db,
@@ -248,6 +254,7 @@ export class WorkerModule {
                 : {
                     orderDelivery: {
                       ...(orderStatusService === undefined ? {} : { status: orderStatusService }),
+                      ...(externalOrders === undefined ? {} : { external: externalOrders }),
                       service: new OrderDeliveryService({
                         db,
                         gateway: orderDelivery.gateway,

@@ -1,11 +1,9 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
 import {
-  Alert,
   Card,
   Drawer,
   DrawerContent,
   EmptyState,
-  FilterBar,
   KeyValue,
   KeyValueList,
   PageHeader,
@@ -113,7 +111,10 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
   const api = useApi();
   // Display mode only (not a filter): plain component state, no persistence.
   const [view, setView] = useState<ProductsView>("list");
-  const { product: openProduct, groups: groupCodes, ...filters } = params;
+  const [pickedCustomer, setPickedCustomer] = useState<ApiSchema<"CustomerListItem"> | null>(null);
+  const { product: urlProduct, groups: groupCodes, ...filters } = params;
+  // The open product is page state (the URL only seeds it): the detail opens at once, whatever the router does with the search.
+  const [openProduct, setOpenProduct] = useState<number | undefined>(urlProduct);
   // The catalog lists only sellable products, like the app (decision of the owner 25/11); no filter for it.
   const apiParams: ProductsParams = { ...filters, ...(groupCodes ? { groups: groupCodes.join(",") } : {}), sellable: "true", page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "description" };
   const query = useQuery(productsQueryOptions(api, apiParams));
@@ -151,15 +152,35 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
           .map((item) => ({ value: String(item.code), label: item.name }));
       },
     },
+    {
+      key: "customer",
+      label: "Preços para o cliente",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => {
+        const code = draft.customer?.[0] === undefined ? undefined : Number(draft.customer[0]);
+        return (
+          <CustomerPicker
+            aria-label="Preços para o cliente"
+            selected={code === undefined ? null : { code, name: pickedCustomer?.code === code ? pickedCustomer.name : code === params.customerCode ? (pricingCustomer.data?.name ?? `Cliente ${code}`) : `Cliente ${code}` }}
+            onSelect={(customer) => {
+              setPickedCustomer(customer);
+              set("customer", customer ? [String(customer.code)] : []);
+            }}
+          />
+        );
+      },
+    },
   ];
-  const sheetValue: FilterSheetValues = { ...sheetSelectionOf(groupItems, selectedCodes) };
+  const groupSelection = sheetSelectionOf(groupItems, selectedCodes);
+  const sheetValue: FilterSheetValues = { ...groupSelection, customer: params.customerCode === undefined ? [] : [String(params.customerCode)] };
   const applySheet = (next: FilterSheetValues) => {
     const codes = groupCodesOfSheet(next);
-    change({ group: codes.length === 1 ? codes[0] : undefined, groups: codes.length > 1 ? codes : undefined });
+    const customer = next.customer?.[0] === undefined ? undefined : Number(next.customer[0]);
+    change({ group: codes.length === 1 ? codes[0] : undefined, groups: codes.length > 1 ? codes : undefined, customerCode: customer });
   };
   const hasGroupFilter = selectedCodes !== undefined;
   const hasFilters = params.search !== undefined || hasGroupFilter || params.customerCode !== undefined;
-  const context = query.data?.priceContext;
   const filtersBeyondSearch = hasGroupFilter || params.customerCode !== undefined;
   const emptyTitle = params.search
     ? `Nenhum produto encontrado para “${params.search}”${filtersBeyondSearch ? " com estes filtros" : ""}.`
@@ -177,39 +198,14 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
 
       <SearchFilterRow label="Busca do catálogo">
         <SearchPill value={searchText} onValueChange={setSearchText} aria-label="Buscar produto por descrição ou código" />
-        {groupItems.length > 0 || groups.data?.hasUngrouped ? (
-          <FilterSheet
-            sections={filterSections}
-            value={sheetValue}
-            count={hasGroupFilter ? Math.max(1, countSelected(sheetValue)) : 0}
-            onApply={applySheet}
-            buttonClassName="rounded-full px-4"
-          />
-        ) : null}
+        <FilterSheet
+          sections={filterSections}
+          value={sheetValue}
+          count={(hasGroupFilter ? Math.max(1, countSelected({ ...groupSelection })) : 0) + (params.customerCode === undefined ? 0 : 1)}
+          onApply={applySheet}
+          buttonClassName="rounded-full px-4"
+        />
       </SearchFilterRow>
-
-      <FilterBar aria-label="Filtros do catálogo" grid>
-        <div className="flex min-w-0 flex-col gap-1 lg:col-span-6">
-          <span id="products-customer-label" className="text-xs font-medium text-fg-muted">
-            Preços para o cliente
-          </span>
-          <CustomerPicker
-            aria-labelledby="products-customer-label"
-            selected={
-              params.customerCode === undefined
-                ? null
-                : { code: params.customerCode, name: pricingCustomer.data?.name ?? `Cliente ${params.customerCode}` }
-            }
-            onSelect={(customer) => change({ customerCode: customer?.code })}
-          />
-        </div>
-      </FilterBar>
-
-      {context?.source === "none" ? (
-        <Alert tone="warning" title="Origem dos preços">
-          Nenhuma tabela de preço se aplica a esta consulta; os produtos aparecem como “Sem preço”.
-        </Alert>
-      ) : null}
 
       <div className="flex justify-end">
         <SegmentedControl<ProductsView>
@@ -236,10 +232,9 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
             <EmptyState
               compact
               title={emptyTitle}
-              description={params.search ? "Confira a descrição ou o código." : undefined}
             />
           ) : (
-            <ProductGrid items={query.data.items} onOpen={(code) => onSearchChange(compact({ ...params, product: code }))} />
+            <ProductGrid items={query.data.items} onOpen={setOpenProduct} />
           )
         ) : (
         <Table label="Produtos" cards>
@@ -273,12 +268,11 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
                 <EmptyState
                   compact
                   title={emptyTitle}
-              description={params.search ? "Confira a descrição ou o código." : undefined}
                 />
               </TableMessageRow>
             ) : (
               query.data.items.map((product) => (
-                <TableRow key={product.code} interactive onActivate={() => onSearchChange(compact({ ...params, product: product.code }))}>
+                <TableRow key={product.code} interactive onActivate={() => setOpenProduct(product.code)}>
                   <TableCell label="Código" className="tabular-nums text-fg-muted">{product.code}</TableCell>
                   <TableCell wrap card="title" className="min-w-[12rem] max-sm:order-first">
                     <span className="flex items-center gap-2">
@@ -312,8 +306,8 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
         ) : null}
       </Card>
 
-      <Drawer open={openProduct !== undefined} onOpenChange={(open) => !open && onSearchChange(compact({ ...params, product: undefined }))}>
-        <DrawerContent title={openDetail.data?.description ?? `Produto ${openProduct ?? ""}`.trim()} description="Detalhes do produto e origem do preço">
+      <Drawer open={openProduct !== undefined} onOpenChange={(open) => !open && setOpenProduct(undefined)}>
+        <DrawerContent title={openDetail.data?.description ?? `Produto ${openProduct ?? ""}`.trim()}>
           <div className="p-4">
             {openProduct !== undefined ? <ProductDetailPanel code={openProduct} customerCode={params.customerCode} /> : null}
           </div>

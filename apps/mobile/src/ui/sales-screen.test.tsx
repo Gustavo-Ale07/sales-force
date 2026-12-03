@@ -61,9 +61,21 @@ async function openSale(name: RegExp) {
   await screen.findByRole("button", { name: "Voltar para Vendas" });
 }
 
-/** The list opens on "Todos"; the status filter and the empty-state text of the unsent group need the "Não enviados" tab. */
+/** Opens the Filtro and picks the "Pedidos" group there (no tabs outside the Filtro); applies unless told to stay open. */
+async function pickGroup(label: "Todos" | "Não enviados" | "Enviados", apply = true) {
+  await fireEvent.press(await screen.findByRole("button", { name: /^Filtro/ }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Pedidos" }));
+  await fireEvent.press(await screen.findByRole("button", { name: `Pedidos: ${label}` }));
+  if (apply) await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
+}
+
+/** The list opens on "Todos"; the status filter and the empty-state text of the unsent group need the "Não enviados" group. */
 async function showUnsent() {
-  await fireEvent.press(await screen.findByRole("tab", { name: /Não enviados/ }));
+  await pickGroup("Não enviados");
+}
+
+async function showSent() {
+  await pickGroup("Enviados");
 }
 
 /** Presses a button of the in-app dialog (replaces the native Alert). */
@@ -79,15 +91,17 @@ afterEach(async () => {
 });
 
 describe("SalesScreen — groups", () => {
-  it("opens on 'Todos' (tabs Todos, Não enviados, Enviados) with real counters, badges and the new-sale CTA", async () => {
+  it("opens on 'Todos' with no tabs, counters or pills outside the Filtro, with badges and the new-sale CTA", async () => {
     const { props } = await renderSales([ana, bia, caio, dora, eva, rascunho]);
     expect(await screen.findByText("Ana Mercearia")).toBeTruthy();
-    expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel)).toEqual(["Todos, 6", "Não enviados, 5", "Enviados, 1"]);
-    expect(screen.getByRole("tab", { name: /Todos/ }).props.accessibilityState.selected).toBe(true);
+    // Same look as Clientes: a search box and ONE "Filtro" button; the groups live inside the Filtro.
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByText(/Não enviados|Enviados|Todos/)).toBeNull();
+    expect(screen.queryByText(/^[0-9]+ vendas?/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Filtro" })).toBeTruthy();
     // "Todos" has no send filter: the sent order is listed together with the unsent ones.
     expect(screen.getByText("Eva Empório")).toBeTruthy();
-    expect(screen.getByText("Não enviados (5)")).toBeTruthy();
-    expect(screen.getByText("Enviados (1)")).toBeTruthy();
     expect(screen.getByText("Aguardando envio")).toBeTruthy();
     expect(screen.getByText("Erro")).toBeTruthy();
     expect(screen.getByText("Conflito")).toBeTruthy();
@@ -103,7 +117,7 @@ describe("SalesScreen — groups", () => {
 
   it("'Enviados' lists only what the Force backend accepted, with its order number, value and the Sankhya send state, never the word ERP", async () => {
     await renderSales([ana, eva]);
-    await fireEvent.press(await screen.findByRole("tab", { name: /Enviados/ }));
+    await showSent();
     expect(await screen.findByText("Eva Empório")).toBeTruthy();
     expect(screen.queryByText("Ana Mercearia")).toBeNull();
     expect(screen.getByText("Enviado ao Sankhya")).toBeTruthy();
@@ -117,15 +131,16 @@ describe("SalesScreen — groups", () => {
     const unconfirmed = draftRecord({ localId: "u", customerName: "Ugo Mercado", status: "synced", remoteId: "r-u", remoteDraftNumber: 5, estimatedTotal: "10.00" });
     await renderSales([unconfirmed]);
     expect(await screen.findByText("Salvo no aparelho")).toBeTruthy();
-    expect(screen.getByText("Não enviados (1)")).toBeTruthy();
     expect(screen.queryByText(/Enviado ao Sankhya/)).toBeNull();
+    await showUnsent();
+    expect(await screen.findByText("Salvo no aparelho")).toBeTruthy();
   });
 
   it("explains an empty group", async () => {
     await renderSales([eva]);
     await showUnsent();
     expect(await screen.findByText("Nenhuma venda pendente.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("tab", { name: /Enviados/ }));
+    await showSent();
     expect(await screen.findByText("Eva Empório")).toBeTruthy();
   });
 
@@ -158,14 +173,13 @@ describe("SalesScreen — search and filters", () => {
     await renderSales([ana, bia, caio]);
     await screen.findByText("Ana Mercearia");
     await showUnsent();
-    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
     await fireEvent.press(await screen.findByRole("button", { name: "Situação" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Situação: Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByText("Bia Padaria")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Ana Mercearia")).toBeNull());
-    expect(screen.getByText("Não enviados (1)")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filtro · 2" })).toBeTruthy();
   });
 
   it("filters by product: picks products from the device, and the 'Período por' choice", async () => {
@@ -188,7 +202,7 @@ describe("SalesScreen — search and filters", () => {
     await renderSales([ana, bia, caio]);
     await screen.findByText("Ana Mercearia");
     await showUnsent();
-    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
     await fireEvent.press(await screen.findByRole("button", { name: "Situação" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Situação: Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
@@ -200,11 +214,11 @@ describe("SalesScreen — search and filters", () => {
     await renderSales([bia, eva]);
     await screen.findByText("Bia Padaria");
     await showUnsent();
-    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
     await fireEvent.press(await screen.findByRole("button", { name: "Situação" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Situação: Erro" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
-    await fireEvent.press(await screen.findByRole("tab", { name: /Enviados/ }));
+    await showSent();
     expect(await screen.findByText("Eva Empório")).toBeTruthy();
   });
 });
@@ -273,7 +287,7 @@ describe("SalesScreen — detail and actions", () => {
 
   it("a tap on a sent order opens it read-only", async () => {
     const { props } = await renderSales([eva]);
-    await fireEvent.press(await screen.findByRole("tab", { name: /Enviados/ }));
+    await showSent();
     await fireEvent.press(await screen.findByRole("button", { name: /Eva Empório/ }));
     await screen.findByRole("button", { name: "Voltar para Vendas" });
     expect(props.onContinue).not.toHaveBeenCalled();
@@ -285,12 +299,12 @@ describe("SalesScreen — detail and actions", () => {
     expect(screen.queryByText(/Atualizado/)).toBeNull();
     expect(screen.queryByText("Vendas")).toBeNull();
     expect(screen.getAllByRole("button", { name: "Novo pedido" })).toHaveLength(1);
-    expect(screen.getByText(/^1 venda/)).toBeTruthy();
+    expect(screen.queryByText(/^[0-9]+ vendas?/)).toBeNull();
   });
 
   it("duplicates through the shell without carrying any identifier of the original", async () => {
     const { props } = await renderSales([eva]);
-    await fireEvent.press(await screen.findByRole("tab", { name: /Enviados/ }));
+    await showSent();
     await openSale(/Eva Empório/);
     expect(screen.queryByRole("button", { name: "Editar pedido" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Duplicar pedido" }));
@@ -322,7 +336,7 @@ describe("SalesScreen — detail and actions", () => {
 
   it("never offers to delete an order the Force backend already has", async () => {
     await renderSales([eva]);
-    await fireEvent.press(await screen.findByRole("tab", { name: /Enviados/ }));
+    await showSent();
     await openSale(/Eva Empório/);
     expect(screen.queryByRole("button", { name: "Excluir pedido" })).toBeNull();
     expect(screen.getByText(/não podem ser excluídos por aqui/)).toBeTruthy();
@@ -409,10 +423,8 @@ describe("SalesScreen — reconnection", () => {
     localOrders.drafts[index] = { ...ana, status: "synced", remoteId: "r-a", remoteVersion: 1, remoteDraftNumber: 9, estimatedTotal: "50.00", sendState: "submitted", sendCode: "sent" };
     await view.rerender(<SalesScreen {...props} syncStatus={{ ...idle, lastSyncedAt: "2026-09-30T13:00:00.000Z" }} />);
     await waitFor(() => expect(screen.queryByText("Ana Mercearia")).toBeNull());
-    expect(screen.getByText("Não enviados (0)")).toBeTruthy();
-    expect(screen.getByText("Enviados (1)")).toBeTruthy();
     expect(screen.getByLabelText("Buscar venda").props.value).toBe("ana");
-    await fireEvent.press(screen.getByRole("tab", { name: /Enviados/ }));
+    await showSent();
     const row = await screen.findByRole("button", { name: /Ana Mercearia/ });
     expect(within(row).getByText("Enviado ao Sankhya")).toBeTruthy();
     expect(screen.getAllByText("Ana Mercearia")).toHaveLength(1);

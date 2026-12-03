@@ -49,7 +49,7 @@ describe("Catálogo: modo grade de fotos", () => {
     await screen.findByText("Balão látex 9 pol. vermelho");
     await user.click(screen.getByRole("radio", { name: /Grade/ }));
     await user.click(within(screen.getByRole("list", { name: "Produtos em grade" })).getByRole("button", { name: /Balão látex/ }));
-    expect(await screen.findByText("Detalhes do produto e origem do preço")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("keeps the empty state in grid mode", async () => {

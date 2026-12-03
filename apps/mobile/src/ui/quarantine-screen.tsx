@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { QuarantinedDraftDetail, QuarantinedDraftRecord } from "@salesforce/mobile-db";
+import { formatCount } from "../data/display-format";
 import type { LocalOrdersPort } from "../offline/local-orders";
-import { QUARANTINE_INTRO, QUARANTINE_TITLE, describeQuarantineReason } from "../offline/quarantine";
+import { QUARANTINE_TITLE, describeQuarantineReason } from "../offline/quarantine";
 import { colors, spacing } from "../theme";
 import { BackLink } from "./back-link";
 import { useAppModal } from "./app-modal";
@@ -17,7 +18,7 @@ export interface QuarantineScreenProps {
 
 type Loaded<T> = { readonly status: "loading" } | { readonly status: "error" } | { readonly status: "ready"; readonly value: T };
 
-const itemsText = (count: number) => `${count} ${count === 1 ? "item" : "itens"}`;
+const itemsText = (count: number) => `${formatCount(count)} ${count === 1 ? "item" : "itens"}`;
 
 /**
  * "Pedidos antigos retidos": orders created before the dataset check (or under another dataset). They are never sent and
@@ -65,7 +66,6 @@ export function QuarantineScreen({ localOrders, onBack, onChanged }: QuarantineS
       </View>
       <View style={styles.header}>
         <Text style={styles.title} accessibilityRole="header">{QUARANTINE_TITLE}</Text>
-        <Text style={styles.intro}>{QUARANTINE_INTRO}</Text>
       </View>
       {list.status === "loading" && (
         <View style={styles.centered}>
@@ -221,7 +221,6 @@ const styles = StyleSheet.create({
   backText: { fontSize: 16, fontWeight: "700", color: colors.navy },
   header: { paddingHorizontal: spacing.lg, gap: spacing.xs, paddingBottom: spacing.sm },
   title: { fontSize: 22, fontWeight: "800", color: colors.navy },
-  intro: { fontSize: 14, color: colors.textMuted },
   listContent: { padding: spacing.lg, gap: spacing.sm },
   content: { padding: spacing.lg, gap: spacing.md },
   centered: { alignItems: "center", gap: spacing.xs, marginTop: spacing.xl },

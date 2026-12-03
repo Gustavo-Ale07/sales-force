@@ -18,5 +18,3 @@ export function describeQuarantineReason(reason: IneligibleReason): string {
 
 export const QUARANTINE_TITLE = "Pedidos antigos retidos";
 
-export const QUARANTINE_INTRO =
-  "Estes pedidos foram criados antes da verificação de dados do aplicativo. Por segurança, eles não são enviados ao Force. Você pode consultá-los e, se quiser, descartá-los deste aparelho.";

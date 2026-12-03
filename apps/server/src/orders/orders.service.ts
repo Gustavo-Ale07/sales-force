@@ -684,7 +684,7 @@ export class OrdersService {
   async replace(user: CurrentUser, id: string, body: ReplaceOrderRequest): Promise<OrderDetail> {
     assertDatasetMatches(this.dataset, body.expectedDataset);
     const context = await this.policy.accessContext(user);
-    const current = await this.loadVisible(context.scope, id);
+    const current = await this.loadMutable(context.scope, id);
     this.assertEditable(current, body.expectedVersion);
     assertOriginMatchesConfiguration(current.datasetOrigin, context.configuration.source.kind);
 
@@ -757,7 +757,7 @@ export class OrdersService {
   async edit(user: CurrentUser, id: string, body: EditOrderRequest): Promise<OrderDetail> {
     assertDatasetMatches(this.dataset, body.expectedDataset);
     const context = await this.policy.accessContext(user);
-    const current = await this.loadVisible(context.scope, id);
+    const current = await this.loadMutable(context.scope, id);
     const recorded = await findEditCommandOrder(this.handle.db, body.clientRequestId);
     if (recorded !== null) {
       // The same tap again (or the app repeating a request whose answer was lost). Another order's key is simply unusable.
@@ -877,7 +877,7 @@ export class OrdersService {
    */
   async remove(user: CurrentUser, id: string): Promise<void> {
     const { scope } = await this.policy.accessContext(user);
-    const current = await this.loadVisible(scope, id);
+    const current = await this.loadMutable(scope, id);
     this.assertDeletable(current);
 
     await this.orders.transaction(async (tx) => {
@@ -916,7 +916,7 @@ export class OrdersService {
   async convertQuote(user: CurrentUser, id: string, body: ConvertQuoteRequest): Promise<OrderDetail> {
     assertDatasetMatches(this.dataset, body.expectedDataset);
     const context = await this.policy.accessContext(user);
-    const current = await this.loadVisible(context.scope, id);
+    const current = await this.loadMutable(context.scope, id);
     const sales = context.configuration.sales;
     const targetTop = body.topCode;
     // The same tap again after the edit was queued: the answer is the current state (the edit path replays by its key).
@@ -1008,7 +1008,7 @@ export class OrdersService {
   async submit(user: CurrentUser, id: string): Promise<OrderDetail> {
     const context = await this.policy.accessContext(user);
     const { scope } = context;
-    const order = await this.loadVisible(scope, id);
+    const order = await this.loadMutable(scope, id);
     if (order.status === 'awaiting_approval') return this.detailOf(order, false, context.configuration);
     if (order.status === 'approval_rejected') {
       throw new AppError('conflict', {
@@ -1130,7 +1130,7 @@ export class OrdersService {
    */
   async verifyDelivery(user: CurrentUser, id: string): Promise<OrderDetail> {
     const context = await this.policy.accessContext(user);
-    const seen = await this.loadVisible(context.scope, id);
+    const seen = await this.loadMutable(context.scope, id);
     if (seen.status !== 'unknown') return this.detailOf(seen); // already resolved: nothing to verify, show the current state
     const at = this.clock();
     const result = await this.orders.transaction(async (tx) => {
@@ -1234,6 +1234,13 @@ export class OrdersService {
   }
 
   /* ---------- helpers ---------- */
+
+  /** Read-only rule (owner 2026-12-03): an order born in Sankhya is never edited, converted, confirmed, deleted or resent by the Force. */
+  private async loadMutable(scope: CustomerScope, id: string): Promise<OrderRow> {
+    const row = await this.loadVisible(scope, id);
+    if (row.origin === 'erp') throw new AppError('order_not_editable');
+    return row;
+  }
 
   private async loadVisible(scope: CustomerScope, id: string): Promise<OrderRow> {
     const row = await this.orders.findById(id);

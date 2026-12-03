@@ -29,6 +29,7 @@ import type { SankhyaProductMediaPort } from './media.js';
 import type { SankhyaUserPhotoReadPort } from './user-photo.js';
 import type { ReadScope } from './read-scope.js';
 import type { ConfigurationFacts } from './configuration-facts.js';
+import type { ExternalOrder, ExternalOrderItem, ExternalOrderReadOptions } from './external-orders.js';
 import type { SaleOrderReadOptions, SalesHistoryCustomerProductRow, SalesHistoryMonthlyRow, SalesHistoryReadOptions } from './sales-history.js';
 
 /**
@@ -54,6 +55,8 @@ export type ReadEntity =
   | 'sellerGoals'
   | 'positivationOrders'
   | 'saleOrderTotals'
+  | 'externalOrders'
+  | 'externalOrderItems'
   | 'ipiRates'
   | 'openTitles'
   | 'salesHistoryMonthly'
@@ -79,6 +82,8 @@ export const READ_ENTITIES: readonly ReadEntity[] = [
   'sellerGoals',
   'positivationOrders',
   'saleOrderTotals',
+  'externalOrders',
+  'externalOrderItems',
   'ipiRates',
   'openTitles',
   'salesHistoryMonthly',
@@ -176,6 +181,10 @@ export interface SankhyaReadPort {
   readPositivationOrders(options?: ReadOptions): Snapshot<PositivationOrder>;
   /** Ordered by `(sellerCode, month)`. Sale-order totals (owner ruling 2026-12-02): orders of the configured TOPs that keep ERP mobility, by negotiation month and the order seller, not cancelled; read in full on every run. */
   readSaleOrderTotals(options: SaleOrderReadOptions): Snapshot<SaleOrderTotal>;
+  /** Ordered by `erpNumber`. Mobility orders (not cancelled) negotiated since `options.since`, from any origin; read-only. Stage by order is read separately (`readOrderStageFacts`). */
+  readExternalOrders(options: ExternalOrderReadOptions): Snapshot<ExternalOrder>;
+  /** Ordered by `(erpNumber, lineNo)`. Items of the same orders as `readExternalOrders`; lines without a positive quantity are dropped. */
+  readExternalOrderItems(options: ExternalOrderReadOptions): Snapshot<ExternalOrderItem>;
   /** Ordered by `Neighborhood.code`. */
   readNeighborhoods(options?: ReadOptions): Snapshot<Neighborhood>;
   /** Ordered by `Street.code`. */

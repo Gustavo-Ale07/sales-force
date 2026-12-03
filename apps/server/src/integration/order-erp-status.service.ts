@@ -227,6 +227,8 @@ export class OrderErpStatusService {
           // A refused ('rejected') order that already carries an ERP number is followed too: if the note was later deleted in the
           // ERP, it must leave the list like any other removed order (it never gets release or billing detail).
           inArray(salesOrder.status, ['sent', 'rejected']),
+          // Orders born in Sankhya are followed by the external mirror (presence) and the stage pass only.
+          ne(salesOrder.origin, 'erp'),
           isNotNull(salesOrder.erpNumber),
           gte(salesOrder.createdAt, since),
           options.orderIds === undefined ? undefined : inArray(salesOrder.id, [...options.orderIds]),
@@ -370,7 +372,7 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
   const reuseBefore = new Date(now.getTime() - (options.reuseMs ?? 0));
   const windowStart = new Date(now.getTime() - rules.finalRereadWindowHours * 3600_000);
   const candidates = await db.db
-    .select({ id: salesOrder.id, erpNumber: salesOrder.erpNumber, stored: salesOrderErpStage })
+    .select({ id: salesOrder.id, erpNumber: salesOrder.erpNumber, origin: salesOrder.origin, stored: salesOrderErpStage })
     .from(salesOrder)
     .leftJoin(salesOrderErpStage, eq(salesOrderErpStage.orderId, salesOrder.id))
     .where(
@@ -387,7 +389,7 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
     )
     .orderBy(sql`${salesOrderErpStage.checkedAt} asc nulls first`, asc(salesOrder.createdAt))
     .limit(ERP_STATUS_BATCH);
-  const due = candidates.flatMap((row) => (row.erpNumber === null ? [] : [{ id: row.id, erpNumber: row.erpNumber, stored: row.stored }]));
+  const due = candidates.flatMap((row) => (row.erpNumber === null ? [] : [{ id: row.id, erpNumber: row.erpNumber, origin: row.origin, stored: row.stored }]));
   if (due.length === 0) return { checked: 0, updated: 0 };
 
   let readings;
@@ -440,7 +442,8 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
     // Release queue: the pending lines of an order held by Pedidos/Financeiro; any other stage (released, in invoicing, invoiced,
     // quotation) has none, so a line released in Sankhya leaves the queue on this very read.
     const holdsRelease = stage.code === 'in_review' || stage.code === 'financial_check';
-    await syncReleaseQueue(db, {
+    // An order born in Sankhya is only mirrored: it never enters the Force release queue (owner 2026-12-03).
+    if (row.origin !== 'erp') await syncReleaseQueue(db, {
       orderId: row.id,
       nunota: row.erpNumber,
       lines: holdsRelease ? reading.pendingReleases : [],

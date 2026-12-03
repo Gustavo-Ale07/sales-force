@@ -158,18 +158,32 @@ describe("CustomerDetailScreen: financeiro, pedidos do cliente e repetir último
     const saved = draftRecord({ localId: "s2", customerCode: 10, customerName: "Cliente 10", status: "local_only", updatedAt: "2026-11-24T10:00:00.000Z" });
     const other = draftRecord({ localId: "s3", customerCode: 99, customerName: "Outro", status: "synced", remoteId: "r-3", sendState: "submitted", sendCode: "sent" });
     const onRepeatLast = jest.fn();
-    await render(<CustomerDetailScreen customer={customer(10)} customers={listOnly} localOrders={fakeLocalOrders([recorded, saved, other])} onRepeatLast={onRepeatLast} onBack={jest.fn()} onNewOrder={jest.fn()} />);
-    expect(await screen.findByText("Pedidos do cliente")).toBeTruthy();
-    expect(screen.getAllByLabelText(/^Pedido de /).length).toBe(2);
+    const onOpenOrder = jest.fn();
+    await render(<CustomerDetailScreen customer={customer(10)} customers={listOnly} localOrders={fakeLocalOrders([recorded, saved, other])} onRepeatLast={onRepeatLast} onOpenOrder={onOpenOrder} onBack={jest.fn()} onNewOrder={jest.fn()} />);
+    expect(await screen.findByText("Vendas")).toBeTruthy();
+    expect(screen.getAllByLabelText(/^Venda de /).length).toBe(2);
+    await fireEvent.press(screen.getAllByLabelText(/^Venda de /)[0]!);
+    expect(onOpenOrder).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByRole("button", { name: "Repetir último pedido" }));
     // The order only saved on the device was never recorded in the Force: the repeat uses the recorded one.
     expect(onRepeatLast).toHaveBeenCalledWith("s1");
   });
 
+  it("shows address, phones and e-mail of the registry, and the trade name only when it differs", async () => {
+    const registry = { postalCode: "13000000", street: "Rua A", number: "10", complement: null, neighborhood: "Centro", city: "Campinas", state: "SP", mobile: "19987654321", phone: "1934567890", email: "a@b.com" };
+    await render(<CustomerDetailScreen customer={customer(10, { name: "Doces Ltda", tradeName: "DOCES  LTDA", registry })} customers={listOnly} onBack={jest.fn()} onNewOrder={jest.fn()} />);
+    expect(screen.getByText("Rua A, 10 - Centro - Campinas/SP - CEP 13000-000")).toBeTruthy();
+    expect(screen.getByText("(19) 3456-7890")).toBeTruthy();
+    expect(screen.getByText("(19) 98765-4321")).toBeTruthy();
+    expect(screen.getByText("a@b.com")).toBeTruthy();
+    expect(screen.queryByText("Nome fantasia")).toBeNull();
+    expect(screen.queryByText("Última sincronização")).toBeNull();
+  });
+
   it("without any recorded order there is no Repetir último pedido", async () => {
     const saved = draftRecord({ localId: "s2", customerCode: 10, customerName: "Cliente 10", status: "local_only" });
     await render(<CustomerDetailScreen customer={customer(10)} customers={listOnly} localOrders={fakeLocalOrders([saved])} onRepeatLast={jest.fn()} onBack={jest.fn()} onNewOrder={jest.fn()} />);
-    expect(await screen.findByText("Pedidos do cliente")).toBeTruthy();
+    expect(await screen.findByText("Vendas")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Repetir último pedido" })).toBeNull();
   });
 });

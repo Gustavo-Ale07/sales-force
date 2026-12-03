@@ -169,7 +169,7 @@ export function useRealtimeSync(enabled: boolean = true): void {
  * Refreshes the orders in view: once when the screen first has them, and each time the tab becomes visible again.
  * Pass the ids currently shown (list page or the open detail); the 10 s cooldown and the cap of 20 live in `requestOrderRefresh`.
  */
-export function useRefreshOrdersInView(ids: readonly string[]): void {
+export function useRefreshOrdersInView(ids: readonly string[], everyMs?: number): void {
   const api = useApi();
   const queryClient = useQueryClient();
   const latest = useRef(ids);
@@ -185,6 +185,15 @@ export function useRefreshOrdersInView(ids: readonly string[]): void {
     fired.current = true;
     void requestOrderRefresh(api, queryClient, latest.current);
   }, [hasIds, api, queryClient]);
+
+  // The open detail keeps asking the worker to re-read the order while the tab is visible (the server limits one per 10 s).
+  useEffect(() => {
+    if (everyMs === undefined) return;
+    const timer = setInterval(() => {
+      if (isVisible() && latest.current.length > 0) void requestOrderRefresh(api, queryClient, latest.current);
+    }, everyMs);
+    return () => clearInterval(timer);
+  }, [api, queryClient, everyMs]);
 
   useEffect(() => {
     const onVisibility = () => {

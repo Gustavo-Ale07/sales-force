@@ -1,15 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { DraftStatus } from "@salesforce/mobile-db";
 import type { CustomerListItem, CustomerRepository, ProductRepository } from "../data/ports";
-import { EMPTY_SALES_FILTERS, brDateToIso, isoToBrDate, type SalesFilters, type SalesPeriod } from "../offline/sales";
+import { EMPTY_SALES_FILTERS, brDateToIso, isoToBrDate, type SalesFilters, type SalesGroupFilter, type SalesPeriod } from "../offline/sales";
 import { STAGE_FILTER_OPTIONS } from "../offline/erp-stage";
 import { saleBadge } from "../offline/sales-status";
 import { colors, radius, spacing } from "../theme";
-import { ChipRow, Options, Sheet, type FilterChip } from "./customer-filters";
+import { Options, Sheet } from "./customer-filters";
 import { CustomerPicker } from "./customer-picker";
-import { Icon } from "./icons";
 import { ProductMultiPicker } from "./product-multi-picker";
+import { SearchSelectField } from "./search-field";
 
 const PERIOD_LABEL: Record<SalesPeriod, string> = { all: "Todo o período", today: "Hoje", "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", custom: "Personalizado" };
 const PERIOD_OPTIONS = (Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((value) => ({ value, label: PERIOD_LABEL[value] }));
@@ -18,16 +18,14 @@ const PERIOD_OPTIONS = (Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((value) 
 const UNSENT_FILTER_STATUSES: readonly DraftStatus[] = ["pending_sync", "syncing", "sync_error", "conflict", "needs_review"];
 
 export function countActiveSalesFilters(filters: SalesFilters): number {
-  return (filters.statuses.length > 0 ? 1 : 0) + ((filters.stages?.length ?? 0) > 0 ? 1 : 0) + (filters.customer !== null ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + ((filters.products?.length ?? 0) > 0 ? 1 : 0) + ((filters.sellers?.length ?? 0) > 0 ? 1 : 0);
+  return (filters.group !== "all" ? 1 : 0) + (filters.statuses.length > 0 ? 1 : 0) + ((filters.stages?.length ?? 0) > 0 ? 1 : 0) + (filters.customer !== null ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + ((filters.products?.length ?? 0) > 0 ? 1 : 0) + ((filters.sellers?.length ?? 0) > 0 ? 1 : 0);
 }
 
-function periodChipLabel(filters: SalesFilters): string {
-  const prefix = filters.dateField === "updatedAt" ? "Atualizado: " : "";
-  if (filters.period !== "custom") return `${prefix}${PERIOD_LABEL[filters.period]}`;
-  const from = isoToBrDate(filters.customFrom);
-  const to = isoToBrDate(filters.customTo);
-  return prefix + (from !== "" && to !== "" ? `${from} a ${to}` : from !== "" ? `A partir de ${from}` : to !== "" ? `Até ${to}` : "Personalizado");
-}
+const GROUP_OPTIONS: ReadonlyArray<{ value: SalesGroupFilter; label: string }> = [
+  { value: "all", label: "Todos" },
+  { value: "unsent", label: "Não enviados" },
+  { value: "sent", label: "Enviados" },
+];
 
 const MAX_PRODUCTS = 20;
 const DATE_FIELD_OPTIONS = [
@@ -39,28 +37,8 @@ const MATCH_OPTIONS = [
   { value: "all" as const, label: "Todos selecionados" },
 ];
 
-function cleared(filters: SalesFilters): SalesFilters {
-  return { group: filters.group, ...EMPTY_SALES_FILTERS };
-}
-
-export function SalesFilterChips({ filters, onChange }: { filters: SalesFilters; onChange: (next: SalesFilters) => void }) {
-  const chips: FilterChip[] = [];
-  if (filters.customer !== null) chips.push({ key: "customer", label: filters.customer.name, remove: () => onChange({ ...filters, customer: null }) });
-  if (filters.statuses.length > 0) {
-    chips.push({ key: "status", label: filters.statuses.map((status) => saleBadge({ status, remoteId: null }).label).join(", "), remove: () => onChange({ ...filters, statuses: [] }) });
-  }
-  if ((filters.stages?.length ?? 0) > 0) {
-    chips.push({ key: "stage", label: (filters.stages ?? []).map((code) => STAGE_FILTER_OPTIONS.find((option) => option.value === code)?.label ?? code).join(", "), remove: () => onChange({ ...filters, stages: [] }) });
-  }
-  if ((filters.sellers?.length ?? 0) > 0) {
-    chips.push({ key: "sellers", label: (filters.sellers ?? []).map((seller) => seller.name).join(", "), remove: () => onChange({ ...filters, sellers: [] }) });
-  }
-  if ((filters.products?.length ?? 0) > 0) {
-    const count = filters.products?.length ?? 0;
-    chips.push({ key: "products", label: count === 1 ? "1 produto" : `${count} produtos`, remove: () => onChange({ ...filters, products: [] }) });
-  }
-  if (filters.period !== "all") chips.push({ key: "period", label: periodChipLabel(filters), remove: () => onChange({ ...filters, period: "all", customFrom: null, customTo: null }) });
-  return <ChipRow chips={chips} onClear={() => onChange(cleared(filters))} />;
+function cleared(): SalesFilters {
+  return { group: "all", ...EMPTY_SALES_FILTERS };
 }
 
 interface BodyProps {
@@ -91,8 +69,10 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
     };
   }, [customers]);
   const pickedSellers = draft.sellers ?? [];
-  const toggleSeller = (seller: { code: number; name: string }) =>
-    setDraft({ ...draft, sellers: pickedSellers.some((picked) => picked.code === seller.code) ? pickedSellers.filter((picked) => picked.code !== seller.code) : [...pickedSellers, seller] });
+  const sellerChoices = useMemo(() => sellerOptions.map((seller) => ({ code: seller.code, label: seller.name })), [sellerOptions]);
+  const pickSellers = (codes: number[]) =>
+    setDraft({ ...draft, sellers: codes.map((code) => pickedSellers.find((picked) => picked.code === code) ?? sellerOptions.find((seller) => seller.code === code)).filter((seller): seller is { code: number; name: string } => seller !== undefined) });
+  const pickGroup = (next: SalesGroupFilter) => setDraft((current) => (current.group === next ? current : { ...current, group: next, statuses: [], stages: [] }));
   const statusOptions = [
     { value: "all", label: "Todos" },
     ...UNSENT_FILTER_STATUSES.map((status) => ({ value: status as string, label: saleBadge({ status, remoteId: null }).label })),
@@ -112,33 +92,7 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
   return (
     <>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <View style={styles.group}>
-          <Text style={styles.groupTitle}>Cliente</Text>
-          <Pressable style={styles.field} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Escolher cliente">
-            <Text style={[styles.fieldText, draft.customer === null && styles.fieldPlaceholder]}>{draft.customer?.name ?? "Todos os clientes"}</Text>
-          </Pressable>
-          {draft.customer !== null && (
-            <Pressable onPress={() => setDraft({ ...draft, customer: null })} accessibilityRole="button" accessibilityLabel="Remover cliente do filtro" style={styles.inline}>
-              <Text style={styles.clearText}>Remover cliente</Text>
-            </Pressable>
-          )}
-        </View>
-        {sellerOptions.length > 1 && (
-          <View style={styles.group}>
-            <Text style={styles.groupTitle}>Vendedor</Text>
-            {sellerOptions.map((seller) => {
-              const on = pickedSellers.some((picked) => picked.code === seller.code);
-              return (
-                <Pressable key={seller.code} style={[styles.field, on && styles.fieldOn]} onPress={() => toggleSeller(seller)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={seller.name}>
-                  <View style={styles.sellerRow}>
-                    <Text style={[styles.fieldText, styles.sellerName]}>{seller.name}</Text>
-                    {on ? <Icon name="check" color={colors.navy} size={18} /> : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
+        <Options label="Pedidos" options={GROUP_OPTIONS} value={group} onSelect={pickGroup} />
         {group === "unsent" && (
           <Options
             label="Situação"
@@ -155,6 +109,31 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
             onSelect={(value) => setDraft({ ...draft, stages: value === "all" ? [] : [value] })}
           />
         )}
+        {sellerOptions.length > 1 && (
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Vendedor</Text>
+            <SearchSelectField
+              emptyLabel="Vendedor"
+              searchLabel="Pesquisar vendedor"
+              optionPrefix="Vendedor"
+              options={sellerChoices}
+              selectedCode={null}
+              onSelect={() => undefined}
+              multi={{ selectedCodes: pickedSellers.map((seller) => seller.code), onChange: pickSellers }}
+            />
+          </View>
+        )}
+        <View style={styles.group}>
+          <Text style={styles.groupTitle}>Cliente</Text>
+          <Pressable style={styles.field} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Escolher cliente">
+            <Text style={[styles.fieldText, draft.customer === null && styles.fieldPlaceholder]}>{draft.customer?.name ?? "Todos os clientes"}</Text>
+          </Pressable>
+          {draft.customer !== null && (
+            <Pressable onPress={() => setDraft({ ...draft, customer: null })} accessibilityRole="button" accessibilityLabel="Remover cliente do filtro" style={styles.inline}>
+              <Text style={styles.clearText}>Remover cliente</Text>
+            </Pressable>
+          )}
+        </View>
         <View style={styles.group}>
           <Text style={styles.groupTitle}>Produtos</Text>
           <Pressable style={styles.field} onPress={() => setPickingProducts(true)} accessibilityRole="button" accessibilityLabel="Escolher produtos">
@@ -187,7 +166,7 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
         <Pressable
           style={styles.secondary}
           onPress={() => {
-            setDraft(cleared(draft));
+            setDraft(cleared());
             setFromText("");
             setToText("");
           }}
@@ -255,9 +234,6 @@ const styles = StyleSheet.create({
   groupTitle: { fontSize: 14, fontWeight: "700", color: colors.textMuted },
   field: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, justifyContent: "center", backgroundColor: colors.surface },
   fieldText: { fontSize: 15, color: colors.text, fontWeight: "600" },
-  sellerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
-  sellerName: { flexShrink: 1 },
-  fieldOn: { borderColor: colors.navy },
   fieldPlaceholder: { color: colors.textMuted, fontWeight: "400" },
   inline: { minHeight: 44, justifyContent: "center" },
   clearText: { color: colors.red, fontSize: 13, fontWeight: "700" },

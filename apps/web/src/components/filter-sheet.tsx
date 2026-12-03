@@ -1,6 +1,6 @@
 import { Button, Checkbox, Dialog, DialogContent, DialogTrigger, SearchSelect, cn } from "@salesforce/ui";
 import { SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 export interface FilterSheetOption {
   value: string;
@@ -14,9 +14,18 @@ export interface FilterSheetSection {
    * `multiple`: one or more (checkbox list); `single`: at most one (select; searchable above 6 options); `toggle`: one yes/no option, no heading;
    * `search`: one or more from a searchable list (long lists such as Grupo / Subgrupo).
    */
-  mode?: "multiple" | "single" | "toggle" | "search";
-  /** A function receives the draft (so a section can depend on another, e.g. Subgrupo on Grupo). */
+  mode?: "multiple" | "single" | "toggle" | "search" | "custom";
+  /** A function receives the draft (so a section can depend on another, e.g. Subgrupo on Grupo). Ignored by `custom`. */
   options: readonly FilterSheetOption[] | ((draft: FilterSheetValues) => readonly FilterSheetOption[]);
+  /** `custom` only: the picker itself (customer, products, dates). It edits the draft through `set`; nothing applies before "Aplicar". */
+  render?: (context: FilterSheetRenderContext) => ReactNode;
+  /** `custom` only: hides the section (and empties its values) while true, e.g. the dates unless the period is custom. */
+  hidden?: (draft: FilterSheetValues) => boolean;
+}
+
+export interface FilterSheetRenderContext {
+  draft: FilterSheetValues;
+  set: (key: string, values: readonly string[]) => void;
 }
 
 /** Selected option values by section key. */
@@ -47,6 +56,10 @@ const resolveOptions = (section: FilterSheetSection, draft: FilterSheetValues): 
 function prune(sections: readonly FilterSheetSection[], draft: FilterSheetValues): FilterSheetValues {
   const next: Record<string, readonly string[]> = {};
   for (const section of sections) {
+    if (section.mode === "custom") {
+      next[section.key] = section.hidden?.(draft) ? [] : (draft[section.key] ?? []);
+      continue;
+    }
     const valid = new Set(resolveOptions(section, draft).map((option) => option.value));
     next[section.key] = (draft[section.key] ?? []).filter((value) => valid.has(value));
   }
@@ -144,6 +157,18 @@ export function FilterSheet({ sections, value, onApply, count, variant = "button
       >
         <div className="flex flex-col gap-5">
           {sections.map((section) => {
+            if (section.mode === "custom") {
+              if (section.hidden?.(draft) || !section.render) return null;
+              const customHeadingId = `filter-sheet-${section.key}`;
+              return (
+                <div key={section.key} role="group" aria-labelledby={customHeadingId} className="flex flex-col gap-2">
+                  <h3 id={customHeadingId} className="m-0 text-sm font-semibold text-fg">
+                    {section.label}
+                  </h3>
+                  {section.render({ draft, set: (key, values) => setDraft((current) => prune(sections, { ...current, [key]: values })) })}
+                </div>
+              );
+            }
             const options = resolveOptions(section, draft);
             if (options.length === 0) return null;
             const selected = draft[section.key] ?? [];

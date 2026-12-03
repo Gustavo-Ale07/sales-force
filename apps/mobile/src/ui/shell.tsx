@@ -9,9 +9,12 @@ import { ProductImageProvider } from "../images/product-image-context";
 import { evaluateOfflineAccess } from "../offline/session";
 import { DeviceNoticeScreen } from "./device-notice-screen";
 import { useSyncStatus } from "../offline/use-sync";
+import { createLiveOrders } from "../offline/live-orders";
 import { colors, HEADER_HEIGHT, spacing } from "../theme";
 import { Icon } from "./icons";
-import { AppModalProvider } from "./app-modal";
+import { AppModalProvider, useAppModal } from "./app-modal";
+import { usePushSetup } from "../push/use-push-setup";
+import type { PushTarget } from "../push/push-registration";
 import { ErrorActionsContext, useErrorPopup } from "./use-error-popup";
 import { BottomNav, type MainTab } from "./bottom-nav";
 import { BrandLogo, SplashView } from "./brand";
@@ -32,7 +35,7 @@ import { NewOrderScreen, type NewOrderControl } from "./new-order-screen";
 import { ExitHint } from "./exit-hint";
 import { EXIT_WINDOW_MS, resolveBack, type BackState } from "./back-navigation";
 import { ProductsScreen } from "./products-screen";
-import { installUpdate, updateAvailable } from "../update/device-update";
+import { appUpdateFlow, updateAvailable } from "../update/device-update";
 import { ProfileScreen } from "./profile-screen";
 import { SellerChangeScreen } from "./seller-change-screen";
 import { Avatar, useProfilePhotoUri } from "./avatar";
@@ -134,6 +137,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   // RT-1: opening the orders list or one order's detail asks the server to re-read the open orders (cap and cooldown in the engine).
   const ordersAreaKey = tab === "sales" && salesView === "orders" ? `orders:${saleDetailOpen}` : undefined;
   const syncStatus = useSyncStatus(services?.sync ?? null, connectivityState, session.phase === "authenticated" && session.freshLogin === true, services?.openEvents, ordersAreaKey);
+  const liveOrders = useMemo(() => createLiveOrders(services?.sync), [services?.sync]);
   const clearResume = useCallback(() => setResumeLocalId(null), []);
   const clearStart = useCallback(() => setStartRequest(null), []);
   const [editRequest, setEditRequest] = useState<{ nonce: number; orderId: string } | null>(null);
@@ -170,18 +174,22 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     void services.notifications?.refresh().catch(() => undefined);
   }, [services, connectivityState, syncStatus.phase]);
   const push = dependencies.push;
-  useEffect(() => {
-    if (services === null || push === undefined || connectivityState === "offline") return;
-    void push.register();
-  }, [services, push, connectivityState]);
-  useEffect(() => (push === undefined ? undefined : push.onOpen((target) => {
-    // A target outside Phase 1 (e.g. a task) goes to the Início.
-    if (isPhase1NotificationRef(target.refType)) setPanel("notifications");
-    else {
-      setPanel(null);
-      setTab("home");
-    }
-  })), [push]);
+  // Push (owner 2026-12-03): the token is registered for the signed-in account (the Force's own explanation comes before the system dialog)
+  // and removed on sign-out. A tap on a push is kept here until the account's services are ready (a cold start opens the app first).
+  const modalApi = useAppModal();
+  const pushSetup = usePushSetup({ push, accountId: services === null ? null : (account?.id ?? null), online: connectivityState !== "offline", show: modalApi.show });
+  const pushTarget = useRef<PushTarget | null>(null);
+  const [pushTick, setPushTick] = useState(0);
+  useEffect(
+    () =>
+      push === undefined
+        ? undefined
+        : push.onOpen((target) => {
+            pushTarget.current = target;
+            setPushTick((n) => n + 1);
+          }),
+    [push],
+  );
   const closeQuarantine = useCallback(() => setQuarantineOpen(false), []);
   const quarantineChanged = useCallback(() => setQuarantineTick((n) => n + 1), []);
   const syncNow = useCallback(() => {
@@ -209,14 +217,14 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const selectTab = useCallback(
     (next: MainTab) => {
       const left = tabRef.current;
+      // A panel opened over a tab (Metas, Notificações, Quarentena) never survives a tap on the bar: every tap lands on the tab itself.
+      setPanel(null);
+      setQuarantineOpen(false);
       const show = () => {
         setTab(next);
         setVisited((current) => (current.has(next) ? current : new Set(current).add(next)));
       };
-      if (next === left) {
-        show();
-        return;
-      }
+      // Tapping the current tab again also returns it to its first screen (an order being typed asks first, like any other exit).
       const order = left === "sales" ? orderControl.current : null;
       if (order === null) {
         resetTab(left);
@@ -232,6 +240,39 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     },
     [resetTab],
   );
+
+  /**
+   * Opens an order by the id the server knows (push tap, notification centre): the local row is looked up; an order not on the device yet
+   * is read from the server first. Still unknown (offline, no longer in scope) = the Vendas list.
+   */
+  const openOrderByServerId = useCallback(
+    async (serverId: string) => {
+      const localOrders = services?.localOrders;
+      let localId = (await localOrders?.findByRemoteId?.(serverId).catch(() => null)) ?? null;
+      if (localId === null && liveOrders !== undefined) {
+        await liveOrders.refreshOrders().catch(() => false);
+        localId = (await localOrders?.findByRemoteId?.(serverId).catch(() => null)) ?? null;
+      }
+      setCustomerDetail(null);
+      if (localId !== null) setOpenSaleRequest({ localId, nonce: Date.now() });
+      setSalesView("orders");
+      setSalesReset((n) => n + 1);
+      selectTab("sales");
+    },
+    [services, liveOrders, selectTab],
+  );
+  useEffect(() => {
+    const target = pushTarget.current;
+    if (target === null || services === null) return;
+    pushTarget.current = null;
+    if (target.refType === "order") void openOrderByServerId(target.refId);
+    // A target outside Phase 1 (e.g. a task) goes to the Início.
+    else if (isPhase1NotificationRef(target.refType)) setPanel("notifications");
+    else {
+      setPanel(null);
+      setTab("home");
+    }
+  }, [pushTick, services, openOrderByServerId]);
 
   // Android Back: ONE resolver (back-navigation.ts) decides; this only carries out its answer.
   const syncOverlayOn = syncStatus.phase === "syncing" && (syncStatus.steps ?? null) !== null;
@@ -332,7 +373,11 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     setSession((current) => (current.phase === "authenticated" ? { ...current, account: { ...current.account, photoVersion: version } } : current));
   }, []);
 
-  const expire = useCallback(() => setSession({ phase: "anonymous" }), []);
+  const expire = useCallback(() => {
+    // Forced sign-out (expired or revoked session): the token is removed while the server can still be asked; offline or already refused, it is skipped.
+    void push?.unregister();
+    setSession({ phase: "anonymous" });
+  }, [push]);
   // Fixing actions every error popup can offer: the sync panel lives in Perfil; an expired session goes back to sign-in.
   const errorActions = useMemo(() => ({ go_sync: () => selectTab("profile"), sign_in: expire }), [selectTab, expire]);
 
@@ -347,7 +392,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     try {
       await auth.logout();
     } catch (error) {
-      // The session may still be open on the server: say so, keep the seller signed in, offer to retry.
+      // The session may still be open on the server: say so, keep the seller signed in, offer to retry. The seller stays signed in, so keeps the push.
+      void dependencies.push?.register();
       errors.report(
         error,
         { retry: () => void signOut() },
@@ -536,7 +582,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                       },
                     }
                   : {})}
-                {...(services?.localOrders !== undefined ? { localOrders: services.localOrders, onRepeatLast: (localId: string) => { setCustomerDetail(null); duplicateSale(localId); } } : {})}
+                {...(services?.localOrders !== undefined ? { localOrders: services.localOrders, onRepeatLast: (localId: string) => { setCustomerDetail(null); duplicateSale(localId); }, onOpenOrder: (localId: string) => { setCustomerDetail(null); setOpenSaleRequest({ localId, nonce: Date.now() }); setSalesView("orders"); setSalesReset((n) => n + 1); selectTab("sales"); } } : {})}
                 {...(canChangeSeller && connectivityState !== "offline" ? { onChangeSeller: (picked: CustomerListItem) => setCustomerForm({ kind: "seller", customers: [{ code: picked.code, name: picked.name }] }) } : {})}
                 {...(customerFlags.edit && dependencies.customerWrite !== undefined ? { onEdit: (picked: CustomerListItem) => setCustomerForm({ kind: "edit", customer: picked }) } : {})}
                 {...(dependencies.orderTemplates !== undefined
@@ -707,6 +753,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                   resetSignal={salesReset}
                   refreshSignal={salesRefresh}
                   openRequest={openSaleRequest}
+                  active={tab === "sales" && salesView === "orders"}
+                  {...(liveOrders !== undefined ? { live: liveOrders } : {})}
                 />
               </View>
             )}
@@ -720,8 +768,9 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               account={session.account}
               {...syncView}
               {...(photoService === undefined ? {} : { photo: { service: photoService, uri: photoUri, onChanged: photoChanged } })}
-              {...(updateAvailable() ? { onCheckUpdate: installUpdate } : {})}
+              {...(updateAvailable() ? { updateFlow: appUpdateFlow } : {})}
               onSignOut={() => void signOut()}
+              {...(pushSetup.canOffer ? { onEnableNotifications: pushSetup.offer } : {})}
               {...(account !== null && offline !== undefined ? { loadUnsent: () => offline.unsentWork(account.id) } : {})}
             />
           </Pane>
@@ -737,7 +786,14 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           )}
           {panel === "notifications" && services?.notifications !== undefined && (
             <View style={styles.overlay}>
-              <NotificationsScreen notifications={services.notifications} onBack={() => setPanel(null)} onOpenTarget={() => setPanel(null)} />
+              <NotificationsScreen
+                notifications={services.notifications}
+                onBack={() => setPanel(null)}
+                onOpenTarget={(target) => {
+                  setPanel(null);
+                  if (target.refType === "order") void openOrderByServerId(target.refId);
+                }}
+              />
             </View>
           )}
         </View>

@@ -2,20 +2,25 @@ import {
   account,
   activityTask,
   customerRegistration,
+  erpCustomer,
   notification,
   pushDevice,
   salesOrder,
+  salesOrderErpStage,
+  syncState,
   type Database,
 } from '@salesforce/db';
 import {
   customerNotification,
   isReminderDue,
   orderNotification,
+  orderNotificationEventOfStage,
   pushMessageOf,
   taskReminderNotification,
   type NotificationContent,
+  type OrderNotificationEvent,
 } from '@salesforce/domain';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Logger } from '../observability/logger.js';
 import { uuidv7 } from '../platform/ids.js';
 import type { Clock } from '../platform/tokens.js';
@@ -37,6 +42,8 @@ export interface PushSender {
 /** Events older than this are never turned into notifications by the sweep (bounds the first run after a deploy). */
 export const EVENT_WINDOW_MS = 6 * 3_600_000;
 export const MAX_PUSH_ATTEMPTS = 3;
+/** Reserved sync_state row (`worker.` prefix: hidden from sync summaries) whose `last_success_at` is the notification baseline. */
+export const ORDER_NOTIFICATION_BASELINE_ENTITY = 'worker.order_notification_baseline';
 const PUSH_BATCH = 100;
 
 export interface SweepSummary {
@@ -83,11 +90,28 @@ export class NotificationSweepService {
     return rows.length > 0;
   }
 
+  /** Cut-off written once on the first run (never moves): history before it is never notified. */
+  private async baseline(now: Date): Promise<Date> {
+    await this.deps.db
+      .insert(syncState)
+      .values({ entity: ORDER_NOTIFICATION_BASELINE_ENTITY, status: 'idle', lastSuccessAt: now })
+      .onConflictDoNothing();
+    const [row] = await this.deps.db
+      .select({ at: syncState.lastSuccessAt })
+      .from(syncState)
+      .where(eq(syncState.entity, ORDER_NOTIFICATION_BASELINE_ENTITY));
+    return row?.at ?? now;
+  }
+
   private async generateEvents(): Promise<number> {
     const now = this.deps.now();
     const since = new Date(now.getTime() - EVENT_WINDOW_MS);
     let created = 0;
 
+    // Nothing retroactive: only changes after the persisted baseline notify (a change is the stage row's updated_at,
+    // the order's updated_at for a rejection, or erp_removed_at); the window only bounds a long downtime.
+    const baseline = await this.baseline(now);
+    const cut = baseline.getTime() > since.getTime() ? baseline : since;
     const orders = await this.deps.db
       .select({
         id: salesOrder.id,
@@ -95,27 +119,39 @@ export class NotificationSweepService {
         draftNumber: salesOrder.draftNumber,
         erpNumber: salesOrder.erpNumber,
         status: salesOrder.status,
-        erpStatusCode: salesOrder.erpStatusCode,
-        erpStatusLabel: salesOrder.erpStatusLabel,
-        erpInvoiceNumber: salesOrder.erpInvoiceNumber,
+        updatedAt: salesOrder.updatedAt,
+        erpRemovedAt: salesOrder.erpRemovedAt,
+        customerName: erpCustomer.name,
+        stage: salesOrderErpStage.stage,
+        stageUpdatedAt: salesOrderErpStage.updatedAt,
       })
       .from(salesOrder)
+      .leftJoin(salesOrderErpStage, eq(salesOrderErpStage.orderId, salesOrder.id))
+      .leftJoin(erpCustomer, eq(erpCustomer.code, salesOrder.customerCode))
       .where(
         and(
-          gte(salesOrder.updatedAt, since),
-          isNull(salesOrder.erpRemovedAt),
-          or(eq(salesOrder.status, 'rejected'), isNotNull(salesOrder.erpStatusCode), isNotNull(salesOrder.erpInvoiceNumber)),
+          ne(salesOrder.origin, 'erp'),
+          or(
+            gt(salesOrder.erpRemovedAt, cut),
+            and(eq(salesOrder.status, 'rejected'), gt(salesOrder.updatedAt, cut)),
+            gt(salesOrderErpStage.updatedAt, cut),
+          ),
         ),
       );
     for (const order of orders) {
-      const base = { orderId: order.id, draftNumber: order.draftNumber, erpNumber: order.erpNumber };
-      const contents: NotificationContent[] = [];
-      if (order.status === 'rejected') contents.push(orderNotification({ ...base, kind: 'error' }));
-      if (order.erpInvoiceNumber !== null) contents.push(orderNotification({ ...base, kind: 'invoiced' }));
-      else if (order.erpStatusCode !== null) {
-        contents.push(orderNotification({ ...base, kind: 'status', statusCode: order.erpStatusCode, statusLabel: order.erpStatusLabel }));
+      const base = { orderId: order.id, draftNumber: order.draftNumber, erpNumber: order.erpNumber, customerName: order.customerName ?? '' };
+      const events: OrderNotificationEvent[] = [];
+      if (order.erpRemovedAt !== null) {
+        if (order.erpRemovedAt.getTime() > cut.getTime()) events.push('removed');
+      } else {
+        if (order.status === 'rejected' && order.updatedAt.getTime() > cut.getTime()) events.push('send_failed');
+        if (order.stage !== null && order.stageUpdatedAt !== null && order.stageUpdatedAt.getTime() > cut.getTime()) {
+          const event = orderNotificationEventOfStage(order.stage);
+          if (event !== null) events.push(event);
+        }
       }
-      for (const content of contents) if (await this.insert(order.accountId, content, now)) created += 1;
+      // One notification per step: the same event twice (rejected + send_error) collapses on the dedupe key.
+      for (const event of events) if (await this.insert(order.accountId, orderNotification({ ...base, event }), now)) created += 1;
     }
 
     const registrations = await this.deps.db

@@ -14,7 +14,7 @@ describe("SyncPanel quarantine entry", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Ver pedidos antigos retidos" }));
     expect(onOpenQuarantine).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Pedidos antigos retidos (2)")).toBeTruthy();
-    expect(screen.getByText(/não são enviados ao Force/)).toBeTruthy();
+    expect(screen.queryByText(/não são enviados ao Force/)).toBeNull();
   });
 
   it("hides the link when nothing is retained or no handler is given", async () => {

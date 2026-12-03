@@ -17,6 +17,7 @@ export {
   type SalesHistoryReadOptions,
   type ValidatedSalesHistoryConfig,
 } from './sales-history.js';
+export { validateExternalOrderSince, type ExternalOrder, type ExternalOrderItem, type ExternalOrderReadOptions } from './external-orders.js';
 export {
   MAX_MEDIA_SIGNATURE_PAGE,
   MEDIA_CHUNK_BYTES,

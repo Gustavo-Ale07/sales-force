@@ -38,7 +38,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { BookmarkPlus, MoreHorizontal, Percent, Save, Trash2, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { BulkEntryDialog, type BulkEntryItem } from "../components/bulk-entry-dialog";
 import { CustomerContextBar } from "../components/customer-context-bar";
 import { CustomerFichaDialog } from "../components/customer-ficha";
@@ -60,7 +60,7 @@ import { ApiRequestError } from "../lib/api";
 import { ERP_SUBMISSION_DISABLED, convertQuote, createOrder, editOrder, replaceOrder, submitOrder, verifyOrderDelivery } from "../lib/api-mutations";
 import { errorStatus } from "../lib/http-error";
 import { useRefreshOrdersInView } from "../lib/realtime";
-import { carriersQueryOptions, myDiscountLimitsQueryOptions, productGroupsQueryOptions, orderEntryConfigurationQueryOptions, customerQueryOptions, orderQueryOptions, productQueryOptions, queryKeys } from "../lib/api-queries";
+import { ORDER_DETAIL_REFETCH_MS, carriersQueryOptions, myDiscountLimitsQueryOptions, productGroupsQueryOptions, orderEntryConfigurationQueryOptions, customerQueryOptions, orderQueryOptions, productQueryOptions, queryKeys } from "../lib/api-queries";
 import { useApi } from "../lib/app-context";
 import { useLoadedDataset, requireDataset } from "../lib/dataset";
 import { approvalsEnabled } from "../lib/discount-authority";
@@ -243,6 +243,8 @@ interface EditorProps {
   onSent: (sent: SentDocument) => void;
   /** Page-level notice shown under the header (e.g. template lines left out of a draft created from a template). */
   notice?: ReactNode;
+  /** RT-1: true while the form differs from the loaded order, so a background refetch must not re-seed (discard) it. */
+  onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 /** The document the progress dialog follows. */
@@ -253,7 +255,7 @@ export interface SentDocument {
   reference: string;
 }
 
-function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notice }: EditorProps) {
+function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notice, onUnsavedChange }: EditorProps) {
   const api = useApi();
   const queryClient = useQueryClient();
   const config = useQuery(orderEntryConfigurationQueryOptions(api));
@@ -371,8 +373,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       lines: order ? order.items.map((item) => lineFromOrderItem(item, "baseline")) : [],
     }),
   );
-  const dirty =
-    !readOnly &&
+  const changed =
     snapshot({
       customerCode: customer?.code ?? null,
       negotiation: negotiationChoice,
@@ -382,11 +383,15 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       notes,
       lines,
     }) !== baseline;
+  const dirty = !readOnly && changed;
 
   const dirtyRef = useRef(false);
   useEffect(() => {
     dirtyRef.current = dirty && (customer !== null || lines.length > 0);
   });
+  useEffect(() => {
+    onUnsavedChange?.(changed);
+  }, [changed, onUnsavedChange]);
   const leavingRef = useRef(false);
   const blocker = useBlocker({
     shouldBlockFn: () => dirtyRef.current && !leavingRef.current,
@@ -1114,7 +1119,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               <>
                 {removedBar}
                 <CardBody>
-                  <p className="m-0 text-xs text-fg-muted">Nenhum item no carrinho. Adicione produtos na visualização Produtos.</p>
+                  <p className="m-0 text-xs text-fg-muted">Nenhum item no carrinho.</p>
                 </CardBody>
               </>
             ) : (
@@ -1392,11 +1397,6 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         </Card>
 
         <div className="sticky bottom-0 z-20 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-3 py-2 shadow-[0_-2px_6px_rgba(0,0,0,0.06)] md:-mx-6 md:px-6">
-          <p className="m-0 min-w-0 flex-1 text-sm text-fg-muted sm:mr-auto sm:flex-none">
-            Total: <strong className="text-base text-ok">
-              <Money value={preview.ipi.grandTotalEstimated} />
-            </strong>
-          </p>
           {!readOnly && sendBlocked ? (
             <p className="m-0 w-full text-xs text-danger sm:w-auto" role="status" data-testid="send-blocked-reason">
               Envio bloqueado: {sendBlocks.length === 1 ? "1 item" : `${sendBlocks.length} itens`} sem mobilidade ou sem preço. Remova-os para enviar.
@@ -1657,9 +1657,32 @@ function ExistingOrder({ orderId, onCreated, onClose, onSent, notice }: { orderI
   const api = useApi();
   const query = useQuery(orderQueryOptions(api, orderId));
   // RT-1: opening the detail (and returning to the tab) re-reads this order in Sankhya.
-  useRefreshOrdersInView(query.data ? [query.data.id] : []);
+  useRefreshOrdersInView(query.data ? [query.data.id] : [], ORDER_DETAIL_REFETCH_MS);
+  // RT-1: once the order was shown, a 404 on a background read means it was deleted in Sankhya: short notice, back to the list.
+  const deletedInErp = query.isError && query.data !== undefined && errorStatus(query.error) === 404;
+  const leftRef = useRef(false);
+  useEffect(() => {
+    if (!deletedInErp || leftRef.current) return;
+    leftRef.current = true;
+    toast({ title: "Este pedido foi excluído no Sankhya", tone: "warning" });
+    onClose();
+  }, [deletedInErp, onClose]);
+  // While the form holds unsaved changes its key stays put: a background refetch (new version, new status) never discards them.
+  // An editable order is keyed by status, a read-only one by server version (nothing to type there).
+  const data = query.data;
+  const editable = data !== undefined && EDITABLE_STATUSES.has(data.status) && !(data.status === "rejected" && data.erpNumber !== null);
+  const nextKey = data === undefined ? "" : editable ? `${data.id}:edit:${data.status}` : `${data.id}:${data.version}`;
+  const [lockedKey, setLockedKey] = useState<string | null>(null);
+  const frozen = lockedKey !== null && data !== undefined && lockedKey.startsWith(`${data.id}:`);
+  const formKey = frozen ? lockedKey : nextKey;
+  const formKeyRef = useRef(formKey);
+  useEffect(() => {
+    formKeyRef.current = formKey;
+  });
+  const markUnsaved = useCallback((unsaved: boolean) => setLockedKey(unsaved ? formKeyRef.current : null), []);
   if (query.isPending) return <LoadingHeader title="Pedido" />;
-  if (query.isError) {
+  if (deletedInErp) return <LoadingHeader title="Pedido" />;
+  if (query.isError && query.data === undefined) {
     // RT-1: an order deleted in Sankhya answers 404; that is the plain "not found" state, not an alarm to retry.
     const gone = errorStatus(query.error) === 404;
     return (
@@ -1676,19 +1699,27 @@ function ExistingOrder({ orderId, onCreated, onClose, onSent, notice }: { orderI
       </>
     );
   }
-  // RT-1: an editable order is keyed by id only, so an automatic refetch never re-seeds what the user is typing (the save
-  // reads the current version from the prop). A read-only order has nothing to type and is re-keyed per server version.
-  const editable = EDITABLE_STATUSES.has(query.data.status) && !(query.data.status === "rejected" && query.data.erpNumber !== null);
+  // RT-1: while the form differs from the loaded order its key stays put, so an automatic refetch never re-seeds what the
+  // user typed (the save reads the current version from the prop).
+  const lostEditing = frozen && !editable && formKey.includes(":edit:");
   return (
-    <OrderEditor
-      key={editable ? `${query.data.id}:edit:${query.data.status}` : `${query.data.id}:${query.data.version}`}
-      order={query.data}
-      initialCustomer={null}
-      onCreated={onCreated}
-      onClose={onClose}
-      onSent={onSent}
-      notice={notice}
-    />
+    <>
+      {lostEditing ? (
+        <Alert tone="warning" title="O pedido mudou de situação">
+          Ele não pode mais ser editado. O que você digitou foi mantido na tela, mas não será salvo.
+        </Alert>
+      ) : null}
+      <OrderEditor
+        key={formKey}
+        order={query.data}
+        initialCustomer={null}
+        onCreated={onCreated}
+        onClose={onClose}
+        onSent={onSent}
+        notice={notice}
+        onUnsavedChange={markUnsaved}
+      />
+    </>
   );
 }
 

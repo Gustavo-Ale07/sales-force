@@ -184,6 +184,9 @@ export function runGatewayContract(label: string, subject: ContractSubject): voi
         'readUserPhotoBytes',
         // Owner round 2026-12-02: read-only sale-order totals (the realized value of the goals).
         'readSaleOrderTotals',
+        // Read-only mirror of mobility orders placed in the ERP by another origin (header and items).
+        'readExternalOrders',
+        'readExternalOrderItems',
       ]);
       const names = new Set<string>();
       for (let proto: object | null = Object.getPrototypeOf(gateway); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {

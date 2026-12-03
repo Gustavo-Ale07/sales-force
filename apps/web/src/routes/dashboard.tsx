@@ -9,6 +9,7 @@ import { QueryError } from "../components/query-error";
 import { goalsQueryOptions, ordersQueryOptions } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
+import { formatCount } from "../lib/labels";
 import { showsHomeSection, showsSummaryTile } from "../lib/phase1";
 import { monthLabel } from "./metas";
 
@@ -21,7 +22,7 @@ function percentText(percent: string | null): string {
 }
 
 function positivationText(figure: Positivation | null): string {
-  return figure === null ? NONE : `${figure.positivated} de ${figure.total} (${percentText(figure.percent)})`;
+  return figure === null ? NONE : `${formatCount(figure.positivated)} de ${formatCount(figure.total)} (${percentText(figure.percent)})`;
 }
 
 function MoneyOrNone({ value }: { value: string | null }) {
@@ -75,6 +76,7 @@ function CommercialHome() {
   const goals = useQuery(goalsQueryOptions(api));
   const session = useQuery(sessionQueryOptions(authClient));
   const counts = useOrderCounts();
+  const roleText = session.data ? (session.data.roleLabel ?? session.data.role) : "";
 
   return (
     <>
@@ -83,7 +85,7 @@ function CommercialHome() {
         description={
           <span className="flex flex-col gap-0.5">
             {session.data ? <span>{`Olá, ${session.data.name}`}</span> : null}
-            {session.data ? <span>{session.data.roleLabel ?? session.data.role}</span> : null}
+            {session.data && !session.data.name.toLocaleLowerCase("pt-BR").includes(roleText.toLocaleLowerCase("pt-BR")) ? <span>{roleText}</span> : null}
           </span>
         }
         actions={

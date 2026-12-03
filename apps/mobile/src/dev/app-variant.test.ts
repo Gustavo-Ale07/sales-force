@@ -3,7 +3,7 @@ type Env = Record<string, string | undefined>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- config shape is Expo's loose JSON
 type Cfg = Record<string, any>;
 const variant = jest.requireActual("../../app-variant") as {
-  applyVariant(config: Cfg, env?: Env): Cfg;
+  applyVariant(config: Cfg, env?: Env, exists?: (path: string) => boolean): Cfg;
   stagingProblems(env: Env, config?: Cfg): string[];
 };
 
@@ -102,6 +102,34 @@ describe("app variant", () => {
     { SF_ANDROID_KEYSTORE: "C:/x/debug.keystore" }, { ANDROID_KEYSTORE_PATH: "./android/app/debug.keystore" },
   ])("refuses unsafe environment %j", (extra) => {
     expect(() => variant.applyVariant(base, { ...STG, ...extra })).toThrow(/Refusing to configure the staging build/);
+  });
+
+  describe("push credentials (FCM)", () => {
+    const exists = (path: string) => path === "/secrets/google-services.json";
+    const PROD = { APP_VARIANT: "production", SF_BUILD_PROFILE: "production", EXPO_PUBLIC_BUILD_PROFILE: "production", EXPO_UPDATES_URL: "https://u.example.com/m" };
+
+    it("the expo-notifications plugin is in the base app.json, with the default channel", () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const appJson = require("../../app.json") as { expo: { plugins: unknown[]; android: Record<string, unknown> } };
+      const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === "expo-notifications") as [string, Record<string, unknown>] | undefined;
+      expect(plugin?.[1]).toMatchObject({ defaultChannel: "default" });
+      // The Firebase file is never part of the committed config.
+      expect(JSON.stringify(appJson)).not.toContain("google-services");
+    });
+
+    it("googleServicesFile comes only from GOOGLE_SERVICES_JSON and only when the file exists", () => {
+      expect(variant.applyVariant(base, { GOOGLE_SERVICES_JSON: "/secrets/google-services.json" }, exists).android.googleServicesFile).toBe("/secrets/google-services.json");
+      expect(variant.applyVariant(base, { ...STG, GOOGLE_SERVICES_JSON: "/secrets/google-services.json" }, exists).android).toMatchObject({ package: "br.com.plac.force.staging", googleServicesFile: "/secrets/google-services.json" });
+      expect(variant.applyVariant(base, { ...PROD, GOOGLE_SERVICES_JSON: "/secrets/google-services.json" }, exists).android).toMatchObject({ package: "br.com.plac.force", googleServicesFile: "/secrets/google-services.json" });
+    });
+
+    it("without the variable, or with a missing file, the build goes on without push and the config is untouched", () => {
+      expect(variant.applyVariant(base, {}, exists)).toBe(base);
+      expect(variant.applyVariant(base, { GOOGLE_SERVICES_JSON: "/missing.json" }, exists)).toBe(base);
+      expect(variant.applyVariant(base, { GOOGLE_SERVICES_JSON: "  " }, exists)).toBe(base);
+      expect(variant.applyVariant(base, { ...STG }, exists).android.googleServicesFile).toBeUndefined();
+      expect(variant.applyVariant(base, { ...PROD, GOOGLE_SERVICES_JSON: "/missing.json" }, exists).android.googleServicesFile).toBeUndefined();
+    });
   });
 
   it("refuses debug signing in the Android config", () => {

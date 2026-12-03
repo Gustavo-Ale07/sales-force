@@ -242,6 +242,59 @@ describe("automatic updates (RT-1)", () => {
     expect(source.asked).toHaveLength(40);
   });
 
+  it("order: asks the server for that order only (10 s cooldown), reads its stage back without merging the list, and announces a change only when it moved", async () => {
+    let listReads = 0;
+    const stage = { current: "in_review" };
+    const source = makeSource({ current: "v1" }, () => {
+      listReads += 1;
+      return [summary("s-1")];
+    });
+    await mergeServerOrders(db, env, source, transport, OWNER);
+    listReads = 0;
+    const localId = (await all()).rows[0]!.localId;
+    (source as unknown as { fetchOrderStatuses: () => Promise<OrderErpStatus[]> }).fetchOrderStatuses = async () => [
+      { ...status("s-1"), stage: { stage: stage.current, label: stage.current, pendingSector: null, nunota: 900, invoiceNumber: null, updatedAt: "2026-11-25T12:00:00.000Z", checkedAt: null, readError: null } },
+    ];
+    const sync = manager(source);
+    const revisions: (number | undefined)[] = [];
+    sync.subscribe((s) => revisions.push(s.dataRevision));
+    expect(await sync.backgroundRefresh!({ order: { localId } })).toBe(true);
+    expect(source.asked).toEqual(["s-1"]);
+    expect(listReads).toBe(0);
+    const afterFirst = revisions.length;
+    expect(afterFirst).toBeGreaterThan(0);
+    // Same stage, inside the cooldown: no second ask and no announcement.
+    expect(await sync.backgroundRefresh!({ order: { localId } })).toBe(true);
+    expect(source.asked).toEqual(["s-1"]);
+    expect(revisions).toHaveLength(afterFirst);
+    // Moved in Sankhya, after the cooldown: asked again and announced.
+    stage.current = "invoiced";
+    clock = new Date(clock.getTime() + 11_000);
+    await sync.backgroundRefresh!({ order: { localId } });
+    expect(source.asked).toEqual(["s-1", "s-1"]);
+    expect(revisions.length).toBeGreaterThan(afterFirst);
+    expect((await all()).rows[0]!.erpStage?.stage).toBe("invoiced");
+  });
+
+  it("order: a failed read reports false and keeps the copy; a removed order drops its copy and announces it", async () => {
+    const source = makeSource({ current: "v1" }, () => [summary("s-1")]);
+    await mergeServerOrders(db, env, source, transport, OWNER);
+    const localId = (await all()).rows[0]!.localId;
+    const sync = manager(source);
+    (source as unknown as { fetchOrderStatuses: () => Promise<never> }).fetchOrderStatuses = async () => {
+      throw new TransportError("network", "down");
+    };
+    expect(await sync.backgroundRefresh!({ order: { localId } })).toBe(false);
+    expect((await all()).rows).toHaveLength(1);
+    (source as unknown as { fetchOrderStatuses: () => Promise<OrderErpStatus[]> }).fetchOrderStatuses = async () => Object.assign([] as OrderErpStatus[], { removedIds: ["s-1"] });
+    const seen: (number | undefined)[] = [];
+    sync.subscribe((s) => seen.push(s.dataRevision));
+    clock = new Date(clock.getTime() + 11_000);
+    expect(await sync.backgroundRefresh!({ order: { localId } })).toBe(true);
+    expect((await all()).rows).toHaveLength(0);
+    expect(seen.length).toBeGreaterThan(0);
+  });
+
   it("does nothing offline", async () => {
     const source = makeSource({ current: "v1" }, () => []);
     const sync = createSyncManager({ db, env, transport, source, ownerAccountId: OWNER, internetState: () => "offline" });

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Page, PageRequest } from "../data/ports";
 import { usePagedList } from "../data/use-paged-list";
+import { formatCount } from "../data/display-format";
 import { colors, control, fontSize, radius, spacing } from "../theme";
 import { Icon } from "./icons";
 
@@ -11,6 +12,8 @@ export interface PagedListViewProps<T, R extends PageRequest = PageRequest> {
   readonly load: (request: R) => Promise<Page<T>>;
   /** Extra request fields (filters, jump offset); a change restarts the list. */
   readonly extra?: Omit<R, keyof PageRequest>;
+  /** A change re-reads the loaded pages in the background, keeping rows, scroll and search (no spinner). */
+  readonly quietKey?: string;
   /** Called with the applied (debounced) search text. */
   readonly onSearchChange?: (search: string) => void;
   /** Rendered between the search box and the list (filter button, chips). */
@@ -56,6 +59,7 @@ export interface PagedListViewProps<T, R extends PageRequest = PageRequest> {
 export function PagedListView<T, R extends PageRequest = PageRequest>({
   load,
   extra,
+  quietKey,
   onSearchChange,
   header,
   filteredEmptyText,
@@ -91,7 +95,7 @@ export function PagedListView<T, R extends PageRequest = PageRequest>({
     onSearchChange?.(search);
   }, [search, onSearchChange]);
 
-  const list = usePagedList<T, R>(load, search, onUnauthenticated, extra);
+  const list = usePagedList<T, R>(load, search, onUnauthenticated, extra, quietKey);
   const searching = search !== "";
 
   return (
@@ -171,7 +175,7 @@ export function PagedListView<T, R extends PageRequest = PageRequest>({
             </View>
           }
           ListHeaderComponent={
-            title === undefined && !hideCount && list.total > 0 ? <Text style={styles.count}>{`${list.total} resultado(s)`}</Text> : null
+            title === undefined && !hideCount && list.total > 0 ? <Text style={styles.count}>{`${formatCount(list.total)} ${list.total === 1 ? "resultado" : "resultados"}`}</Text> : null
           }
           ListFooterComponent={
             <View>

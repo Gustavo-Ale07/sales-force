@@ -30,29 +30,83 @@ async function chooseInSheet(user: ReturnType<typeof renderApp>["user"], ...pick
   await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
 }
 
+const FILTRO = /^Filtro( · \d+)?$/;
+
+/** Opens the "Filtro" sheet and returns it. */
+async function openSheet(user: ReturnType<typeof renderApp>["user"]) {
+  await user.click(screen.getByRole("button", { name: FILTRO }));
+  return screen.findByRole("dialog", { name: "Filtro" });
+}
+
+const applyButton = (sheet: HTMLElement) => within(sheet).getByRole("button", { name: "Aplicar" });
+
+/** Inside the open sheet: opens the products picker, ticks the given products by name and confirms the picker. */
+async function pickProducts(user: ReturnType<typeof renderApp>["user"], sheet: HTMLElement, ...names: RegExp[]) {
+  await user.click(within(sheet).getByRole("button", { name: "Filtrar por produtos" }));
+  for (const name of names) await user.click(await screen.findByRole("checkbox", { name }));
+  await user.click(screen.getByRole("button", { name: "Aplicar filtro" }));
+}
+
 describe("Vendas: filtros comerciais", () => {
+  it("there is no visible filter bar, tab or loose selector outside the Filtro: only the search box and one Filtro button", async () => {
+    renderApp("/pedidos", { handlers: handlers() });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    expect(screen.queryByRole("group", { name: "Filtros de pedidos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("search", { name: "Filtros de pedidos" })).not.toBeInTheDocument();
+    for (const name of ["Filtrar por cliente", "Filtrar por produtos"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    for (const name of ["Data usada no período", "Data inicial", "Data final"]) expect(screen.queryByLabelText(name)).not.toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Buscar pedidos por descrição do produto" })).not.toBeInTheDocument();
+    for (const role of ["tab", "tablist", "radio"] as const) expect(screen.queryByRole(role)).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar venda" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: FILTRO })).toHaveLength(1);
+  });
+
+  it("the Filtro holds Situação, Cliente, Período and Produto (and Pedidos)", async () => {
+    const { user } = renderApp("/pedidos", { handlers: handlers() });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    const sheet = await openSheet(user);
+    for (const heading of ["Pedidos", "Cliente", "Período", "Produtos", "Descrição do produto"]) expect(within(sheet).getByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Filtrar por cliente" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Filtrar por produtos" })).toBeInTheDocument();
+  });
+
   it("period: sends the dates as typed, keeps them in the URL and shows a chip; the date field can be switched", async () => {
     const { calls, router, user } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await chooseInSheet(user, ["Período", "Personalizado"]);
-    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-03-01" } });
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole("combobox", { name: "Período" }));
+    await user.click(await screen.findByRole("option", { name: "Personalizado" }));
+    fireEvent.change(within(sheet).getByLabelText("Data inicial"), { target: { value: "2026-03-01" } });
+    fireEvent.change(within(sheet).getByLabelText("Data final"), { target: { value: "2026-03-31" } });
+    // nothing is applied before "Aplicar"
+    expect(lastOrdersCall(calls)?.get("from")).toBeNull();
+    await user.click(applyButton(sheet));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("from")).toBe("2026-03-01"));
-    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-03-31" } });
-    await waitFor(() => expect(lastOrdersCall(calls)?.get("to")).toBe("2026-03-31"));
-    expect(lastOrdersCall(calls)?.get("from")).toBe("2026-03-01");
+    expect(lastOrdersCall(calls)?.get("to")).toBe("2026-03-31");
     expect(lastOrdersCall(calls)?.get("dateField")).toBeNull();
     expect(router.state.location.search).toMatchObject({ from: "2026-03-01", to: "2026-03-31" });
     expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Data usada no período"), "updatedAt");
+    const again = await openSheet(user);
+    await user.click(within(again).getByRole("combobox", { name: "Data usada no período" }));
+    await user.click(await screen.findByRole("option", { name: "Última atualização" }));
+    await user.click(applyButton(again));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("dateField")).toBe("updatedAt"));
   });
 
   it("period: an end date before the start moves the start with it; a half-typed date sends nothing", async () => {
-    const { calls } = renderApp("/pedidos?from=2026-03-10", { handlers: handlers() });
+    const ctx = renderApp("/pedidos?from=2026-03-10", { handlers: handlers() });
+    const { calls } = ctx;
     await screen.findAllByText("Comercial Alfa Ltda");
+    const { user } = ctx;
+    const sheet = await openSheet(user);
     const before = callsTo(calls, "GET", "/orders").length;
-    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-03-05" } });
+    // half-typed: nothing changes
+    fireEvent.change(within(sheet).getByLabelText("Data final"), { target: { value: "2026-03" } });
+    expect(callsTo(calls, "GET", "/orders").length).toBe(before);
+    fireEvent.change(within(sheet).getByLabelText("Data final"), { target: { value: "2026-03-05" } });
+    expect(within(sheet).getByLabelText("Data inicial")).toHaveValue("2026-03-05");
+    await user.click(applyButton(sheet));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("to")).toBe("2026-03-05"));
     expect(lastOrdersCall(calls)?.get("from")).toBe("2026-03-05");
     expect(callsTo(calls, "GET", "/orders").length).toBeGreaterThan(before);
@@ -61,11 +115,17 @@ describe("Vendas: filtros comerciais", () => {
   it("customer: sends only the code and shows the name in a chip that can be removed", async () => {
     const { user, calls, router } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await user.click(screen.getByRole("button", { name: /Filtrar por cliente/ }));
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole("button", { name: /Filtrar por cliente/ }));
     await user.click(await screen.findByRole("button", { name: /Beta Ltda/ }));
+    // nothing is applied before "Aplicar"
+    expect(lastOrdersCall(calls)?.get("customerCode")).toBeNull();
+    await user.click(applyButton(sheet));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("customerCode")).toBe("1002"));
     expect(router.state.location.search).toMatchObject({ customerCode: 1002 });
-    await user.click(await screen.findByRole("button", { name: "Remover cliente" }));
+    const again = await openSheet(user);
+    await user.click(await within(again).findByRole("button", { name: "Remover cliente" }));
+    await user.click(applyButton(again));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("customerCode")).toBeNull());
     expect(router.state.location.search).not.toHaveProperty("customerCode");
   });
@@ -73,32 +133,30 @@ describe("Vendas: filtros comerciais", () => {
   it("single product: picked from the search list, sent as productCodes, shown as a chip with code and name", async () => {
     const { user, calls, router } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await user.click(screen.getByRole("button", { name: "Filtrar por produtos" }));
-    await user.click(await screen.findByRole("checkbox", { name: /Selecionar CABO FLEXIVEL/i }));
-    // nothing is applied before "Aplicar filtro"
+    const first = await openSheet(user);
+    await pickProducts(user, first, /Selecionar CABO FLEXIVEL/i);
+    // nothing is applied before "Aplicar" of the Filtro
     expect(lastOrdersCall(calls)?.get("productCodes")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Aplicar filtro" }));
+    await user.click(applyButton(first));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("productCodes")).toBe("12"));
     expect(lastOrdersCall(calls)?.get("productMatch")).toBeNull();
     expect(router.state.location.search).toMatchObject({ products: [12] });
     // one product: the "any / all" choice is not offered in the Filtro sheet
-    await user.click(screen.getByRole("button", { name: "Filtro" }));
-    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    const sheet = await openSheet(user);
+    expect(within(sheet).getByRole("button", { name: "Filtrar por produtos" })).toHaveTextContent("1 produto selecionado");
     expect(within(sheet).queryByText("Correspondência dos produtos")).not.toBeInTheDocument();
   });
 
   it("several products: 'any' by default, 'all' on request, and each chip removes only its product", async () => {
     const { user, calls, router } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await user.click(screen.getByRole("button", { name: "Filtrar por produtos" }));
-    await user.click(await screen.findByRole("checkbox", { name: /Selecionar CABO FLEXIVEL/i }));
-    await user.click(await screen.findByRole("checkbox", { name: /Selecionar BALAO LATEX/i }));
-    await user.click(screen.getByRole("button", { name: "Aplicar filtro" }));
+    const first = await openSheet(user);
+    await pickProducts(user, first, /Selecionar CABO FLEXIVEL/i, /Selecionar BALAO LATEX/i);
+    await user.click(applyButton(first));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("productCodes")).toBe("12,34"));
     expect(lastOrdersCall(calls)?.get("productMatch")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Filtro" }));
-    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    const sheet = await openSheet(user);
     const matchField = within(sheet).getByRole("combobox", { name: "Correspondência dos produtos" });
     expect(matchField).toHaveTextContent("Qualquer selecionado");
     await user.click(matchField);
@@ -113,7 +171,8 @@ describe("Vendas: filtros comerciais", () => {
   it("the product search box queries the catalog by name, code or reference", async () => {
     const { user, calls } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await user.click(screen.getByRole("button", { name: "Filtrar por produtos" }));
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole("button", { name: "Filtrar por produtos" }));
     await user.type(await screen.findByRole("searchbox", { name: "Buscar produto para o filtro" }), "CB-25");
     await waitFor(() => expect(callsTo(calls, "GET", "/products").some((call) => call.search.get("search") === "CB-25")).toBe(true));
   });
@@ -123,7 +182,8 @@ describe("Vendas: filtros comerciais", () => {
       handlers: handlers({ "GET /products": (request) => ({ body: request.search.get("search") === "balao" ? productsPage([BALAO]) : productsPage([CABO, BALAO], priceContext, 25) }) }),
     });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await user.click(screen.getByRole("button", { name: "Filtrar por produtos" }));
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole("button", { name: "Filtrar por produtos" }));
     await user.click(await screen.findByRole("checkbox", { name: /Selecionar CABO FLEXIVEL/i }));
     await user.click(screen.getByRole("button", { name: "Próxima página" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/products").some((call) => call.search.get("page") === "2")).toBe(true));
@@ -132,13 +192,14 @@ describe("Vendas: filtros comerciais", () => {
     expect(screen.getByText("2 de 20 selecionados.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(lastOrdersCall(calls)?.get("productCodes")).toBeNull();
-    expect(screen.getByRole("button", { name: "Filtrar por produtos" })).toHaveTextContent("Todos os produtos");
+    expect(within(sheet).getByRole("button", { name: "Filtrar por produtos" })).toHaveTextContent("Todos os produtos");
   });
 
   it("the rule for several products is chosen explicitly in the dialog and applied with the products", async () => {
     const { user, calls } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await user.click(screen.getByRole("button", { name: "Filtrar por produtos" }));
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole("button", { name: "Filtrar por produtos" }));
     await user.click(await screen.findByRole("checkbox", { name: /Selecionar CABO FLEXIVEL/i }));
     // one product: there is nothing to combine yet
     expect(screen.queryByRole("combobox", { name: "Correspondência dos produtos selecionados" })).not.toBeInTheDocument();
@@ -148,6 +209,7 @@ describe("Vendas: filtros comerciais", () => {
     await user.click(choice);
     await user.click(await screen.findByRole("option", { name: "Todos selecionados" }));
     await user.click(screen.getByRole("button", { name: "Aplicar filtro" }));
+    await user.click(applyButton(sheet));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("productMatch")).toBe("all"));
     expect(lastOrdersCall(calls)?.get("productCodes")).toBe("12,34");
   });
@@ -157,21 +219,27 @@ describe("Vendas: filtros comerciais", () => {
       handlers: handlers({ "GET /product-groups": { body: { items: [{ code: 7, name: "Cabos", parentCode: null, degree: 1, hasChildren: false }], hierarchical: true, hasUngrouped: false } } }),
     });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await user.click(screen.getByRole("button", { name: "Filtrar por produtos" }));
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole("button", { name: "Filtrar por produtos" }));
     await user.selectOptions(await screen.findByRole("combobox", { name: "Grupo dos produtos do filtro" }), "7");
     await waitFor(() => expect(callsTo(calls, "GET", "/products").some((call) => call.search.get("group") === "7")).toBe(true));
     await user.click(screen.getByRole("button", { name: "Limpar seleção" }));
     await user.click(screen.getByRole("button", { name: "Aplicar filtro" }));
+    await user.click(applyButton(sheet));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("productCodes")).toBeNull());
   });
 
   it("description of the product: typed text goes to the API as productSearch, shows a chip and can be removed", async () => {
     const { user, calls, router } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
-    await user.type(screen.getByRole("searchbox", { name: "Buscar pedidos por descrição do produto" }), "cabo flex");
+    const sheet = await openSheet(user);
+    await user.type(within(sheet).getByRole("searchbox", { name: "Buscar pedidos por descrição do produto" }), "cabo flex");
+    await user.click(applyButton(sheet));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("productSearch")).toBe("cabo flex"));
     expect(router.state.location.search).toMatchObject({ productSearch: "cabo flex" });
-    await user.clear(screen.getByRole("searchbox", { name: "Buscar pedidos por descrição do produto" }));
+    const again = await openSheet(user);
+    await user.clear(within(again).getByRole("searchbox", { name: "Buscar pedidos por descrição do produto" }));
+    await user.click(applyButton(again));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("productSearch")).toBeNull());
     expect(router.state.location.search).not.toHaveProperty("productSearch");
   });
@@ -195,15 +263,14 @@ describe("Vendas: filtros comerciais", () => {
     await waitFor(() => expect(lastOrdersCall(calls)?.get("status")).toBe("draft"));
     expect(lastOrdersCall(calls)?.get("page")).toBe("1");
 
-    await chooseInSheet(user, ["Período", "Personalizado"]);
-    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-03-01" } });
-    await waitFor(() => expect(lastOrdersCall(calls)?.get("from")).toBe("2026-03-01"));
-    await user.click(screen.getByRole("button", { name: "Filtrar por produtos" }));
-    await user.click(await screen.findByRole("checkbox", { name: /Selecionar CABO FLEXIVEL/i }));
-    await user.click(screen.getByRole("button", { name: "Aplicar filtro" }));
-    await waitFor(() => expect(lastOrdersCall(calls)?.get("productCodes")).toBe("12"));
-    await user.click(screen.getByRole("button", { name: /Filtrar por cliente/ }));
+    const combined = await openSheet(user);
+    await user.click(within(combined).getByRole("combobox", { name: "Período" }));
+    await user.click(await screen.findByRole("option", { name: "Personalizado" }));
+    fireEvent.change(within(combined).getByLabelText("Data inicial"), { target: { value: "2026-03-01" } });
+    await pickProducts(user, combined, /Selecionar CABO FLEXIVEL/i);
+    await user.click(within(combined).getByRole("button", { name: /Filtrar por cliente/ }));
     await user.click(await screen.findByRole("button", { name: /Beta Ltda/ }));
+    await user.click(applyButton(combined));
 
     await waitFor(() => {
       const search = lastOrdersCall(calls);
@@ -214,9 +281,8 @@ describe("Vendas: filtros comerciais", () => {
       expect(search?.get("pageSize")).toBe("50");
     });
 
-    expect(screen.getByRole("button", { name: "Filtro · 3" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Filtro · 3" }));
-    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    expect(screen.getByRole("button", { name: "Filtro · 5" })).toBeInTheDocument();
+    const sheet = await openSheet(user);
     await user.click(within(sheet).getByRole("button", { name: "Limpar" }));
     await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => {
@@ -245,14 +311,14 @@ describe("Vendas: filtros comerciais", () => {
     expect(search.get("productMatch")).toBe("all");
     expect(search.get("productSearch")).toBe("cabo");
 
-    expect(screen.getByLabelText("Data inicial")).toHaveValue("2026-03-01");
-    expect(screen.getByLabelText("Data final")).toHaveValue("2026-03-31");
-    expect(screen.getByLabelText("Data usada no período")).toHaveValue("updatedAt");
-    expect(screen.getByRole("button", { name: "Filtrar por produtos" })).toHaveTextContent("2 produtos selecionados");
-    // Salvo (Situação), the custom period and "Todos selecionados" are all in the Filtro sheet
-    expect(screen.getByRole("button", { name: "Filtro · 4" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Filtro · 4" }));
-    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    // Pedidos + Situação (Salvo), Cliente, the custom period and Produtos are all in the Filtro sheet
+    expect(screen.getByRole("button", { name: "Filtro · 5" })).toBeInTheDocument();
+    const sheet = await openSheet(user);
+    expect(within(sheet).getByLabelText("Data inicial")).toHaveValue("2026-03-01");
+    expect(within(sheet).getByLabelText("Data final")).toHaveValue("2026-03-31");
+    expect(within(sheet).getByRole("combobox", { name: "Data usada no período" })).toHaveTextContent("Última atualização");
+    expect(within(sheet).getByRole("button", { name: "Filtrar por produtos" })).toHaveTextContent("2 produtos selecionados");
+    expect(within(sheet).getByRole("searchbox", { name: "Buscar pedidos por descrição do produto" })).toHaveValue("cabo");
     expect(within(sheet).getByRole("combobox", { name: "Situação" })).toHaveTextContent("Salvo");
     expect(within(sheet).getByRole("combobox", { name: "Correspondência dos produtos" })).toHaveTextContent("Todos selecionados");
   });

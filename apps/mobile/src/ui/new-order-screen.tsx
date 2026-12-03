@@ -1236,7 +1236,8 @@ export function NewOrderScreen({
 
   const orderable = lines.length > 0 && preview.valid && blockedLineCount === 0;
   const total = formatBrl(preview.ipi.grandTotalEstimated) ?? "—";
-  const itemsInfo = `${lines.length} ${lines.length === 1 ? "item" : "itens"} · ${total}`;
+  // The cart already shows the totals block: the footer repeats the total only while the catalog is on screen (one total at a time).
+  const itemsInfo = `${lines.length} ${lines.length === 1 ? "item" : "itens"}${productsView === "cart" && lines.length > 0 ? "" : ` · ${total}`}`;
   const saveLabel = "Confirmar";
 
   // Negociação: "Próximo" stays off until every mandatory field is filled (the missing ones are highlighted in the form).

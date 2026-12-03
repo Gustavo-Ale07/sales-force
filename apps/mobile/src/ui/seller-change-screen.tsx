@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
+import { formatCount } from "../data/display-format";
 import { ApiRequestError } from "../data/api";
 import type { SellerChoice } from "../data/customer-form";
 import { followBatch, undoableCodes, type SellerChangeBatch, type SellerChangePort } from "../data/seller-change";
@@ -93,7 +94,7 @@ export function SellerChangeScreen({ customers, port, loadSellers, onClose, onCh
           {failure !== null && <Banner text={failure} />}
           <View style={formStyles.group}>
             <Text style={formStyles.resultTitle}>{batch.kind === "undo" ? "Desfeito" : "Vendedor trocado"}</Text>
-            <Text style={formStyles.resultText}>{`Confirmados: ${batch.sent} de ${batch.total}`}</Text>
+            <Text style={formStyles.resultText}>{`Confirmados: ${formatCount(batch.sent)} de ${formatCount(batch.total)}`}</Text>
             {batch.pending > 0 && <Text style={formStyles.resultText}>{`Aguardando: ${batch.pending}`}</Text>}
             {batch.refused > 0 && <Text style={formStyles.resultText}>{`Recusados: ${batch.refused}`}</Text>}
             {batch.skipped > 0 && <Text style={formStyles.resultText}>{`Ignorados: ${batch.skipped}`}</Text>}

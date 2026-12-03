@@ -7,7 +7,9 @@ import {
   isExpoPushToken,
   isReminderDue,
   normalizeTaskInput,
+  ORDER_NOTIFICATION_BODIES,
   orderNotification,
+  orderNotificationEventOfStage,
   pushMessageOf,
   reminderAt,
   taskReminderNotification,
@@ -74,13 +76,26 @@ describe('reminders', () => {
 
 describe('notification content', () => {
   it('order events have stable dedupe keys and no money fields', () => {
-    const e = orderNotification({ orderId: 'o1', draftNumber: 7, erpNumber: 900, kind: 'error' });
+    const e = orderNotification({ orderId: 'o1', draftNumber: 7, erpNumber: 900, customerName: 'ACME LTDA', event: 'send_failed' });
     expect(e.dedupeKey).toBe('order:o1:error');
-    expect(e.title).toContain('900');
-    const s = orderNotification({ orderId: 'o1', draftNumber: 7, erpNumber: null, kind: 'status', statusLabel: 'Aprovado', statusCode: 2 });
-    expect(s.dedupeKey).toBe('order:o1:status:2');
-    expect(s.body).toContain('Aprovado');
+    expect(e.title).toBe('Pedido 900 · ACME LTDA');
+    expect(e.body).toBe('O pedido não foi aceito. Abra para ver o motivo.');
+    const s = orderNotification({ orderId: 'o1', draftNumber: 7, erpNumber: null, customerName: 'X'.repeat(120), event: 'in_dispatch' });
+    expect(s.dedupeKey).toBe('order:o1:stage:in_dispatch');
+    expect(s.title.startsWith('Pedido 7 · ')).toBe(true);
+    expect([...s.title].length).toBeLessThanOrEqual(60);
+    expect(s.body).toBe('Seu pedido foi liberado e está na expedição.');
     expect(JSON.stringify([e, s])).not.toMatch(/custo|margem|R\$/i);
+  });
+  it('maps ERP stages to one notified event; received and in_review share the key; quotation and Force states never notify', () => {
+    expect(orderNotificationEventOfStage('received')).toBe('sent');
+    expect(orderNotificationEventOfStage('in_review')).toBe('sent');
+    expect(orderNotificationEventOfStage('financial_check')).toBe('financial_check');
+    expect(orderNotificationEventOfStage('barred')).toBe('barred');
+    expect(orderNotificationEventOfStage('send_error')).toBe('send_failed');
+    expect(orderNotificationEventOfStage('quotation')).toBeNull();
+    expect(orderNotificationEventOfStage('sent_to_force')).toBeNull();
+    expect(ORDER_NOTIFICATION_BODIES.invoiced).toBe('Parabéns! Seu pedido foi faturado.');
   });
   it('customer and task content', () => {
     expect(customerNotification({ registrationId: 'r', kind: 'rejected', customerName: 'ACME' }).title).toBe('Cliente recusado');

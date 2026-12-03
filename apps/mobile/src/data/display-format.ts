@@ -23,6 +23,20 @@ export function titleCase(value: string | null | undefined): string {
     .join("");
 }
 
+/** 5582 -> "5.582" (pt-BR thousands separator, without depending on Intl). */
+export function formatCount(value: number): string {
+  return String(Math.trunc(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/** "11987654321" -> "(11) 98765-4321", "1134567890" -> "(11) 3456-7890"; anything else unchanged. */
+export function formatPhone(value: string | null | undefined): string {
+  if (!value) return "";
+  const d = value.replace(/\D/g, "");
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return value;
+}
+
 /** CNPJ (14 characters) as "11.111.111/0001-11", CPF (11 digits) as "123.456.789-01"; anything else unchanged. */
 export function formatDocument(value: string | null | undefined, fallback = "—"): string {
   if (!value) return fallback;

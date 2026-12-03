@@ -37,6 +37,11 @@ export function usePagedList<T, R extends PageRequest = PageRequest>(
   onUnauthenticated: () => void,
   /** Extra request fields (filters, jump offset). A change restarts the list from page 1 like a new search. */
   extra?: Omit<R, keyof PageRequest>,
+  /**
+   * A change re-reads the pages already loaded in the background: the rows stay on screen (no spinner, no scroll or search reset)
+   * and are replaced when the answer arrives. A failed quiet read changes nothing.
+   */
+  quietKey?: string,
 ): PagedListState<T> {
   const [snapshot, setSnapshot] = useState<Snapshot<T> | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -63,6 +68,15 @@ export function usePagedList<T, R extends PageRequest = PageRequest>(
   }, []);
 
   const key = `${reloadToken}:${search}:${extraKey}`;
+  const keyRef = useRef(key);
+  const searchRef = useRef(search);
+  const snapshotRef = useRef(snapshot);
+  const quietRef = useRef(quietKey);
+  useEffect(() => {
+    keyRef.current = key;
+    searchRef.current = search;
+    snapshotRef.current = snapshot;
+  });
 
   const run = useCallback(async (requestKey: string, query: string, nextPage: number, previous: Snapshot<T> | null) => {
     const ticket = ++latest.current;
@@ -99,6 +113,34 @@ export function usePagedList<T, R extends PageRequest = PageRequest>(
   useEffect(() => {
     void run(key, search, 1, null);
   }, [key, search, run]);
+
+  useEffect(() => {
+    if (quietRef.current === quietKey) return;
+    quietRef.current = quietKey;
+    const base = snapshotRef.current;
+    if (base === null || base.failed || base.key !== keyRef.current) return;
+    const requestKey = base.key;
+    const started = latest.current;
+    void (async () => {
+      try {
+        const items: T[] = [];
+        let total = 0;
+        let last = 0;
+        for (let page = 1; page <= Math.max(base.page, 1); page += 1) {
+          const result = await loadRef.current({ ...extraRef.current, search: searchRef.current, page, pageSize: LIST_PAGE_SIZE } as R);
+          items.push(...result.items);
+          total = result.total;
+          last = result.page;
+          if (items.length >= total) break;
+        }
+        // A newer user request (search, filter, load more) wins over this quiet read.
+        if (!mountedRef.current || latest.current !== started || keyRef.current !== requestKey) return;
+        setSnapshot({ key: requestKey, items, total, page: last, failed: false, error: null });
+      } catch {
+        // Quiet: whatever is on screen stays.
+      }
+    })();
+  }, [quietKey]);
 
   const current = snapshot !== null && snapshot.key === key ? snapshot : null;
   const items = current?.items ?? [];

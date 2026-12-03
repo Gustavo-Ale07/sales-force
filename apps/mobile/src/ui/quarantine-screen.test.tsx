@@ -49,7 +49,7 @@ describe("QuarantineScreen", () => {
     const ctx = setup([retained("a", "Padaria Central"), retained("b", "Mercado Sul")]);
     await ctx.render();
     expect(await screen.findByText("Pedidos antigos retidos")).toBeTruthy();
-    expect(screen.getByText(/não são enviados ao Force/)).toBeTruthy();
+    expect(screen.queryByText(/Por segurança/)).toBeNull();
     expect(screen.getByText("Padaria Central")).toBeTruthy();
     expect(screen.getByText("Mercado Sul")).toBeTruthy();
     expect(screen.getAllByText("3 itens").length).toBe(2);

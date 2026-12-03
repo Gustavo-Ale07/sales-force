@@ -13,7 +13,7 @@ const PRODUCTION = {
   scheme: "salesforce",
   applicationId: "br.com.plac.force",
   version: "1.0.0",
-  versionCode: 1,
+  versionCode: 2,
 };
 const VARIANTS = new Set(["development", "staging", "production"]);
 const INSTALL_PERMISSION = "android.permission.REQUEST_INSTALL_PACKAGES"; // in-app APK update (stage B, layer 2)
@@ -41,6 +41,9 @@ function isPrivateOrLocalHost(host) {
   }
   return /^\d+$/.test(h) || /^0x[0-9a-f]+$/i.test(h); // numeric host forms that resolve to an IP
 }
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const fs = require("node:fs");
 
 function isSet(value) {
   return value !== undefined && value !== "";
@@ -99,8 +102,23 @@ function productionProblems(env, config = {}) {
   return problems;
 }
 
-/** Applies the APP_VARIANT to the base (app.json) config. Throws on an unknown variant or an unsafe staging setup. */
-function applyVariant(config, env = process.env) {
+/**
+ * Push (FCM): `android.googleServicesFile` comes ONLY from the GOOGLE_SERVICES_JSON environment variable (a file path; an EAS "file"
+ * variable is exactly that) and only when that file exists. The Firebase file is never committed. Without it the build still works, just
+ * without push (the app keeps the notification central). Returns the config untouched when there is nothing to add.
+ */
+function withPushCredentials(config, env = process.env, exists = fs.existsSync) {
+  const path = (env.GOOGLE_SERVICES_JSON ?? "").trim();
+  if (path === "" || !exists(path)) return config;
+  return { ...config, android: { ...config.android, googleServicesFile: path } };
+}
+
+/** Applies the APP_VARIANT to the base (app.json) config, then the push credentials. Throws on an unknown variant or an unsafe staging/production setup. */
+function applyVariant(config, env = process.env, exists = fs.existsSync) {
+  return withPushCredentials(applyVariantIdentity(config, env), env, exists);
+}
+
+function applyVariantIdentity(config, env) {
   const variant = (env.APP_VARIANT ?? "development").trim().toLowerCase() || "development";
   if (!VARIANTS.has(variant)) throw new Error(`Unknown APP_VARIANT "${env.APP_VARIANT}". Allowed: development, staging, production.`);
   if (variant === "development") return config;
@@ -139,4 +157,4 @@ function applyVariant(config, env = process.env) {
   };
 }
 
-module.exports = { applyVariant, productionProblems, PRODUCTION, updatesConfig, INSTALL_PERMISSION, stagingProblems, isPrivateOrLocalHost, STAGING };
+module.exports = { applyVariant, withPushCredentials, productionProblems, PRODUCTION, updatesConfig, INSTALL_PERMISSION, stagingProblems, isPrivateOrLocalHost, STAGING };

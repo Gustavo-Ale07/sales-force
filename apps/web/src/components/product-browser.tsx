@@ -156,7 +156,7 @@ export function ProductBrowser({ filters, onFiltersChange, customerCode, cartQua
   });
 
   if (customerCode === null) {
-    return <EmptyState compact title="Selecione o cliente" description="Os preços dos produtos dependem da tabela de preço do cliente." />;
+    return <EmptyState compact title="Selecione o cliente" />;
   }
 
   const add = (product: ProductRow) => {

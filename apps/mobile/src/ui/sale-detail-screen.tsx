@@ -14,6 +14,7 @@ import type { LocalOrdersPort } from "../offline/local-orders";
 import { erpNumberOfDraft, isQuotationDraft, orderIdentity } from "../offline/order-number";
 import { shareOrderPdf, type OrderPdfExtras, type OrderPdfPort } from "../offline/order-pdf";
 import { saleValue } from "../offline/sales";
+import { ORDER_DETAIL_REFRESH_MS, useForeground, useInterval, type LiveOrdersPort } from "../offline/live-orders";
 import { approvalViewOf, type ApprovalView, type DiscountAuthorityMode } from "../offline/approval-status";
 import { releaseViewOf, type ReleaseTone } from "../offline/release-status";
 
@@ -55,6 +56,12 @@ export interface SaleDetailScreenProps {
   /** "Editar" on an order already sent (EDIT-1): opens the editor on the server order (online only). */
   readonly onEdit?: (orderId: string) => void;
   readonly onSyncNow: () => void;
+  /** RT-1: follows Sankhya while this screen is open (every 15 s asks the server to re-read the order and reads it back). Absent = no polling. */
+  readonly live?: LiveOrdersPort;
+  /** `false` while another screen (the editor) is on top: nothing runs and nothing is announced. Default true. */
+  readonly active?: boolean;
+  /** Counts background updates that changed local data (a ping, the list read): the screen re-reads the order. */
+  readonly revision?: number;
 }
 
 interface Loaded {
@@ -101,7 +108,7 @@ async function pdfRegistryExtras(
 }
 
 /** Read-only view of one sale, with only the actions that are safe for its state. Explains what each state means in plain words. */
-export function SaleDetailScreen({ localId, localOrders, connectivity, orders, customers, orderPdf, onBack, onChanged, onContinue, onDuplicate, onEdit, onSyncNow }: SaleDetailScreenProps) {
+export function SaleDetailScreen({ localId, localOrders, connectivity, orders, customers, orderPdf, onBack, onChanged, onContinue, onDuplicate, onEdit, onSyncNow, live, active = true, revision = 0 }: SaleDetailScreenProps) {
   const modal = useAppModal();
   const errors = useErrorPopup();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -110,6 +117,26 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   const [refusedCodes, setRefusedCodes] = useState<readonly number[]>([]);
   const [sharing, setSharing] = useState(false);
   const offline = connectivity === "offline";
+  const foreground = useForeground();
+  // The order was deleted in Sankhya while its screen was open: say so once and go back to the list.
+  const wasLoaded = useRef(false);
+  const leaving = useRef(false);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  });
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) setReloads((n) => n + 1);
+    wasActive.current = active;
+  }, [active]);
+  const orderGone = useCallback(() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    modal.show({ variant: "info", title: "Pedido excluído", message: "Este pedido foi excluído no Sankhya." });
+    onChanged();
+    onBack();
+  }, [modal, onChanged, onBack]);
 
   useEffect(() => {
     let current = true;
@@ -117,14 +144,25 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       .open(localId)
       .then((found) => {
         if (!current) return;
-        if (found === null) setMissing(true);
-        else setLoaded({ draft: found.draft, lines: found.lines });
+        if (found === null) {
+          // Dropped from this device after having been shown: the server no longer has it (never after a local delete, which leaves first).
+          if (wasLoaded.current) {
+            // Under the editor nothing is announced; the return to this screen re-reads (below).
+            if (activeRef.current) orderGone();
+          } else setMissing(true);
+        } else {
+          wasLoaded.current = true;
+          setLoaded({ draft: found.draft, lines: found.lines });
+        }
       })
-      .catch(() => current && setMissing(true));
+      // A failed re-read keeps what is on screen; only a first read that fails shows "not on this device".
+      .catch(() => current && !wasLoaded.current && setMissing(true));
     return () => {
       current = false;
     };
-  }, [localOrders, localId, reloads]);
+    // `orderGone` is stable enough: it only reads refs and the latest callbacks at call time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localOrders, localId, reloads, revision]);
 
   const [fetched, setFetched] = useState<{ readonly remoteId: string; readonly view: ApprovalView | null; readonly topCode: number | null; readonly topName: string | null; readonly canEdit: boolean; readonly version: number; readonly convertTargets: readonly { readonly code: number; readonly name: string }[] } | null>(null);
   // The TOPs come from the configuration the device already holds, so the quotation label works offline.
@@ -158,12 +196,27 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
         : orders.getEntryConfiguration().then((config) => config.sales.discountAuthorityMode, () => "force" as const);
     Promise.all([orders.get(remoteId), mode])
       .then(([order, authority]) => current && setFetched({ remoteId, view: approvalViewOf(order, authority), topCode: order.topCode, topName: order.topName ?? null, canEdit: order.canEdit === true, version: order.version, convertTargets: order.canConvert === true ? (order.convertTargets ?? []) : [] }))
-      // The state is a courtesy read: when it fails the card is just absent, the local view is unaffected.
-      .catch(() => undefined);
+      // The state is a courtesy read: when it fails the card is just absent, the local view is unaffected. A 404 means the order no longer exists (deleted in Sankhya).
+      .catch((error: unknown) => {
+        if (current && (error as { status?: number } | null)?.status === 404 && activeRef.current) orderGone();
+      });
     return () => {
       current = false;
     };
-  }, [orders, remoteId, offline, reloads]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, remoteId, offline, reloads, revision]);
+
+  // RT-1: while this screen is open, in the foreground and online, every 15 s the server re-reads the order from Sankhya and the screen
+  // reads it back (stage, timeline, buttons). Stops with the screen, in the background, offline and under the editor. Offline stays silent.
+  useInterval(
+    async (alive) => {
+      if (live === undefined || loaded?.draft.remoteId == null) return;
+      await live.refreshOrder(localId);
+      if (alive()) setReloads((n) => n + 1);
+    },
+    ORDER_DETAIL_REFRESH_MS,
+    live !== undefined && active && foreground && !offline && remoteId !== null,
+  );
   const approval = fetched !== null && fetched.remoteId === remoteId && !offline ? fetched.view : null;
   // The server decides (`canEdit`); the last read stays valid for showing the button offline, where the action itself says "Sem conexão".
   const canEdit = fetched !== null && fetched.remoteId === remoteId && fetched.canEdit;
@@ -337,9 +390,11 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
         destructive: true,
       });
       if (!confirmed) return;
+      leaving.current = true;
       try {
         await localOrders.discard(draft.localId);
       } catch {
+        leaving.current = false;
         modal.show({ variant: "error", title: "Não foi possível excluir", message: "Este pedido já foi enviado ao Force e não pode ser excluído por aqui." });
         onChanged();
         setReloads((n) => n + 1);

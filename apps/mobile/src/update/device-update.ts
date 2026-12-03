@@ -2,7 +2,7 @@ import { apiConfig } from "../config";
 import { getServerConnection } from "../server/server-connection";
 import { createDeviceIo, installedVersionCode, runApkUpdate } from "./apk-update-io";
 import { runStartupCheck, type StartupCheck } from "./startup-check";
-import { runOtaUpdate, type UpdatesPort } from "./ota-update";
+import { checkOtaUpdate, downloadOtaAndReload, runOtaUpdate, type OtaCheck, type UpdatesPort } from "./ota-update";
 import { updateResultMessage, updateStepMessage } from "./update-messages";
 
 // Update channel = build profile; only distributable builds (staging, production) have one. Inlined by Expo at bundle time.
@@ -51,6 +51,18 @@ export async function installUpdate(onStatus: (text: string) => void): Promise<s
   if (origin === undefined) return updateResultMessage({ kind: "unavailable", reason: "no-channel" });
   return updateResultMessage(await runApkUpdate({ apiOrigin: origin, channel, onStep: (step, progress) => onStatus(updateStepMessage(step, progress)) }));
 }
+
+/** Manual flow behind the Profile button: ask first, download only when the user agrees. */
+export interface AppUpdateFlow {
+  check(): Promise<OtaCheck>;
+  /** Downloads and restarts the app on the new version; resolves only when it did not restart. */
+  download(): Promise<"reloading" | "offline" | "failed">;
+}
+
+export const appUpdateFlow: AppUpdateFlow = {
+  check: () => checkOtaUpdate(loadUpdates()),
+  download: () => downloadOtaAndReload(loadUpdates()),
+};
 
 /** The real expo-updates module; a missing native module behaves as disabled. */
 function loadUpdates(): UpdatesPort {

@@ -1,0 +1,2 @@
+ALTER TABLE "sales_order" DROP CONSTRAINT "sales_order_origin_chk";--> statement-breakpoint
+ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_origin_chk" CHECK ("sales_order"."origin" in ('seller', 'customer_link', 'erp'));

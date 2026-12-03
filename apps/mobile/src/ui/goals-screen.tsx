@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { formatCount } from "../data/display-format";
 import { formatBrl } from "../lib/money";
 import type { GoalsPort, GoalsSnapshot } from "../offline/goals-service";
 import { colors, fontSize, radius, spacing } from "../theme";
@@ -27,7 +28,7 @@ export function moneyText(value: string | null): string {
 }
 
 export function positivationText(figure: { positivated: number; total: number; percent: string | null } | null): string {
-  return figure === null ? "—" : `${figure.positivated} de ${figure.total} (${percentText(figure.percent)})`;
+  return figure === null ? "—" : `${formatCount(figure.positivated)} de ${formatCount(figure.total)} (${percentText(figure.percent)})`;
 }
 
 function Tile({ label, value }: { label: string; value: string }) {

@@ -1,7 +1,8 @@
-import { Alert, Button, Card, CardBody, DateText, EmptyState, LoadingPanel, PageHeader, StatusBadge, Select, toast } from "@salesforce/ui";
+import { Alert, Button, Card, CardBody, DateText, EmptyState, LoadingPanel, PageHeader, StatusBadge, toast } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { FilterSheet } from "../components/filter-sheet";
 import { QueryError } from "../components/query-error";
 import { markNotificationsRead, notificationKeys, notificationsQueryOptions, type NotificationView } from "../lib/api-tasks";
 import { useApi } from "../lib/app-context";
@@ -47,17 +48,22 @@ export function NotificacoesPage() {
           </Button>
         }
       />
-      <Select aria-label="Filtro" value={unreadOnly ? "1" : ""} onChange={(event) => setUnreadOnly(event.target.value === "1")}>
-        <option value="">Todas</option>
-        <option value="1">Não lidas</option>
-      </Select>
+      <div className="flex justify-end">
+        <FilterSheet
+          sections={[{ key: "read", label: "Notificações", mode: "single", options: [{ value: "all", label: "Todas" }, { value: "unread", label: "Não lidas" }] }]}
+          value={{ read: [unreadOnly ? "unread" : "all"] }}
+          count={unreadOnly ? 1 : 0}
+          onApply={(next) => setUnreadOnly(next.read?.[0] === "unread")}
+          buttonClassName="rounded-full px-4"
+        />
+      </div>
       {failure ? (
         <Alert tone="danger" title={failure.title}>
           {failure.description}
         </Alert>
       ) : null}
       {query.isPending ? (
-        <LoadingPanel title="Carregando as notificações…" description="Buscando as notificações." lines={4} />
+        <LoadingPanel title="Carregando as notificações…" lines={4} />
       ) : query.isError ? (
         <Card>
           <QueryError error={query.error} onRetry={() => void query.refetch()} retrying={query.isRefetching} title="Não foi possível carregar as notificações" />

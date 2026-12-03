@@ -4,14 +4,11 @@ import {
   Card,
   DateText,
   EmptyState,
-  FilterBar,
-  FilterField,
   Input,
   Money,
   PageHeader,
   Pagination,
   SearchInput,
-  Select,
   SortableHead,
   StatusDot,
   Table,
@@ -178,7 +175,6 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
 
   const change = (patch: Partial<OrdersSearch>) => onSearchChange(compact({ ...params, page: undefined, ...patch }));
   const [searchText, setSearchText] = useSearchBox(params.search, (search) => change({ search }));
-  const [productText, setProductText] = useSearchBox(params.productSearch, (productSearch) => change({ productSearch }));
   const selectedProducts = params.products ?? [];
   const group = params.group ?? "all";
   const hasPeriod = params.from !== undefined || params.to !== undefined;
@@ -204,10 +200,104 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
       },
     },
     ...(withSellers ? [{ key: "seller", label: "Vendedor", mode: "multiple" as const, options: sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name })) }] : []),
+    {
+      key: "customer",
+      label: "Cliente",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => (
+        <CustomerFilter
+          code={draft.customer?.[0] === undefined ? undefined : Number(draft.customer[0])}
+          onChange={(code) => set("customer", code === undefined ? [] : [String(code)])}
+        />
+      ),
+    },
     { key: "period", label: "Período", mode: "single", options: PERIOD_PRESET_OPTIONS },
-    ...(selectedProducts.length > 1 ? [{ key: "match", label: "Correspondência dos produtos", mode: "single" as const, options: PRODUCT_MATCH_OPTIONS }] : []),
+    {
+      key: "dateField",
+      label: "Data usada no período",
+      mode: "single",
+      options: (draft) => ((draft.period?.[0] ?? "all") === "all" ? [] : ORDER_DATE_FIELDS.map((field) => ({ value: field, label: dateFieldLabels[field] }))),
+    },
+    {
+      key: "from",
+      label: "De",
+      mode: "custom",
+      options: [],
+      hidden: (draft) => draft.period?.[0] !== "custom",
+      render: ({ draft, set }) => (
+        <DateFilterInput
+          label="Data inicial"
+          value={draft.from?.[0]}
+          max={draft.to?.[0]}
+          onCommit={(from) => {
+            set("from", from === undefined ? [] : [from]);
+            const to = draft.to?.[0];
+            if (from !== undefined && to !== undefined && to < from) set("to", [from]);
+          }}
+        />
+      ),
+    },
+    {
+      key: "to",
+      label: "Até",
+      mode: "custom",
+      options: [],
+      hidden: (draft) => draft.period?.[0] !== "custom",
+      render: ({ draft, set }) => (
+        <DateFilterInput
+          label="Data final"
+          value={draft.to?.[0]}
+          min={draft.from?.[0]}
+          onCommit={(to) => {
+            set("to", to === undefined ? [] : [to]);
+            const from = draft.from?.[0];
+            if (to !== undefined && from !== undefined && from > to) set("from", [to]);
+          }}
+        />
+      ),
+    },
+    {
+      key: "products",
+      label: "Produtos",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => (
+        <OrderProductFilter
+          codes={(draft.products ?? []).map(Number)}
+          match={draft.match?.[0] === "all" ? "all" : "any"}
+          max={MAX_ORDER_PRODUCTS}
+          onChange={(codes, match) => {
+            set("products", codes.map(String));
+            set("match", codes.length > 1 && match === "all" ? ["all"] : []);
+          }}
+        />
+      ),
+    },
+    { key: "match", label: "Correspondência dos produtos", mode: "single", options: (draft) => ((draft.products?.length ?? 0) > 1 ? PRODUCT_MATCH_OPTIONS : []) },
+    {
+      key: "productSearch",
+      label: "Descrição do produto",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => (
+        <SearchInput
+          size="md"
+          value={draft.productSearch?.[0] ?? ""}
+          onValueChange={(text) => set("productSearch", text === "" ? [] : [text])}
+          placeholder="Ex.: cabo flexível"
+          aria-label="Buscar pedidos por descrição do produto"
+        />
+      ),
+    },
   ];
   const sheetValue: FilterSheetValues = {
+    customer: params.customerCode === undefined ? [] : [String(params.customerCode)],
+    dateField: [params.dateField ?? "createdAt"],
+    from: params.from === undefined ? [] : [params.from],
+    to: params.to === undefined ? [] : [params.to],
+    products: selectedProducts.map(String),
+    productSearch: params.productSearch === undefined ? [] : [params.productSearch],
     group: [group],
     situation:
       group === "all" ? [] : group === "sent" ? (stageFilter === undefined ? [] : [stageFilter]) : params.status === undefined ? [] : [params.status],
@@ -217,14 +307,22 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
   };
   // The default view (Todos, todo o período, qualquer produto) is not a filter.
   const sheetCount =
-    (group === "all" ? 0 : 1) + (params.status !== undefined || stageFilter !== undefined ? 1 : 0) + (preset === "all" ? 0 : 1) + (pickedSellers.length > 0 ? 1 : 0) + (selectedProducts.length > 1 && params.productMatch === "all" ? 1 : 0);
+    (group === "all" ? 0 : 1) +
+    (params.status !== undefined || stageFilter !== undefined ? 1 : 0) +
+    (preset === "all" ? 0 : 1) +
+    (pickedSellers.length > 0 ? 1 : 0) +
+    (params.customerCode !== undefined ? 1 : 0) +
+    (selectedProducts.length > 0 || params.productSearch !== undefined ? 1 : 0);
   const applySheet = (next: FilterSheetValues) => {
     const nextGroup: "sent" | "unsent" | "all" = next.group?.[0] === "sent" ? "sent" : next.group?.[0] === "unsent" ? "unsent" : "all";
     const situation = next.situation?.[0];
     const nextSellers = withSellers ? (next.seller ?? []).map(Number) : pickedSellers;
     const nextPreset = (next.period?.[0] ?? "all") as PeriodPreset;
     setCustomMode(nextPreset === "custom");
-    const range = nextPreset === "custom" ? { from: params.from, to: params.to } : presetRange(nextPreset, today);
+    const range = nextPreset === "custom" ? { from: asDate(next.from?.[0]), to: asDate(next.to?.[0]) } : presetRange(nextPreset, today);
+    const nextProducts = (next.products ?? []).map(Number).filter((code) => Number.isInteger(code));
+    const nextCustomer = next.customer?.[0] === undefined ? undefined : Number(next.customer[0]);
+    const nextDateField = next.dateField?.[0] === "updatedAt" ? ("updatedAt" as const) : undefined;
     onSearchChange(
       compact({
         ...params,
@@ -236,15 +334,16 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
         sellerCodes: nextSellers.length > 1 ? nextSellers : undefined,
         from: range.from,
         to: range.to,
-        dateField: nextPreset === "all" ? undefined : params.dateField,
-        productMatch: selectedProducts.length > 1 ? (next.match?.[0] === "all" ? "all" : undefined) : params.productMatch,
+        dateField: nextPreset === "all" ? undefined : nextDateField,
+        customerCode: nextCustomer,
+        products: nextProducts.length > 0 ? nextProducts : undefined,
+        productMatch: nextProducts.length > 1 && next.match?.[0] === "all" ? ("all" as const) : undefined,
+        productSearch: next.productSearch?.[0],
       }),
     );
   };
   const currentSort = params.sort ?? "-updatedAt";
   const shownItems = query.data?.items ?? [];
-  const setFrom = (from: string | undefined) => change({ from, to: from !== undefined && params.to !== undefined && params.to < from ? from : params.to });
-  const setTo = (to: string | undefined) => change({ to, from: to !== undefined && params.from !== undefined && params.from > to ? to : params.from });
 
   return (
     <>
@@ -271,61 +370,6 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
         <FilterSheet sections={sheetSections} value={sheetValue} count={sheetCount} onApply={applySheet} buttonClassName="rounded-full px-4" />
       </SearchFilterRow>
 
-      <FilterBar
-        aria-label="Filtros de pedidos"
-        grid
-        activeCount={
-          [params.status, stageFilter, params.customerCode].filter((value) => value !== undefined).length +
-          (hasPeriod ? 1 : 0) +
-          (pickedSellers.length > 0 ? 1 : 0) +
-          (selectedProducts.length > 0 || params.productSearch !== undefined ? 1 : 0)
-        }
-      >
-        <FilterField label="Cliente" className="lg:col-span-8">
-          <CustomerFilter code={params.customerCode} onChange={(customerCode) => change({ customerCode })} />
-        </FilterField>
-        <FilterField label="Período por" className="lg:col-span-3">
-          <Select
-            size="md"
-            aria-label="Data usada no período"
-            value={params.dateField ?? "createdAt"}
-            onChange={(e) => change({ dateField: asOneOf(e.target.value, ORDER_DATE_FIELDS) })}
-          >
-            {ORDER_DATE_FIELDS.map((field) => (
-              <option key={field} value={field}>
-                {dateFieldLabels[field]}
-              </option>
-            ))}
-          </Select>
-        </FilterField>
-        {preset === "custom" ? (
-          <>
-        <FilterField label="De" className="lg:col-span-3">
-          <DateFilterInput label="Data inicial" value={params.from} max={params.to} onCommit={setFrom} />
-        </FilterField>
-        <FilterField label="Até" className="lg:col-span-3">
-          <DateFilterInput label="Data final" value={params.to} min={params.from} onCommit={setTo} />
-        </FilterField>
-          </>
-        ) : null}
-        <FilterField label="Produtos" className="lg:col-span-4">
-          <OrderProductFilter
-            codes={selectedProducts}
-            match={params.productMatch ?? "any"}
-            max={MAX_ORDER_PRODUCTS}
-            onChange={(codes, match) => change({ products: codes.length > 0 ? codes : undefined, productMatch: codes.length > 1 && match === "all" ? match : undefined })}
-          />
-        </FilterField>
-        <FilterField label="Descrição do produto" className={selectedProducts.length > 1 ? "lg:col-span-4" : "lg:col-span-8"}>
-          <SearchInput
-            size="md"
-            value={productText}
-            onValueChange={setProductText}
-            placeholder="Ex.: cabo flexível"
-            aria-label="Buscar pedidos por descrição do produto"
-          />
-        </FilterField>
-      </FilterBar>
 
       <Card aria-busy={query.isFetching}>
         <Table label="Pedidos" cards>

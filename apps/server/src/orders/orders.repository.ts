@@ -418,7 +418,8 @@ export class OrdersRepository {
     const where = and(
       scopeCondition(filter.scope),
       filter.ids === undefined ? undefined : inArray(salesOrder.id, [...filter.ids]),
-      filter.createdByAccountId === undefined ? undefined : eq(salesOrder.createdByAccountId, filter.createdByAccountId),
+      // "Mine": the orders the caller created, plus every order born in Sankhya inside the caller scope (the seller sees all their orders, owner 2026-12-03).
+      filter.createdByAccountId === undefined ? undefined : or(eq(salesOrder.createdByAccountId, filter.createdByAccountId), eq(salesOrder.origin, 'erp')),
       filter.sellerCodes === undefined ? undefined : inSellerCodes(salesOrder.sellerCode, filter.sellerCodes),
       filter.status === undefined ? undefined : eq(salesOrder.status, filter.status),
       filter.group === undefined ? undefined : inArray(salesOrder.status, [...ORDER_GROUP_STATUSES[filter.group]]),

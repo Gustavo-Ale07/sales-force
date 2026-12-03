@@ -317,7 +317,7 @@ describe("ProductsScreen (Catálogo)", () => {
     await pressAndSettle(await screen.findByText("Tinta Azul 18L"));
     expect(await screen.findByLabelText("Situação: Inativo")).toBeTruthy();
     expect(screen.getByLabelText("Uso: V")).toBeTruthy();
-    expect(screen.getByLabelText("Origem do preço: Tabela 1 — Atacado (tabela do cliente)")).toBeTruthy();
+    expect(screen.getByLabelText("Origem do preço: Tabela 1 — Atacado")).toBeTruthy();
   });
 
   it("product detail shows a dash for a product without usage and falls back to the table code when the origin is unknown", async () => {

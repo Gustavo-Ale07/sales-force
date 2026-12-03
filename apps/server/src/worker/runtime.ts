@@ -1,4 +1,4 @@
-import { OrderStatusCycle } from './order-status-cycle.js';
+import { OrderStatusCycle, type ExternalOrdersPass } from './order-status-cycle.js';
 import { GatewayModeSchema } from '@salesforce/contracts';
 import type { DbHandle } from '@salesforce/db';
 import type { Secret } from '@salesforce/sankhya';
@@ -111,7 +111,7 @@ export interface WorkerRuntimeDeps {
    * ERP order delivery (SNK-7). Present only when the order-write switch is on (mode dry_run or live);
    * absent = no handler, and a schedule stored by an earlier configuration is dropped.
    */
-  readonly orderDelivery?: { readonly service: OrderDeliveryService; readonly status?: OrderErpStatusService; readonly triggerMs?: number };
+  readonly orderDelivery?: { readonly service: OrderDeliveryService; readonly status?: OrderErpStatusService; readonly external?: ExternalOrdersPass; readonly triggerMs?: number };
   /**
    * ERP customer delivery (D-AR). Present only when the worker-side customer-write switch is on (Sandbox/staging); absent = no
    * handler, and a schedule stored by an earlier configuration is dropped. The short trigger runs the same sweep every
@@ -320,6 +320,7 @@ export class WorkerRuntime {
         this.#statusCycle = new OrderStatusCycle({
           db: this.deps.db,
           status: orderDelivery.status,
+          ...(orderDelivery.external === undefined ? {} : { external: orderDelivery.external }),
           logger,
           now: this.deps.now,
           ...(options.orderStatusCycleMs === undefined ? {} : { cycleMs: options.orderStatusCycleMs }),

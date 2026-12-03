@@ -413,6 +413,11 @@ export interface BackgroundRefresh {
   readonly reference?: boolean;
   /** Ask the server to re-read these orders from the ERP first (cap 20, 10 s cooldown per order). `"open"` = the newest ones the device holds. */
   readonly askServerFor?: "open" | { readonly localId: string };
+  /**
+   * Light refresh of ONE order for its open detail: asks the server to re-read it from the ERP (10 s cooldown) and reads only its
+   * status/stage (no list merge). Announces a change only when the order's stage/number changed or its copy was removed.
+   */
+  readonly order?: { readonly localId: string };
 }
 
 /** At most this many orders are re-read from the ERP per request round, and no order twice within the cooldown. */
@@ -580,6 +585,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
   const lastOrderRefresh = new Map<string, number>();
   let ordersFlight: Promise<boolean> | null = null;
   let referenceFlight: Promise<boolean> | null = null;
+  let orderFlight: Promise<boolean> | null = null;
 
   /** Tells the screens that local data changed without touching the phase (the sync icon stays as it is). */
   const announceChange = async (): Promise<void> => {
@@ -618,6 +624,25 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
     await mergeServerOrders(deps.db, deps.env, deps.source, deps.transport, deps.ownerAccountId);
     await refreshOrderErpStatuses(deps.db, deps.env, deps.source, deps.ownerAccountId);
     await announceChange();
+  };
+
+  const refreshOneOrderInBackground = async (localId: string): Promise<void> => {
+    const draft = await getDraft(deps.db, localId);
+    if (draft === null || draft.remoteId === null) return;
+    const remoteId = draft.remoteId;
+    const nowMs = deps.env.now().getTime();
+    if (deps.source.requestOrderRefresh !== undefined && nowMs - (lastOrderRefresh.get(remoteId) ?? Number.NEGATIVE_INFINITY) >= ORDER_REFRESH_COOLDOWN_MS) {
+      lastOrderRefresh.set(remoteId, nowMs);
+      try {
+        await deps.source.requestOrderRefresh(remoteId);
+      } catch {
+        // Best-effort: the read below still shows what the server already has.
+      }
+    }
+    const signature = (record: DraftRecord | null): string => (record === null ? "gone" : JSON.stringify([record.erpStage, record.erpNumber]));
+    const before = signature(draft);
+    await refreshOneOrderErpStatus(deps.db, deps.env, deps.source, deps.ownerAccountId, remoteId);
+    if (signature(await getDraft(deps.db, localId)) !== before) await announceChange();
   };
 
   const refreshReferenceInBackground = async (): Promise<void> => {
@@ -907,6 +932,10 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
       const jobs: Promise<boolean>[] = [];
       if (what.orders === true || what.askServerFor !== undefined) {
         jobs.push(guarded(ordersFlight, () => refreshOrdersInBackground(what.askServerFor), (p) => (ordersFlight = p)));
+      }
+      if (what.order !== undefined) {
+        const localId = what.order.localId;
+        jobs.push(guarded(orderFlight, () => refreshOneOrderInBackground(localId), (p) => (orderFlight = p)));
       }
       if (what.reference === true) jobs.push(guarded(referenceFlight, refreshReferenceInBackground, (p) => (referenceFlight = p)));
       return (await Promise.all(jobs)).every(Boolean);

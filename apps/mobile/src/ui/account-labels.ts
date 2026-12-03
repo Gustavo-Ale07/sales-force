@@ -6,6 +6,13 @@ export function roleLabel(account: Account): string {
   return ROLE_LABEL[account.role];
 }
 
+const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** The role line under the name, or `null` when the name already carries it ("Fulano (gerente)"): the role shows once. */
+export function roleLineOf(account: Account): string | null {
+  return fold(account.displayName).includes(fold(roleLabel(account))) ? null : roleLabel(account);
+}
+
 /** Up to two initials for the avatar fallback. */
 export function initialsOf(displayName: string): string {
   // Letters only: "Suporte (gerente)" is "SG", never "S(".

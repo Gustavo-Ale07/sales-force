@@ -2599,6 +2599,7 @@ export interface components {
             status: components["schemas"]["OrderStatus"];
             /** @enum {string} */
             origin?: "seller" | "customer_link";
+            external?: boolean;
             topCode: number | null;
             topName?: string | null;
             canConvert?: boolean;
@@ -2797,6 +2798,7 @@ export interface components {
             status: components["schemas"]["OrderStatus"];
             /** @enum {string} */
             origin?: "seller" | "customer_link";
+            external?: boolean;
             topCode: number | null;
             topName?: string | null;
             canConvert?: boolean;

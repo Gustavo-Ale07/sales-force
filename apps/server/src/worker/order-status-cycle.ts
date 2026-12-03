@@ -24,10 +24,19 @@ const MAX_REFRESH_IDS_PER_RUN = 50;
 /** Minimum time between two automatic origin-field reconciliations of unconfirmed orders. */
 export const ORIGIN_RECONCILE_EVERY_MS = 120_000;
 
+/** Minimum time between two reads of the orders born in Sankhya (the refresh interval of the mirror). */
+export const EXTERNAL_ORDERS_EVERY_MS = 300_000;
+
 export type OrderStatusPass = Pick<OrderErpStatusService, 'runOnce' | 'runReleaseOnce' | 'runStageOnce'> &
   Partial<Pick<OrderErpStatusService, 'reconcileByOriginOnce'>>;
 
+/** Mirror of the orders born in Sankhya (owner 2026-12-03); refreshed at most every EXTERNAL_ORDERS_EVERY_MS. */
+export interface ExternalOrdersPass {
+  runOnce(): Promise<OrderErpStatusRun>;
+}
+
 export interface OrderStatusCycleDeps {
+  readonly external?: ExternalOrdersPass;
   readonly db: DbHandle;
   readonly status: OrderStatusPass;
   readonly logger: Logger;
@@ -53,6 +62,7 @@ export class OrderStatusCycle {
   readonly #lastRefreshed = new Map<string, number>();
   #busy = false;
   #lastReconcileAt = 0;
+  #lastExternalAt = 0;
   #refreshQueue = new Set<string>();
   #refreshBusy = false;
 
@@ -100,7 +110,13 @@ export class OrderStatusCycle {
           this.#lastReconcileAt = nowMs;
           reconciled = await this.deps.status.reconcileByOriginOnce();
         }
-        return changed(status, release, stage, reconciled);
+        // Orders born in Sankhya: new, changed and removed ones, at most once per EXTERNAL_ORDERS_EVERY_MS (one read of the window).
+        let external: OrderErpStatusRun = { checked: 0, updated: 0 };
+        if (this.deps.external !== undefined && nowMs - this.#lastExternalAt >= EXTERNAL_ORDERS_EVERY_MS) {
+          this.#lastExternalAt = nowMs;
+          external = await this.deps.external.runOnce();
+        }
+        return changed(status, release, stage, reconciled, external);
       });
       if (!outcome.acquired) return false;
       if (outcome.value) await this.#notifyOrders();

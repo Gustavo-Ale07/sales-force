@@ -26,6 +26,7 @@ import { decimalFromCell } from '../decimal.js';
 import { SankhyaGatewayError } from '../errors.js';
 import type { ReadEntity } from '../gateway.js';
 import { MEDIA_SAMPLE_BYTES, MEDIA_SAMPLE_PERCENTS } from '../media.js';
+import type { ExternalOrder, ExternalOrderItem } from '../external-orders.js';
 import { assertSafeScope, customerExclusion, type ReadScope } from '../read-scope.js';
 import {
   monthKey,
@@ -1052,6 +1053,92 @@ export function saleOrderTotalsSpec(config: ValidatedSaleOrderConfig): EntitySpe
       };
     },
     keyOf: (r) => [r.sellerCode, monthKey(r.month)],
+  };
+}
+
+/**
+ * External orders (header and items): mobility orders of any origin, not cancelled, negotiated since a validated day. Only columns
+ * already used by other validated reads (TGFCAB, TGFITE, TGFPRO, TGFTOP.AD_MOBILIDADE); the order situation map stays with
+ * `readOrderStageFacts`. `since` comes from `validateExternalOrderSince` (the only value interpolated).
+ */
+function externalOrderWhere(since: string): string {
+  return [
+    "C.TIPMOV = 'P'",
+    "NVL(C.CANCELADO, 'N') <> 'S'",
+    'C.CODPARC > 0',
+    "C.CODTIPOPER IN (SELECT T.CODTIPOPER FROM TGFTOP T WHERE T.AD_MOBILIDADE = 'S')",
+    `C.DTNEG >= TO_DATE('${since}', 'YYYY-MM-DD')`,
+  ].join(' AND ');
+}
+
+export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
+  return {
+    entity: 'externalOrders',
+    table: 'TGFCAB C',
+    select: [
+      'C.NUNOTA AS NUNOTA',
+      'C.CODPARC AS CODPARC',
+      'NVL(C.CODVEND, 0) AS CODVEND',
+      'C.CODTIPOPER AS CODTIPOPER',
+      "TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DTNEG",
+      'NVL(C.VLRNOTA, 0) AS VLRNOTA',
+      'C.VLRIPI AS VLRIPI',
+    ],
+    columns: ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI'],
+    where: externalOrderWhere(since),
+    orderBy: 'NUNOTA',
+    map: (row) => {
+      const negotiatedAt = row.text('DTNEG');
+      if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(negotiatedAt)) return row.reject('DTNEG', 'is not a YYYY-MM-DD date');
+      const seller = row.int('CODVEND');
+      return {
+        erpNumber: row.int('NUNOTA'),
+        customerCode: row.int('CODPARC'),
+        sellerCode: seller > 0 ? seller : null,
+        topCode: row.int('CODTIPOPER'),
+        negotiatedAt,
+        totalAmount: row.nullableDecimal('VLRNOTA') ?? '0',
+        ipiAmount: row.nullableDecimal('VLRIPI'),
+      };
+    },
+    keyOf: (order) => [order.erpNumber],
+  };
+}
+
+export function externalOrderItemSpec(since: string): EntitySpec<ExternalOrderItem> {
+  return {
+    entity: 'externalOrderItems',
+    table: 'TGFITE I INNER JOIN TGFCAB C ON C.NUNOTA = I.NUNOTA LEFT JOIN TGFPRO P ON P.CODPROD = I.CODPROD',
+    select: [
+      'I.NUNOTA AS NUNOTA',
+      'I.SEQUENCIA AS SEQUENCIA',
+      'I.CODPROD AS CODPROD',
+      "NVL(P.DESCRPROD, '(sem descrição)') AS DESCRPROD",
+      'NVL(I.CODVOL, P.CODVOL) AS CODVOL',
+      'I.QTDNEG AS QTDNEG',
+      'NVL(I.VLRUNIT, 0) AS VLRUNIT',
+      'I.PERCDESC AS PERCDESC',
+      'NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0) AS VLRLIQ',
+    ],
+    columns: ['NUNOTA', 'SEQUENCIA', 'CODPROD', 'DESCRPROD', 'CODVOL', 'QTDNEG', 'VLRUNIT', 'PERCDESC', 'VLRLIQ'],
+    where: externalOrderWhere(since),
+    orderBy: 'I.NUNOTA, I.SEQUENCIA',
+    map: (row) => {
+      const quantity = row.nullableDecimal('QTDNEG');
+      if (quantity === null || !(Number(quantity) > 0)) return discardRow('item without a positive quantity');
+      return {
+        erpNumber: row.int('NUNOTA'),
+        lineNo: row.int('SEQUENCIA'),
+        productCode: row.int('CODPROD'),
+        description: row.nullableText('DESCRPROD') ?? '(sem descrição)',
+        unit: row.nullableText('CODVOL'),
+        quantity,
+        unitPrice: row.nullableDecimal('VLRUNIT') ?? '0',
+        discountPercent: row.nullableDecimal('PERCDESC'),
+        lineTotal: row.nullableDecimal('VLRLIQ') ?? '0',
+      };
+    },
+    keyOf: (item) => [item.erpNumber, item.lineNo],
   };
 }
 

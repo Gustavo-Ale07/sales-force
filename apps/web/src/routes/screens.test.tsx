@@ -194,7 +194,7 @@ describe("Cliente (customer detail)", () => {
     expect(await screen.findByRole("heading", { name: /Comercial Alfa Ltda/ })).toBeInTheDocument();
     expect(screen.getByText("11.222.333/0001-81")).toBeInTheDocument();
     expect(screen.getByText("5 — Tabela Varejo")).toBeInTheDocument();
-    expect(screen.getByText("Tabela 5 (do cliente)")).toBeInTheDocument();
+    expect(screen.getByText("Tabela 5")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /Financeiro/ }));
     expect(await screen.findByText("Nenhum título em aberto")).toBeInTheDocument();
     expect(screen.queryByText("Limite de crédito", { selector: "dt" })).not.toBeInTheDocument();
@@ -226,6 +226,26 @@ describe("Cliente (customer detail)", () => {
     expect(await screen.findByText("Nenhum pedido para este cliente")).toBeInTheDocument();
   });
 
+  it("shows address, phone, mobile and e-mail, no sync line, and the trade name once when equal to the legal name", async () => {
+    renderApp("/clientes/1001", {
+      handlers: {
+        "GET /customers/:code": {
+          body: customerDetail({
+            tradeName: "COMERCIAL ALFA LTDA",
+            registry: { postalCode: "01001000", street: "Rua A", number: "10", complement: null, neighborhood: "Centro", city: "São Paulo", state: "SP", mobile: "11999990000", phone: "1133334444", email: "alfa@exemplo.com.br" },
+          }),
+        },
+        "GET /orders": { body: ordersPage([]) },
+      },
+    });
+    expect(await screen.findByText(/Rua A, 10/)).toBeInTheDocument();
+    expect(screen.getByText("1133334444")).toBeInTheDocument();
+    expect(screen.getByText("11999990000")).toBeInTheDocument();
+    expect(screen.getByText("alfa@exemplo.com.br")).toBeInTheDocument();
+    expect(screen.queryByText("Última sincronização")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nome fantasia")).not.toBeInTheDocument();
+  });
+
   it("shows a customer without a resolved price table", async () => {
     renderApp("/clientes/1001", {
       handlers: {
@@ -234,7 +254,7 @@ describe("Cliente (customer detail)", () => {
       },
     });
     expect(await screen.findByText("Sem tabela")).toBeInTheDocument();
-    expect(screen.getByText(/Sem tabela resolvida/)).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma")).toBeInTheDocument();
   });
 
   it("shows not found for a customer outside the scope (404) and no data", async () => {
@@ -406,10 +426,13 @@ describe("Rascunhos (orders)", () => {
     });
     expect(await screen.findByRole("heading", { name: "Vendas" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Data" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Filtrar por cliente/ }));
+    await user.click(screen.getByRole("button", { name: /^Filtro( · d+)?$/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Filtro" });
+    await user.click(within(sheet).getByRole("button", { name: /Filtrar por cliente/ }));
     await user.click(await screen.findByRole("button", { name: /Beta Ltda/ }));
+    expect(await within(sheet).findByRole("button", { name: /Filtrar por cliente/ })).toHaveTextContent("Beta Ltda");
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/orders").some((call) => call.search.get("customerCode") === "1002")).toBe(true));
-    expect(await screen.findByRole("button", { name: /Filtrar por cliente/ })).toHaveTextContent("Beta Ltda");
   });
 
   it("shows the empty and error states", async () => {

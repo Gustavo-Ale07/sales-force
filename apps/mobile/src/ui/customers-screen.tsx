@@ -5,7 +5,7 @@ import type { DashboardPort } from "../data/dashboard";
 import { showsImportKind } from "../phase1";
 import { Icon } from "./icons";
 import type { CustomerFilters, CustomerListItem, CustomerPageRequest, CustomerRepository, CustomerSellerOption } from "../data/ports";
-import { formatDocument, titleCase } from "../data/display-format";
+import { formatCount, formatDocument, titleCase } from "../data/display-format";
 import { canDiscardPending, describePendingBadge, hasNoSeller, isUnconfirmedCustomer } from "../data/pending-status";
 import { colors, control, radius, spacing } from "../theme";
 import { CustomerFiltersSheet, Sheet, countActiveFilters } from "./customer-filters";
@@ -223,7 +223,7 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
       extraData={selected}
       renderItem={(customer) => <CustomerRow customer={customer} onOpen={selecting ? toggle : onOpen} showSeller={showSeller} {...(selecting ? { marked: selected.has(customer.code) } : {})}{...(customerShare !== undefined ? { share: customerShare } : {})} {...(connectivity !== undefined ? { connectivity } : {})} {...(onDiscardPending !== undefined ? { onDiscard: onDiscardPending } : {})} />}
       title="Clientes"
-      describeCount={(total) => `${total} ${total === 1 ? "cliente" : "clientes"}${offlineSuffix}`}
+      describeCount={(total) => `${formatCount(total)} ${total === 1 ? "cliente" : "clientes"}${offlineSuffix}`}
       searchLabel="Buscar cliente"
       searchPlaceholder="Buscar"
       loadingText="Carregando clientes..."
