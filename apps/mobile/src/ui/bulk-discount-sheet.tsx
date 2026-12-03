@@ -27,6 +27,7 @@ import {
 } from '../data/order-draft';
 import type { ProductRepository } from '../data/ports';
 import { colors, control, radius, spacing } from '../theme';
+import { Icon } from './icons';
 
 export const ALL_ITEMS_KEY = '__all__';
 const NO_TARGET = '__none__';
@@ -301,7 +302,7 @@ export function BulkDiscountSheet({
                     accessibilityLabel="Diminuir desconto"
                     hitSlop={4}
                   >
-                    <View style={[styles.stepBar, { backgroundColor: colors.navy }]} />
+                    <Icon name="minus" color={colors.navy} size={22} />
                   </Pressable>
                   <View style={styles.percentField}>
                     <TextInput
@@ -322,14 +323,7 @@ export function BulkDiscountSheet({
                     accessibilityLabel="Aumentar desconto"
                     hitSlop={4}
                   >
-                    <View style={[styles.stepBar, { backgroundColor: colors.navy }]} />
-                    <View
-                      style={[
-                        styles.stepBar,
-                        styles.stepBarCross,
-                        { backgroundColor: colors.navy },
-                      ]}
-                    />
+                    <Icon name="plus" color={colors.navy} size={22} />
                   </Pressable>
                 </View>
                 {problem !== null && <Text style={styles.error}>{problem}</Text>}
@@ -448,8 +442,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBar: { position: 'absolute', width: 20, height: 3, borderRadius: 2 },
-  stepBarCross: { transform: [{ rotate: '90deg' }] },
   percentField: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   input: {
     flex: 1,

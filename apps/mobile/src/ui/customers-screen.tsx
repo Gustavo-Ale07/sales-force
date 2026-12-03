@@ -206,7 +206,7 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
         )}
         {hasMenu && (
           <Pressable style={styles.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Mais ações">
-            <Text style={styles.menuGlyph}>⋯</Text>
+            <Icon name="more" color={colors.navy} size={24} />
           </Pressable>
         )}
       </View>
@@ -263,7 +263,6 @@ const styles = StyleSheet.create({
   createPill: { height: control.height, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: colors.red },
   createText: { color: colors.onNavy, fontWeight: "800", fontSize: 14 },
   menuButton: { width: control.height, height: control.height, alignItems: "center", justifyContent: "center" },
-  menuGlyph: { color: colors.navy, fontSize: 24, fontWeight: "800" },
   menuItem: { minHeight: control.heightLarge, justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, paddingHorizontal: spacing.lg },
   menuItemText: { color: colors.navy, fontWeight: "700", fontSize: 15 },
   primaryAction: { minHeight: control.height, borderRadius: radius.md, backgroundColor: colors.red, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.lg },

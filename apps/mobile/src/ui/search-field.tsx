@@ -120,7 +120,7 @@ export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackL
           accessibilityValue={chosen === null ? {} : { text: chosen }}
         >
           <Text style={[styles.fieldText, chosen === null && styles.fieldEmpty]} numberOfLines={1}>{chosen ?? emptyLabel}</Text>
-          <Text style={styles.chevron}>▾</Text>
+          <Icon name="chevronDown" color={colors.textMuted} size={20} />
         </Pressable>
       )}
       <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
@@ -183,7 +183,6 @@ const styles = StyleSheet.create({
   fieldMissing: { borderColor: colors.warning },
   fieldText: { flex: 1, fontSize: 15, fontWeight: "600", color: colors.navy },
   fieldEmpty: { color: colors.textMuted, fontWeight: "400" },
-  chevron: { fontSize: 14, color: colors.textMuted },
   backdrop: { flex: 1, backgroundColor: "rgba(18, 23, 42, 0.5)", justifyContent: "flex-end" },
   dismiss: { flex: 1 },
   sheet: { backgroundColor: colors.surface, borderTopLeftRadius: spacing.lg, borderTopRightRadius: spacing.lg, padding: spacing.lg, gap: spacing.md, maxHeight: "92%" },

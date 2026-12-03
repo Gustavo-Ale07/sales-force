@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, View } from "react-native";
 import { Icon } from "./icons";
 import type { SyncTone } from "../offline/sync-status-text";
 
@@ -22,11 +22,7 @@ export function useReduceMotion(): boolean {
   return reduce;
 }
 
-/**
- * Sync state icon, same idea as the site (spinner while it works, calm when done, alert on failure), drawn with
- * plain views: a ring that spins while syncing, a check when up to date, "!" on failure. No SVG, no animation
- * library; the spin is skipped (static ring) when the system asks to reduce motion.
- */
+/** Sync state icon (Lucide): RefreshCw spinning while it works, Check when up to date, TriangleAlert on failure. The spin is skipped when the system asks to reduce motion. */
 export function SyncIcon({ tone, syncing, color, size = 16 }: { tone: SyncTone; syncing: boolean; color: string; size?: number }) {
   const reduceMotion = useReduceMotion();
   const [turn] = useState(() => new Animated.Value(0));
@@ -42,7 +38,6 @@ export function SyncIcon({ tone, syncing, color, size = 16 }: { tone: SyncTone; 
     return () => loop.stop();
   }, [spin, turn]);
 
-  const box = { width: size, height: size, borderRadius: size / 2 };
   if (syncing) {
     const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
     return (
@@ -50,24 +45,17 @@ export function SyncIcon({ tone, syncing, color, size = 16 }: { tone: SyncTone; 
         testID="sync-icon-spinner"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[box, styles.ring, { borderColor: color, borderTopColor: "transparent", transform: [{ rotate }] }]}
-      />
+        style={{ width: size, height: size, transform: [{ rotate }] }}
+      >
+        <Icon name="refresh" color={color} size={size} />
+      </Animated.View>
     );
   }
-  const glyph = tone === "error" ? "alert" : tone === "ok" ? "check" : null;
+  const glyph = tone === "error" ? "alert" : tone === "ok" ? "check" : "refresh";
   return (
-    <View
-      testID={`sync-icon-${tone}`}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[box, styles.center, glyph === null ? { backgroundColor: color } : { borderColor: color, borderWidth: 1.5 }]}
-    >
-      {glyph !== null && <Icon name={glyph} color={color} size={Math.round(size * 0.8)} />}
+    <View testID={`sync-icon-${tone}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size }}>
+      <Icon name={glyph} color={color} size={size} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  ring: { borderWidth: 2 },
-  center: { alignItems: "center", justifyContent: "center" },
-});
