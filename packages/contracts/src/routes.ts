@@ -788,7 +788,7 @@ export const routes = {
     method: 'post',
     path: '/customers/seller-changes',
     tags: ['customers'],
-    summary: 'Move one or many customers to another seller (manager/admin); written to TGFPAR.CODVEND by the worker',
+    summary: 'Move one or many customers to another seller (manager/admin); the worker writes the change to the ERP',
     description:
       'Manager/admin only (seller and representative answer 403). One customer (the ficha) or up to 200 (the filtered list), same call and same format. The customer keeps its seller in the Force until the ERP confirms: each item is recorded as an outbox command (state pending), the call waits a bounded time and then answers 202 with the state of every customer (sent / pending / refused / skipped). A customer outside the actor scope is skipped as not_found, one that already holds the seller as same_seller, one with another edit open as update_in_progress. The target must be an active seller of the mirror (422 customer_refused on sellerCode) and, for a manager whose scope is a team, inside it. Idempotent by clientRequestId (replay answers 200 with the stored states; same id with other content 409). Poll GET /customers/seller-changes/{batchId} while items are pending.',
     auth: 'session',

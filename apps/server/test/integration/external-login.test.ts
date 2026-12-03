@@ -276,7 +276,6 @@ describe('AuthService.loginExternal', () => {
     ['the seller account has no seller link at all', { email: 'nobody@example.test', login: 'NOBODY', role: 'seller', directorySeller: null }, 'no_link'],
     ['the directory reports a seller but the account has no link', { email: 'nolink@example.test', login: 'NOLINK', role: 'seller', directorySeller: 103 }, 'no_link'],
     ['the directory seller code differs from the Force link', { email: 'mis@example.test', login: 'MIS', role: 'seller', sellerCode: 103, directorySeller: 918273 }, 'mismatch'],
-    ['a manager has no link but the directory reports a seller', { email: 'mgr@example.test', login: 'MGR', role: 'manager', directorySeller: 55 }, 'no_link'],
   ] as const)('fails closed (403 access_not_configured, no session, audited with the reason) when %s', async (_label, opts, reason) => {
     const ctx = await setup();
     const acc = await provision(ctx, opts);
@@ -291,6 +290,47 @@ describe('AuthService.loginExternal', () => {
     const dump = JSON.stringify({ row, message: err.message, details: err.details, logs: ctx.capture.lines() });
     for (const needle of [opts.email, 'Directory Name', '918273']) expect(dump).not.toContain(needle);
     expect(await audit(ctx, 'auth.login.success')).toHaveLength(0);
+  });
+
+  describe('manager and seller (owner 2026-12-02: the seller wins a shared seller code)', () => {
+    it('a manager with no seller code logs in with an empty scope', async () => {
+      const ctx = await setup();
+      const acc = await provision(ctx, { email: 'mgr@example.test', login: 'MGR', role: 'manager', directorySeller: null });
+      const result = await ctx.service.loginExternal({ login: 'MGR', password: EXT_PASSWORD }, META);
+      expect(result.user).toMatchObject({ accountId: acc.id, role: 'manager', sellerCodes: [] });
+      expect(await audit(ctx, 'auth.login.link_mismatch')).toHaveLength(0);
+    });
+
+    it('a manager with a seller code of their own (link and directory agree) logs in with that scope; a different directory code still fails closed', async () => {
+      const ctx = await setup();
+      const acc = await provision(ctx, { email: 'mgr@example.test', login: 'MGR', role: 'manager', sellerCode: 55 });
+      const result = await ctx.service.loginExternal({ login: 'MGR', password: EXT_PASSWORD }, META);
+      expect(result.user).toMatchObject({ accountId: acc.id, role: 'manager', sellerCodes: [55] });
+
+      const other = await setup();
+      await provision(other, { email: 'mgr2@example.test', login: 'MGR2', role: 'manager', sellerCode: 55, directorySeller: 66 });
+      const err = await failure(other.service.loginExternal({ login: 'MGR2', password: EXT_PASSWORD }, META));
+      expect(err.code).toBe('access_not_configured');
+      expect((await audit(other, 'auth.login.link_mismatch'))[0]?.detail).toMatchObject({ reason: 'mismatch' });
+    });
+
+    it('a manager that shares the seller code with a real seller logs in without it (empty scope) and never blocks that seller', async () => {
+      const ctx = await setup();
+      const seller = await provision(ctx, { email: 'ana@example.test', login: 'ANA', sellerCode: 55 });
+      const manager = await provision(ctx, { email: 'mgr@example.test', login: 'MGR', role: 'manager', directorySeller: 55 });
+      const m = await ctx.service.loginExternal({ login: 'MGR', password: EXT_PASSWORD }, META);
+      expect(m.user).toMatchObject({ accountId: manager.id, role: 'manager', sellerCodes: [] });
+      const s = await ctx.service.loginExternal({ login: 'ANA', password: EXT_PASSWORD }, META);
+      expect(s.user).toMatchObject({ accountId: seller.id, role: 'seller', sellerCodes: [55] });
+      expect(await audit(ctx, 'auth.login.link_mismatch')).toHaveLength(0);
+    });
+
+    it('a seller with no link still fails closed even when a manager shares the code', async () => {
+      const ctx = await setup();
+      await provision(ctx, { email: 'ana@example.test', login: 'ANA', role: 'seller', directorySeller: 55 });
+      const err = await failure(ctx.service.loginExternal({ login: 'ANA', password: EXT_PASSWORD }, META));
+      expect(err.code).toBe('access_not_configured');
+    });
   });
 
   it('a seller whose directory identity carries sellerCode:null logs in through its account_seller_link alone', async () => {

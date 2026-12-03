@@ -277,7 +277,7 @@ export const UpdateCustomerResponseSchema = named(
 );
 export type UpdateCustomerResponse = z.infer<typeof UpdateCustomerResponseSchema>;
 
-/* ---------- Item 7: a manager/admin moves customers to another seller (TGFPAR.CODVEND, written by the worker) ---------- */
+/* ---------- Item 7: a manager/admin moves customers to another seller (the worker writes the seller change to the ERP) ---------- */
 
 export const MAX_SELLER_CHANGE_CUSTOMERS = 200;
 
