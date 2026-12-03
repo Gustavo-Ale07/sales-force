@@ -57,7 +57,7 @@ export async function requeueDeliveredOrder(
 
     await tx
       .update(integrationOutbox)
-      .set({ status: 'pending', nextAttemptAt: now, lastStep: 'verifying_origin', lastErrorClass: null, lastErrorMessage: null, updatedAt: now, ...(options.payloadPatch === undefined ? {} : { payload: sql`coalesce(${integrationOutbox.payload}, '{}'::jsonb) || ${JSON.stringify(options.payloadPatch)}::jsonb` }) })
+      .set({ status: 'pending', nextAttemptAt: now, lastStep: 'verifying_origin', lastErrorClass: null, lastErrorMessage: null, createdAt: now, updatedAt: now, ...(options.payloadPatch === undefined ? {} : { payload: sql`coalesce(${integrationOutbox.payload}, '{}'::jsonb) || ${JSON.stringify(options.payloadPatch)}::jsonb` }) })
       .where(eq(integrationOutbox.id, row.id));
     await tx
       .update(salesOrder)

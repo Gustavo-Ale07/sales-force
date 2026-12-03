@@ -332,6 +332,21 @@ describe('M1: re-queue of a delivered order (roteiro step 3)', () => {
     expect(rows).toHaveLength(1);
   });
 
+  it('a re-queued old delivery starts a new clock: it is never flagged "stuck" the moment it is re-queued (order 26539)', async () => {
+    const w = await world();
+    const { orderId, outboxId } = await w.seed();
+    await w.service.runDue();
+    const pool = w.database.handle.pool;
+    // The delivery was made long ago: its original creation is far beyond the escalation limit.
+    await pool.query(`UPDATE integration_outbox SET created_at = $2 WHERE id = $1`, [outboxId, new Date(START - 3 * 24 * 3_600_000)]);
+    const audit = new AuditService(w.database.handle.db, () => new Date());
+    await requeueDeliveredOrder(w.database.handle, audit, orderId, new Date(START));
+    await (w.service as unknown as { reviveAndEscalateStuck(): Promise<void> }).reviveAndEscalateStuck();
+    expect((await w.order(orderId)).status).toBe('queued');
+    const stuck = await pool.query(`SELECT 1 FROM audit_log WHERE action = 'order.erp_unknown'`);
+    expect(stuck.rowCount).toBe(0);
+  });
+
   it('refuses an order that was not delivered and an unknown id', async () => {
     const w = await world();
     const { orderId } = await w.seed();
