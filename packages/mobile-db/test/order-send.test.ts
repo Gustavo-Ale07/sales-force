@@ -986,6 +986,17 @@ describe("sales query: stage filter and counts", () => {
     expect((await queryDrafts(db, { ownerAccountId: OWNER, dataset, group: "sent", erpStages: [] }, { limit: 50, offset: 0 })).total).toBe(4);
   });
 
+  it("\"Aguardando liberação\" (owner 2026-12-03) matches the orders with a pending release line: stages in_review and financial_check", async () => {
+    const review = await sentWith("o-1", "in_review", 1);
+    const financial = await sentWith("o-2", "financial_check", 2);
+    await sentWith("o-3", "invoiced", 3);
+    await sentWith("o-4", null, 4);
+    const rows = await queryDrafts(db, { ownerAccountId: OWNER, dataset: REAL, group: "sent", erpStages: ["awaiting_release"] }, { limit: 50, offset: 0 });
+    expect(rows.rows.map((r) => r.localId).sort()).toEqual([review, financial].sort());
+    expect(rows.total).toBe(2);
+    expect(await countDraftsByGroup(db, { ownerAccountId: OWNER, dataset: REAL, erpStages: ["awaiting_release"] })).toMatchObject({ sent: 2 });
+  });
+
   it("another account's orders never appear under a stage filter", async () => {
     await sentWith("o-1", "financeiro", 1);
     const other = await saveOrderDraft(db, env, input({ ownerAccountId: "other", customerCode: 9, customerName: "Y" }));

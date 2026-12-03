@@ -371,7 +371,9 @@ describe("parseOrdersSearch: stage", () => {
   });
 
   it("covers every stage the domain names", () => {
-    expect([...ORDER_STAGE_FILTERS].sort()).toEqual(Object.keys(ORDER_STAGE_LABELS).sort());
+    // "awaiting_release" is the filter for every order with a pending release line, not a stage of the domain.
+    expect(ORDER_STAGE_FILTERS.filter((code) => code !== "awaiting_release").sort()).toEqual(Object.keys(ORDER_STAGE_LABELS).sort());
+    expect(ORDER_STAGE_FILTERS).toContain("awaiting_release");
   });
 
   it.each([["bogus"], [""], [7], [null], [true], [["invoiced"]], ["INVOICED"]])("drops the invalid value %j", (value) => {

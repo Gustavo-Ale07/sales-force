@@ -172,7 +172,11 @@ export const OrdersQuerySchema = z.object({
    * their stored stage; `sent_to_force` (queued, no note yet) and `send_error` (rejected, no note) are derived from the order's own
    * delivery state while no stage is stored. Drafts and orders with no known stage match no stage. `total` counts the filter.
    */
-  stage: OrderStageCodeSchema.optional(),
+  /**
+   * `awaiting_release` ("Aguardando liberação", owner 2026-12-03) is not a stage: it matches every order with a pending release line,
+   * that is the stages `in_review` and `financial_check`, inside the caller's scope (a manager sees the whole team).
+   */
+  stage: z.union([OrderStageCodeSchema, z.literal('awaiting_release')]).optional(),
   sort: OrderSortSchema.default('-updatedAt'),
   ...paginationQueryShape,
 });

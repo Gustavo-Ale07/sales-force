@@ -176,6 +176,14 @@ describe("Vendas: filtros comerciais", () => {
     expect(router.state.location.search).not.toHaveProperty("productSearch");
   });
 
+  it("the Situação filter of the sent orders offers \"Aguardando liberação\" and sends stage=awaiting_release (owner 2026-12-03)", async () => {
+    const { user, calls, router } = renderApp("/pedidos", { handlers: handlers(), role: "manager" });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    await chooseInSheet(user, ["Pedidos", "Enviados"], ["Situação", "Aguardando liberação"]);
+    await waitFor(() => expect(lastOrdersCall(calls)?.get("stage")).toBe("awaiting_release"));
+    expect(router.state.location.search).toMatchObject({ stage: "awaiting_release", group: "sent" });
+  });
+
   it("combined filters: every one goes to the API together, page resets to 1 and 'Limpar filtros' clears them all", async () => {
     const { user, calls, router } = renderApp("/pedidos?page=3&pageSize=50", {
       handlers: handlers({ "GET /orders": { body: { ...ordersPage([orderListItem()], 195), page: 3, pageSize: 50 } } }),

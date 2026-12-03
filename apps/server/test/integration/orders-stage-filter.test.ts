@@ -84,6 +84,14 @@ describe('GET /orders?stage=', () => {
     expect(await list('manager', 'stage=in_review')).toEqual({ ids: sorted('inReview', 'foreignInReview'), total: 2 });
   });
 
+  it('"Aguardando liberação" (owner 2026-12-03): orders with a pending release line, the manager sees every seller, a seller only their own', async () => {
+    expect(await list('manager', 'stage=awaiting_release')).toEqual({ ids: sorted('inReview', 'foreignInReview'), total: 2 });
+    expect(await list('seller1', 'stage=awaiting_release')).toEqual({ ids: sorted('inReview'), total: 1 });
+    expect(await list('seller2', 'stage=awaiting_release')).toEqual({ ids: sorted('foreignInReview'), total: 1 });
+    // A released (invoiced) order and one never read are not waiting for a release.
+    expect((await list('manager', 'stage=awaiting_release')).ids).not.toContain(ids.invoiced);
+  });
+
   it('sent_to_force and send_error are derived from the delivery state (no stored stage, no ERP number)', async () => {
     expect(await list('seller1', 'stage=sent_to_force')).toEqual({ ids: sorted('queued'), total: 1 });
     expect(await list('seller1', 'stage=send_error')).toEqual({ ids: sorted('rejected'), total: 1 });

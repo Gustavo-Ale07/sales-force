@@ -70,6 +70,7 @@ describe("ErpStageCard per stage", () => {
     const barred = view(stage("barred", ORDER_STAGE_LABELS.barred, { nunota: 5 }));
     expect(barred).toMatchObject({ tone: "danger", kind: "force", steps: [] });
     expect(STAGE_FILTER_OPTIONS).toContainEqual({ value: "barred", label: "Barrado" });
+    expect(STAGE_FILTER_OPTIONS[0]).toEqual({ value: "awaiting_release", label: "Aguardando liberação" });
   });
 
   it("a quotation shows its number and no timeline", async () => {

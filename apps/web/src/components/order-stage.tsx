@@ -57,7 +57,7 @@ const stageTones: Record<OrderStageCode, Tone> = {
 };
 
 /** Label of a stage code as the server names it (filter options, chips). */
-export const stageText = (code: OrderStageCode): string => ORDER_STAGE_LABELS[code];
+export const stageText = (code: OrderStageCode | "awaiting_release"): string => (code === "awaiting_release" ? "Aguardando liberação" : ORDER_STAGE_LABELS[code]);
 
 /** Awaited release level exactly as the server words it ("Nível N" / "Ainda não confirmado no Sankhya"); null when absent. */
 export const releaseLevelText = (stage: Pick<ErpStage, "releaseLevel">): string | null => stage.releaseLevel?.text || null;

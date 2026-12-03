@@ -91,6 +91,8 @@ export function erpStageViewOf(stage: DraftErpStage | null | undefined): ErpStag
 }
 
 /** The stages offered by the list filter, in the order a seller follows them (the server's labels). */
-export const STAGE_FILTER_OPTIONS: ReadonlyArray<{ readonly value: OrderStageCode; readonly label: string }> = (
-  ["sent_to_force", "send_error", "quotation", ...ORDER_STAGE_TIMELINE, "barred"] as const
-).map((value) => ({ value, label: ORDER_STAGE_LABELS[value] }));
+export const STAGE_FILTER_OPTIONS: ReadonlyArray<{ readonly value: OrderStageCode | "awaiting_release"; readonly label: string }> = [
+  // Not a stage: every order with a pending release line (owner 2026-12-03). The local query expands it to the review and financial stages.
+  { value: "awaiting_release", label: "Aguardando liberação" },
+  ...(["sent_to_force", "send_error", "quotation", ...ORDER_STAGE_TIMELINE, "barred"] as const).map((value) => ({ value, label: ORDER_STAGE_LABELS[value] })),
+];

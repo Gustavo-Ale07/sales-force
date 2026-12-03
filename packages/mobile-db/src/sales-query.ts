@@ -21,6 +21,10 @@ export const SENT_STATUSES: readonly DraftStatus[] = ["synced"];
 const SENT_SQL =
   "(d.status = 'synced' AND CASE WHEN d.send_state = 'submitted' AND d.send_code IS NOT NULL THEN d.send_code = 'sent' ELSE (COALESCE(d.send_state, '') = 'submitted' OR d.erp_stage IS NOT NULL) END)";
 
+/** Filter value for every order waiting for a release in Sankhya (stages `in_review` and `financial_check`). */
+export const AWAITING_RELEASE = "awaiting_release";
+const AWAITING_RELEASE_STAGES = ["in_review", "financial_check"] as const;
+
 export interface DraftFilter {
   readonly ownerAccountId: string;
   /**
@@ -71,8 +75,10 @@ function whereOf(filter: DraftFilter): { sql: string; params: SqlValue[] } {
   }
   // The stage only exists for sent orders; counting the other group under it would zero that tab.
   if (filter.group !== "unsent" && filter.erpStages !== undefined && filter.erpStages.length > 0) {
-    clauses.push(`d.erp_stage IN (${marks(filter.erpStages)})`);
-    params.push(...filter.erpStages);
+    // "awaiting_release" (Aguardando liberação, owner 2026-12-03) is not a stage: it stands for the two stages a pending release line gives.
+    const stages = filter.erpStages.flatMap((code) => (code === AWAITING_RELEASE ? [...AWAITING_RELEASE_STAGES] : [code]));
+    clauses.push(`d.erp_stage IN (${marks(stages)})`);
+    params.push(...stages);
   }
   if (filter.customerCode !== undefined) {
     clauses.push("d.customer_code = ?");

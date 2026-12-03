@@ -41,7 +41,7 @@ export interface OrderListFilter {
   /** Only orders created by this account. */
   readonly createdByAccountId?: string | undefined;
   /** Stage following Sankhya, same classification as the list chip (see `stageCondition`). */
-  readonly stage?: OrderStageCode | undefined;
+  readonly stage?: OrderStageCode | 'awaiting_release' | undefined;
   readonly sort: 'updatedAt' | '-updatedAt' | 'draftNumber' | '-draftNumber' | 'nunota' | '-nunota';
 }
 
@@ -125,8 +125,10 @@ function matchingLinesFirst(codes: readonly number[] | undefined): SQL {
  * `send_error` are derived (queued / rejected, no stored stage, no ERP number); every other order (drafts, sent but never read)
  * has no stage and matches none. Needs the `sales_order_erp_stage` left join.
  */
-function stageCondition(stage: OrderStageCode | undefined): SQL | undefined {
+function stageCondition(stage: OrderStageCode | 'awaiting_release' | undefined): SQL | undefined {
   if (stage === undefined) return undefined;
+  // "Aguardando liberação": a pending release line is what puts an order in review or in the financial check.
+  if (stage === 'awaiting_release') return sql`${salesOrderErpStage.stage} in ('in_review', 'financial_check')`;
   if (stage === 'sent_to_force' || stage === 'send_error') {
     const status = stage === 'sent_to_force' ? 'queued' : 'rejected';
     return sql`(${salesOrderErpStage.orderId} is null and ${salesOrder.erpNumber} is null and ${salesOrder.status} = ${status})`;

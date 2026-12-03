@@ -274,13 +274,16 @@ const notFoundRoute = createRoute({
   component: NotFound,
 });
 
+// "Aguardando liberação" left the menu for every profile (owner 2026-12-03): the screen and its route stay in the code, the address
+// goes to the Início (registry `PHASE1_REMOVED_ROUTES`), like Tarefas. The situation filter in Vendas replaces it.
+void releaseQueueRoute;
+
 const appChildren = [
   dashboardRoute,
   notFoundRoute,
   customersRoute.addChildren([customersIndexRoute, customerDetailRoute]),
   productsRoute,
   ordersRoute.addChildren([ordersIndexRoute, newOrderRoute, orderDetailRoute]),
-  releaseQueueRoute,
   profileRoute,
   forceSettingsRoute,
   sellerDiscountRulesRoute,

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { releaseQueueCountQueryOptions } from "./api-queries";
 import { useApi } from "./app-context";
 import { isOperationsRole } from "./operations-role";
+import { isPhase1NavRoute } from "./phase1";
 
 /**
  * Whether the signed-in profile gets the "Aguardando liberação" menu item, and its counter. The answer is the API's own:
@@ -11,7 +12,7 @@ import { isOperationsRole } from "./operations-role";
  */
 export function useReleaseQueueAccess(role: string | undefined) {
   const api = useApi();
-  const query = useQuery({ ...releaseQueueCountQueryOptions(api), enabled: role !== undefined && (canUseCommercial(role) || isOperationsRole(role)) });
+  const query = useQuery({ ...releaseQueueCountQueryOptions(api), enabled: isPhase1NavRoute("/aguardando-liberacao") && role !== undefined && (canUseCommercial(role) || isOperationsRole(role)) });
   return { visible: query.isSuccess, total: query.data?.total ?? 0, data: query.data };
 }
 

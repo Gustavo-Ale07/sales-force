@@ -1,5 +1,5 @@
 import { canAdministerDiscountLimits, canDecideApprovals, canSeeIntegration, canUseCommercial } from "@salesforce/contracts";
-import { isOperationsRole, OPERATIONS_HOME } from "../lib/operations-role";
+import { isOperationsRole } from "../lib/operations-role";
 import { isPhase1MenuRoute, isPhase1NavRoute } from "../lib/phase1";
 import { Bell, CalendarCheck, Hourglass, House, Package, Percent, Plug, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal, Target, UserRound, Users, type LucideIcon } from "lucide-react";
 
@@ -44,7 +44,7 @@ export function navItemsFor(role: string | undefined, approvals = false, release
   return allNavItems.filter((item) => {
     // Phase 1 registry: what is not listed there is not shown (Tarefas, Configurações).
     if (!isPhase1NavRoute(item.to)) return false;
-    if (isOperationsRole(role)) return item.to === OPERATIONS_HOME;
+    if (isOperationsRole(role)) return false;
     if (item.sellerOnly) return role === "seller";
     if (item.releaseQueueOnly) return releaseQueue && role !== undefined && canUseCommercial(role);
     // D-M: in `erp` mode the release belongs to Sankhya; the approvals screen does not exist for the user.

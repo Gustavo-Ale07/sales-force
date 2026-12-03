@@ -6877,7 +6877,7 @@ export interface operations {
                 productMatch?: components["schemas"]["OrderProductMatch"];
                 productSearch?: string;
                 ids?: string;
-                stage?: "sent_to_force" | "send_error" | "quotation" | "received" | "in_review" | "financial_check" | "in_dispatch" | "in_invoicing" | "invoiced" | "barred";
+                stage?: ("sent_to_force" | "send_error" | "quotation" | "received" | "in_review" | "financial_check" | "in_dispatch" | "in_invoicing" | "invoiced" | "barred") | "awaiting_release";
                 sort?: components["schemas"]["OrderSort"];
                 page?: number;
                 pageSize?: number;

@@ -20,29 +20,22 @@ describe("navItemsFor", () => {
     }
   });
 
-  it("shows Aguardando liberação only with the release-queue flag and a commercial role", () => {
-    const labels = (role: string | undefined, approvals: boolean, queue: boolean) => navItemsFor(role, approvals, queue).map((item) => item.label);
-    for (const role of ["seller", "manager", "admin"]) {
-      expect(labels(role, true, true)).toContain("Aguardando liberação");
-      expect(labels(role, true, false)).not.toContain("Aguardando liberação");
-      expect(labels(role, false, true)).toContain("Aguardando liberação");
+  it("has no Aguardando liberação item for any profile, whatever the flags (owner 2026-12-03)", () => {
+    for (const role of ["seller", "manager", "admin", "technical", "operations", undefined]) {
+      expect(navItemsFor(role, true, true).map((item) => item.to)).not.toContain("/aguardando-liberacao");
     }
-    // The technical profile has no commercial areas (ROLE-1) and no role means no queue.
-    expect(labels("technical", true, true)).not.toContain("Aguardando liberação");
-    expect(labels(undefined, true, true)).not.toContain("Aguardando liberação");
-    expect(navItemsFor("seller", false, true).map((item) => item.to)).toContain("/aguardando-liberacao");
   });
 
   it("keeps the top bar to the daily areas and moves every configuration item out of it", () => {
     const daily = ["Início", "Clientes", "Vendas", "Catálogo", "Notificações"];
     const sellerDaily = ["Início", "Clientes", "Vendas", "Catálogo", "Metas", "Notificações"];
     expect(navItemsFor("seller").map((item) => item.label)).toEqual(sellerDaily);
-    expect(navItemsFor("seller", false, true).map((item) => item.label)).toEqual([...sellerDaily, "Aguardando liberação"]);
+    expect(navItemsFor("seller", false, true).map((item) => item.label)).toEqual(sellerDaily);
     expect(navItemsFor("manager").map((item) => item.label)).toEqual(daily);
     expect(navItemsFor("admin").map((item) => item.label)).toEqual(daily);
     // Aprovações and Integração are out of the Phase 1 view (registry), for every role.
-    expect(navItemsFor("manager", true, true).map((item) => item.label)).toEqual([...daily, "Aguardando liberação"]);
-    expect(navItemsFor("admin", true, true).map((item) => item.label)).toEqual([...daily, "Aguardando liberação"]);
+    expect(navItemsFor("manager", true, true).map((item) => item.label)).toEqual(daily);
+    expect(navItemsFor("admin", true, true).map((item) => item.label)).toEqual(daily);
     expect(navItemsFor("technical", true, true).map((item) => item.label)).toEqual([]);
     for (const role of ["seller", "manager", "admin"]) {
       const labels = navItemsFor(role, true, true).map((item) => item.label);

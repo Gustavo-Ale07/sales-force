@@ -5,7 +5,7 @@
  */
 
 /** Top-bar items (by route); each is still role-gated in `nav-items.ts`. Aprovações and Integração are out of the view (owner, Phase 1). */
-export const PHASE1_NAV_ROUTES = ["/", "/clientes", "/pedidos", "/produtos", "/metas", "/notificacoes", "/aguardando-liberacao"] as const;
+export const PHASE1_NAV_ROUTES = ["/", "/clientes", "/pedidos", "/produtos", "/metas", "/notificacoes"] as const;
 export type Phase1NavRoute = (typeof PHASE1_NAV_ROUTES)[number];
 
 /** Avatar-menu items (by route). Limites de desconto is out of the view (owner, 2026-11-30); Parâmetros > Descontos stays. */
@@ -13,7 +13,7 @@ export const PHASE1_MENU_ROUTES = ["/perfil", "/parametros"] as const;
 export type Phase1MenuRoute = (typeof PHASE1_MENU_ROUTES)[number];
 
 /** Former routes that are not part of Phase 1: they stay registered only to send the visitor to the Início. */
-export const PHASE1_REMOVED_ROUTES = ["/tarefas", "/configuracoes", "/aparelhos", "/aprovacoes", "/integracao", "/limites-desconto"] as const;
+export const PHASE1_REMOVED_ROUTES = ["/tarefas", "/aguardando-liberacao", "/configuracoes", "/aparelhos", "/aprovacoes", "/integracao", "/limites-desconto"] as const;
 
 /** Whether the top bar shows the "Integração: ..." status pill (hidden in Phase 1). */
 export const PHASE1_SHOWS_INTEGRATION_PILL = false;

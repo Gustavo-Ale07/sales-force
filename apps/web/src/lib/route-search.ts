@@ -78,11 +78,12 @@ export interface OrdersSearch {
 }
 
 export const ORDER_STATUSES = ["draft", "awaiting_approval", "approved", "approval_rejected", "queued", "sent", "rejected", "unknown"] as const;
-export const ORDER_STAGE_FILTERS = ["sent_to_force", "send_error", "quotation", "received", "in_review", "financial_check", "in_dispatch", "in_invoicing", "invoiced", "barred"] as const;
+export const ORDER_STAGE_FILTERS = ["sent_to_force", "send_error", "quotation", "received", "in_review", "financial_check", "in_dispatch", "in_invoicing", "invoiced", "barred", "awaiting_release"] as const;
 /** Statuses a not-yet-sent order can be in (tab "Não enviados"); the other two belong to "Enviados". */
 export const UNSENT_ORDER_STATUSES = ["draft", "awaiting_approval", "approved", "approval_rejected", "queued", "rejected", "unknown"] as const;
 /** Stages that only exist for an order that already reached Sankhya ("Enviados"); the two delivery stages belong to "Não enviados". */
-export const SENT_ORDER_STAGES = ORDER_STAGE_FILTERS.filter((stage) => stage !== "sent_to_force" && stage !== "send_error");
+/** "Aguardando liberação" (owner 2026-12-03) comes first: it is not a stage but every order with a pending release line; the menu item that listed them was removed. */
+export const SENT_ORDER_STAGES = ["awaiting_release" as const, ...ORDER_STAGE_FILTERS.filter((stage) => stage !== "sent_to_force" && stage !== "send_error" && stage !== "awaiting_release")];
 export const MAX_ORDER_PRODUCTS = 20;
 export const ORDER_DATE_FIELDS = ["createdAt", "updatedAt"] as const;
 export const ORDER_PRODUCT_MATCHES = ["any", "all"] as const;
