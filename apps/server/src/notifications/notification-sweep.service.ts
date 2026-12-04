@@ -1,5 +1,6 @@
 import {
   account,
+  accountSellerLink,
   activityTask,
   customerRegistration,
   erpCustomer,
@@ -60,6 +61,8 @@ export const MAX_PUSH_ATTEMPTS = 3;
 /** Reserved sync_state row (`worker.` prefix: hidden from sync summaries) whose `last_success_at` is the notification baseline. */
 export const ORDER_NOTIFICATION_BASELINE_ENTITY = 'worker.order_notification_baseline';
 const PUSH_BATCH = 100;
+/** A note deleted this close (before/after) to a new note of the same seller and customer is read as a conversion, not a deletion. */
+const CONVERSION_WINDOW_MS = 20 * 60_000;
 
 export interface SweepSummary {
   readonly generated: number;
@@ -244,6 +247,8 @@ export class NotificationSweepService {
       for (const event of events) if (await this.insert(order.accountId, orderNotification({ ...base, event }), now)) created += 1;
     }
 
+    created += await this.generateErpOrderRemovals(cut, now);
+
     const registrations = await this.deps.db
       .select({
         id: customerRegistration.id,
@@ -260,6 +265,57 @@ export class NotificationSweepService {
         kind: registration.status === 'confirmed' ? 'confirmed' : 'rejected',
       });
       if (await this.insert(registration.accountId, content, now)) created += 1;
+    }
+    return created;
+  }
+
+  /**
+   * Owner ruling 2026-12-04: the deletion in Sankhya of ANY order or quotation of a seller warns that seller, even when it was not
+   * made in the Force. Orders born in Sankhya belong to a technical account; the warned account(s) are the ones linked to the
+   * order's seller code. Exception: a note deleted because it became another note (a quotation turned into an order) is not
+   * announced. NEEDS VALIDATION: no Sankhya fact says "converted", so a removed note is taken as converted when the same seller has
+   * another note of the same customer that appeared within CONVERSION_WINDOW_MS of the removal (an order born in the Force replaces
+   * the number through its edit history and never reaches here). Stage notifications stay Force-only.
+   */
+  private async generateErpOrderRemovals(cut: Date, now: Date): Promise<number> {
+    const removed = await this.deps.db
+      .select({
+        id: salesOrder.id,
+        draftNumber: salesOrder.draftNumber,
+        erpNumber: salesOrder.erpNumber,
+        sellerCode: salesOrder.sellerCode,
+        customerCode: salesOrder.customerCode,
+        removedAt: salesOrder.erpRemovedAt,
+        customerName: erpCustomer.name,
+      })
+      .from(salesOrder)
+      .leftJoin(erpCustomer, eq(erpCustomer.code, salesOrder.customerCode))
+      .where(and(eq(salesOrder.origin, 'erp'), isNotNull(salesOrder.erpRemovedAt), gt(salesOrder.erpRemovedAt, cut), isNotNull(salesOrder.sellerCode)));
+    let created = 0;
+    for (const order of removed) {
+      if (order.removedAt === null || order.sellerCode === null) continue;
+      const lo = new Date(order.removedAt.getTime() - CONVERSION_WINDOW_MS);
+      const hi = new Date(order.removedAt.getTime() + CONVERSION_WINDOW_MS);
+      const successors = await this.deps.db
+        .select({ id: salesOrder.id })
+        .from(salesOrder)
+        .where(
+          and(
+            ne(salesOrder.id, order.id),
+            eq(salesOrder.sellerCode, order.sellerCode),
+            order.customerCode === null ? isNull(salesOrder.customerCode) : eq(salesOrder.customerCode, order.customerCode),
+            isNull(salesOrder.erpRemovedAt),
+            gte(salesOrder.createdAt, lo),
+            lt(salesOrder.createdAt, hi),
+          ),
+        )
+        .limit(1);
+      if (successors.length > 0) continue;
+      const owners = await this.deps.db.select({ accountId: accountSellerLink.accountId }).from(accountSellerLink).where(eq(accountSellerLink.sellerCode, order.sellerCode));
+      for (const owner of owners) {
+        const content = orderNotification({ orderId: order.id, draftNumber: order.draftNumber, erpNumber: order.erpNumber, customerName: order.customerName ?? '', event: 'removed' });
+        if (await this.insert(owner.accountId, content, now)) created += 1;
+      }
     }
     return created;
   }

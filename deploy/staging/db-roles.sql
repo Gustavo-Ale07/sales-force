@@ -36,7 +36,7 @@
 --   account                               S I U       - (cols id, status: S)   iam/account.repository (create, rehash, status), session join, demo-accounts check; account CLI. Worker: notification sweep joins push_device to account.status (push only to active accounts); never the hash or any other column
 --   session                               S I U D     -              iam/session.repository
 --   account_photo                         S I U D     iam/account-photo.repository (profile photo metadata, one row per account; the bytes are in the object store; D: photo removal)
---   account_seller_link                   S I U D     -              account.repository (upsert); account CLI; D: removal of an automatic (sankhya_auto) link when the ERP relation ends
+--   account_seller_link                   S I U D     S              account.repository (upsert); account CLI; D: removal of an automatic (sankhya_auto) link when the ERP relation ends. Worker: the notification sweep reads it to find the seller account of an order born in Sankhya (removal notice)
 --   auth_throttle                         S I U D     -              iam/throttle.repository (clear on success/unlock, purge)
 --   audit_log                             I           -              iam/audit.service. Append-only: no S/U/D (never read by code)
 --   installation_configuration_version    S           S I U(is_current)  configuration.repository (read); worker mirror-scope + sync.configuration (CFG-8, UNDETERMINED 1)
@@ -261,6 +261,7 @@ BEGIN
     SELECT * FROM (VALUES
       ('account',                            'force_api',    'SELECT, INSERT, UPDATE'),
       ('account_seller_link',                'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
+      ('account_seller_link',                'force_worker', 'SELECT'),
       ('account_photo',                      'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
       ('session',                            'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
       ('auth_throttle',                      'force_api',    'SELECT, INSERT, UPDATE, DELETE'),

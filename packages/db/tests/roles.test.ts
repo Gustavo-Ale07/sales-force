@@ -35,7 +35,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   account: { api: SIU, worker: [] },
   session: { api: SIUD, worker: [] },
   account_photo: { api: SIUD, worker: [] },
-  account_seller_link: { api: SIUD, worker: [] },
+  account_seller_link: { api: SIUD, worker: ['SELECT'] },
   auth_throttle: { api: SIUD, worker: [] },
   audit_log: { api: ['INSERT'], worker: ['INSERT'] },
   // Worker: INSERT + column-level UPDATE (is_current) only (CFG-8); the column grant is checked below.

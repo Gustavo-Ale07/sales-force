@@ -178,4 +178,30 @@ describe('order step notifications', () => {
     expect(await notesOf(oldOrderId)).toHaveLength(0);
     expect(await notesOf(oldStageOrderId)).toHaveLength(0);
   });
+
+  it('the deletion in Sankhya of an order born in Sankhya warns the linked seller; a deletion that is a conversion does not (owner 2026-12-04)', async () => {
+    const quote = await newOrder({ origin: 'erp', erpNumber: 16638 });
+    const converted = await newOrder({ origin: 'erp', erpNumber: 16640 });
+    const successor = await newOrder({ origin: 'erp', erpNumber: 16641 });
+    const longAgo = new Date(ctx.clock.fn().getTime() - minutes(120));
+    // The quote and its successor... only the "converted" one has a new note of the same seller and customer around the removal.
+    await pool().query('update sales_order set created_at = $2 where id = $1', [quote.id, longAgo]);
+    await pool().query('update sales_order set created_at = $2 where id = $1', [converted.id, longAgo]);
+    ctx.clock.advance(minutes(1));
+    await pool().query('update sales_order set created_at = $2 where id = $1', [successor.id, ctx.clock.fn()]);
+    ctx.clock.advance(minutes(2));
+    const at = ctx.clock.fn();
+    // The quote is deleted with no new note around (one deleted AFTER the others to keep the successor window apart).
+    await pool().query('update sales_order set erp_removed_at = $2, updated_at = $2 where id = $1', [converted.id, at]);
+    await pool().query('update sales_order set customer_code = $2 where id = $1', [quote.id, (await pool().query('select code from erp_customer where code <> $1 limit 1', [customer1])).rows[0].code]);
+    await pool().query('update sales_order set erp_removed_at = $2, updated_at = $2 where id = $1', [quote.id, at]);
+    ctx.clock.advance(minutes(1));
+    await sweep().run();
+    expect((await notesOf(quote.id)).map((r) => r.body)).toEqual(['Seu pedido foi excluído no Sankhya.']);
+    expect(await notesOf(converted.id)).toHaveLength(0);
+    // It never notifies twice, and the manager (not the seller of the note) is not warned.
+    await sweep().run();
+    expect(await notesOf(quote.id)).toHaveLength(1);
+    expect(await notesOf(quote.id, idOf('manager'))).toHaveLength(0);
+  });
 });
