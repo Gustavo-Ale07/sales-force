@@ -1385,17 +1385,17 @@ export function NewOrderScreen({
                     accessibilityRole="button"
                     accessibilityLabel="Aplicar desconto aos selecionados"
                   >
-                    <Text style={styles.toolbarIcon}>%</Text>
+                    <Icon name="percent" color={colors.navy} size={18} />
                     <Text style={styles.toolbarButtonText} numberOfLines={1}>{`Desconto (${selected.size})`}</Text>
                   </Pressable>
                 ) : (
                   <>
                     <Pressable style={styles.toolbarButton} onPress={() => setBulkDiscountOpen(true)} accessibilityRole="button" accessibilityLabel="Desconto em lote">
-                      <Text style={styles.toolbarIcon}>%</Text>
+                      <Icon name="percent" color={colors.navy} size={18} />
                       <Text style={styles.toolbarButtonText} numberOfLines={1}>Desc. em lote</Text>
                     </Pressable>
                     <Pressable style={styles.toolbarButton} onPress={() => setGroupDiscountOpen(true)} accessibilityRole="button" accessibilityLabel="Desconto por grupo">
-                      <Text style={styles.toolbarIcon}>%</Text>
+                      <Icon name="percent" color={colors.navy} size={18} />
                       <Text style={styles.toolbarButtonText} numberOfLines={1}>Desconto por grupo</Text>
                     </Pressable>
                   </>
@@ -1616,7 +1616,6 @@ const styles = StyleSheet.create({
     borderColor: colors.navy,
   },
   toolbarButtonDisabled: { opacity: 0.5 },
-  toolbarIcon: { color: colors.navy, fontWeight: "800", fontSize: 15 },
   toolbarButtonText: { color: colors.navy, fontWeight: "700", fontSize: 13, flexShrink: 1 },
   footerNotice: { fontSize: 12, color: colors.warning },
   footerInfo: { fontSize: 12, color: colors.textMuted },

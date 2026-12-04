@@ -12,7 +12,7 @@ const PRODUCTION = {
   name: "Sales Force",
   scheme: "salesforce",
   applicationId: "br.com.plac.force",
-  version: "1.0.0",
+  version: "1.1.0",
   versionCode: 2,
 };
 const VARIANTS = new Set(["development", "staging", "production"]);

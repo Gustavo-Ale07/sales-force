@@ -83,7 +83,7 @@ describe("NewOrderScreen", () => {
     expect(screen.getAllByText("R$ 10,00")).toHaveLength(4);
     // Card: unit price with R$ and unit, "%" beside the discount field, stepper, subtotal in R$.
     expect(screen.getByText("R$ 10,00 por UN")).toBeTruthy();
-    expect(screen.getAllByText("%").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("%").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole("button", { name: "Aumentar quantidade de Copo 200 ml" })).toBeTruthy();
     expect(screen.getByText("Subtotal")).toBeTruthy();
     expect(screen.getByText("Tabela · 1 UN × R$ 10,00")).toBeTruthy();

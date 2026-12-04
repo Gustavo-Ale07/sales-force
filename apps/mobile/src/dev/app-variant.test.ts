@@ -23,11 +23,11 @@ describe("app variant", () => {
     expect(variant.applyVariant(base, { APP_VARIANT: "development", EXPO_PUBLIC_API_URL: "http://192.168.0.10:3000", SF_ALLOW_CLEARTEXT: "1" })).toBe(base);
   });
 
-  it("production variant: own id, version 1.0.0, no baked API address, refuses an address or dev profile", () => {
+  it("production variant: own id, version 1.1.0, no baked API address, refuses an address or dev profile", () => {
     const PROD = { APP_VARIANT: "production", SF_BUILD_PROFILE: "production", EXPO_PUBLIC_BUILD_PROFILE: "production", EXPO_UPDATES_URL: "https://u.example.com/m" };
     const out = variant.applyVariant(base, PROD);
     expect(out.android.package).toBe("br.com.plac.force");
-    expect(out.version).toBe("1.0.0");
+    expect(out.version).toBe("1.1.0");
     expect(out.runtimeVersion).toEqual({ policy: "appVersion" });
     expect(out.updates.requestHeaders).toEqual({ "expo-channel-name": "production" });
     expect(() => variant.applyVariant(base, { ...PROD, EXPO_PUBLIC_API_URL: "https://x.example.com" })).toThrow(/server code/);

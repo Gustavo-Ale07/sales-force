@@ -85,8 +85,8 @@ describe("header indicator dot", () => {
     expect(screen.queryByTestId("sync-mark-anchor")).toBeNull();
     expect(screen.getByTestId("sync-arrows", { includeHiddenElements: true })).toBeTruthy();
     const json = JSON.stringify(screen.toJSON());
-    expect(json).toContain(`"borderTopColor":"${SYNC_INDICATOR_HEX[color]}"`);
-    expect(json).not.toContain("backgroundColor");
+    expect(json).toContain(`"stroke":"${SYNC_INDICATOR_HEX[color]}"`);
+    expect(json).not.toMatch(/"backgroundColor":"(?!transparent)/); // the Lucide svg root carries a transparent background only
     expect(json).not.toContain(colors.onNavy);
   });
 
@@ -108,7 +108,7 @@ describe("header indicator dot", () => {
   it("syncing: spinner keeps the state color", async () => {
     await render(<SyncStatusChip status={{ ...idle, phase: "syncing", pending: 1 }} connectivity="online" now={now} onPress={noop} />);
     expect(screen.getByTestId("sync-icon-spinner", { includeHiddenElements: true })).toBeTruthy();
-    expect(JSON.stringify(screen.toJSON())).toContain(`"borderTopColor":"${SYNC_INDICATOR_HEX.yellow}"`);
+    expect(JSON.stringify(screen.toJSON())).toContain(`"stroke":"${SYNC_INDICATOR_HEX.yellow}"`);
     expect(screen.getByRole("button", { name: "Status de sincronização: Sincronizando. Pedidos aguardando envio" })).toBeTruthy();
   });
 

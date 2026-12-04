@@ -277,7 +277,7 @@ describe("CustomersScreen", () => {
       expect(StyleSheet.flatten(plane.props.style)).toMatchObject({ width: 44, height: 44 });
       expect(StyleSheet.flatten(plane.props.style).borderWidth).toBeUndefined();
       const image = screen.getByTestId("share-plane", { hidden: true });
-      expect(image.props.tintColor).toBe(colors.navy);
+      expect(image.props.children.props).toMatchObject({ name: "send", color: colors.navy, size: 24 });
       expect(StyleSheet.flatten(image.props.style)).toMatchObject({ width: 24, height: 24 });
       expect(screen.queryByText("Vendedor: Ana")).toBeNull();
     });

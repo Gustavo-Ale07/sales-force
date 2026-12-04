@@ -9,14 +9,13 @@ import {
   Cloud,
   Eye,
   EyeOff,
-  FileText,
   House,
   Inbox,
-  LayoutGrid,
   LockKeyhole,
   Minus,
   MoreHorizontal,
   Package,
+  Percent,
   Pencil,
   Plus,
   RefreshCw,
@@ -32,14 +31,14 @@ import {
 
 export type IconName =
   | "home" | "customers" | "sales" | "catalog" | "profile" | "products" | "cart" | "check" | "close" | "select" | "plus" | "arrow" | "back"
-  | "alert" | "filter" | "cloud" | "search" | "refresh" | "bell" | "send" | "edit" | "minus" | "more" | "chevronDown" | "user" | "lock" | "eye" | "eyeOff" | "empty";
+  | "alert" | "filter" | "cloud" | "search" | "refresh" | "bell" | "send" | "edit" | "minus" | "more" | "chevronDown" | "user" | "lock" | "eye" | "eyeOff" | "empty" | "percent";
 
 /** Every app icon is a Lucide component (same family as the site, lucide-react). No hand-drawn View shapes. */
 export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
   home: House,
   customers: Users,
-  sales: FileText,
-  catalog: LayoutGrid,
+  sales: ShoppingCart, // site nav-items: Vendas = ShoppingCart (PAR-1)
+  catalog: Package, // site nav-items: Catálogo = Package (PAR-1)
   profile: UserRound,
   products: Package,
   cart: ShoppingCart,
@@ -65,6 +64,7 @@ export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
   eye: Eye,
   eyeOff: EyeOff,
   empty: Inbox,
+  percent: Percent,
 };
 
 export function Icon({ name, color, size = 24, strokeWidth = 2 }: { name: IconName; color: string; size?: number; strokeWidth?: number }) {

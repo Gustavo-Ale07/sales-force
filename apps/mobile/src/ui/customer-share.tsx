@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
-import PAPER_PLANE from "../../assets/icons/paper-plane-send.png";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { CustomerSharePort } from "../data/customer-share";
 import type { ShareLinkState, ShareLinkView } from "../data/ports";
 import { colors, control, radius, spacing } from "../theme";
 import { useAppModal } from "./app-modal";
+import { Icon } from "./icons";
 import { useErrorPopup } from "./use-error-popup";
 
 export const SHARE_LABEL = "Enviar para o cliente";
 
-/** Paper plane (monochrome PNG, transparent background, 24/48/72 px) tinted navy; decorative, the button carries the label. */
+/** Paper plane (Lucide Send, same as the site) in navy; decorative, the button carries the label. */
 export const SHARE_ICON_SIZE = 24;
 function SharePlane() {
-  return <Image source={PAPER_PLANE} style={styles.plane} tintColor={colors.navy} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="share-plane" />;
+  return (
+    <View style={styles.plane} testID="share-plane">
+      <Icon name="send" color={colors.navy} size={SHARE_ICON_SIZE} />
+    </View>
+  );
 }
 
 /** Labels of the link states (SHARE-1); only states, no explanation. */

@@ -1,7 +1,19 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import * as lucide from "lucide-react-native";
 import { ICON_COMPONENTS, type IconName } from "./icons";
+
+// The mobile package carries no @types/node: the Node calls used here are typed locally (same approach as visible-text-rules.test.ts).
+declare const __dirname: string;
+interface NodeFs {
+  readdirSync(dir: string): string[];
+  readFileSync(path: string, encoding: "utf8"): string;
+}
+interface NodePath {
+  join(...parts: string[]): string;
+}
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { readdirSync, readFileSync } = require("fs") as NodeFs;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { join } = require("path") as NodePath;
 
 const dir = __dirname;
 const sources = readdirSync(dir).filter((file) => /\.tsx?$/.test(file) && !/\.test\./.test(file));
@@ -27,7 +39,14 @@ describe("icons come from the Lucide package (same family as the site)", () => {
   it("no src/ui file draws a text glyph as an icon", () => {
     for (const file of sources) {
       const text = readFileSync(join(dir, file), "utf8");
-      expect(`${file}: ${/<Text[^>]*>\s*[▾▸▴⋯✓✕⌕⟳]\s*<\/Text>/.test(text)}`).toBe(`${file}: false`);
+      expect(`${file}: ${/<Text[^>]*>\s*[▾▸▴⋯✓✕⌕⟳+−×%]\s*<\/Text>/.test(text.replace(/<Text style=\{styles\.(percentSign|sampleLine)\}>[^<]*<\/Text>/g, ""))}`).toBe(`${file}: false`);
+    }
+  });
+
+  it("no src/ui file uses a raster or hand-built SVG icon", () => {
+    for (const file of sources) {
+      const text = readFileSync(join(dir, file), "utf8");
+      expect(`${file}: ${/assets\/icons\/|react-native-svg|<Path\b/.test(text)}`).toBe(`${file}: false`);
     }
   });
 });

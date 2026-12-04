@@ -2,7 +2,7 @@
   "expo": {
     "name": "Force",
     "slug": "force",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/brand/icon-p.png",
     "userInterfaceStyle": "light",

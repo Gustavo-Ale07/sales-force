@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import type { ProductListItem } from "../data/ports";
 import { useProductImages } from "../images/product-image-context";
 import { describeListPrice } from "../lib/money";
+import { Icon } from "./icons";
 import { colors, control, fontSize, radius, spacing } from "../theme";
 import { QuantityField } from "./quantity-field";
 
@@ -93,7 +94,7 @@ function AddControl({ product, quantity, actions }: { product: ProductListItem; 
         accessibilityRole="button"
         accessibilityLabel={quantity === "1" ? `Remover ${product.description} do carrinho` : `Diminuir quantidade de ${product.description}`}
       >
-        <Text style={styles.stepText} maxFontSizeMultiplier={1.2}>−</Text>
+        <Icon name="minus" color={colors.navy} size={20} />
       </Pressable>
       {actions.onSetQuantity !== undefined ? (
         <QuantityField
@@ -112,7 +113,7 @@ function AddControl({ product, quantity, actions }: { product: ProductListItem; 
         accessibilityRole="button"
         accessibilityLabel={`${product.description}, já no carrinho, adicionar outra unidade`}
       >
-        <Text style={styles.stepText} maxFontSizeMultiplier={1.2}>+</Text>
+        <Icon name="plus" color={colors.navy} size={20} />
       </Pressable>
     </View>
   );
@@ -200,6 +201,5 @@ const styles = StyleSheet.create({
   addText: { color: colors.onNavy, fontWeight: "700", fontSize: 13 },
   stepper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch", maxWidth: "100%", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, minHeight: 44, overflow: "hidden" },
   step: { width: 40, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center" },
-  stepText: { fontSize: fontSize.title, fontWeight: "700", color: colors.navy },
   qty: { flex: 1, minWidth: 0, textAlign: "center", fontSize: 15, fontWeight: "800", color: colors.text },
 });

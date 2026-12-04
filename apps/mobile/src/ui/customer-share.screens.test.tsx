@@ -51,7 +51,7 @@ describe("Enviar para o cliente in the screens", () => {
     // Choosing the customer moves to the negotiation step (start of the sale), where the button is.
     expect(screen.queryByLabelText("Etapa 2 de 4: Negociação")).toBeTruthy();
     const image = screen.getByTestId("share-plane", { hidden: true });
-    expect(image.props.tintColor).toBe(colors.navy);
+    expect(image.props.children.props).toMatchObject({ name: "send", color: colors.navy, size: 24 });
     expect(StyleSheet.flatten(image.props.style)).toMatchObject({ width: 24, height: 24 });
     await fireEvent.press(screen.getByRole("button", { name: "Enviar para o cliente" }));
     await settle();

@@ -95,7 +95,7 @@ function CartLine({ line, preview, onQuantityChange, onDiscountChange, onDiscoun
               accessibilityRole="button"
               accessibilityLabel={`Diminuir quantidade de ${line.description}`}
             >
-              <Text style={styles.stepText}>−</Text>
+              <Icon name="minus" color={colors.navy} size={20} />
             </Pressable>
             <QuantityField
               value={line.quantityText}
@@ -109,7 +109,7 @@ function CartLine({ line, preview, onQuantityChange, onDiscountChange, onDiscoun
               accessibilityRole="button"
               accessibilityLabel={`Aumentar quantidade de ${line.description}`}
             >
-              <Text style={styles.stepText}>+</Text>
+              <Icon name="plus" color={colors.navy} size={20} />
             </Pressable>
             <Text style={styles.unitBeside}>{line.unit}</Text>
           </View>
@@ -313,7 +313,6 @@ const styles = StyleSheet.create({
     borderColor: colors.navy,
   },
   stepButtonDisabled: { opacity: 0.35 },
-  stepText: { fontSize: 22, fontWeight: "700", color: colors.navy, lineHeight: 26 },
   quantityInput: { flex: 1, minWidth: 44, textAlign: "center" },
   unitBeside: { flexShrink: 1, fontSize: 12,color: colors.textMuted, fontWeight: "600" },
   percentRow: { flexDirection: "row", alignItems: "center", gap: 4 },
