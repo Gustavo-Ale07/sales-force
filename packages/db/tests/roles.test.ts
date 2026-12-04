@@ -42,7 +42,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   installation_configuration_version: { api: S, worker: ['SELECT', 'INSERT'] },
   sync_state: { api: S, worker: SIU },
   sync_refresh: { api: SIU, worker: ['SELECT', 'UPDATE'] },
-  sales_order: { api: SIUD, worker: ['SELECT', 'UPDATE'] },
+  sales_order: { api: SIUD, worker: ['SELECT', 'INSERT', 'UPDATE'] },
   sales_order_item: { api: SIUD, worker: SIUD },
   sales_order_approval: { api: SIU, worker: [] },
   // Order stage (0040): the worker writes the last known Sankhya stage; the API only reads it.
@@ -442,7 +442,6 @@ describe('db-roles.sql', () => {
       'SELECT email FROM account',
       'SELECT count(*) FROM auth_throttle',
       'SELECT count(*) FROM audit_log',
-      'INSERT INTO sales_order DEFAULT VALUES',
       'DELETE FROM sales_order',
       'INSERT INTO integration_outbox DEFAULT VALUES',
       'DELETE FROM integration_outbox',

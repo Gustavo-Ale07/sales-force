@@ -298,6 +298,6 @@ describe('ExternalOrderMirrorService.runOnce', () => {
     expect(await w.service.runOnce()).toEqual({ checked: 0, updated: 0 });
     expect(w.source.sinces).toEqual([]);
     const count = await w.database.handle.pool.query(`SELECT (SELECT count(*)::int FROM sales_order) AS orders, (SELECT count(*)::int FROM account) AS accounts`);
-    expect(count.rows[0]).toEqual({ orders: 0, accounts: 0 });
+    expect(count.rows[0]).toEqual({ orders: 0, accounts: 1 }); // the technical mirror account comes from migration 0074
   });
 });

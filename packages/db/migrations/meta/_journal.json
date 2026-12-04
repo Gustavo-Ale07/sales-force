@@ -519,6 +519,13 @@
       "when": 1796316570651,
       "tag": "0073_sales_order_origin_erp",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796380995599,
+      "tag": "0074_external_mirror_account",
+      "breakpoints": true
     }
   ]
 }

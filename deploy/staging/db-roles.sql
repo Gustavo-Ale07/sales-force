@@ -83,7 +83,7 @@
 --                                                                      Row guard (migration 0039, trigger integration_outbox_customer_guard): rows of aggregate customer_registration are never deleted by any role and never updated by force_api (the grants stay table-wide because order rows share the table); updated_at is clamped and a status change restarts the 30-day clock; origin_id and aggregate binding are immutable once set.
 --                                                                       worker: claims and closes deliveries (SNK-7). The order gate trigger reads sales_order as the invoking role.
 --   integration_order_dry_run             -           S I D          worker: dry-run payload record (SNK-7 D-6); DELETE by the 30-day purge. The API reads only order_id, created_at and payload_hash (column grant, D-Z), never the payload
---   sales_order, sales_order_item         (above)     S (U on sales_order)   worker: reads the order to build the payload; UPDATE status and erp_number on delivery
+--   sales_order, sales_order_item         (above)     S I U on sales_order   worker: reads the order to build the payload; UPDATE status and erp_number on delivery; INSERT only for the mirror of the orders born in Sankhya (ORD-ALL, origin 'erp'; never DELETE)
 --   audit_log                             I           I              worker records delivery outcomes (order.erp_*), append-only
 --   schema_migration                      S           -              packages/db readiness() for /ready. Written only by force_migrator
 --   Everything else in `public` (future tables included): force_migrator only (deny by default).
@@ -319,7 +319,7 @@ BEGIN
       ('installation_configuration_version', 'force_worker', 'SELECT, INSERT'),
       ('integration_outbox',                 'force_worker', 'SELECT, UPDATE'),
       ('integration_order_dry_run',          'force_worker', 'SELECT, INSERT, DELETE'),
-      ('sales_order',                        'force_worker', 'SELECT, UPDATE'),
+      ('sales_order',                        'force_worker', 'SELECT, INSERT, UPDATE'),
       ('sales_order_item',                   'force_worker', 'SELECT, INSERT, UPDATE, DELETE'),
       ('sales_order_erp_stage',              'force_worker', 'SELECT, INSERT, UPDATE, DELETE'),
       ('sales_order_erp_history',            'force_worker', 'SELECT, INSERT'),

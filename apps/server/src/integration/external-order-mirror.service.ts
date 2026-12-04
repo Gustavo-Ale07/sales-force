@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { account, installationConfigurationVersion, salesOrder, salesOrderItem, type DbHandle } from '@salesforce/db';
+import { installationConfigurationVersion, salesOrder, salesOrderItem, type DbHandle } from '@salesforce/db';
 import type { ExternalOrder, ExternalOrderItem, ExternalOrderReadOptions, Snapshot } from '@salesforce/sankhya';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
@@ -22,6 +22,8 @@ export const EXTERNAL_ORDERS_WINDOW_DAYS = 60;
 export const EXTERNAL_ORDERS_EVERY_MS = 5 * 60_000;
 /** Owner of every mirrored row: a disabled technical account that can never sign in. */
 export const EXTERNAL_MIRROR_ACCOUNT_EMAIL = 'espelho-sankhya@sistema.invalid';
+/** Fixed id of that account (inserted by migration 0074). */
+export const EXTERNAL_MIRROR_ACCOUNT_ID = '019b0000-0000-7000-8000-00000000e501';
 
 const MISSING_CHECKS_TO_REMOVE = 2;
 const MASS_ABSENCE_MIN = 20;
@@ -104,8 +106,6 @@ function signatureOfLines(lines: readonly { productCode: number; quantity: strin
 }
 
 export class ExternalOrderMirrorService {
-  #accountId: string | null = null;
-
   constructor(private readonly deps: ExternalOrderMirrorDeps) {}
 
   async runOnce(options: { readonly signal?: AbortSignal } = {}): Promise<ExternalOrderMirrorRun> {
@@ -293,19 +293,8 @@ export class ExternalOrderMirrorService {
     return changed;
   }
 
-  async #mirrorAccountId(): Promise<string> {
-    if (this.#accountId !== null) return this.#accountId;
-    const { db } = this.deps;
-    const [found] = await db.db.select({ id: account.id }).from(account).where(sql`lower(${account.email}) = ${EXTERNAL_MIRROR_ACCOUNT_EMAIL}`);
-    if (found !== undefined) return (this.#accountId = found.id);
-    const id = uuidv7(this.deps.now().getTime());
-    // A disabled technical account with an unusable hash: it owns the mirrored rows and can never open a session.
-    await db.db
-      .insert(account)
-      .values({ id, email: EXTERNAL_MIRROR_ACCOUNT_EMAIL, displayName: 'Espelho Sankhya', passwordHash: '!', role: 'technical', status: 'disabled' })
-      .onConflictDoNothing();
-    const [created] = await db.db.select({ id: account.id }).from(account).where(sql`lower(${account.email}) = ${EXTERNAL_MIRROR_ACCOUNT_EMAIL}`);
-    if (created === undefined) throw new Error('mirror account could not be created');
-    return (this.#accountId = created.id);
+  #mirrorAccountId(): Promise<string> {
+    // The account is created by migration 0074 with this fixed id: the worker role has no access to the account table.
+    return Promise.resolve(EXTERNAL_MIRROR_ACCOUNT_ID);
   }
 }
