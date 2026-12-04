@@ -1,5 +1,6 @@
 import { apiConfig } from "../config";
 import { getServerConnection } from "../server/server-connection";
+import { checkUpdateNeed } from "./apk-update";
 import { createDeviceIo, installedVersionCode, runApkUpdate } from "./apk-update-io";
 import { runStartupCheck, type StartupCheck } from "./startup-check";
 import { checkOtaUpdate, downloadOtaAndReload, runOtaUpdate, type OtaCheck, type UpdatesPort } from "./ota-update";
@@ -54,14 +55,42 @@ export async function installUpdate(onStatus: (text: string) => void): Promise<s
 
 /** Manual flow behind the Profile button: ask first, download only when the user agrees. */
 export interface AppUpdateFlow {
-  check(): Promise<OtaCheck>;
+  /** "apk" = no OTA, but the channel manifest has a newer APK than the installed versionCode (needs the installer). */
+  check(): Promise<OtaCheck | "apk">;
   /** Downloads and restarts the app on the new version; resolves only when it did not restart. */
   download(): Promise<"reloading" | "offline" | "failed">;
+  /** Downloads the newer APK, verifies it and opens the Android installer. */
+  downloadApk(): Promise<"installer" | "offline" | "failed">;
+}
+
+/** Manual check: OTA first; when there is none, the APK manifest (an OTA never replaces a native/APK release). */
+export async function checkUpdates(updates: UpdatesPort, apkNeed: () => Promise<"apk" | "none" | "failed" | "offline">): Promise<OtaCheck | "apk"> {
+  const ota = await checkOtaUpdate(updates);
+  if (ota !== "none") return ota;
+  const apk = await apkNeed();
+  return apk === "none" ? "none" : apk;
+}
+
+async function apkNeed(): Promise<"apk" | "none" | "failed" | "offline"> {
+  const origin = currentOrigin();
+  const versionCode = installedVersionCode();
+  if (channel === undefined || origin === undefined || versionCode === null) return "none";
+  const need = await checkUpdateNeed({ io: createDeviceIo(), apiOrigin: origin, channel, installedVersionCode: versionCode });
+  if (need.kind === "available" || need.kind === "required") return "apk";
+  if (need.kind === "unavailable") return need.reason === "network" ? "offline" : "failed";
+  return "none";
 }
 
 export const appUpdateFlow: AppUpdateFlow = {
-  check: () => checkOtaUpdate(loadUpdates()),
+  check: () => checkUpdates(loadUpdates(), apkNeed),
   download: () => downloadOtaAndReload(loadUpdates()),
+  downloadApk: async () => {
+    const origin = currentOrigin();
+    if (origin === undefined) return "failed";
+    const result = await runApkUpdate({ apiOrigin: origin, channel });
+    if (result.kind === "installer-opened") return "installer";
+    return result.kind === "unavailable" && result.reason === "network" ? "offline" : "failed";
+  },
 };
 
 /** The real expo-updates module; a missing native module behaves as disabled. */

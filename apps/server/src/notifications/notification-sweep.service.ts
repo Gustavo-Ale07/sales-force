@@ -32,12 +32,27 @@ export interface PushMessage {
   readonly body: string;
   readonly data: { readonly refType: string; readonly refId: string };
 }
-export type PushTicket = 'ok' | 'device_not_registered' | 'failed';
+export type PushTicketStatus = 'ok' | 'device_not_registered' | 'failed';
+/** A ticket is a bare status (simple fakes) or a status with the Expo ticket id / provider message (never the token). */
+export type PushTicket = PushTicketStatus | { readonly status: PushTicketStatus; readonly id?: string; readonly message?: string };
+/** Delivery receipt of a ticket: `error` carries Expo's `details.error` code (DeviceNotRegistered, InvalidCredentials, ...). */
+export interface PushReceipt {
+  readonly status: 'ok' | 'error';
+  readonly error?: string;
+  readonly message?: string;
+}
 
 /** Port to the Expo push service; the real adapter is `ExpoPushSender`, tests use a fake (no network in tests). */
 export interface PushSender {
   send(messages: readonly PushMessage[]): Promise<readonly PushTicket[]>;
+  /** Reads delivery receipts by ticket id; ids Expo has no receipt for yet are absent from the map. */
+  receipts?(ids: readonly string[]): Promise<ReadonlyMap<string, PushReceipt>>;
 }
+
+const RECEIPT_MIN_AGE_MS = 60_000;
+const RECEIPT_MAX_AGE_MS = 24 * 3_600_000;
+const RECEIPT_BATCH = 300;
+const CREDENTIAL_ERRORS = new Set(['InvalidCredentials', 'MismatchSenderId']);
 
 /** Events older than this are never turned into notifications by the sweep (bounds the first run after a deploy). */
 export const EVENT_WINDOW_MS = 6 * 3_600_000;
@@ -64,11 +79,86 @@ export class NotificationSweepService {
     private readonly deps: { readonly db: Database; readonly sender: PushSender; readonly now: Clock; readonly logger: Logger },
   ) {}
 
-  async run(): Promise<SweepSummary> {
+  private inFlight: Promise<SweepSummary> | null = null;
+
+  /** Concurrent calls (cron + immediate trigger) join the run in progress: nothing is generated or pushed twice. */
+  run(): Promise<SweepSummary> {
+    if (this.inFlight !== null) return this.inFlight;
+    const current = this.runOnce().finally(() => {
+      this.inFlight = null;
+    });
+    this.inFlight = current;
+    return current;
+  }
+
+  private async runOnce(): Promise<SweepSummary> {
     const generated = await this.generateEvents();
     const reminders = await this.generateReminders();
     const pushed = await this.dispatchPush();
+    await this.checkPushReceipts();
     return { generated, reminders, pushed };
+  }
+
+  /**
+   * Reads the Expo receipts of pushes sent at least 60 s ago (and less than 24 h) and records the outcome. A failure of the
+   * receipt service never stops the sweep (retried next cycle). Logs carry ids and the error code only, never title, body or token.
+   */
+  async checkPushReceipts(): Promise<void> {
+    const receipts = this.deps.sender.receipts?.bind(this.deps.sender);
+    if (receipts === undefined) return;
+    const now = this.deps.now();
+    const rows = await this.deps.db
+      .select({ id: notification.id, ticketIds: notification.pushTicketId })
+      .from(notification)
+      .where(
+        and(
+          isNotNull(notification.pushTicketId),
+          isNull(notification.pushReceiptCheckedAt),
+          lt(notification.pushedAt, new Date(now.getTime() - RECEIPT_MIN_AGE_MS)),
+          gt(notification.pushedAt, new Date(now.getTime() - RECEIPT_MAX_AGE_MS)),
+        ),
+      )
+      .orderBy(asc(notification.pushedAt))
+      .limit(RECEIPT_BATCH);
+    // push_ticket_id holds "ticket@device" pairs separated by commas (one per accepted device).
+    const parsed = rows.map((row) => ({
+      id: row.id,
+      pairs: (row.ticketIds ?? '').split(',').filter((p) => p !== '').map((p) => {
+        const [ticket = '', device = ''] = p.split('@');
+        return { ticket, device };
+      }),
+    }));
+    const ids = [...new Set(parsed.flatMap((p) => p.pairs.map((x) => x.ticket)))].slice(0, RECEIPT_BATCH);
+    if (ids.length === 0) return;
+    let found: ReadonlyMap<string, PushReceipt>;
+    try {
+      found = await receipts(ids);
+    } catch (error) {
+      this.deps.logger.warn({ err: error instanceof Error ? error.message : 'push_receipts_failed' }, 'push receipts unavailable');
+      return;
+    }
+    for (const item of parsed) {
+      if (item.pairs.length === 0 || item.pairs.some((p) => !found.has(p.ticket))) continue; // not ready yet; next cycle
+      let state = 'ok';
+      const dead: string[] = [];
+      for (const pair of item.pairs) {
+        const receipt = found.get(pair.ticket)!;
+        if (receipt.status === 'ok') continue;
+        const code = receipt.error ?? 'unknown';
+        if (state === 'ok') state = `error:${code}`;
+        if (CREDENTIAL_ERRORS.has(code)) {
+          this.deps.logger.error({ code: 'push_credential_invalid', notificationId: item.id, error: code }, 'credencial FCM inválida para o pacote');
+        } else {
+          this.deps.logger.warn({ code: 'push_receipt_error', notificationId: item.id, error: code }, 'push receipt error');
+        }
+        if (code === 'DeviceNotRegistered' && pair.device !== '') dead.push(pair.device);
+      }
+      if (dead.length > 0) await this.deps.db.update(pushDevice).set({ disabledAt: now }).where(inArray(pushDevice.id, dead));
+      await this.deps.db
+        .update(notification)
+        .set({ pushReceiptState: state, pushReceiptCheckedAt: now })
+        .where(eq(notification.id, item.id));
+    }
   }
 
   private async insert(accountId: string, content: NotificationContent, at: Date): Promise<boolean> {
@@ -240,11 +330,12 @@ export class NotificationSweepService {
         continue;
       }
       const message = pushMessageOf(item);
-      let tickets: readonly PushTicket[];
+      let tickets: readonly { readonly status: PushTicketStatus; readonly id?: string }[];
       try {
-        tickets = await this.deps.sender.send(
+        const raw = await this.deps.sender.send(
           devices.map((device) => ({ to: device.token, ...message, data: { refType: item.refType, refId: item.refId } })),
         );
+        tickets = raw.map((ticket) => (typeof ticket === 'string' ? { status: ticket } : ticket));
       } catch (error) {
         this.deps.logger.warn({ err: error instanceof Error ? error.message : 'push_send_failed' }, 'push dispatch failed');
         const attempts = item.pushAttempts + 1;
@@ -254,16 +345,21 @@ export class NotificationSweepService {
           .where(eq(notification.id, item.id));
         continue;
       }
-      const dead = devices.filter((_, index) => tickets[index] === 'device_not_registered').map((device) => device.id);
+      const dead = devices.filter((_, index) => tickets[index]?.status === 'device_not_registered').map((device) => device.id);
       if (dead.length > 0) {
         await this.deps.db.update(pushDevice).set({ disabledAt: now }).where(inArray(pushDevice.id, dead));
       }
-      const anyOk = tickets.some((ticket) => ticket === 'ok');
+      const anyOk = tickets.some((ticket) => ticket.status === 'ok');
+      const ticketIds = devices.flatMap((device, index) => {
+        const ticket = tickets[index];
+        return ticket?.status === 'ok' && ticket.id !== undefined ? [`${ticket.id}@${device.id}`] : [];
+      });
       await this.deps.db
         .update(notification)
         .set({
           pushState: anyOk ? 'sent' : 'failed',
           pushedAt: anyOk ? now : null,
+          pushTicketId: ticketIds.length > 0 ? ticketIds.join(',') : null,
           pushAttempts: sql`${notification.pushAttempts} + 1`,
         })
         .where(eq(notification.id, item.id));

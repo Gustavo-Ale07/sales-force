@@ -44,7 +44,8 @@ describe("SaleDetailScreen Confirmar", () => {
     await act(async () => {
       fireEvent.press(await screen.findByRole("button", { name: "Confirmar" }));
     });
-    expect(await screen.findByText("Pedido não enviado ao Sankhya")).toBeTruthy();
+    expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
+    expect(screen.queryByText(/não enviado/i)).toBeNull();
     expect(requestSend).toHaveBeenCalledWith("u1");
     expect(confirm).toHaveBeenCalledWith("u1");
     expect(requestSend.mock.invocationCallOrder[0]).toBeLessThan(confirm.mock.invocationCallOrder[0] ?? 0);

@@ -321,6 +321,8 @@ export class WorkerRuntime {
           db: this.deps.db,
           status: orderDelivery.status,
           ...(orderDelivery.external === undefined ? {} : { external: orderDelivery.external }),
+          // A changed stage notifies at once (the seller's push in seconds); the cron sweep stays as the safety net.
+          ...(notifications === undefined ? {} : { onOrdersChanged: async () => void (await notifications.service.run()) }),
           logger,
           now: this.deps.now,
           ...(options.orderStatusCycleMs === undefined ? {} : { cycleMs: options.orderStatusCycleMs }),

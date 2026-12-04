@@ -5,7 +5,7 @@ import { draftErpNumber, type DraftRecord } from "@salesforce/mobile-db";
  * number (`remoteDraftNumber`) is never printed anywhere: before the confirmation the order is just "Pedido" / "Orçamento".
  */
 
-type NumberSource = Pick<DraftRecord, "erpNumber" | "erpStage"> & Partial<Pick<DraftRecord, "serverSnapshot">>;
+type NumberSource = Pick<DraftRecord, "erpNumber" | "erpStage"> & Partial<Pick<DraftRecord, "serverSnapshot" | "sendState">>;
 
 function snapshotNumber(snapshot: unknown): number | null {
   if (typeof snapshot !== "object" || snapshot === null || !("erpNumber" in snapshot)) return null;
@@ -15,6 +15,9 @@ function snapshotNumber(snapshot: unknown): number | null {
 
 /** Sankhya number of the order, `null` while it is not known (not confirmed, or not delivered yet). */
 export function erpNumberOfDraft(draft: NumberSource): number | null {
+  // A send is pending (new confirmation or resend of an edit): the note is being created/replaced, so any number held here is the
+  // OLD note (edit recreates it in Sankhya). Never shown; the card says only "Pedido" until the server answers the current number.
+  if (draft.sendState === "requested") return null;
   return draftErpNumber(draft) ?? snapshotNumber(draft.serverSnapshot);
 }
 

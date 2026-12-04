@@ -77,3 +77,22 @@ describe('OrderStatusCycle external orders step', () => {
     expect(await cycle.runCycle()).toBe(true); // not busy-locked after the failure
   });
 });
+
+describe('OrderStatusCycle immediate notification sweep', () => {
+  it('runs the sweep right after a pass changed an order, never when nothing changed, and survives a failing sweep', async () => {
+    const { db } = pool();
+    const onOrdersChanged = vi.fn().mockResolvedValue(undefined);
+    const status = { runOnce: vi.fn().mockResolvedValue(run(0)), runReleaseOnce: vi.fn().mockResolvedValue(run(0)), runStageOnce: vi.fn().mockResolvedValueOnce(run(1)).mockResolvedValue(run(0)) };
+    const cycle = new OrderStatusCycle({ db, status, logger, onOrdersChanged, now: () => new Date(30_000_000) });
+    await cycle.runCycle();
+    expect(onOrdersChanged).toHaveBeenCalledTimes(1);
+    await cycle.runCycle();
+    expect(onOrdersChanged).toHaveBeenCalledTimes(1);
+
+    const failing = vi.fn().mockRejectedValue(new Error('sweep down'));
+    const status2 = { runOnce: vi.fn().mockResolvedValue(run(0)), runReleaseOnce: vi.fn().mockResolvedValue(run(0)), runStageOnce: vi.fn().mockResolvedValue(run(2)) };
+    const cycle2 = new OrderStatusCycle({ db, status: status2, logger, onOrdersChanged: failing, now: () => new Date(31_000_000) });
+    await expect(cycle2.runCycle()).resolves.toBe(true);
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+});

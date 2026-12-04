@@ -4,7 +4,7 @@ import { DEMO_ACCOUNT_EMAILS, DEMO_CONFIGURATION, FakeGateway, FakeOrderBook, Sa
 import type { InstallationConfiguration } from '@salesforce/domain';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { OrderErpStatusService, ORDER_STAGE_ON_DEMAND_REUSE_MS } from '../../src/integration/order-erp-status.service.js';
+import { ERP_STAGE_BATCH, OrderErpStatusService, ORDER_STAGE_ON_DEMAND_REUSE_MS } from '../../src/integration/order-erp-status.service.js';
 import { releaseLevelOf } from '../../src/orders/order.mapper.js';
 import { createLogger } from '../../src/observability/logger.js';
 import { createTestAccount, TEST_PASSWORD, TEST_ORIGIN } from '../helpers/auth.js';
@@ -65,12 +65,15 @@ async function world(configuration?: InstallationConfiguration) {
   const app = await startCommercialApp(postgres, opened, configuration === undefined ? {} : { configuration });
   const book = new FakeOrderBook();
   const fake = new FakeGateway({ orders: book });
-  const state = { now: T0, reads: 0, failWith: null as unknown, lastNumbers: [] as number[][] };
+  const state = { now: T0, reads: 0, failWith: null as unknown, burstOver: null as number | null, lastNumbers: [] as number[][] };
   const gateway = {
     readOrderStageFacts: async (numbers: readonly number[], options?: unknown) => {
       state.reads += 1;
       state.lastNumbers.push([...numbers]);
       if (state.failWith !== null) throw state.failWith;
+      if (state.burstOver !== null && numbers.length > state.burstOver) {
+        throw new SankhyaGatewayError('validation', { code: 'burst_limit', message: 'row cap' });
+      }
       return fake.readOrderStageFacts(numbers, options as never);
     },
   };
@@ -687,5 +690,47 @@ describe('PROD-GL-6 complement: confirm again once every release is approved (ow
     w.book.stageFacts.set(9301, facts({ statusNota: 'A', releaseLines: [...approved, { event: 44, cascadeSequence: 3, released: true, reproved: false }] }));
     await w.service.runStageOnce();
     expect(await state()).toEqual({ order: 'queued', outbox: 'pending', key: '44:1,44:2,44:3' });
+  });
+});
+
+describe('stage pass priority and burst_limit halving (2026-12-04)', () => {
+  const markErp = async (w: Awaited<ReturnType<typeof world>>, id: string) => { await w.app.database.handle.pool.query("UPDATE sales_order SET origin = 'erp' WHERE id = $1", [id]); };
+  const seedMirror = async (w: Awaited<ReturnType<typeof world>>, count: number, base: number): Promise<string[]> => {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const id = await w.seed({ erpNumber: base + i, sellerCode: 103, accountEmail: SELLER1 });
+      await markErp(w, id);
+      w.book.stageFacts.set(base + i, facts());
+      ids.push(id);
+    }
+    return ids;
+  };
+
+  it('reads the Force order first even when 150 never-checked ERP-origin orders compete for the batch', async () => {
+    const w = await world();
+    const force = await w.seed({ erpNumber: 9801, sellerCode: 103, accountEmail: SELLER1 });
+    w.book.stageFacts.set(9801, facts());
+    await w.app.database.handle.pool.query(
+      "INSERT INTO sales_order_erp_stage (order_id, nunota, stage, label, content_hash, updated_at, checked_at) VALUES ($1, 9801, 'received', 'Recebido', 'h', $2, $2)",
+      [force, new Date(T0 - 10 * MIN)],
+    );
+    await seedMirror(w, 150, 20_000);
+    w.state.now += 5 * MIN;
+    await w.service.runStageOnce();
+    const read = w.state.lastNumbers.flat();
+    expect(read).toContain(9801);
+    expect(read.length).toBe(ERP_STAGE_BATCH);
+    expect((await w.stageRow(force))?.checkedAt.getTime()).toBe(T0 + 5 * MIN);
+  });
+
+  it('splits the batch in two when the gateway answers burst_limit and still reads every order', async () => {
+    const w = await world();
+    const ids = await seedMirror(w, 90, 30_000);
+    w.state.burstOver = 40;
+    w.state.now += 5 * MIN;
+    expect(await w.service.runStageOnce()).toEqual({ checked: 90, updated: 90 });
+    expect(w.state.lastNumbers.some((n) => n.length > 40)).toBe(true);
+    expect(Math.max(...w.state.lastNumbers.filter((_, i) => i > 0).map((n) => n.length))).toBeLessThanOrEqual(90);
+    for (const id of ids) expect((await w.stageRow(id))?.stage).toBe('received');
   });
 });

@@ -26,6 +26,11 @@ export const notification = pgTable(
     pushState: text('push_state').notNull().default('pending'),
     pushAttempts: integer('push_attempts').notNull().default(0),
     pushedAt: timestamp('pushed_at', { withTimezone: true }),
+    /** Expo ticket id of the push (first accepted device); the receipt is read from it ~1 min later. */
+    pushTicketId: text('push_ticket_id'),
+    /** 'ok' or 'error:<code>' once the Expo receipt was read. */
+    pushReceiptState: text('push_receipt_state'),
+    pushReceiptCheckedAt: timestamp('push_receipt_checked_at', { withTimezone: true }),
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

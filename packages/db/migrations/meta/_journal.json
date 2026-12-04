@@ -526,6 +526,13 @@
       "when": 1796380995599,
       "tag": "0074_external_mirror_account",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796410362471,
+      "tag": "0075_push_receipts",
+      "breakpoints": true
     }
   ]
 }

@@ -369,8 +369,8 @@ describe("SalesScreen — detail and actions", () => {
     await openSale(/Bia Padaria/);
     expect(screen.getByRole("button", { name: "Tentar de novo" }).props.accessibilityState.disabled).toBe(false);
     await fireEvent.press(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(await screen.findByText("Pedido não enviado ao Sankhya")).toBeTruthy();
-    await pressModal("Fechar");
+    expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
+    await pressModal("Ok");
     await fireEvent.press(screen.getByRole("button", { name: "Editar pedido" }));
     expect(props.onContinue).toHaveBeenCalledWith("b");
     expect(screen.getByRole("button", { name: "Duplicar pedido" })).toBeTruthy();

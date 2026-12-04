@@ -44,6 +44,11 @@ export interface OrderStatusCycleDeps {
   readonly now?: () => Date;
   /** Replaces the dedicated LISTEN client (tests). */
   readonly clientFactory?: () => ListenClient;
+  /**
+   * Called right after a pass changed an order (stage, release, presence). The worker uses it to run the notification sweep at once, so the
+   * seller's push leaves seconds after the change instead of waiting for the next minute of the sweep cron. Failures are logged, never thrown.
+   */
+  readonly onOrdersChanged?: () => Promise<void>;
 }
 
 function changed(...runs: readonly OrderErpStatusRun[]): boolean {
@@ -172,5 +177,8 @@ export class OrderStatusCycle {
     await notifyTopic(this.deps.db.pool, 'orders').catch((error: unknown) =>
       this.deps.logger.warn({ err: error }, 'could not notify the order change'),
     );
+    if (this.deps.onOrdersChanged !== undefined) {
+      await this.deps.onOrdersChanged().catch((error: unknown) => this.deps.logger.warn({ err: error }, 'immediate notification sweep after an order change failed; the cron sweep covers it'));
+    }
   }
 }

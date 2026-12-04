@@ -28,6 +28,17 @@ describe("UpdateGate", () => {
     expect(screen.getByText("Aplicativo")).toBeTruthy();
   });
 
+  it("keeps the app and shows a dismissible notice when a newer APK is available", async () => {
+    const install = jest.fn(async () => "ok");
+    const check = jest.fn(async () => ({ kind: "available" as const, release }));
+    await render(<UpdateGate check={check} install={install}>{app}</UpdateGate>);
+    await waitFor(() => expect(screen.getByText("Nova versão do aplicativo")).toBeTruthy());
+    expect(screen.getByText("Aplicativo")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Agora não" }));
+    await waitFor(() => expect(screen.queryByText("Nova versão do aplicativo")).toBeNull());
+    expect(install).not.toHaveBeenCalled();
+  });
+
   it("replaces the app with the blocking screen when the update is required, and installs on request", async () => {
     const install = jest.fn(async () => "Baixada e verificada.");
     const check = jest.fn(async () => ({ kind: "required" as const, release }));

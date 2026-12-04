@@ -194,11 +194,12 @@ describe("NewOrderScreen Confirmar (local path)", () => {
     expect(screen.queryByText("Pedido enviado")).toBeNull();
   });
 
-  it("offline / queued: the popup says it was not sent to Sankhya, the order is 'aguardando envio' and BLOCKED for editing", async () => {
+  it("offline / queued: a neutral 'Enviando ao Sankhya' notice (never 'não enviado'), the order is 'aguardando envio' and BLOCKED for editing", async () => {
     await toSummary({ kind: "queued" });
     await pressAndSettle(confirmButton());
-    expect(await screen.findByText("Pedido não enviado ao Sankhya")).toBeTruthy();
-    expect(screen.getByText("O pedido ficou salvo neste aparelho e será enviado assim que possível.")).toBeTruthy();
+    expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
+    expect(screen.queryByText(/não enviado/i)).toBeNull();
+    expect(screen.getByText("O pedido ficou salvo neste aparelho e será enviado em instantes.")).toBeTruthy();
     expect(screen.getByText("Pedido aguardando envio")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Editar pedido" })).toBeNull();
   });
@@ -215,8 +216,8 @@ describe("NewOrderScreen Confirmar (local path)", () => {
   it("a quotation that is queued uses the quotation words", async () => {
     await toSummary({ kind: "queued" }, true);
     await pressAndSettle(confirmButton());
-    expect(await screen.findByText("Orçamento não enviado ao Sankhya")).toBeTruthy();
-    expect(screen.getByText("O orçamento ficou salvo neste aparelho e será enviado assim que possível.")).toBeTruthy();
+    expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
+    expect(screen.getByText("O orçamento ficou salvo neste aparelho e será enviado em instantes.")).toBeTruthy();
   });
 
   it("still sending after the wait: 'Enviando ao Sankhya', read-only", async () => {
@@ -238,7 +239,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
       throw new Error("network down");
     });
     await pressAndSettle(confirmButton());
-    expect(await screen.findByText("Pedido não enviado ao Sankhya")).toBeTruthy();
+    expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
   });
 
   it("a double tap on Confirmar saves and delivers once", async () => {

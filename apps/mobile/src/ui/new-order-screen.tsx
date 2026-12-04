@@ -995,10 +995,13 @@ export function NewOrderScreen({
       }
       setConfirmResult(outcome);
       if (outcome.kind === "queued") {
-        errors.reportCode(outcome.reason === "sankhya_unavailable" ? "sankhya_unavailable" : "order_queued", outcome.reason === "sankhya_unavailable" ? { retry: () => void resendQueued(localId) } : {}, undefined, {
-          ...(outcome.reason === "sankhya_unavailable" ? {} : { title: `${kindTitle} não enviado ao Sankhya` }),
-          message: `O ${kindWord} ficou salvo neste aparelho e será enviado assim que possível.`,
-        });
+        if (outcome.reason === "sankhya_unavailable") {
+          errors.reportCode("sankhya_unavailable", { retry: () => void resendQueued(localId) }, undefined, {
+            message: `O ${kindWord} ficou salvo neste aparelho e será enviado assim que possível.`,
+          });
+        } else {
+          modal.show({ variant: "info", title: "Enviando ao Sankhya", message: `O ${kindWord} ficou salvo neste aparelho e será enviado em instantes.`, buttons: [{ label: "Ok", role: "primary" }] });
+        }
       }
     } finally {
       confirmingRef.current = false;
@@ -1079,7 +1082,8 @@ export function NewOrderScreen({
             message: `O ${kindWord} ficou salvo neste aparelho e será enviado assim que o Sankhya voltar.`,
           });
         } else {
-          errors.reportCode("order_queued", {}, undefined, { title: `${kindTitle} não enviado ao Sankhya`, message: `O ${kindWord} ficou salvo neste aparelho e será enviado assim que possível.` });
+          // Queue is not an error: neutral notice; the screen shows "aguardando envio" and the queue finishes it.
+          modal.show({ variant: "info", title: "Enviando ao Sankhya", message: `O ${kindWord} ficou salvo neste aparelho e será enviado em instantes.`, buttons: [{ label: "Ok", role: "primary" }] });
         }
       }
       setFollowExpired(false);

@@ -255,7 +255,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
         if (outcome.reason === "sankhya_unavailable") {
           errors.reportCode("sankhya_unavailable", { retry: () => void tryConfirm() }, undefined, { message: "O pedido ficou salvo neste aparelho e será enviado assim que o Sankhya voltar." });
         } else {
-          errors.reportCode("order_queued", {}, undefined, { message: "O pedido ficou salvo neste aparelho e será enviado assim que possível." });
+          modal.show({ variant: "info", title: "Enviando ao Sankhya", message: "O pedido ficou salvo neste aparelho e será enviado em instantes.", buttons: [{ label: "Ok", role: "primary" }] });
         }
       } else if (outcome.kind === "refused") {
         const code = outcome.code ?? codeOfHeldMessage(outcome.message) ?? "validation_failed";
@@ -269,7 +269,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       onChanged();
       setReloads((n) => n + 1);
     }
-  }, [localOrders, localId, errors, onChanged, onContinue]);
+  }, [localOrders, localId, errors, modal, onChanged, onContinue]);
 
   // A held order (customer or product no longer sellable) says so once when opened, with the way out.
   const heldCode = loaded === null || !(isCustomerUnavailable(loaded.draft) || isProductBlocked(loaded.draft)) ? null : codeOfHeldMessage(loaded.draft.lastError);

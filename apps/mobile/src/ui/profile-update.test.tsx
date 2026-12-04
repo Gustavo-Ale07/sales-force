@@ -8,9 +8,9 @@ import { renderWithModal } from "./test-modal-wrapper";
 
 const idle: SyncStatus = { phase: "idle", pending: 0, needsAttention: 0, lastSyncedAt: null, lastError: null };
 
-function flow(checks: OtaCheck[], download: AppUpdateFlow["download"] = async () => "reloading") {
-  const check = jest.fn<Promise<OtaCheck>, []>(async () => checks.shift() ?? "none");
-  const port = { check, download: jest.fn(download) };
+function flow(checks: (OtaCheck | "apk")[], download: AppUpdateFlow["download"] = async () => "reloading", downloadApk: AppUpdateFlow["downloadApk"] = async () => "installer") {
+  const check = jest.fn<Promise<OtaCheck | "apk">, []>(async () => checks.shift() ?? "none");
+  const port = { check, download: jest.fn(download), downloadApk: jest.fn(downloadApk) };
   return port;
 }
 
@@ -38,6 +38,16 @@ describe("ProfileScreen manual update", () => {
     expect(screen.getByTestId("app-modal-busy")).toBeTruthy();
     expect(port.download).toHaveBeenCalledTimes(1);
     finish("reloading");
+  });
+
+  it("a newer APK (no OTA) is offered and never reported as 'versão mais recente'; Baixar APK opens the installer flow", async () => {
+    const port = flow(["apk"]);
+    await open(port);
+    expect(await screen.findByText("Nova versão do aplicativo disponível")).toBeTruthy();
+    expect(screen.queryByText("O app está na versão mais recente")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Baixar APK"));
+    await waitFor(() => expect(port.downloadApk).toHaveBeenCalledTimes(1));
+    expect(port.download).not.toHaveBeenCalled();
   });
 
   it("says the app is up to date when there is no update", async () => {
@@ -71,7 +81,7 @@ describe("ProfileScreen manual update", () => {
 
   it("disables the button while checking", async () => {
     let resolve: (value: OtaCheck) => void = () => undefined;
-    const port = { check: jest.fn(() => new Promise<OtaCheck>((r) => { resolve = r; })), download: jest.fn() };
+    const port = { check: jest.fn(() => new Promise<OtaCheck>((r) => { resolve = r; })), download: jest.fn(), downloadApk: jest.fn() };
     await open(port);
     await waitFor(() => expect(screen.getByLabelText("Verificar atualização do aplicativo")).toBeDisabled());
     expect(screen.getByText("Verificando…")).toBeTruthy();

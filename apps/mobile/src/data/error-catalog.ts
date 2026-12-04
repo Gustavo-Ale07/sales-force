@@ -63,7 +63,7 @@ export const ERROR_CATALOG = {
   dataset_mismatch: { title: "Dados desatualizados", message: "O servidor mudou desde que você abriu o pedido. Sincronize e abra o pedido de novo.", action: "go_sync" },
   installation_not_enabled: { title: "Pedidos não habilitados", message: "A instalação ainda não aceita pedidos. Fale com o backoffice.", action: "none" },
   erp_submission_disabled: { title: "Envio ao Sankhya desligado", message: "O envio ao Sankhya está desligado por enquanto. O pedido ficou salvo e nada foi enviado.", action: "none" },
-  order_queued: { title: "Pedido não enviado ao Sankhya", message: "O pedido ficou salvo neste aparelho e será enviado assim que possível.", action: "none" },
+  order_queued: { title: "Enviando ao Sankhya", message: "O pedido ficou salvo neste aparelho e será enviado em instantes.", action: "none" },
   discount_blocked: { title: "Desconto bloqueado", message: "O desconto passa do limite permitido. Reduza o desconto e confirme de novo.", action: "edit_items" },
   awaiting_approval: { title: "Aguardando aprovação", message: "O desconto precisa da aprovação de um gestor. O pedido segue depois da aprovação.", action: "none" },
   needs_manager_approval: { title: "Precisa de aprovação", message: "O desconto deste pedido precisa da aprovação de um gestor antes do envio.", action: "none" },

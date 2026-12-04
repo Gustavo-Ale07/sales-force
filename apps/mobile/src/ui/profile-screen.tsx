@@ -108,6 +108,16 @@ export function ProfileScreen({ account, updateFlow, onSignOut, onEnableNotifica
             { label: "Agora não", role: "cancel" },
           ],
         });
+      } else if (result === "apk") {
+        openDialog({
+          variant: "confirm",
+          title: "Nova versão do aplicativo disponível",
+          message: "Há um novo instalador (APK). Baixe e instale para continuar com a versão mais recente.",
+          buttons: [
+            { label: "Baixar APK", role: "primary", onPress: () => void downloadApk() },
+            { label: "Agora não", role: "cancel" },
+          ],
+        });
       } else if (result === "none") {
         openDialog({ variant: "info", title: "O app está na versão mais recente", buttons: [{ label: "Ok", role: "primary" }] });
       } else {
@@ -121,6 +131,30 @@ export function ProfileScreen({ account, updateFlow, onSignOut, onEnableNotifica
           ],
         });
       }
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  async function downloadApk() {
+    if (!updateFlow) return;
+    setUpdating(true);
+    openDialog({ variant: "info", title: "Baixando…", message: "Ao terminar, o Android abre o instalador.", busy: true, buttons: [] });
+    try {
+      const result = await updateFlow.downloadApk();
+      if (result === "installer") {
+        setUpdateDialog(null);
+        return;
+      }
+      openDialog({
+        variant: "error",
+        title: "Não foi possível baixar",
+        message: result === "offline" ? "Sem conexão com a internet." : "Tente de novo em instantes.",
+        buttons: [
+          { label: "Tentar de novo", role: "primary", onPress: () => void downloadApk() },
+          { label: "Fechar", role: "cancel" },
+        ],
+      });
     } finally {
       setUpdating(false);
     }

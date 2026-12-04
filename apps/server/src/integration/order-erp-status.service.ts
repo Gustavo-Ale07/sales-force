@@ -39,6 +39,11 @@ export const ERP_STATUS_MAX_AGE_DAYS = 90;
 export const BILLING_MAX_AGE_DAYS = 60;
 /** Orders read per run; the next run continues with the least recently checked. */
 export const ERP_STATUS_BATCH = 200;
+/**
+ * Orders per stage read. The stage SELECT returns several rows per order and the ERP cuts a result at its row cap
+ * (`burst_limit`); a batch of 200 hit that cap once the external mirror put hundreds of orders in the set (2026-12-04).
+ */
+export const ERP_STAGE_BATCH = 100;
 
 export interface OrderErpStatusDeps {
   readonly db: DbHandle;
@@ -358,6 +363,25 @@ const CONFIGURATION_UNAVAILABLE_CODE = 'configuration_unavailable';
  * stage and its times and records the error class/code on the rows already known. Invoiced orders are read again only inside the
  * configured window after the stage was reached; nothing here ever changes an order or its delivery state.
  */
+/** Reads the stage facts; when the ERP cuts the result at its row cap (`burst_limit`) the numbers are split in two and read again. */
+async function readStageFactsHalving(
+  gateway: SankhyaOrderReadPort,
+  numbers: readonly number[],
+  options: { readonly signal?: AbortSignal },
+): ReturnType<SankhyaOrderReadPort['readOrderStageFacts']> {
+  try {
+    return await gateway.readOrderStageFacts(numbers, options);
+  } catch (error) {
+    if (numbers.length > 1 && describeSyncFailure(error).errorCode === 'burst_limit') {
+      const middle = Math.ceil(numbers.length / 2);
+      const first = await readStageFactsHalving(gateway, numbers.slice(0, middle), options);
+      const second = await readStageFactsHalving(gateway, numbers.slice(middle), options);
+      return [...first, ...second];
+    }
+    throw error;
+  }
+}
+
 export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: OrderStageRunOptions = {}): Promise<OrderErpStatusRun> {
   const { db, gateway, logger } = deps;
   const now = deps.now();
@@ -387,14 +411,16 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
         options.reuseMs === undefined || options.reuseMs <= 0 ? undefined : or(isNull(salesOrderErpStage.orderId), lt(salesOrderErpStage.checkedAt, reuseBefore)),
       ),
     )
-    .orderBy(sql`${salesOrderErpStage.checkedAt} asc nulls first`, asc(salesOrder.createdAt))
-    .limit(ERP_STATUS_BATCH);
+    // Orders the Force delivered come first (the seller waits for their confirmation and notifications); orders born in the
+    // ERP (the external mirror, hundreds of them) share what is left of the batch, least recently checked first.
+    .orderBy(sql`(${salesOrder.origin} = 'erp') asc`, sql`${salesOrderErpStage.checkedAt} asc nulls first`, asc(salesOrder.createdAt))
+    .limit(ERP_STAGE_BATCH);
   const due = candidates.flatMap((row) => (row.erpNumber === null ? [] : [{ id: row.id, erpNumber: row.erpNumber, origin: row.origin, stored: row.stored }]));
   if (due.length === 0) return { checked: 0, updated: 0 };
 
   let readings;
   try {
-    readings = await gateway.readOrderStageFacts(due.map((row) => row.erpNumber), options.signal === undefined ? {} : { signal: options.signal });
+    readings = await readStageFactsHalving(gateway, due.map((row) => row.erpNumber), options.signal === undefined ? {} : { signal: options.signal });
   } catch (error) {
     const failure = describeSyncFailure(error);
     if (failure.errorCode !== 'not_implemented') {

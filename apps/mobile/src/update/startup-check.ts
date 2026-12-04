@@ -1,11 +1,11 @@
 import { checkUpdateNeed, type LatestRelease, type UpdateDeps } from "./apk-update";
 
-export type StartupCheck = { readonly kind: "open" } | { readonly kind: "required"; readonly release: LatestRelease };
+export type StartupCheck = { readonly kind: "open" } | { readonly kind: "required"; readonly release: LatestRelease } | { readonly kind: "available"; readonly release: LatestRelease };
 
 /**
  * Background check made when the app opens. It never delays or blocks the app: offline, timeout, bad manifest or any error
- * resolves to `open`, so the app keeps working offline. Only a verified manifest saying the installed build is below
- * `minVersionCode` yields `required`.
+ * resolves to `open`, so the app keeps working offline. A verified manifest saying the installed build is below
+ * `minVersionCode` yields `required` (blocks); below `versionCode` only, `available` (dismissible notice).
  */
 export async function runStartupCheck(deps: Pick<UpdateDeps, "io" | "apiOrigin" | "channel" | "installedVersionCode">, timeoutMs = 8000): Promise<StartupCheck> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -13,7 +13,7 @@ export async function runStartupCheck(deps: Pick<UpdateDeps, "io" | "apiOrigin" 
     timer = setTimeout(() => resolve({ kind: "open" }), timeoutMs);
   });
   const check = checkUpdateNeed(deps).then(
-    (need): StartupCheck => (need.kind === "required" ? { kind: "required", release: need.release } : { kind: "open" }),
+    (need): StartupCheck => (need.kind === "required" || need.kind === "available" ? { kind: need.kind, release: need.release } : { kind: "open" }),
     (): StartupCheck => ({ kind: "open" }),
   );
   try {

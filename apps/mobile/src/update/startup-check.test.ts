@@ -16,9 +16,12 @@ describe("runStartupCheck", () => {
     expect(device.download).not.toHaveBeenCalled();
   });
 
-  it("opens the app when the build is current or only an optional update exists", async () => {
+  it("opens the app when the build is current", async () => {
     expect((await runStartupCheck({ ...base, io: io(async () => manifest), installedVersionCode: 12 })).kind).toBe("open");
-    expect((await runStartupCheck({ ...base, io: io(async () => manifest), installedVersionCode: 10 })).kind).toBe("open");
+  });
+
+  it("flags a newer (not mandatory) APK as available without blocking", async () => {
+    expect(await runStartupCheck({ ...base, io: io(async () => manifest), installedVersionCode: 10 })).toMatchObject({ kind: "available", release: { versionCode: 12 } });
   });
 
   it("keeps the app usable offline or with a broken manifest", async () => {
