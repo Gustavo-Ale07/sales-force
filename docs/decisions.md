@@ -1144,3 +1144,9 @@ Defeito na producao (pedido 26451, TOP 1001): excluido no Sankhya, o site e o ap
 **(c) Situação e remoção seguem o Sankhya.** A situação vem do mesmo passo de etapa dos pedidos da Força. O espelho (worker, `ExternalOrderMirrorService`) relê a janela a cada 5 minutos; pedido que o Sankhya deixa de devolver (excluído ou cancelado) é retirado após duas leituras completas seguidas e volta se reaparecer; leitura parcial ou ausência em massa (> 20 e > 30 %) não retira nada.
 
 **(d) Janela.** Servidor/site: pedidos de outra origem dos últimos 60 dias de negociação (o mesmo prazo em que a Força segue o pedido); pedidos nascidos na Força ficam sem limite. App do vendedor: todos os seus (inclui os 60 dias); app do gerente: os dele inteiros e os da equipe dos últimos 30 dias, no máximo 500 (TEAM-1).
+
+**(e) Papel do worker e conta do espelho (owner decision 2026-12-04; APPROVED).** O papel `force_worker` recebe `INSERT` em `sales_order` (somente para o espelho de origem `erp`; nunca `DELETE`; `deploy/staging/db-roles.sql`). O worker não acessa a tabela `account`: a conta técnica do espelho nasce na migração 0074 com id fixo. O release roda o `db-roles` (idempotente) em todo release com `SF_RUN_DB_ROLES=1`, não só quando a migração cria objeto. APK antigo não é bloqueado (`minVersionCode` continua 1).
+
+### 3.38 ENV-CODE: cada app só aceita o código de servidor do próprio ambiente (owner decision 2026-12-04; APPROVED)
+
+O app de produção recusa código de staging e o de staging recusa o de produção ("Este código é de outro ambiente."). A origem permitida vem da configuração de build `EXPO_PUBLIC_ALLOWED_API_ORIGIN` (por perfil em `eas.json` e nos scripts de OTA), nunca de literal no código. Validada quando existe; não é obrigatória no build (decisão pendente se vira fail-closed).

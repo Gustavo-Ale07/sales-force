@@ -244,18 +244,18 @@ describe("CustomersScreen", () => {
     expect(onCreate).toHaveBeenCalled();
   });
 
-  describe("Importar itens in the three-dot menu; Importar clientes is out of the app", () => {
+  describe("Importar planilha in the three-dot menu; Importar clientes is out of the app", () => {
     const customers: CustomerRepository = { list: async () => pageOf([customer(1, { name: "Açúcar" })]) };
 
-    it("opens 'Importar itens' from the menu", async () => {
+    it("opens 'Importar planilha' from the menu", async () => {
       const onImport = jest.fn();
       await render(<CustomersScreen customers={customers} onUnauthenticated={noop} onImport={onImport} />);
       await screen.findByText("Açúcar");
-      expect(screen.queryByRole("button", { name: "Importar itens" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Importar planilha" })).toBeNull();
       await fireEvent.press(screen.getByRole("button", { name: "Mais ações" }));
       expect(screen.queryByRole("button", { name: "Importar clientes" })).toBeNull();
       expect(screen.queryByText("Importar clientes")).toBeNull();
-      await fireEvent.press(screen.getByRole("button", { name: "Importar itens" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Importar planilha" }));
       expect(onImport).toHaveBeenCalledWith("order_items");
     });
 

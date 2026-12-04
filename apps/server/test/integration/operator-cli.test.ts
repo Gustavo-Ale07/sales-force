@@ -5,7 +5,7 @@ import { account, accountSellerLink, auditLog, session } from '@salesforce/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UNUSABLE_PASSWORD_HASH } from '../../src/iam/drizzle-external-account-links.js';
-import { TEST_PASSWORD } from '../helpers/auth.js';
+import { TEST_PASSWORD, withoutMirror } from '../helpers/auth.js';
 import { login, startAuthApp } from '../helpers/auth-app.js';
 import { seedDemoMirror, storeConfiguration } from '../helpers/commercial-fixture.js';
 import { createMigratedDatabase, startPostgres, type TestPostgres, closeAllThenStop } from '../helpers/postgres.js';
@@ -155,7 +155,7 @@ describe('seed and account CLI against a disposable database', () => {
     expect(second.stdout).toMatch(/demo accounts: 0 created, 4 already present/);
 
     // The password is the given one, and the account can log in through the real API.
-    const rows = await database.handle.db.select().from(account);
+    const rows = withoutMirror(await database.handle.db.select().from(account));
     expect(rows).toHaveLength(4);
     expect(JSON.stringify(rows)).not.toContain(SEED_PASSWORD);
     const admin = rows.find((row) => row.role === 'admin');
@@ -171,7 +171,7 @@ describe('seed and account CLI against a disposable database', () => {
     const seeded = await runScript('seed.ts', env);
     expect(seeded.code, seeded.stderr).toBe(0);
 
-    const rows = await database.handle.db.select().from(account);
+    const rows = withoutMirror(await database.handle.db.select().from(account));
     const sellers = rows.filter((row) => row.role === 'seller');
     expect(sellers.length).toBeGreaterThan(0);
     for (const seller of sellers) expect(seller.passwordHash).toBe(UNUSABLE_PASSWORD_HASH);
@@ -185,7 +185,7 @@ describe('seed and account CLI against a disposable database', () => {
     expect(change.code).not.toBe(0);
     expect(change.stderr).toMatch(/Sankhya/);
     expect(change.stderr).not.toContain(TEST_PASSWORD);
-    const after = await database.handle.db.select().from(account);
+    const after = withoutMirror(await database.handle.db.select().from(account));
     expect(after.find((row) => row.id === sellers[0]?.id)?.passwordHash).toBe(UNUSABLE_PASSWORD_HASH);
   }, 180_000);
 
@@ -304,12 +304,12 @@ describe('seed and account CLI against a disposable database', () => {
 
     const wrong = await runScript('account-cli.ts', env, args, 'not-the-sankhya-password\n');
     expect(wrong.code).not.toBe(0);
-    expect(await database.handle.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await database.handle.db.select().from(account))).toHaveLength(0);
 
     const ok = await runScript('account-cli.ts', env, args, SANKHYA_PW + '\n');
     expect(ok.code, ok.stderr).toBe(0);
     expect(ok.stdout.trim()).toBe('external account created/linked successfully');
-    const [row] = await database.handle.db.select().from(account);
+    const [row] = withoutMirror(await database.handle.db.select().from(account));
     expect(row).toMatchObject({ email: 'sup', role: 'seller', status: 'active', externalUserId: '4711' });
     expect((await database.handle.db.select().from(accountSellerLink)).map((l) => l.sellerCode)).toEqual([103]);
     expect(seen.every((header) => header === 'Bearer ' + SHARED)).toBe(true);
@@ -318,7 +318,7 @@ describe('seed and account CLI against a disposable database', () => {
 
     const again = await runScript('account-cli.ts', env, args, SANKHYA_PW + '\n');
     expect(again.code).not.toBe(0);
-    expect(await database.handle.db.select().from(account)).toHaveLength(1);
+    expect(withoutMirror(await database.handle.db.select().from(account))).toHaveLength(1);
   }, 240_000);
 
   it('records the operator on the seed accounts too', async () => {

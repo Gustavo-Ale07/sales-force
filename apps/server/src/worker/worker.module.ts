@@ -156,9 +156,9 @@ export class WorkerModule {
               orderDelivery === undefined ? undefined : new OrderErpStatusService({ db, gateway: orderDelivery.gateway, logger, now, originField: orderDelivery.settings.originField });
             // Orders born in Sankhya (Vidya, typed there) are mirrored read-only so Vendas lists every order of the mobility operations.
             const externalOrders =
-              orderStatusService === undefined || mirror === undefined
+              orderStatusService === undefined || orderDelivery === undefined || mirror === undefined
                 ? undefined
-                : new ExternalOrderMirrorService({ db, gateway: mirror.gateway as unknown as ExternalOrderSource, logger, now, erpEnvironment: process.env.SF_ERP_ENVIRONMENT ?? process.env.SANKHYA_ENVIRONMENT ?? null });
+                : new ExternalOrderMirrorService({ db, gateway: mirror.gateway as unknown as ExternalOrderSource, logger, now, erpEnvironment: orderDelivery.settings.target.environment });
             return new WorkerRuntime({
               logger,
               db,

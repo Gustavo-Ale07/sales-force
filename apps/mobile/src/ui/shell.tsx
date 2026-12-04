@@ -11,7 +11,6 @@ import { DeviceNoticeScreen } from "./device-notice-screen";
 import { useSyncStatus } from "../offline/use-sync";
 import { createLiveOrders } from "../offline/live-orders";
 import { colors, HEADER_HEIGHT, spacing } from "../theme";
-import { Icon } from "./icons";
 import { AppModalProvider, useAppModal } from "./app-modal";
 import { usePushSetup } from "../push/use-push-setup";
 import type { PushTarget } from "../push/push-registration";
@@ -43,6 +42,7 @@ import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
 import { isPhase1NotificationRef, showsImportKind, type Phase1Panel } from "../phase1";
 import { NotificationsScreen } from "./notifications-screen";
+import { NotificationBell, countUnread } from "./notification-bell";
 import { HeaderSyncStatus } from "./sync-status";
 import { SyncProgressOverlay } from "./sync-progress-overlay";
 import { useInsets } from "./use-insets";
@@ -167,12 +167,36 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
       current = false;
     };
   }, [pendingCustomers, syncStatus.phase, syncStatus.pending, syncStatus.needsAttention]);
+  // Unread notifications (the bell's badge): counted from the device cache, only the types of the current phase.
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
   // Tasks and notifications: read the server lists and send what was done offline whenever the device is online with a session.
   useEffect(() => {
     if (services === null || connectivityState === "offline") return;
     void services.tasks?.sync().catch(() => undefined);
-    void services.notifications?.refresh().catch(() => undefined);
+    const port = services.notifications;
+    if (port === undefined) return;
+    void port
+      .refresh()
+      .then(() => port.list())
+      .then((found) => setUnreadNotifications(countUnread(found)))
+      .catch(() => undefined);
   }, [services, connectivityState, syncStatus.phase]);
+  // Opening or closing the notification centre changes what was read: count again from the device cache.
+  useEffect(() => {
+    const port = services?.notifications;
+    if (port === undefined) return;
+    let current = true;
+    void port
+      .list()
+      .then((found) => {
+        if (current) setUnreadNotifications(countUnread(found));
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [services, panel]);
   const push = dependencies.push;
   // Push (owner 2026-12-03): the token is registered for the signed-in account (the Force's own explanation comes before the system dialog)
   // and removed on sign-out. A tap on a push is kept here until the account's services are ready (a cold start opens the app first).
@@ -500,9 +524,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
         <View style={styles.headerSpacer} />
         {services !== null && <HeaderSyncStatus {...syncView} />}
         {services?.notifications !== undefined && (
-          <Pressable onPress={() => setPanel("notifications")} accessibilityRole="button" accessibilityLabel="Abrir notificações" hitSlop={8} testID="header-notifications">
-            <Icon name="alert" color={colors.onNavy} size={22} />
-          </Pressable>
+          <NotificationBell unread={unreadNotifications} onPress={() => setPanel("notifications")} />
         )}
         <Pressable onPress={() => selectTab("profile")} accessibilityRole="button" accessibilityLabel="Abrir perfil" hitSlop={8} testID="header-avatar">
           <Avatar name={session.account.displayName} size={32} uri={photoUri} onNavy />

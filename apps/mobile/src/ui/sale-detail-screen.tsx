@@ -37,6 +37,8 @@ import { useAppModal } from "./app-modal";
 import { useErrorPopup } from "./use-error-popup";
 import { CustomerOrderSeal, SaleBadgeView, describeSaleValue } from "./sale-parts";
 import { formatDateTime } from "./sync-status";
+import { titleCase } from "../data/display-format";
+import { FIT_ONE_LINE } from "./fit-text";
 
 export interface SaleDetailScreenProps {
   readonly localId: string;
@@ -412,7 +414,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
-          <Text style={styles.customer}>{draft.customerName}</Text>
+          <Text style={styles.customer}>{titleCase(draft.customerName)}</Text>
           <Text style={styles.meta}>{`Cliente ${draft.customerCode}`}</Text>
           <View style={styles.statusLine}>
             <SaleBadgeView status={draft.status} remoteId={draft.remoteId} lastError={draft.lastError} sendState={draft.sendState} sendCode={draft.sendCode} erpStage={draft.erpStage} />
@@ -516,7 +518,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
               <View key={line.key} style={styles.item} accessibilityLabel={`Item ${line.description}`}>
                 <Text style={styles.itemName}>{line.description}</Text>
                 <Text style={styles.meta}>{`${line.quantityText} ${line.unit} × ${money(price)}${line.discountText !== "" && line.discountText !== "0" ? ` · desconto ${line.discountText}%` : ""}`}</Text>
-                <Text style={styles.itemTotal}>{money(amounts?.lineTotal ?? null)}</Text>
+                <Text style={styles.itemTotal} {...FIT_ONE_LINE}>{money(amounts?.lineTotal ?? null)}</Text>
               </View>
             );
           })}
@@ -525,7 +527,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
           ) : (
             <View style={styles.totalLine}>
               <Text style={styles.totalLabel}>Total</Text>
-              <Text style={styles.totalValue}>{describeSaleValue(value)}</Text>
+              <Text style={styles.totalValue} {...FIT_ONE_LINE}>{describeSaleValue(value)}</Text>
             </View>
           )}
         </View>
@@ -622,10 +624,10 @@ const styles = StyleSheet.create({
   section: { fontSize: 15, fontWeight: "800", color: colors.navy },
   item: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.sm, gap: 2 },
   itemName: { fontSize: 15, fontWeight: "600", color: colors.text },
-  itemTotal: { fontSize: 14, fontWeight: "700", color: colors.navy },
+  itemTotal: { flexShrink: 1, fontSize: 14, fontWeight: "700", color: colors.navy },
   totalLine: { flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.sm },
   totalLabel: { fontSize: 15, fontWeight: "700", color: colors.text },
-  totalValue: { fontSize: 16, fontWeight: "800", color: colors.navy },
+  totalValue: { flexShrink: 1, fontSize: 16, fontWeight: "800", color: colors.navy },
   alert: { backgroundColor: colors.errorBackground, borderRadius: 8, padding: spacing.md, gap: spacing.sm },
   alertTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
   alertLine: { fontSize: 13, color: colors.text },

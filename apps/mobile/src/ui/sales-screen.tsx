@@ -17,6 +17,8 @@ import { SalesFiltersSheet, countActiveSalesFilters } from "./sales-filters";
 import { FilterButton } from "./filter-sheet";
 import { formatDateTime } from "./sync-status";
 import { ORDER_LIST_REFRESH_MS, useForeground, useInterval, type LiveOrdersPort } from "../offline/live-orders";
+import { formatCount, titleCase } from "../data/display-format";
+import { FIT_ONE_LINE } from "./fit-text";
 
 /** One line under the customer: order number (or none yet), item count and the local creation date. */
 /**
@@ -30,7 +32,7 @@ export function isEditableSale(draft: SalesRow["draft"]): boolean {
 
 export function describeSaleMeta(draft: SalesRow["draft"]): string {
   const number = orderIdentity(erpNumberOfDraft(draft), isQuotationDraft(draft));
-  return `${number} · ${draft.itemCount} ${draft.itemCount === 1 ? "item" : "itens"} · ${formatDateTime(draft.createdAt)}`;
+  return `${number} · ${formatCount(draft.itemCount)} ${draft.itemCount === 1 ? "item" : "itens"} · ${formatDateTime(draft.createdAt)}`;
 }
 
 export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null }) {
@@ -47,8 +49,8 @@ export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName }
       accessibilityLabel={`Venda de ${draft.customerName}, ${saleBadge(draft).label}. ${editable ? "Editar" : "Abrir detalhe"}`}
     >
       <View style={styles.rowTop}>
-        <Text style={styles.customer} numberOfLines={1}>{draft.customerName}</Text>
-        <Text style={styles.value}>{describeSaleValue(value)}</Text>
+        <Text style={styles.customer} numberOfLines={1}>{titleCase(draft.customerName)}</Text>
+        <Text style={styles.value} {...FIT_ONE_LINE}>{describeSaleValue(value)}</Text>
       </View>
       <Text style={styles.meta} numberOfLines={1}>{describeSaleMeta(draft)}</Text>
       {sellerName ? <Text style={styles.meta} numberOfLines={1}>Vendedor: {sellerName}</Text> : null}
@@ -235,7 +237,7 @@ const styles = StyleSheet.create({
   edit: { marginLeft: "auto", color: colors.red, fontSize: 14, fontWeight: "800" },
   rowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: spacing.sm },
   customer: { flex: 1, fontSize: 16, fontWeight: "700", color: colors.text },
-  value: { fontSize: 15, fontWeight: "700", color: colors.navy },
+  value: { flexShrink: 1, fontSize: 15, fontWeight: "700", color: colors.navy },
   meta: { fontSize: 13, color: colors.textMuted },
   rowBottom: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   partial: { fontSize: 12, color: colors.warning },

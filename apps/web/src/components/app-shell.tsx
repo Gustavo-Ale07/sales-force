@@ -9,6 +9,7 @@ import { approvalsEnabled, useDiscountAuthorityMode } from "../lib/discount-auth
 import type { AuthUser } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/realtime";
 import { useReleaseQueueAccess } from "../lib/release-queue";
+import { useUnreadNotifications } from "../lib/use-unread-notifications";
 import { Brand } from "./brand";
 import { CommandMenu } from "./command-menu";
 import { DevAuthBanner } from "./dev-auth-banner";
@@ -27,14 +28,14 @@ const topLink =
   "flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[12px] px-3 text-[15px] font-semibold text-sidebar-fg no-underline transition-[background-color,color] duration-[var(--sf-dur-fast)] ease-spring hover:bg-sidebar-hover hover:text-sidebar-fg-active data-[status=active]:bg-white data-[status=active]:text-[var(--sf-sidebar-bg)] data-[status=active]:shadow-[0_2px_8px_rgba(0,0,0,0.18)]";
 
 /** Counter on the "Aguardando liberação" item; the number is also spoken ("N pedidos aguardando"). */
-function QueueBadge({ total }: { total: number }) {
+function QueueBadge({ total, one = "pedido aguardando", many = "pedidos aguardando" }: { total: number; one?: string; many?: string }) {
   if (total <= 0) return null;
   return (
     <>
       <span aria-hidden="true" className="ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--sf-red)] px-1.5 text-xs font-bold leading-5 text-white">
         {total > 99 ? "99+" : total}
       </span>
-      <span className="sr-only">{`, ${total} ${total === 1 ? "pedido aguardando" : "pedidos aguardando"}`}</span>
+      <span className="sr-only">{`, ${total} ${total === 1 ? one : many}`}</span>
     </>
   );
 }
@@ -54,6 +55,7 @@ function labelClasses(count: number): { label: string; icon: string } {
 function TopNav({ role }: { role: string | undefined }) {
   const approvals = approvalsEnabled(useDiscountAuthorityMode(role));
   const queue = useReleaseQueueAccess(role);
+  const unread = useUnreadNotifications(role);
   const items = navItemsFor(role, approvals, queue.visible);
   const classes = labelClasses(items.length);
   return (
@@ -64,6 +66,7 @@ function TopNav({ role }: { role: string | undefined }) {
             <Icon size={18} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0", classes.icon)} />
             <span className={cn("sr-only", classes.label)}>{label}</span>
             {to === "/aguardando-liberacao" ? <QueueBadge total={queue.total} /> : null}
+{to === "/notificacoes" ? <QueueBadge total={unread} one="notificação não lida" many="notificações não lidas" /> : null}
           </Link>
         </Tooltip>
       ))}
@@ -78,6 +81,7 @@ const drawerLink =
 function DrawerNav({ role, onNavigate }: { role: string | undefined; onNavigate: () => void }) {
   const approvals = approvalsEnabled(useDiscountAuthorityMode(role));
   const queue = useReleaseQueueAccess(role);
+  const unread = useUnreadNotifications(role);
   return (
     <nav aria-label="Principal" className="flex flex-col gap-1">
       {navItemsFor(role, approvals, queue.visible).map(({ to, label, icon: Icon }) => (
@@ -91,6 +95,7 @@ function DrawerNav({ role, onNavigate }: { role: string | undefined; onNavigate:
           <Icon size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
           {label}
           {to === "/aguardando-liberacao" ? <QueueBadge total={queue.total} /> : null}
+{to === "/notificacoes" ? <QueueBadge total={unread} one="notificação não lida" many="notificações não lidas" /> : null}
         </Link>
       ))}
     </nav>

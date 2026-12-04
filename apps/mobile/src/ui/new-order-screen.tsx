@@ -24,6 +24,7 @@ import {
 } from "../data/order-draft";
 import type { Carrier, CustomerListItem, OrderDetail, OrderEntryConfiguration, OrderRepository, ProductListItem, Repositories } from "../data/ports";
 import { formatBrl } from "../lib/money";
+import { formatCount, formatDocument, titleCase } from "../data/display-format";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import { newClientRequestId } from "../lib/uuid";
 import { FOLLOW_BUDGET_MS, followDelay, orderIdentity } from "../offline/order-number";
@@ -47,6 +48,7 @@ import type { CustomerSharePort } from "../data/customer-share";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import { ShareLabeledButton } from "./customer-share";
 import { registerBeforeReload } from "../update/ota-update";
+import { FIT_ONE_LINE } from "./fit-text";
 
 function blockedItemsMessage(count: number): string {
   const subject = count === 1 ? "1 item sem preço não pode ser salvo" : `${count} itens sem preço não podem ser salvos`;
@@ -1167,8 +1169,8 @@ export function NewOrderScreen({
     return (
       <View style={styles.center}>
         <Text style={styles.successTitle}>{title}</Text>
-        <Text style={styles.successMeta}>{savedLocal.customerName}</Text>
-        {result?.kind === "sent" && <Text style={styles.successTotal}>{orderIdentity(result.erpNumber, isQuotation)}</Text>}
+        <Text style={styles.successMeta}>{titleCase(savedLocal.customerName)}</Text>
+        {result?.kind === "sent" && <Text style={styles.successTotal} {...FIT_ONE_LINE}>{orderIdentity(result.erpNumber, isQuotation)}</Text>}
         {waiting && <ActivityIndicator color={colors.navy} accessibilityLabel="Enviando ao Sankhya" />}
         <View style={styles.actions}>
           {onViewOrder !== undefined && (
@@ -1198,7 +1200,7 @@ export function NewOrderScreen({
     return (
       <View style={styles.center}>
         <Text style={styles.successTitle}>{erpEdit ? "Edição enviada ao Sankhya" : editingOrder !== null ? "Alterações salvas" : `${kindTitle} salvo`}</Text>
-        <Text style={styles.successMeta}>{savedOrder.customerName}</Text>
+        <Text style={styles.successMeta}>{titleCase(savedOrder.customerName)}</Text>
         <Text style={styles.successTotal}>{formatBrl(savedOrder.ipi?.grandTotalEstimated ?? savedOrder.estimatedTotal) ?? "—"}</Text>
         {savedOrder.isPartial && <Text style={styles.partialNotice}>Total parcial: há itens sem preço neste pedido.</Text>}
         <View style={styles.actions}>
@@ -1237,7 +1239,7 @@ export function NewOrderScreen({
   const orderable = lines.length > 0 && preview.valid && blockedLineCount === 0;
   const total = formatBrl(preview.ipi.grandTotalEstimated) ?? "—";
   // The cart already shows the totals block: the footer repeats the total only while the catalog is on screen (one total at a time).
-  const itemsInfo = `${lines.length} ${lines.length === 1 ? "item" : "itens"}${productsView === "cart" && lines.length > 0 ? "" : ` · ${total}`}`;
+  const itemsInfo = `${formatCount(lines.length)} ${lines.length === 1 ? "item" : "itens"}${productsView === "cart" && lines.length > 0 ? "" : ` · ${total}`}`;
   const saveLabel = "Confirmar";
 
   // Negociação: "Próximo" stays off until every mandatory field is filled (the missing ones are highlighted in the form).
@@ -1249,10 +1251,10 @@ export function NewOrderScreen({
     return (
       <View style={styles.flex}>
         {customer !== null && (
-          <View style={styles.selectedCustomer} accessibilityLabel={`Cliente selecionado: ${customer.name}`}>
+          <View style={styles.selectedCustomer} accessibilityLabel={`Cliente selecionado: ${titleCase(customer.name)}`}>
             <Text style={styles.selectedCaption}>Cliente selecionado</Text>
-            <Text style={styles.selectedName}>{customer.name}</Text>
-            <Text style={styles.selectedMeta}>{`Código ${customer.code}${customer.document != null ? ` · ${customer.document}` : ""}`}</Text>
+            <Text style={styles.selectedName}>{titleCase(customer.name)}</Text>
+            <Text style={styles.selectedMeta}>{`Código ${customer.code}${customer.document != null ? ` · ${formatDocument(customer.document)}` : ""}`}</Text>
             {customer.overdue === true && <Text style={styles.selectedWarn}>Possui títulos vencidos (informativo)</Text>}
           </View>
         )}
@@ -1430,8 +1432,8 @@ export function NewOrderScreen({
     return (
       <ScrollView style={styles.flex} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <SummaryBlock title="Cliente" editLabel="Editar cliente" onEdit={editingOrder === null ? () => goToStep("customer") : undefined}>
-          <Text style={styles.summaryStrong}>{customer?.name}</Text>
-          {customer !== null && <Text style={styles.summaryMeta}>{`Código ${customer.code}${customer.document != null ? ` · ${customer.document}` : ""}`}</Text>}
+          <Text style={styles.summaryStrong}>{titleCase(customer?.name)}</Text>
+          {customer !== null && <Text style={styles.summaryMeta}>{`Código ${customer.code}${customer.document != null ? ` · ${formatDocument(customer.document)}` : ""}`}</Text>}
         </SummaryBlock>
 
         <SummaryBlock title="Negociação" editLabel="Editar negociação" onEdit={() => goToStep("negotiation")}>
@@ -1461,13 +1463,19 @@ export function NewOrderScreen({
                     </Text>
                   )}
                 </View>
-                <Text style={styles.summaryStrong}>{amounts.lineTotal === null ? "—" : (formatBrl(amounts.lineTotal) ?? "—")}</Text>
+                <Text style={[styles.summaryStrong, { flexShrink: 0, maxWidth: "45%" }]} {...FIT_ONE_LINE}>{amounts.lineTotal === null ? "—" : (formatBrl(amounts.lineTotal) ?? "—")}</Text>
               </View>
             );
           })}
         </SummaryBlock>
 
         <OrderTotals preview={preview} />
+
+        {templates !== undefined && customer !== null && lines.length > 0 && (
+          <Pressable style={styles.recurringButton} onPress={() => void saveAsRecurring()} accessibilityRole="button" accessibilityLabel="Salvar como recorrente">
+            <Text style={styles.recurringText}>Salvar como recorrente</Text>
+          </Pressable>
+        )}
 
         {config.status === "error" && <Text style={styles.footerNotice}>{config.error.message}</Text>}
         {lines.length > 0 && !preview.valid && <Text style={styles.footerNotice}>Há quantidade ou desconto inválido no carrinho. Corrija em Produtos.</Text>}
@@ -1491,11 +1499,6 @@ export function NewOrderScreen({
       {step === "products" && renderProductsStep()}
       {step === "summary" && renderSummaryStep()}
 
-      {step === "summary" && templates !== undefined && customer !== null && lines.length > 0 && (
-        <Pressable style={styles.recurringButton} onPress={() => void saveAsRecurring()} accessibilityRole="button" accessibilityLabel="Salvar como recorrente">
-          <Text style={styles.recurringText}>Salvar como recorrente</Text>
-        </Pressable>
-      )}
       {step === "summary" ? (
         localOrders !== undefined && !erpEdit ? (
           <WizardFooter
@@ -1563,7 +1566,7 @@ export function NewOrderScreen({
 }
 
 const styles = StyleSheet.create({
-  recurringButton: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16 },
+  recurringButton: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16, marginTop: spacing.sm },
   recurringText: { fontWeight: "700", fontSize: 14, textDecorationLine: "underline" },
   flex: { flex: 1 },
   scrollContent: { padding: spacing.md, gap: spacing.sm, paddingBottom: spacing.xl },

@@ -88,7 +88,7 @@ describe.each(CONDITIONS)("quantity control layout at %s", (_name, width, fontSc
     const stepper = nodes.find((n) => styleOf(n)["maxWidth"] === "100%" && styleOf(n)["borderWidth"] === 1)!;
     expect(styleOf(stepper)["alignSelf"]).toBe("stretch");
     expect(nodes.find((n) => n.type === "TextInput")!.props["maxFontSizeMultiplier"]).toBeLessThanOrEqual(1.3);
-    expect(screen.getByText(LONG).props.numberOfLines).toBe(2);
+    expect(screen.getByText(LONG).props.numberOfLines).toBe(3); // grid card: full name, up to three lines (owner 2026-12-04)
     for (const n of nodes) {
       const h = styleOf(n)["height"];
       if (typeof h === "number") expect(h).toBeLessThanOrEqual(48);

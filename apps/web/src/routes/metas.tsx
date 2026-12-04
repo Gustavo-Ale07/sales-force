@@ -16,6 +16,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  titleCase,
 } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { QueryError } from "../components/query-error";
@@ -47,8 +48,21 @@ function QuantityText({ value }: { value: string | null }) {
   return <span>{Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 })}</span>;
 }
 
+/** The ERP names the seller-less bucket "<SEM VENDEDOR>"; the screen says "Sem vendedor". */
+export function sellerLabel(name: string | null, code: number | string): string {
+  const clean = (name ?? "").replace(/[<>]/g, "").trim();
+  if (clean === "") return `Vendedor ${code}`;
+  if (/^sem vendedor$/i.test(clean)) return "Sem vendedor";
+  return titleCase(clean);
+}
+
 function positivationText(figure: Positivation | null): string {
   return figure === null ? NONE : `${formatCount(figure.positivated)} de ${formatCount(figure.total)}`;
+}
+
+/** "12 de 40 (30%)"; a lone dash when there is no figure, never "— (—)". */
+function positivationWithPercent(figure: Positivation | null): string {
+  return figure === null ? NONE : `${positivationText(figure)} (${percentText(figure.percent ?? null)})`;
 }
 
 /** Metas e positivação do mês (W-23, RF-GOL-1/2): meta e realizado vêm do espelho do ERP; o vendedor vê o próprio resultado, gerente e administrador veem a equipe. */
@@ -77,7 +91,7 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
             <StatTile label="Atingido" value={percentText(query.data.total.revenue.percent)} />
             <StatTile
               label="Positivação"
-              value={`${positivationText(query.data.total.positivation)} (${percentText(query.data.total.positivation?.percent ?? null)})`}
+              value={positivationWithPercent(query.data.total.positivation)}
             />
           </StatGrid>
           {query.data.goalsSyncedAt !== null || query.data.salesSyncedAt !== null ? (
@@ -119,7 +133,7 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
                   <TableBody>
                     {query.data.bySeller.map((row) => (
                       <TableRow key={row.sellerCode}>
-                        <TableCell>{row.sellerName ?? row.sellerCode}</TableCell>
+                        <TableCell>{sellerLabel(row.sellerName, row.sellerCode)}</TableCell>
                         <TableCell>
                           <MoneyOrNone value={(row.revenue as GoalFigure).target} />
                         </TableCell>
@@ -131,7 +145,7 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
                           <QuantityText value={row.quantity.target} />
                         </TableCell>
                         <TableCell>
-                          {positivationText(row.positivation)} ({percentText(row.positivation?.percent ?? null)})
+                          {positivationWithPercent(row.positivation)}
                         </TableCell>
                       </TableRow>
                     ))}

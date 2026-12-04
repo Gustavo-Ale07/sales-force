@@ -4,6 +4,7 @@ import { hasNoSeller, isRefusedCustomer, isUnconfirmedCustomer, NO_SELLER_ORDER_
 import { colors, spacing } from "../theme";
 import { describeCustomerStatus } from "./customers-screen";
 import { PagedListView } from "./paged-list-view";
+import { formatDocument, titleCase } from "../data/display-format";
 
 function PickRow({ customer, onSelect, allowUnavailable }: { customer: CustomerListItem; onSelect: (customer: CustomerListItem) => void; allowUnavailable: boolean }) {
   const status = describeCustomerStatus(customer);
@@ -21,15 +22,15 @@ function PickRow({ customer, onSelect, allowUnavailable }: { customer: CustomerL
       onPress={() => !disabled && onSelect(customer)}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={`Selecionar cliente ${customer.name}`}
+      accessibilityLabel={`Selecionar cliente ${titleCase(customer.name)}`}
       accessibilityState={{ disabled }}
     >
-      <Text style={styles.name}>{customer.name}</Text>
+      <Text style={styles.name}>{titleCase(customer.name)}</Text>
       {customer.tradeName !== null && customer.tradeName !== customer.name && (
-        <Text style={styles.meta}>{customer.tradeName}</Text>
+        <Text style={styles.meta}>{titleCase(customer.tradeName)}</Text>
       )}
       <Text style={styles.meta}>
-        {unconfirmed ? (customer.document ?? "") : `Código ${customer.code}${customer.document !== null ? ` · ${customer.document}` : ""}`}
+        {unconfirmed ? formatDocument(customer.document, "") : `Código ${customer.code}${customer.document !== null ? ` · ${formatDocument(customer.document)}` : ""}`}
       </Text>
       {noSeller && <Text style={styles.status}>Sem vendedor</Text>}
       {noSeller && !allowUnavailable && <Text style={styles.status}>{NO_SELLER_ORDER_MESSAGE}</Text>}

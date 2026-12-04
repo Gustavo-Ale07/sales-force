@@ -187,3 +187,13 @@ describe("CustomerDetailScreen: financeiro, pedidos do cliente e repetir último
     expect(screen.queryByRole("button", { name: "Repetir último pedido" })).toBeNull();
   });
 });
+
+describe("customer ficha formatting", () => {
+  it("formats the CEP, phone and mobile as the site does", async () => {
+    const registry = { postalCode: "04576020", street: "Rua A", number: "10", complement: null, neighborhood: "Brooklin", city: "São Paulo", state: "SP", mobile: "16992873385", phone: "1633334444", email: null };
+    await render(<CustomerDetailScreen customer={customer(10, { name: "DOCES DA VOVÓ LTDA", registry })} customers={listOnly} onBack={jest.fn()} onNewOrder={jest.fn()} />);
+    expect(screen.getByText(/CEP 04576-020/)).toBeTruthy();
+    expect(screen.getByText("(16) 99287-3385")).toBeTruthy();
+    expect(screen.getByText("(16) 3333-4444")).toBeTruthy();
+  });
+});

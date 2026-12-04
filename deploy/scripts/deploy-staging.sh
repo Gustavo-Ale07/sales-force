@@ -270,8 +270,10 @@ main() {
   STAGE="migrate"
   sf_compose run --rm -T migrate
 
-  if [ "$needs_roles" = "yes" ]; then
-    STAGE="db-roles (grants for new objects)"
+  # db-roles is idempotent: with SF_RUN_DB_ROLES=1 it runs on EVERY release (owner decision 2026-12-04), so a grant changed in
+  # db-roles.sql never depends on a migration that happens to create an object.
+  if [ "$needs_roles" = "yes" ] || [ "${SF_RUN_DB_ROLES:-0}" = "1" ]; then
+    STAGE="db-roles (grants)"
     sf_compose --profile ops-admin run --rm -T db-roles
   fi
 

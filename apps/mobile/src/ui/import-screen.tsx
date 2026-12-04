@@ -21,6 +21,7 @@ import { colors, spacing } from "../theme";
 import { Banner, FormButton, FormFrame, formStyles } from "./customer-form-parts";
 import { CustomerPicker } from "./customer-picker";
 import { SearchSelectField } from "./search-field";
+import { titleCase } from "../data/display-format";
 
 export interface ImportScreenProps {
   readonly kind: ImportKind;
@@ -35,7 +36,7 @@ export interface ImportScreenProps {
   readonly newId?: () => string;
 }
 
-const TITLES: Record<ImportKind, string> = { order_items: "Importar itens do orçamento", customers: "Importar clientes" };
+const TITLES: Record<ImportKind, string> = { order_items: "Importar planilha", customers: "Importar clientes" };
 
 /** "Importar itens" / "Importar clientes": pick (customer and) file, check what the server recognised, confirm. Online only. */
 export function ImportScreen({ kind, imports, files, customers, online, onUnauthenticated, onClose, newId = newClientRequestId }: ImportScreenProps) {
@@ -154,7 +155,7 @@ export function ImportScreen({ kind, imports, files, customers, online, onUnauth
       <ScrollView contentContainerStyle={formStyles.content}>
         {!online && <Banner text="Sem conexão com o servidor. A importação só funciona online." tone="warning" />}
         {failure !== null && <Banner text={failure} />}
-        {customer !== null && <Text style={styles.customer}>{customer.name}</Text>}
+        {customer !== null && <Text style={styles.customer}>{titleCase(customer.name)}</Text>}
         <FormButton label={file === null ? "Escolher arquivo" : `Arquivo: ${file.fileName}`} onPress={() => void chooseFile()} disabled={busy || !online} />
         {preview !== null && file !== null && <PreviewView preview={preview} busy={busy} onRemap={(field, header) => void runPreview(file, remap(preview.mapping, field, header))} />}
       </ScrollView>

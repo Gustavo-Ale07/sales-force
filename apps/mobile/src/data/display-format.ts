@@ -28,10 +28,12 @@ export function formatCount(value: number): string {
   return String(Math.trunc(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
-/** "11987654321" -> "(11) 98765-4321", "1134567890" -> "(11) 3456-7890"; anything else unchanged. */
+/** "11987654321" -> "(11) 98765-4321", "1134567890" -> "(11) 3456-7890" (country code 55 and a leading 0 are dropped); anything else unchanged. */
 export function formatPhone(value: string | null | undefined): string {
   if (!value) return "";
-  const d = value.replace(/\D/g, "");
+  let d = value.replace(/\D/g, "");
+  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) d = d.slice(2);
+  else if ((d.length === 11 || d.length === 12) && d.startsWith("0")) d = d.slice(1);
   if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
   if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   return value;
@@ -44,4 +46,12 @@ export function formatDocument(value: string | null | undefined, fallback = "—
   if (/^[0-9A-Z]{14}$/.test(d)) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
   if (/^\d{11}$/.test(d)) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
   return value;
+}
+
+/** "04576020" -> "04576-020" (a CEP that lost its leading zero, 7 digits, is padded); anything else unchanged, empty when absent. */
+export function formatCep(value: string | null | undefined): string {
+  if (!value) return "";
+  const d = value.replace(/\D/g, "");
+  const padded = d.length === 7 ? d.padStart(8, "0") : d;
+  return padded.length === 8 ? `${padded.slice(0, 5)}-${padded.slice(5)}` : value;
 }

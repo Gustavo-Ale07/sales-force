@@ -1316,7 +1316,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
             )
           ) : null}
           <CardBody className="border-t border-line">
-            <dl aria-label="Resumo do pedido" className="m-0 flex flex-wrap items-baseline justify-end gap-x-6 gap-y-1">
+            <dl aria-label="Resumo do pedido" className="m-0 flex flex-wrap items-baseline justify-end gap-x-6 gap-y-1 [&_dd]:whitespace-nowrap">
               <div className="flex items-baseline gap-2">
                 <dt className="text-fg-muted">Itens</dt>
                 <dd className="m-0 font-medium" data-testid="order-line-count">
@@ -1361,7 +1361,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               </div>
               <div className="flex items-baseline gap-2">
                 <dt className="text-fg-muted">{preview.ipi.isPartial ? "Total parcial com IPI" : "Total com IPI"}</dt>
-                <dd className="m-0 text-lg font-semibold" data-testid="order-grand-total">
+                <dd className="m-0 whitespace-nowrap text-base font-semibold sm:text-lg" data-testid="order-grand-total">
                   <Money value={preview.ipi.grandTotalEstimated} />
                 </dd>
               </div>
@@ -1393,6 +1393,18 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                   : `Pedido parcial: ${preview.totals.unpricedLineCount} itens sem preço não entram no total.`}
               </p>
             ) : null}
+            <div className="mt-3 flex justify-end border-t border-line pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                leftIcon={<BookmarkPlus size={14} aria-hidden="true" />}
+                disabled={customer === null || lines.length === 0 || !preview.valid}
+                title={canSaveTemplate ? undefined : "Escolha o cliente e informe quantidades válidas para salvar como recorrente"}
+                onClick={() => setSavingTemplate(true)}
+              >
+                Salvar como recorrente
+              </Button>
+            </div>
           </CardBody>
         </Card>
 
@@ -1409,17 +1421,6 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
           ) : null}
           <Button type="button" variant="ghost" className="max-sm:hidden" leftIcon={<X size={14} aria-hidden="true" />} onClick={onClose}>
             {readOnly ? "Voltar" : "Cancelar"}
-          </Button>
-          <Button
-            className="max-sm:hidden"
-            type="button"
-            variant="secondary"
-            leftIcon={<BookmarkPlus size={14} aria-hidden="true" />}
-            disabled={customer === null || lines.length === 0 || !preview.valid}
-            title={canSaveTemplate ? undefined : "Escolha o cliente e informe quantidades válidas para salvar como recorrente"}
-            onClick={() => setSavingTemplate(true)}
-          >
-            Salvar como recorrente
           </Button>
           {order && isOrderDeletable(order.status, order.erpNumber) ? (
             <Button
@@ -1440,9 +1441,6 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
-                <DropdownMenuItem disabled={customer === null || lines.length === 0 || !preview.valid} onSelect={() => setSavingTemplate(true)}>
-                  <BookmarkPlus size={14} aria-hidden="true" /> Salvar como recorrente
-                </DropdownMenuItem>
                 {order && isOrderDeletable(order.status, order.erpNumber) ? (
                   <DropdownMenuItem destructive onSelect={() => setDeleting(true)}>
                     <Trash2 size={14} aria-hidden="true" /> Excluir

@@ -1,9 +1,8 @@
-import { Alert, Button, Card, CardBody, CardHeader, KeyValue, KeyValueList, PageHeader, SkeletonLines } from "@salesforce/ui";
+import { Alert, Button, Card, CardBody, CardHeader, KeyValue, KeyValueList, PageHeader, SkeletonLines, titleCase } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { ProfilePhotoControls } from "../components/profile-photo-controls";
 import { QueryError } from "../components/query-error";
 import { useSyncState } from "../components/sync-indicator";
-import { APP_VERSION_LABEL } from "../lib/app-version";
 import { formatLastSync, type SyncDotColor } from "../lib/sync-indicator";
 import { RefreshDataDialog } from "../components/refresh-data-dialog";
 import { useAppServices } from "../lib/app-context";
@@ -25,12 +24,16 @@ function SyncBlock({ role }: { role: string }) {
     <Card>
       <CardHeader title="Sincronização" />
       <CardBody>
-        <p className={`m-0 mb-2 text-sm font-semibold ${SITUATION_TEXT[situation.color]}`}>{situation.text}</p>
-        <KeyValueList>
-          <KeyValue label="Última sincronização">{formatLastSync(dataAsOf)}</KeyValue>
-          {pendingCount > 0 ? <KeyValue label="Alterações pendentes">{pendingCount}</KeyValue> : null}
-          {attentionCount > 0 ? <KeyValue label="Pedidos que precisam de atenção">{attentionCount}</KeyValue> : null}
-        </KeyValueList>
+        <p className="m-0 mb-2 text-sm">
+          <span className={`font-semibold ${SITUATION_TEXT[situation.color]}`}>{situation.text}</span>
+          <span className="text-fg-muted">{` · ${formatLastSync(dataAsOf)}`}</span>
+        </p>
+        {pendingCount > 0 || attentionCount > 0 ? (
+          <KeyValueList>
+            {pendingCount > 0 ? <KeyValue label="Alterações pendentes">{pendingCount}</KeyValue> : null}
+            {attentionCount > 0 ? <KeyValue label="Pedidos que precisam de atenção">{attentionCount}</KeyValue> : null}
+          </KeyValueList>
+        ) : null}
         <div className="mt-3">
           <Button type="button" variant="secondary" disabled={view.spinning || !online} onClick={() => setDialogOpen(true)}>
             {view.spinning ? "Sincronizando…" : "Sincronizar agora"}
@@ -81,7 +84,7 @@ export function ProfilePage() {
   return (
     <>
       <PageHeader
-        title={user.name}
+        title={titleCase(user.name)}
         description={user.roleLabel ?? user.role}
       />
       <Card>
@@ -93,9 +96,7 @@ export function ProfilePage() {
         <CardHeader title="Minha conta" />
         <CardBody>
           <KeyValueList>
-            <KeyValue label="Nome">{user.name}</KeyValue>
             <KeyValue label="Usuário">{user.username}</KeyValue>
-            <KeyValue label="Perfil">{user.roleLabel ?? user.role}</KeyValue>
           </KeyValueList>
         </CardBody>
       </Card>
@@ -106,7 +107,7 @@ export function ProfilePage() {
         <CardBody>
           <KeyValueList>
             <KeyValue label="Aplicativo">Force</KeyValue>
-            <KeyValue label="Versão">{APP_VERSION_LABEL}</KeyValue>
+            <KeyValue label="Versão">{__APP_VERSION__}</KeyValue>
             {config.authMode === "dev" ? <KeyValue label="Ambiente">DEV</KeyValue> : null}
           </KeyValueList>
         </CardBody>

@@ -1,19 +1,19 @@
 import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { INVALID_CODE_MESSAGE } from "../server/add-server";
+import { INVALID_CODE_MESSAGE, OTHER_ENVIRONMENT_MESSAGE } from "../server/add-server";
 import { colors, spacing } from "../theme";
 import { useInsets } from "./use-insets";
 
 export interface AddServerScreenProps {
-  /** Resolves `true` when the server accepted the code (the app then moves on) and `false` otherwise. */
-  readonly onSubmit: (code: string) => Promise<boolean>;
+  /** Resolves `true` when the server accepted the code (the app then moves on), "other_environment" when the code belongs to another environment, `false` otherwise. */
+  readonly onSubmit: (code: string) => Promise<boolean | "other_environment">;
 }
 
 /** The only screen without a server code: one field, one button; the only message is "Código inválido". */
 export function AddServerScreen({ onSubmit }: AddServerScreenProps) {
   const insets = useInsets();
   const [code, setCode] = useState("");
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState<false | "invalid" | "other_environment">(false);
   const [busy, setBusy] = useState(false);
 
   async function submit() {
@@ -22,9 +22,10 @@ export function AddServerScreen({ onSubmit }: AddServerScreenProps) {
     setInvalid(false);
     try {
       const accepted = await onSubmit(code);
-      if (!accepted) setInvalid(true);
+      if (accepted === "other_environment") setInvalid("other_environment");
+      else if (!accepted) setInvalid("invalid");
     } catch {
-      setInvalid(true);
+      setInvalid("invalid");
     } finally {
       setBusy(false);
     }
@@ -54,7 +55,7 @@ export function AddServerScreen({ onSubmit }: AddServerScreenProps) {
         />
         {invalid && (
           <Text style={styles.error} accessibilityRole="alert">
-            {INVALID_CODE_MESSAGE}
+            {invalid === "other_environment" ? OTHER_ENVIRONMENT_MESSAGE : INVALID_CODE_MESSAGE}
           </Text>
         )}
         <Pressable

@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, Skeleton, Textarea, cn, formatMoney } from "@salesforce/ui";
+import { Button, Dialog, DialogContent, Skeleton, Textarea, cn, formatMoney, titleCase } from "@salesforce/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { CircleCheck, ImageOff, Link2Off, Minus, Plus, Search, ShoppingCart, Trash2, UserRound } from "lucide-react";
@@ -8,6 +8,7 @@ import { DEFAULT_MARK_URL } from "../lib/brand";
 import { buildGroupModel } from "../lib/group-filter";
 import { errorStatus } from "../lib/http-error";
 import { isRemovalText, stepQuantity } from "../lib/quantity-stepper";
+import { usePublicShareImage } from "../lib/public-share-image";
 import {
   SHARE_NOTES_MAX_LENGTH,
   fetchSharePage,
@@ -269,7 +270,7 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Mark className="size-11" />
           <div className="min-w-0">
-            <h1 className="m-0 line-clamp-2 text-base font-semibold leading-tight">{page.customerName}</h1>
+            <h1 className="m-0 line-clamp-2 text-base font-semibold leading-tight">{titleCase(page.customerName)}</h1>
             <p className="m-0 mt-0.5 flex items-center gap-1.5 truncate text-sm text-white/80">
               <UserRound size={14} aria-hidden="true" className="shrink-0" />
               <span className="sr-only">Representante</span>
@@ -327,7 +328,7 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
                   {cartCount}
                 </span>
               </p>
-              <p className="m-0 truncate text-lg font-bold leading-tight" data-testid="cart-total">
+              <p className="m-0 whitespace-nowrap text-base font-bold leading-tight sm:text-lg" data-testid="cart-total">
                 {formatMoney(total)}
               </p>
             </div>
@@ -397,25 +398,27 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
 }
 
 function Photo({ token, product, className }: { token: string; product: ShareProduct; className?: string }) {
-  const [failed, setFailed] = useState(false);
-  if (!product.hasImage || failed) {
+  // The photo is downloaded once it is near the screen and then kept (see usePublicShareImage): closing a sheet or
+  // scrolling never makes the browser ask for it again, and a failed download is retried instead of latching.
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (near || box === null) return;
+    const observer = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && setNear(true), { rootMargin: "600px" });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [box, near]);
+  const image = usePublicShareImage(product.hasImage && near ? shareImageUrl(token, product.code) : null);
+  if (image.status === "ready") {
     return (
-      <div className={cn("flex items-center justify-center bg-surface-2 text-fg-faint", className)} aria-hidden="true">
-        <ImageOff size={28} strokeWidth={1.5} />
+      <div ref={setBox} className={cn("flex items-center justify-center bg-white", className)}>
+        <img src={image.url} alt="" decoding="async" referrerPolicy="no-referrer" className="size-full object-contain" />
       </div>
     );
   }
   return (
-    <div className={cn("flex items-center justify-center bg-white", className)}>
-      <img
-        src={shareImageUrl(token, product.code)}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className="size-full object-contain"
-      />
+    <div ref={setBox} className={cn("flex items-center justify-center bg-surface-2 text-fg-faint", className)} aria-hidden="true">
+      {!product.hasImage || image.status === "failed" ? <ImageOff size={28} strokeWidth={1.5} /> : null}
     </div>
   );
 }
@@ -533,7 +536,7 @@ function Totals({ view }: { view: ReturnType<typeof viewCart> }) {
     return (
       <div className="flex items-baseline justify-between text-lg font-bold">
         <span>Total</span>
-        <span>{formatMoney(view.net)}</span>
+        <span className="whitespace-nowrap">{formatMoney(view.net)}</span>
       </div>
     );
   }
@@ -550,7 +553,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   return (
     <div className={cn("flex items-baseline justify-between", strong && "text-lg font-bold")}>
       <dt>{label}</dt>
-      <dd className="m-0">{value}</dd>
+      <dd className="m-0 whitespace-nowrap">{value}</dd>
     </div>
   );
 }

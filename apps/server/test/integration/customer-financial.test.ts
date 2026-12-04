@@ -1,4 +1,4 @@
-import { erpCustomer, erpOpenTitle } from '@salesforce/db';
+import { erpCustomer, erpOpenTitle, syncState } from '@salesforce/db';
 import { DEMO_CONFIGURATION, getDemoDataset } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -80,6 +80,16 @@ describe('GET /customers/{code}/financial', () => {
     expect(body.titles[1]).toMatchObject({ documentNumber: 5002, dueDate: FAR_FUTURE, amount: '250.50', balance: '200.00', overdue: false });
     expect(body.titles[0].overdue).toBe(true);
     expect(body.checkedAt).toBe('2026-11-04T10:00:00.000Z');
+  });
+
+  it('stamps the last successful read of the open titles, not the last change of the customer rows', async () => {
+    const readAt = new Date('2026-12-04T12:00:00Z');
+    await enabled.database.handle.db
+      .insert(syncState)
+      .values({ entity: 'openTitles', status: 'succeeded', lastSuccessAt: readAt })
+      .onConflictDoUpdate({ target: syncState.entity, set: { lastSuccessAt: readAt } });
+    const { body } = await financial(enabled, 'seller1', mine);
+    expect(body.checkedAt).toBe('2026-12-04T12:00:00.000Z');
   });
 
   it('the manager sees the same customer', async () => {

@@ -15,6 +15,7 @@ import { colors, radius, spacing } from "../theme";
 import { Banner, FormButton, FormField, FormFrame, formStyles } from "./customer-form-parts";
 import { ProductPicker } from "./product-picker";
 import { QuantityField } from "./quantity-field";
+import { titleCase } from "../data/display-format";
 
 export interface OrderTemplateFormScreenProps {
   readonly customerCode: number;
@@ -123,7 +124,7 @@ export function OrderTemplateFormScreen({ customerCode, customerName, templates,
       }
     >
       <ScrollView contentContainerStyle={formStyles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.customer}>{customerName}</Text>
+        <Text style={styles.customer}>{titleCase(customerName)}</Text>
         {failure !== null && <Banner text={failure.message} />}
         <View style={formStyles.group}>
           <FormField

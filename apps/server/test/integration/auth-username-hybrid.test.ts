@@ -18,7 +18,7 @@ import { hashSessionToken } from '../../src/iam/session-crypto.js';
 import { ThrottleRepository } from '../../src/iam/throttle.repository.js';
 import { createLogger } from '../../src/observability/logger.js';
 import { storeConfiguration } from '../helpers/commercial-fixture.js';
-import { TestClock, createTestAccount, testAuthConfig, TEST_HASH_PARAMS, TEST_PASSWORD, WRONG_PASSWORD } from '../helpers/auth.js';
+import { TestClock, createTestAccount, testAuthConfig, TEST_HASH_PARAMS, TEST_PASSWORD, WRONG_PASSWORD, withoutMirror } from '../helpers/auth.js';
 import { FakeExternalIdentityVerifier } from '../helpers/external-identity.js';
 import { captureLogs, closeAllThenStop, createMigratedDatabase, startPostgres, type TestPostgres } from '../helpers/postgres.js';
 
@@ -179,7 +179,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
 
     expect(first.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(second.user.accountId).toBe(first.user.accountId);
-    expect(await ctx.db.select().from(account)).toHaveLength(1);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(1);
     const rows = await ctx.db.select().from(session);
     expect(rows).toHaveLength(2);
     expect(rows.map((r) => r.tokenHash)).toContain(hashSessionToken(first.token));
@@ -198,7 +198,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     expect(missing.code).toBe('invalid_credentials');
     expect(wrong.status).toBe(missing.status);
     expect(wrong.message).toBe('Usuário ou senha inválidos.');
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
   });
 
   it('answers a Sankhya outage and a verifier crash with service_unavailable, never a session', async () => {
@@ -212,7 +212,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     ctx.verifier.forced = 'hang';
     expect((await failure(ctx.service.login({ username: 'plac123', password: SANKHYA_PASSWORD }, META))).code).toBe('service_unavailable');
     expect(await ctx.db.select().from(session)).toHaveLength(0);
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
   });
 
   it('refuses a verified user with no seller (403 access_not_configured), creating no account (reason only in the audit)', async () => {
@@ -221,7 +221,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     const err = await failure(ctx.service.login({ username: 'semvend', password: SANKHYA_PASSWORD }, META));
     expect(err.code).toBe('access_not_configured');
     expect(err.message).toBe('Usuário autenticado, mas o acesso ao Force ainda não está configurado.');
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
     expect(await ctx.db.select().from(session)).toHaveLength(0);
     const [row] = await ctx.db.select().from(auditLog).where(eq(auditLog.action, 'auth.login.failure'));
     expect(row?.detail).toMatchObject({ reason: 'external_directory_refused' });
@@ -238,7 +238,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     for (const login of ['inativo', 'apagado', 'fantasma']) {
       expect((await failure(ctx.service.login({ username: login, password: SANKHYA_PASSWORD }, META))).code).toBe('access_not_configured');
     }
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
     expect(await ctx.db.select().from(session)).toHaveLength(0);
   });
 
@@ -258,7 +258,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     await ctx.db.update(erpSeller).set({ active: true }).where(eq(erpSeller.code, 103));
     const again = await ctx.service.login({ username: 'plac123', password: SANKHYA_PASSWORD }, META);
     expect(again.user).toMatchObject({ accountId: first.user.accountId, sellerCodes: [103] });
-    expect(await ctx.db.select().from(account)).toHaveLength(1);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(1);
   });
 
   it('refuses a user not authorized for the Force: linked account that is disabled', async () => {
@@ -276,7 +276,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     await addSeller(ctx, 103, 'Vendedor Sintetico');
     await directoryUser(ctx, 'plac123', 4501, 103, false);
     expect((await failure(ctx.service.login({ username: 'plac123', password: SANKHYA_PASSWORD }, META))).code).toBe('access_not_configured');
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
   });
 
   it('isolates sellers: a user whose seller is already linked to another account is refused, and nothing is stolen', async () => {
@@ -292,7 +292,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     expect(three.user.sellerCodes).toEqual([107]);
     const links = await ctx.db.select().from(accountSellerLink);
     expect(links.find((l) => l.accountId === owner.id)).toMatchObject({ sellerCode: 103, source: 'manual' });
-    expect(await ctx.db.select().from(account)).toHaveLength(2);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(2);
   });
 
   it('refuses both users when the ERP ties two users to one seller (ambiguous), creating nothing', async () => {
@@ -304,7 +304,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
       expect((await failure(ctx.service.login({ username: login, password: SANKHYA_PASSWORD }, META))).code).toBe('access_not_configured');
     }
     expect(await directoryAudit(ctx, 'auth.directory.link_refused')).toEqual(['seller_ambiguous', 'seller_ambiguous']);
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
   });
 
   it('never provisions a privileged role: the new account is a seller and an admin handle is not claimable', async () => {
@@ -312,7 +312,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     await addSeller(ctx, 103, 'Vendedor Sintetico');
     await directoryUser(ctx, 'plac123', 4501, 103);
     await ctx.service.login({ username: 'plac123', password: SANKHYA_PASSWORD }, META);
-    expect((await ctx.db.select().from(account)).every((row) => row.role === 'seller')).toBe(true);
+    expect((withoutMirror(await ctx.db.select().from(account))).every((row) => row.role === 'seller')).toBe(true);
     // The provisioned handle is not a usable local login (no password hash verifies).
     const err = await failure(ctx.service.login({ username: 'sankhya:4501', password: 'whatever-whatever' }, META));
     expect(err.code).toBe('invalid_credentials');
@@ -326,7 +326,7 @@ describe('AuthService.login (user name + password, hybrid)', () => {
     await failure(ctx.service.login({ username: 'plac123', password: 'wrong-secret-xyz' }, META));
     const everything = JSON.stringify({
       result,
-      accounts: await ctx.db.select().from(account),
+      accounts: withoutMirror(await ctx.db.select().from(account)),
       audit: await ctx.db.select().from(auditLog),
       sessions: await ctx.db.select().from(session),
       logs: ctx.capture.lines(),
@@ -361,7 +361,7 @@ describe('AuthService.login: restrictions of the directory path', () => {
     await addSeller(ctx, 103, 'Vendedor Sintetico');
     ctx.verifier.forced = { ok: { externalUserId: '', displayName: '', sellerCode: 103, active: true } };
     expect((await failure(ctx.service.login({ username: 'plac123', password: SANKHYA_PASSWORD }, META))).code).toBe('access_not_configured');
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
   });
 
   it('follows the ERP when it moves the user to another valid, unclaimed seller (old sessions revoked)', async () => {
@@ -385,10 +385,10 @@ describe('AuthService.login: restrictions of the directory path', () => {
     await markDirectoryFresh(ctx, new Date(ctx.clock.fn().getTime() - 3 * 60 * 60 * 1000)); // older than the 2 h default
     expect((await failure(ctx.service.login({ username: 'um', password: SANKHYA_PASSWORD }, META))).code).toBe('access_not_configured');
     expect(await directoryAudit(ctx, 'auth.directory.link_refused')).toEqual(['directory_stale']);
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
     await ctx.db.delete(syncState);
     expect((await failure(ctx.service.login({ username: 'um', password: SANKHYA_PASSWORD }, META))).code).toBe('access_not_configured');
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
   });
 
   it('OPS-7 (D15): a mirror older than the maximum age logs a warning with a stable metric field, on login and on a session re-check', async () => {
@@ -430,7 +430,7 @@ describe('AuthService.login: restrictions of the directory path', () => {
       ctx.service.login({ username: 'plac123', password: SANKHYA_PASSWORD }, META),
     ]);
     expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
-    expect(await ctx.db.select().from(account)).toHaveLength(1);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(1);
     expect(await ctx.db.select().from(accountSellerLink)).toHaveLength(1);
   });
 
@@ -445,7 +445,7 @@ describe('AuthService.login: restrictions of the directory path', () => {
       ...Array.from({ length: 4 }, () => ctx.service.login({ username: 'dois', password: SANKHYA_PASSWORD }, META)),
     ]);
     expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
-    expect(await ctx.db.select().from(account)).toHaveLength(2);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(2);
     expect(await ctx.db.select().from(accountSellerLink)).toHaveLength(2);
   });
 
@@ -840,7 +840,7 @@ describe('link mode: PRE_LINKED is the default and never creates accounts', () =
     const err = await failure(ctx.service.login({ username: 'plac123', password: SANKHYA_PASSWORD }, META));
     expect(err.code).toBe('access_not_configured');
     expect(err.message).toBe('Usuário autenticado, mas o acesso ao Force ainda não está configurado.');
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
     expect(await ctx.db.select().from(accountSellerLink)).toHaveLength(0);
     expect(await ctx.db.select().from(session)).toHaveLength(0);
     const [row] = await ctx.db.select().from(auditLog).where(eq(auditLog.action, 'auth.login.failure'));
@@ -868,7 +868,7 @@ describe('link mode: PRE_LINKED is the default and never creates accounts', () =
     await directoryUser(ctx, 'plac123', 4501, 103);
     const result = await ctx.service.login({ username: 'plac123', password: SANKHYA_PASSWORD }, META);
     expect(result.user).toMatchObject({ accountId: linked.id, role: 'seller', sellerCodes: [103] });
-    expect(await ctx.db.select().from(account)).toHaveLength(1);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(1);
   });
 
   it('still refuses a pre-linked account when the directory password is wrong (never a local verdict)', async () => {
@@ -1066,7 +1066,7 @@ describe('role from the ERP at every login (owner ruling 2026-12-02)', () => {
     expect(seller.user).toMatchObject({ role: 'seller', sellerCodes: [103] });
     const none = await failure(ctx.service.login({ username: 'semvend', password: SANKHYA_PASSWORD }, META));
     expect(none.code).toBe('access_not_configured');
-    const rows = await ctx.db.select({ role: account.role, handle: account.email }).from(account);
+    const rows = withoutMirror(await ctx.db.select({ id: account.id, role: account.role, handle: account.email }).from(account));
     expect(rows.map((r) => r.role).sort()).toEqual(['manager', 'seller']);
   });
 
@@ -1078,7 +1078,7 @@ describe('role from the ERP at every login (owner ruling 2026-12-02)', () => {
     await mirrorDirectoryUser(ctx, 4604, 103, { groupCode: MANAGER_GROUP });
     const promoted = await ctx.service.login({ username: 'maria', password: SANKHYA_PASSWORD }, META);
     expect(promoted.user.role).toBe('manager');
-    expect(await ctx.db.select().from(account)).toHaveLength(1);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(1);
     await mirrorDirectoryUser(ctx, 4604, 103, { groupCode: null });
     const demoted = await ctx.service.login({ username: 'maria', password: SANKHYA_PASSWORD }, META);
     expect(demoted.user).toMatchObject({ role: 'seller', sellerCodes: [103] });

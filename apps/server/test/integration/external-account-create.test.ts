@@ -11,7 +11,7 @@ import { SessionRepository } from '../../src/iam/session.repository.js';
 import { ThrottleRepository } from '../../src/iam/throttle.repository.js';
 import { createLogger } from '../../src/observability/logger.js';
 import { storeConfiguration, seedDemoMirror } from '../helpers/commercial-fixture.js';
-import { TestClock, createTestAccount, testAuthConfig } from '../helpers/auth.js';
+import { TestClock, createTestAccount, testAuthConfig, withoutMirror } from '../helpers/auth.js';
 import { FakeExternalIdentityVerifier } from '../helpers/external-identity.js';
 import { captureLogs, createMigratedDatabase, startPostgres, type TestPostgres, closeAllThenStop } from '../helpers/postgres.js';
 
@@ -66,7 +66,7 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
   throw new Error('expected a refusal');
 }
 
-const accountRows = (ctx: Ctx) => ctx.db.select().from(account);
+const accountRows = async (ctx: Ctx) => withoutMirror(await ctx.db.select().from(account));
 
 describe('ExternalAccountService.createExternalAccount', () => {
   it('creates an active seller account with the identity from the verifier, an unusable local password and the explicit link', async () => {

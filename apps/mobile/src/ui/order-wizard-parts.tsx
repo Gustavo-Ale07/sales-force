@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors, spacing } from "../theme";
 import { Icon } from "./icons";
+import { titleCase } from "../data/display-format";
 
 export const WIZARD_STEPS = ["customer", "negotiation", "products", "summary"] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
@@ -55,7 +56,7 @@ export function WizardProgress({
       </View>
       {customerName !== undefined && (
         <Text style={styles.progressAside} numberOfLines={1}>
-          {customerName}
+          {titleCase(customerName)}
         </Text>
       )}
     </View>

@@ -74,7 +74,7 @@ export interface CustomersScreenProps {
   readonly onOpen?: (customer: CustomerListItem) => void;
   /** "Novo cliente": offered only while customer creation is released on this installation. Absent = no button. */
   readonly onCreate?: () => void;
-  /** "Importar itens" / "Importar clientes" (spreadsheet, online). Absent = no buttons. */
+  /** "Importar planilha" / "Importar clientes" (spreadsheet, online). Absent = no buttons. */
   readonly onImport?: (kind: "order_items" | "customers") => void;
   /** Discards a refused (or seller-less) registration kept on this device, straight from its row. Absent = no button. */
   readonly onDiscardPending?: (customer: CustomerListItem) => void;
@@ -148,9 +148,9 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
               onImport?.("order_items");
             }}
             accessibilityRole="button"
-            accessibilityLabel="Importar itens"
+            accessibilityLabel="Importar planilha"
           >
-            <Text style={styles.menuItemText}>Importar itens</Text>
+            <Text style={styles.menuItemText}>Importar planilha</Text>
           </Pressable>
         )}
         {canSelect && (

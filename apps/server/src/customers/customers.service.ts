@@ -133,7 +133,9 @@ export class CustomersService {
     if (!configuration.financial.showFinancialArea) throw new AppError('not_found');
     const row = await this.mirror.findCustomer(scope, code);
     if (row === null) throw new AppError('not_found');
-    const { titles, syncedAt } = await this.mirror.openTitlesOf(row.code);
+    const [{ titles, syncedAt: lastChangeAt }, readAt] = await Promise.all([this.mirror.openTitlesOf(row.code), this.mirror.openTitlesReadAt()]);
+    // Last successful READ of the source, not the last change of this customer's rows (unchanged rows are never rewritten).
+    const syncedAt = readAt ?? lastChangeAt;
     const today = businessDate(this.clock());
     const showOverdue = configuration.financial.overdueTitles;
     const showLimit = configuration.customers.creditFeatures.showCreditLimit;

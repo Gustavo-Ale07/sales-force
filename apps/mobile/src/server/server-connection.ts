@@ -1,5 +1,5 @@
 import { SERVER_CODE_HEADER, decodeServerCode } from "@salesforce/contracts";
-import { resolveApiBaseUrl } from "../config";
+import { allowedApiOrigin, resolveApiBaseUrl } from "../config";
 
 /**
  * The server this installation talks to, taken from the server code (owner decision 2026-11-27): the code carries the API address
@@ -22,12 +22,19 @@ export interface ServerCodeStore {
 }
 
 /** The code read into a connection; `null` when it is not a well-formed code or its address is not acceptable (https outside development). */
-export function connectionFromCode(raw: string): ServerConnection | null {
+export function connectionFromCode(raw: string, allowedOrigin: string | null = allowedApiOrigin): ServerConnection | null {
   const parts = decodeServerCode(raw);
   if (parts === null) return null;
   const api = resolveApiBaseUrl(parts.a);
   if (!api.ok) return null;
+  if (allowedOrigin !== null && new URL(api.baseUrl).origin !== allowedOrigin) return null;
   return { baseUrl: api.baseUrl, origin: new URL(api.baseUrl).origin, key: parts.k };
+}
+
+/** A well-formed code whose API belongs to another environment than this build (staging code in production and vice versa). */
+export function isCodeFromOtherEnvironment(raw: string, allowedOrigin: string | null = allowedApiOrigin): boolean {
+  if (allowedOrigin === null) return false;
+  return connectionFromCode(raw, null) !== null && connectionFromCode(raw, allowedOrigin) === null;
 }
 
 let current: ServerConnection | null = null;

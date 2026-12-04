@@ -6,6 +6,7 @@ import type { GoalsPort, GoalsSnapshot } from "../offline/goals-service";
 import { colors, fontSize, radius, spacing } from "../theme";
 import { BackLink } from "./back-link";
 import { formatTaskDateTime } from "./task-dates";
+import { FIT_ONE_LINE } from "./fit-text";
 
 export interface GoalsScreenProps {
   readonly goals: GoalsPort;
@@ -27,6 +28,20 @@ export function moneyText(value: string | null): string {
   return value === null ? "—" : (formatBrl(value) ?? "—");
 }
 
+/** A placeholder the ERP uses for "no seller" (e.g. "<SEM VENDEDOR>"): never a row of its own. */
+export function isPlaceholderSellerName(name: string | null): boolean {
+  return name !== null && /^\s*<.*>\s*$/.test(name);
+}
+
+/** "Meta R$ 1,00 · Realizado R$ 2,00 · 200%": only the parts that have a value (no lone "—"). */
+export function goalRowText(revenue: { readonly target: string | null; readonly realized: string | null; readonly percent: string | null }): string {
+  const parts: string[] = [];
+  if (revenue.target !== null) parts.push(`Meta ${moneyText(revenue.target)}`);
+  if (revenue.realized !== null) parts.push(`Realizado ${moneyText(revenue.realized)}`);
+  if (revenue.percent !== null) parts.push(percentText(revenue.percent));
+  return parts.join(" · ");
+}
+
 export function positivationText(figure: { positivated: number; total: number; percent: string | null } | null): string {
   return figure === null ? "—" : `${formatCount(figure.positivated)} de ${formatCount(figure.total)} (${percentText(figure.percent)})`;
 }
@@ -34,7 +49,7 @@ export function positivationText(figure: { positivated: number; total: number; p
 function Tile({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.tile} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text style={styles.tileValue}>{value}</Text>
+      <Text style={styles.tileValue} {...FIT_ONE_LINE}>{value}</Text>
       <Text style={styles.tileLabel}>{label}</Text>
     </View>
   );
@@ -86,11 +101,11 @@ export function GoalsScreen({ goals, onBack }: GoalsScreenProps) {
               <Tile label="Atingido" value={percentText(data.total.revenue.percent)} />
               <Tile label="Positivação" value={positivationText(data.total.positivation)} />
             </View>
-            {data.bySeller.map((row) => (
+            {data.bySeller.filter((row) => !isPlaceholderSellerName(row.sellerName)).map((row) => (
               <View key={row.sellerCode} style={styles.row} accessible>
                 <Text style={styles.rowName}>{row.sellerName ?? String(row.sellerCode)}</Text>
-                <Text style={styles.rowLine}>{`Meta ${moneyText(row.revenue.target)} · Realizado ${moneyText(row.revenue.realized)} · ${percentText(row.revenue.percent)}`}</Text>
-                <Text style={styles.rowLine}>{`Positivação ${positivationText(row.positivation)}`}</Text>
+                {goalRowText(row.revenue) !== "" && <Text style={styles.rowLine}>{goalRowText(row.revenue)}</Text>}
+                {row.positivation !== null && <Text style={styles.rowLine}>{`Positivação ${positivationText(row.positivation)}`}</Text>}
               </View>
             ))}
             <Text style={styles.sub}>{`Atualizado em ${formatTaskDateTime(snapshot?.fetchedAt ?? "")}`}</Text>

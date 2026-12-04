@@ -6,6 +6,7 @@ import { colors, radius, spacing } from "../theme";
 import { BackLink } from "./back-link";
 import { SelectField, type SelectChoice } from "./select-field";
 import { formatTaskDateTime, parseTaskDateTime, TASK_REMINDER_OPTIONS, TASK_TYPE_LABEL } from "./task-dates";
+import { titleCase } from "../data/display-format";
 
 export interface TasksScreenProps {
   readonly tasks: TasksPort;
@@ -92,7 +93,7 @@ export function TasksScreen({ tasks, onBack }: TasksScreenProps) {
               <Text style={styles.cardTitle}>{item.title}</Text>
               <Text style={styles.meta}>
                 {TASK_TYPE_LABEL[item.type]} - {formatTaskDateTime(item.dueAt)}
-                {item.customerName !== null ? ` - ${item.customerName}` : item.customerCode !== null ? ` - Cliente ${item.customerCode}` : ""}
+                {item.customerName !== null ? ` - ${titleCase(item.customerName)}` : item.customerCode !== null ? ` - Cliente ${item.customerCode}` : ""}
               </Text>
               {late && <Text style={styles.late}>Atrasada</Text>}
               {item.status !== "pending" && <Text style={styles.meta}>{item.status === "completed" ? "Concluída" : "Cancelada"}</Text>}

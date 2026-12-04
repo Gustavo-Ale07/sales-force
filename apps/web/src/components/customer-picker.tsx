@@ -9,6 +9,7 @@ import {
   StatusBadge,
   cn,
   formatDocument,
+  formatInteger,
   titleCase,
 } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -119,7 +120,7 @@ function CustomerSearchResults({
             </ul>
             {data && data.total > items.length ? (
               <p className="m-0 text-center text-xs text-fg-muted">
-                Mostrando {items.length} de {data.total} clientes. Refine a busca para ver os demais.
+                Mostrando {formatInteger(items.length)} de {formatInteger(data.total)} clientes. Refine a busca para ver os demais.
               </p>
             ) : null}
           </>

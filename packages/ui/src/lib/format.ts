@@ -152,6 +152,31 @@ export function formatDocument(value: string | null | undefined, fallback = "—
   return value;
 }
 
+/** Brazilian phone: "16992873385" -> "(16) 99287-3385", "1633334444" -> "(16) 3333-4444"; anything else is returned as typed. */
+export function formatPhone(value: string | null | undefined, fallback = "—"): string {
+  if (!value || value.trim() === "") return fallback;
+  let d = value.replace(/\D/g, "");
+  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) d = d.slice(2);
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  if (d.length === 9) return `${d.slice(0, 5)}-${d.slice(5)}`;
+  if (d.length === 8) return `${d.slice(0, 4)}-${d.slice(4)}`;
+  return value;
+}
+
+/** CEP: "04576020" -> "04576-020"; anything else is returned as typed. */
+export function formatCep(value: string | null | undefined, fallback = "—"): string {
+  if (!value || value.trim() === "") return fallback;
+  const d = value.replace(/\D/g, "");
+  return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : value;
+}
+
+/** Whole number with the pt-BR thousands separator: 1637 -> "1.637". For counts and quantities that are integers, never money. */
+export function formatInteger(value: number | null | undefined, fallback = "—"): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return fallback;
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0, useGrouping: true }).format(value);
+}
+
 export function initials(name: string | null | undefined): string {
   if (!name) return "?";
   // Letters only: "Suporte (gerente)" is "SG", never "S(".

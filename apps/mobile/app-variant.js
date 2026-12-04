@@ -45,13 +45,20 @@ function isPrivateOrLocalHost(host) {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const fs = require("node:fs");
 
+/** EXPO_PUBLIC_ALLOWED_API_ORIGIN: the only API origin the app accepts in a server code (https, no path). Empty is allowed (no restriction). */
+function allowedOriginProblems(env, label) {
+  const raw = (env.EXPO_PUBLIC_ALLOWED_API_ORIGIN ?? "").trim();
+  if (raw === "") return [];
+  return /^https:\/\/[^/?#\s@]+$/i.test(raw) ? [] : [`EXPO_PUBLIC_ALLOWED_API_ORIGIN must be only an https origin (no path, credentials or query) in ${label}`];
+}
+
 function isSet(value) {
   return value !== undefined && value !== "";
 }
 
 /** Reasons the staging variant must refuse to configure (empty when safe). Pure: takes env and the base config. */
 function stagingProblems(env, config = {}) {
-  const problems = [];
+  const problems = [...allowedOriginProblems(env, "staging")];
   const raw = (env.EXPO_PUBLIC_API_URL ?? "").trim();
   if (raw === "") {
     problems.push("EXPO_PUBLIC_API_URL is empty; staging needs the https API origin");
@@ -85,7 +92,7 @@ function stagingProblems(env, config = {}) {
  * server code the user adds on first open (SRV-1), so EXPO_PUBLIC_API_URL must be absent. Never cleartext, never debug signing.
  */
 function productionProblems(env, config = {}) {
-  const problems = [];
+  const problems = [...allowedOriginProblems(env, "production")];
   if (isSet((env.EXPO_PUBLIC_API_URL ?? "").trim())) problems.push("EXPO_PUBLIC_API_URL is set; the production app takes the server address from the server code (SRV-1)");
   if (isSet(env.SF_ALLOW_CLEARTEXT)) problems.push("SF_ALLOW_CLEARTEXT is set; cleartext is never allowed in production");
   if (isSet(env.EXPO_PUBLIC_ALLOW_CLEARTEXT)) problems.push("EXPO_PUBLIC_ALLOW_CLEARTEXT is set; cleartext is never allowed in production");

@@ -25,7 +25,9 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  formatCep,
   formatDocument,
+  formatPhone,
   titleCase,
 } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -167,7 +169,7 @@ function RegistrationTab({ customerCode }: { customerCode: number }) {
         registry.complement,
         registry.neighborhood,
         [registry.city, registry.state].filter(Boolean).join("/"),
-        registry.postalCode,
+        registry.postalCode ? formatCep(registry.postalCode) : null,
       ]
         .filter(Boolean)
         .join(" · ")
@@ -183,10 +185,10 @@ function RegistrationTab({ customerCode }: { customerCode: number }) {
               <KeyValue label="Razão social">{titleCase(customer.name)}</KeyValue>
               {customer.tradeName && !sameName(customer.tradeName, customer.name) ? <KeyValue label="Nome fantasia">{titleCase(customer.tradeName)}</KeyValue> : null}
               <KeyValue label="CNPJ/CPF">{formatDocument(customer.document)}</KeyValue>
-              <KeyValue label="Vendedor preferencial">{customer.sellerName ?? "—"}</KeyValue>
+              <KeyValue label="Vendedor preferencial">{customer.sellerName ? titleCase(customer.sellerName) : "—"}</KeyValue>
               <KeyValue label="Endereço">{address || "—"}</KeyValue>
-              <KeyValue label="Telefone">{registry?.phone || "—"}</KeyValue>
-              <KeyValue label="Celular">{registry?.mobile || "—"}</KeyValue>
+              <KeyValue label="Telefone">{formatPhone(registry?.phone)}</KeyValue>
+              <KeyValue label="Celular">{formatPhone(registry?.mobile)}</KeyValue>
               <KeyValue label="E-mail">{registry?.email || "—"}</KeyValue>
             </KeyValueList>
           </CardBody>

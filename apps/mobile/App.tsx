@@ -10,7 +10,7 @@ import { createAppDependencies, type AppDependencies } from "./src/dependencies"
 import { S7DiagnosticsScreen } from "./src/dev/s7-diagnostics-screen";
 import { addServer, loadStoredServer } from "./src/server/add-server";
 import { createSecureServerCodeStore } from "./src/server/secure-server-code-store";
-import { onServerCodeRejected, setServerConnection, type ServerConnection } from "./src/server/server-connection";
+import { isCodeFromOtherEnvironment, onServerCodeRejected, setServerConnection, type ServerConnection } from "./src/server/server-connection";
 import { colors, spacing } from "./src/theme";
 import { AddServerScreen } from "./src/ui/add-server-screen";
 import { SplashView } from "./src/ui/brand";
@@ -70,7 +70,7 @@ function developmentFallback(): ServerConnection | null {
  * only screen is "Adicionar servidor". The encrypted database opens only after that, before anything else, and never falls back to
  * plaintext or to online-only (MOB-6). A guard 401 (code rotated) forgets the code and the local session and returns to the start.
  */
-function useBoot(): { readonly boot: Boot; readonly resetLocalData: () => Promise<void>; readonly submitCode: (code: string) => Promise<boolean> } {
+function useBoot(): { readonly boot: Boot; readonly resetLocalData: () => Promise<void>; readonly submitCode: (code: string) => Promise<boolean | "other_environment"> } {
   const [boot, setBoot] = useState<Boot>({ phase: "opening" });
   const [attempt, setAttempt] = useState(0);
   const [connection, setConnection] = useState<ServerConnection | null | "loading">("loading");
@@ -126,7 +126,8 @@ function useBoot(): { readonly boot: Boot; readonly resetLocalData: () => Promis
     };
   }, [attempt, connection]);
 
-  const submitCode = async (raw: string): Promise<boolean> => {
+  const submitCode = async (raw: string): Promise<boolean | "other_environment"> => {
+    if (isCodeFromOtherEnvironment(raw)) return "other_environment";
     const accepted = await addServer(raw, { store: codeStore });
     if (accepted === null) return false;
     setBoot({ phase: "opening" });

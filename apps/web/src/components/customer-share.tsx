@@ -1,5 +1,5 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
-import { Button, Dialog, DialogClose, DialogContent, Input, StatusBadge, cn, formatDateTime, toast, type Tone } from "@salesforce/ui";
+import { Button, Dialog, DialogClose, DialogContent, Input, StatusBadge, cn, formatDateTime, titleCase, toast, type Tone } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Check, Copy, ExternalLink, Mail, MessageCircle } from "lucide-react";
@@ -146,7 +146,7 @@ export function CustomerShareControl({ customerCode, customerName, variant, clas
         {open ? (
           <DialogContent
             title={revoking ? "Revogar o link?" : "Enviar para o cliente"}
-            description={revoking ? `Criado ${formatDateTime(revoking.createdAt)}` : customerName}
+            description={revoking ? `Criado ${formatDateTime(revoking.createdAt)}` : titleCase(customerName)}
             className="max-w-xl"
             // Portal events still bubble through the React tree: keep clicks/keys from activating the customer row.
             onClick={(event) => event.stopPropagation()}

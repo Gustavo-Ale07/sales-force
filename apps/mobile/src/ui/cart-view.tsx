@@ -16,9 +16,11 @@ import { colors, spacing } from "../theme";
 import { QuantityField } from "./quantity-field";
 import { Thumb } from "./product-views";
 import { Icon } from "./icons";
+import { formatCount } from "../data/display-format";
+import { FIT_ONE_LINE } from "./fit-text";
 
 function itemsOf(count: number): string {
-  return count === 1 ? "1 item" : `${count} itens`;
+  return count === 1 ? "1 item" : `${formatCount(count)} itens`;
 }
 
 function money(value: string | null): string {
@@ -152,17 +154,17 @@ function CartLine({ line, preview, onQuantityChange, onDiscountChange, onDiscoun
           <Text style={styles.amountLabel} numberOfLines={1}>
             {noPrice ? "Tabela" : `Tabela · ${line.quantityText.trim()} ${line.unit} × ${describeListPrice(line.price)}`}
           </Text>
-          <Text style={styles.amountValue}>{money(amounts.subtotal)}</Text>
+          <Text style={styles.amountValue} {...FIT_ONE_LINE}>{money(amounts.subtotal)}</Text>
         </View>
         {hasDiscount && (
           <View style={styles.amountRow}>
             <Text style={styles.discountLabel}>{`Desconto ${line.discountText.trim().replace(/\s*%$/, "")}%`}</Text>
-            <Text style={styles.discountAmount}>{`− ${money(amounts.discountAmount)}`}</Text>
+            <Text style={styles.discountAmount} {...FIT_ONE_LINE}>{`− ${money(amounts.discountAmount)}`}</Text>
           </View>
         )}
         <View style={styles.amountRow}>
           <Text style={styles.amountLabelStrong}>{hasDiscount ? "Subtotal com desconto" : "Subtotal"}</Text>
-          <Text style={styles.lineTotal}>{money(amounts.lineTotal)}</Text>
+          <Text style={styles.lineTotal} {...FIT_ONE_LINE}>{money(amounts.lineTotal)}</Text>
         </View>
       </View>
     </View>
@@ -228,17 +230,17 @@ export function OrderTotals({ preview }: { readonly preview: DraftPreview }) {
       <>
         <View style={styles.summaryRow}>
           <Text style={styles.summaryLabel}>Subtotal da tabela</Text>
-          <Text style={styles.summaryValue}>{money(preview.discounts.listTotal)}</Text>
+          <Text style={styles.summaryValue} {...FIT_ONE_LINE}>{money(preview.discounts.listTotal)}</Text>
         </View>
         <View style={styles.summaryRow}>
           <Text style={styles.summaryLabel}>Descontos</Text>
-          <Text style={[styles.summaryValue, styles.summaryDiscountValue]}>{`− ${money(preview.discounts.discountTotal)}`}</Text>
+          <Text style={[styles.summaryValue, styles.summaryDiscountValue]} {...FIT_ONE_LINE}>{`− ${money(preview.discounts.discountTotal)}`}</Text>
         </View>
       </>
     )}
     <View style={styles.summaryRow}>
       <Text style={styles.summaryLabel}>Total sem IPI</Text>
-      <Text style={styles.summaryValue}>{money(preview.totals.estimatedTotal)}</Text>
+      <Text style={styles.summaryValue} {...FIT_ONE_LINE}>{money(preview.totals.estimatedTotal)}</Text>
     </View>
     {preview.totals.isPartial && (
       <Text style={styles.partialNotice}>
@@ -247,11 +249,11 @@ export function OrderTotals({ preview }: { readonly preview: DraftPreview }) {
     )}
     <View style={styles.summaryRow}>
       <Text style={styles.summaryLabel}>IPI</Text>
-      <Text style={styles.summaryValue}>{money(preview.ipi.ipiEstimated)}</Text>
+      <Text style={styles.summaryValue} {...FIT_ONE_LINE}>{money(preview.ipi.ipiEstimated)}</Text>
     </View>
     <View style={styles.summaryRow}>
       <Text style={styles.summaryTotalLabel}>{preview.ipi.isPartial ? "Total parcial com IPI" : "Total com IPI"}</Text>
-      <Text style={styles.summaryTotalValue}>{money(preview.ipi.grandTotalEstimated)}</Text>
+      <Text style={styles.summaryTotalValue} {...FIT_ONE_LINE}>{money(preview.ipi.grandTotalEstimated)}</Text>
     </View>
     {preview.ipi.unavailableLineCount > 0 && (
       <Text style={styles.partialNotice}>{`IPI não disponível em ${itemsOf(preview.ipi.unavailableLineCount)}.`}</Text>
@@ -338,11 +340,11 @@ const styles = StyleSheet.create({
   amounts: { gap: 2 },
   amountRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.md },
   amountLabel: { flex: 1, fontSize: 12, color: colors.textMuted },
-  amountValue: { fontSize: 13, color: colors.text },
+  amountValue: { flexShrink: 1, fontSize: 13, color: colors.text },
   amountLabelStrong: { flex: 1, fontSize: 13, fontWeight: "700", color: colors.text },
   discountLabel: { flex: 1, fontSize: 12, color: colors.red },
-  discountAmount: { fontSize: 13, color: colors.red, fontWeight: "700" },
-  lineTotal: { fontSize: 16, fontWeight: "800", color: colors.navy },
+  discountAmount: { flexShrink: 1, fontSize: 13, color: colors.red, fontWeight: "700" },
+  lineTotal: { flexShrink: 1, fontSize: 16, fontWeight: "800", color: colors.navy },
   summary: {
     backgroundColor: colors.surface,
     borderRadius: 8,
@@ -354,9 +356,9 @@ const styles = StyleSheet.create({
   },
   summaryRow: { flexDirection: "row", justifyContent: "space-between" },
   summaryLabel: { fontSize: 13, color: colors.textMuted },
-  summaryValue: { fontSize: 13, color: colors.text, fontWeight: "600" },
+  summaryValue: { flexShrink: 1, fontSize: 13, color: colors.text, fontWeight: "600" },
   summaryDiscountValue: { color: colors.red },
   summaryTotalLabel: { fontSize: 15, fontWeight: "800", color: colors.text, marginTop: spacing.xs },
-  summaryTotalValue: { fontSize: 20, fontWeight: "800", color: colors.navy, marginTop: spacing.xs },
+  summaryTotalValue: { flexShrink: 1, fontSize: 20, fontWeight: "800", color: colors.navy, marginTop: spacing.xs },
   partialNotice: { fontSize: 12, color: colors.warning, marginTop: spacing.xs },
 });

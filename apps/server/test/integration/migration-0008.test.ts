@@ -61,7 +61,7 @@ describe('migration 0008 (account.external_user_id)', () => {
         const after = await runMigrations(url, { log: () => undefined });
         expect(after.applied).toEqual(['0008_account_external_user_id']);
 
-        const accounts = await client.query(`SELECT id, role, email, external_user_id FROM account ORDER BY email`);
+        const accounts = await client.query(`SELECT id, role, email, external_user_id FROM account WHERE id <> '019b0000-0000-7000-8000-00000000e501' ORDER BY email`);
         expect(accounts.rows).toHaveLength(2);
         expect(accounts.rows.every((r: { external_user_id: unknown }) => r.external_user_id === null)).toBe(true);
         expect(accounts.rows.map((r: { role: string }) => r.role).sort()).toEqual(['admin', 'seller']);

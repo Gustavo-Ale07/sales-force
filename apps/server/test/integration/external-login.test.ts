@@ -14,7 +14,7 @@ import { ThrottleRepository } from '../../src/iam/throttle.repository.js';
 import { createLogger } from '../../src/observability/logger.js';
 import { DEMO_CONFIGURATION } from '@salesforce/sankhya';
 import { storeConfiguration } from '../helpers/commercial-fixture.js';
-import { TestClock, createTestAccount, testAuthConfig, TEST_HASH_PARAMS } from '../helpers/auth.js';
+import { TestClock, createTestAccount, testAuthConfig, TEST_HASH_PARAMS, withoutMirror } from '../helpers/auth.js';
 import { FakeExternalIdentityVerifier, InMemoryExternalAccountLinks } from '../helpers/external-identity.js';
 import { captureLogs, createMigratedDatabase, startPostgres, type TestPostgres, closeAllThenStop } from '../helpers/postgres.js';
 
@@ -528,7 +528,7 @@ describe('AuthService.loginExternal', () => {
     const ctx = await setup();
     ctx.verifier.users.set('NEW', { password: EXT_PASSWORD, identity: { externalUserId: 'ext-NEW', displayName: 'N', sellerCode: 5, active: true } });
     await failure(ctx.service.loginExternal({ login: 'NEW', password: EXT_PASSWORD }, META));
-    expect(await ctx.db.select().from(account)).toHaveLength(0);
+    expect(withoutMirror(await ctx.db.select().from(account))).toHaveLength(0);
   });
 
   it('is refused (503, verifier untouched) when not enabled or not wired', async () => {

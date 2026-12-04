@@ -1,6 +1,6 @@
 import { SERVER_CODE_HEADER, encodeServerCode } from "@salesforce/contracts";
 import { addServer, loadStoredServer } from "./add-server";
-import { checkServerCode, connectionFromCode, onServerCodeRejected, setServerConnection, withServerCode, withServerCodeRequest, withServerCodeStream, type ServerCodeStore } from "./server-connection";
+import { checkServerCode, connectionFromCode, isCodeFromOtherEnvironment, onServerCodeRejected, setServerConnection, withServerCode, withServerCodeRequest, withServerCodeStream, type ServerCodeStore } from "./server-connection";
 import { createMobileApiClient } from "../data/api";
 
 const KEY = "A".repeat(43);
@@ -31,6 +31,35 @@ describe("server code connection", () => {
   it("refuses text that is not a code", () => {
     expect(connectionFromCode("abc")).toBeNull();
     expect(connectionFromCode("sf1.@@@")).toBeNull();
+  });
+});
+
+describe("server code environment", () => {
+  const STAGING = "https://force-teste.example.com";
+  const PRODUCTION = "https://force.example.com";
+  const stagingCode = encodeServerCode({ a: STAGING, k: KEY });
+  const productionCode = encodeServerCode({ a: PRODUCTION, k: KEY });
+
+  it("the staging build refuses a production code and accepts its own", () => {
+    expect(connectionFromCode(productionCode, STAGING)).toBeNull();
+    expect(connectionFromCode(stagingCode, STAGING)?.origin).toBe(STAGING);
+    expect(isCodeFromOtherEnvironment(productionCode, STAGING)).toBe(true);
+  });
+
+  it("the production build refuses a staging code and accepts its own", () => {
+    expect(connectionFromCode(stagingCode, PRODUCTION)).toBeNull();
+    expect(connectionFromCode(productionCode, PRODUCTION)?.origin).toBe(PRODUCTION);
+    expect(isCodeFromOtherEnvironment(stagingCode, PRODUCTION)).toBe(true);
+  });
+
+  it("without an allowed origin (development, tests) any acceptable code is accepted", () => {
+    expect(connectionFromCode(stagingCode, null)).not.toBeNull();
+    expect(connectionFromCode(productionCode, null)).not.toBeNull();
+    expect(isCodeFromOtherEnvironment(productionCode, null)).toBe(false);
+  });
+
+  it("text that is not a code is invalid, not another environment", () => {
+    expect(isCodeFromOtherEnvironment("abc", STAGING)).toBe(false);
   });
 });
 

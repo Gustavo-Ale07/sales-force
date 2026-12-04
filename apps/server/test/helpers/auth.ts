@@ -11,6 +11,14 @@ export const TEST_PASSWORD = 'Sturdy-Test-Passphrase-42';
 export const WRONG_PASSWORD = 'Definitely-Not-The-Passphrase-7';
 export const TEST_ORIGIN = 'http://localhost:5173';
 
+/** The migration-seeded disabled technical account of the external-order mirror (0074); not a business account. */
+export const EXTERNAL_MIRROR_ACCOUNT_ID = '019b0000-0000-7000-8000-00000000e501';
+
+/** Drops the technical mirror account so tests count only the accounts they created. */
+export function withoutMirror<T extends { id: string }>(rows: T[]): T[] {
+  return rows.filter((row) => row.id !== EXTERNAL_MIRROR_ACCOUNT_ID);
+}
+
 /** Minimal Argon2id cost: keeps the suites fast. The production floor is enforced by the env schema. */
 export const TEST_HASH_PARAMS = { memoryKib: 64, timeCost: 1, parallelism: 1 } as const;
 

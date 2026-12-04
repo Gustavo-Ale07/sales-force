@@ -53,7 +53,7 @@ function useOrderCounts() {
 function CountValue({ query }: { query: { isPending: boolean; isError: boolean; data?: { total: number } } }) {
   if (query.isPending) return <span aria-busy="true">…</span>;
   if (query.isError || query.data === undefined) return <span>{NONE}</span>;
-  return <span>{query.data.total.toLocaleString("pt-BR")}</span>;
+  return <span>{formatCount(query.data.total)}</span>;
 }
 
 /**

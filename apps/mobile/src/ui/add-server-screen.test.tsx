@@ -19,6 +19,14 @@ describe("AddServerScreen", () => {
     expect(onSubmit).toHaveBeenCalledWith("sf1.xxx");
   });
 
+  it("a code of another environment says so, in one short line", async () => {
+    await render(<AddServerScreen onSubmit={async () => "other_environment"} />);
+    await fireEvent.changeText(screen.getByLabelText("Código"), "sf1.stg");
+    await fireEvent.press(screen.getByLabelText("Adicionar"));
+    expect(await screen.findByText("Este código é de outro ambiente.")).toBeTruthy();
+    expect(screen.queryByText("Código inválido")).toBeNull();
+  });
+
   it("an accepted code shows no message", async () => {
     const onSubmit = jest.fn(async () => true);
     await render(<AddServerScreen onSubmit={onSubmit} />);

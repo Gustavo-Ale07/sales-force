@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { customerDetail, orderEntryConfiguration } from "../test/fixtures";
+import { openCustomerMenuItem } from "../test/customer-menu";
 import { apiError, callsTo, renderApp, type Handlers } from "../test/harness";
 
 const view = (selection: Record<string, unknown> | null) => ({
@@ -37,7 +38,7 @@ const handlers = (extra: Handlers = {}): Handlers => ({
 describe("Ficha do cliente: versão da tabela de preço (PRICEVER-1)", () => {
   it("seller sees no field and never calls the endpoint", async () => {
     const { user, calls } = renderApp("/clientes/1001", { role: "seller", handlers: handlers() });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByLabelText("Telefone");
     expect(within(dialog).queryByText("Versão da tabela de preço")).not.toBeInTheDocument();
@@ -47,7 +48,7 @@ describe("Ficha do cliente: versão da tabela de preço (PRICEVER-1)", () => {
 
   it("manager sees Vigente by default, with both fields", async () => {
     const { user } = renderApp("/clientes/1001", { role: "manager", handlers: handlers() });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("Versão da tabela de preço")).toBeInTheDocument();
     expect(within(dialog).getByText("Vigente")).toBeInTheDocument();
@@ -59,7 +60,7 @@ describe("Ficha do cliente: versão da tabela de preço (PRICEVER-1)", () => {
       role: "admin",
       handlers: handlers({ "GET /customers/:code/price-version": { body: view(stored({ active: false })) } }),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("Vigente")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Válido até")).toHaveValue("");
@@ -73,7 +74,7 @@ describe("Ficha do cliente: versão da tabela de preço (PRICEVER-1)", () => {
         "PUT /customers/:code/price-version": { body: view(stored({ versionId: 12, version: 4 })) },
       }),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByDisplayValue("2026-12-20");
     await user.click(within(dialog).getByLabelText("Versão da tabela de preço"));
@@ -98,7 +99,7 @@ describe("Ficha do cliente: versão da tabela de preço (PRICEVER-1)", () => {
         "PUT /customers/:code/price-version": { body: view(null) },
       }),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByDisplayValue("2026-12-20");
     await user.click(within(dialog).getByLabelText("Versão da tabela de preço"));
@@ -113,7 +114,7 @@ describe("Ficha do cliente: versão da tabela de preço (PRICEVER-1)", () => {
       role: "manager",
       handlers: handlers({ "PUT /customers/:code/price-version": apiError(409, "version_conflict", "x") }),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText("Versão da tabela de preço");
     await user.click(within(dialog).getByLabelText("Versão da tabela de preço"));
@@ -129,7 +130,7 @@ describe("Ficha do cliente: versão da tabela de preço (PRICEVER-1)", () => {
       role: "manager",
       handlers: handlers({ "PUT /customers/:code/price-version": apiError(422, "validation_failed", "A data deve ser hoje ou posterior.") }),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText("Versão da tabela de preço");
     await user.click(within(dialog).getByLabelText("Versão da tabela de preço"));

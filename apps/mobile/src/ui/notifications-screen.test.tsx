@@ -28,3 +28,14 @@ describe("NotificationsScreen — Filtro", () => {
     expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeTruthy();
   });
 });
+
+describe("NotificationsScreen - Marcar todas como lidas", () => {
+  it("shows the full label and marks every notification (no ids) as read", async () => {
+    const markRead = jest.fn(async () => undefined);
+    const notifications = { ...port([note("1", "Nova", null)]), markRead } as unknown as NotificationsPort;
+    await render(<NotificationsScreen notifications={notifications} onBack={() => undefined} onOpenTarget={() => undefined} />);
+    expect(await screen.findByText("Marcar todas como lidas")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Marcar todas como lidas" }));
+    expect(markRead).toHaveBeenCalledWith();
+  });
+});

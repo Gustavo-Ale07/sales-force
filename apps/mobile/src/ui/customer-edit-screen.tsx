@@ -18,6 +18,7 @@ import type { AddressPort } from "../offline/address-port";
 import { PriceTablePicker, type PriceTableChoice } from "./price-table-picker";
 import { CustomerPriceVersionBlock } from "./customer-price-version";
 import { Banner, FormButton, FormField, FormFrame, formStyles } from "./customer-form-parts";
+import { titleCase } from "../data/display-format";
 
 export interface CustomerEditScreenProps {
   readonly customerName: string;
@@ -137,7 +138,7 @@ export function CustomerEditScreen({ customerName, code, writer, currentPriceTab
       }
     >
       <ScrollView contentContainerStyle={formStyles.content} keyboardShouldPersistTaps="handled">
-        <Text style={formStyles.groupTitle}>{customerName}</Text>
+        <Text style={formStyles.groupTitle}>{titleCase(customerName)}</Text>
         {failure !== null && <Banner text={failure.message} />}
         {showProblems && problems.empty !== null && <Banner tone="warning" text={problems.empty} />}
         <FormField label="Telefone" value={form.phone} onChangeText={(phone) => change({ phone })} error={fieldError(problems.phone, "phone")} keyboardType="phone-pad" />

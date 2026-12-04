@@ -25,7 +25,7 @@ export function ProductGrid({ items, onOpen }: { items: readonly ProductListItem
               className="self-center"
               decorative
             />
-            <span className="min-w-0 text-sm font-medium leading-snug text-fg [overflow-wrap:anywhere]">{product.description}</span>
+            <span className="line-clamp-3 min-w-0 text-sm font-medium leading-snug text-fg [overflow-wrap:anywhere]" title={product.description}>{product.description}</span>
             <span className="text-xs text-fg-muted">
               Cód. {product.code}
               {product.reference ? ` · Ref. ${product.reference}` : ""}

@@ -1,4 +1,4 @@
-import { Alert, Button, Dialog, DialogClose, DialogContent, FormField } from "@salesforce/ui";
+import { Alert, Button, Dialog, DialogClose, DialogContent, FormField, formatInteger } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { sellersQueryOptions } from "../lib/api-queries";
@@ -44,7 +44,7 @@ function Body({ customerCodes, onSettled }: { customerCodes: number[]; onSettled
   return (
     <DialogContent
       title={single ? "Trocar vendedor" : "Atribuir vendedor"}
-      description={single ? `Cliente ${customerCodes[0]}` : `${customerCodes.length} clientes`}
+      description={single ? `Cliente ${customerCodes[0]}` : `${formatInteger(customerCodes.length)} clientes`}
       footer={
         <>
           <DialogClose asChild>
@@ -75,7 +75,7 @@ function Body({ customerCodes, onSettled }: { customerCodes: number[]; onSettled
           </FormField>
         ) : (
           <p role="status" className="text-sm text-fg-muted">
-            {pending ? "Enviando ao Sankhya..." : `${batch.sent} de ${batch.total} confirmados pelo Sankhya`}
+            {pending ? "Enviando ao Sankhya..." : `${formatInteger(batch.sent)} de ${formatInteger(batch.total)} confirmados pelo Sankhya`}
           </p>
         )}
         {problems.length > 0 ? (

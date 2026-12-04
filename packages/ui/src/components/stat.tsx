@@ -52,7 +52,7 @@ export function StatTile({ label, value, hint, progress, emphasis = "default", i
       <div className="text-xs font-medium text-fg-muted">{label}</div>
       <div
         className={cn(
-          "mt-2 whitespace-nowrap text-[24px] font-semibold leading-none tracking-[-0.02em] sm:text-[28px]",
+          "mt-2 whitespace-nowrap text-[20px] font-semibold leading-none tracking-[-0.02em] sm:text-[22px] xl:text-[28px]",
           emphasis === "danger" ? "text-danger" : "text-fg",
         )}
       >

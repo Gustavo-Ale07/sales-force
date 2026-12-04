@@ -14,6 +14,7 @@ const env = {
   APP_VARIANT: 'production',
   SF_BUILD_PROFILE: 'production',
   EXPO_PUBLIC_BUILD_PROFILE: 'production',
+  EXPO_PUBLIC_ALLOWED_API_ORIGIN: 'https://force.sistemasplac.com.br', // the production app only accepts the production server code (inlined in the bundle)
   EXPO_UPDATES_URL: 'https://u.expo.dev/1c87d85a-9a13-4e9a-8b95-43dda00748c5',
 };
 delete env.EXPO_PUBLIC_API_URL; // production takes the address from the server code (SRV-1)

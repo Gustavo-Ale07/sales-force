@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { SellerChoice } from "../data/customer-form";
 import type { CustomerDetail, CustomerFinancial, CustomerListItem, CustomerRepository } from "../data/ports";
 import { hasNoSeller, isRefusedCustomer, isUnconfirmedCustomer, NO_SELLER_ORDER_MESSAGE, PENDING_CREDIT_NOTE, PENDING_CUSTOMER_ORDER_MESSAGE } from "../data/pending-status";
-import { formatDocument, formatPhone, titleCase } from "../data/display-format";
+import { formatCep, formatCount, formatDocument, formatPhone, titleCase } from "../data/display-format";
 import { colors, fontSize, radius, spacing } from "../theme";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import { EMPTY_SALES_FILTERS, type SalesRow } from "../offline/sales";
@@ -14,6 +14,7 @@ import { SaleRowView } from "./sales-screen";
 import type { CustomerSharePort } from "../data/customer-share";
 import { ShareLinksSection } from "./customer-share";
 import { SellerPicker } from "./seller-picker";
+import { Icon } from "./icons";
 
 /** "1234.5" -> "R$ 1.234,50" without depending on Intl (not guaranteed on every Hermes build). */
 function formatMoney(decimal: string): string {
@@ -34,7 +35,7 @@ const CUSTOMER_ORDERS_SHOWN = 500;
 function describeAddress(registry: NonNullable<CustomerListItem["registry"]>): string {
   const street = [registry.street, registry.number, registry.complement].filter((part) => part !== null && part !== "").join(", ");
   const place = [registry.city, registry.state].filter((part) => part !== null && part !== "").join("/");
-  const cep = registry.postalCode ? registry.postalCode.replace(/^(\d{5})(\d{3})$/, "$1-$2") : "";
+  const cep = formatCep(registry.postalCode);
   return [street, registry.neighborhood ?? "", place, cep === "" ? "" : `CEP ${cep}`].filter((part) => part !== "").join(" - ");
 }
 
@@ -94,6 +95,7 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
   const [financial, setFinancial] = useState<CustomerFinancial | null>(null);
   const [orders, setOrders] = useState<readonly SalesRow[]>([]);
   const [ordersLoaded, setOrdersLoaded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const online = connectivity !== "offline";
   const status = describeCustomerStatus(customer);
   // Waiting, queued or refused: no real code, no orders. A customer the ERP confirmed already has its real code and takes orders.
@@ -161,11 +163,41 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
   const mobile = formatPhone(registry?.mobile);
   const email = registry?.email ?? "";
 
+  // "Editar cliente" and "Trocar vendedor" live in the menu of the header; only "Novo pedido" stays fixed (owner 2026-12-04).
+  const menuActions: { label: string; run: () => void }[] = [];
+  if (onEdit !== undefined && !isPending) menuActions.push({ label: "Editar cliente", run: () => onEdit(customer) });
+  if (onChangeSeller !== undefined && !isPending) menuActions.push({ label: "Trocar vendedor", run: () => onChangeSeller(customer) });
+
   return (
     <View style={styles.container}>
       <View style={styles.bar}>
         <BackLink label="Clientes" onPress={onBack} accessibilityLabel="Voltar para Clientes" />
+        {menuActions.length > 0 && (
+          <Pressable style={styles.menuButton} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Mais ações">
+            <Icon name="moreVertical" color={colors.navy} size={22} />
+          </Pressable>
+        )}
       </View>
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setMenuOpen(false)} accessibilityLabel="Fechar menu" accessibilityRole="button">
+          <View style={styles.menuSheet} accessibilityViewIsModal>
+            {menuActions.map((action) => (
+              <Pressable
+                key={action.label}
+                style={styles.menuItem}
+                onPress={() => {
+                  setMenuOpen(false);
+                  action.run();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+              >
+                <Text style={styles.menuItemText}>{action.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.name} accessibilityRole="header">{titleCase(customer.name)}</Text>
@@ -212,11 +244,11 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
           <Section title="Financeiro">
             {financial.creditLimit !== null && <Field label="Limite de crédito" value={formatMoney(financial.creditLimit)} />}
             {financial.monthlyCreditLimit !== null && <Field label="Limite mensal" value={formatMoney(financial.monthlyCreditLimit)} />}
-            <Field label="Em aberto" value={`${financial.summary.openCount} ${financial.summary.openCount === 1 ? "título" : "títulos"} · ${formatMoney(financial.summary.openAmount)}`} />
+            <Field label="Em aberto" value={`${formatCount(financial.summary.openCount)} ${financial.summary.openCount === 1 ? "título" : "títulos"} · ${formatMoney(financial.summary.openAmount)}`} />
             {financial.summary.overdueCount !== null && financial.summary.overdueAmount !== null && (
               <Field
                 label="Vencido"
-                value={financial.summary.overdueCount === 0 ? "Nenhum título vencido" : `${financial.summary.overdueCount} ${financial.summary.overdueCount === 1 ? "título" : "títulos"} · ${formatMoney(financial.summary.overdueAmount)}${financial.summary.oldestOverdueDueDate ? ` · mais antigo venceu em ${formatDueDate(financial.summary.oldestOverdueDueDate)}` : ""}`}
+                value={financial.summary.overdueCount === 0 ? "Nenhum título vencido" : `${formatCount(financial.summary.overdueCount)} ${financial.summary.overdueCount === 1 ? "título" : "títulos"} · ${formatMoney(financial.summary.overdueAmount)}${financial.summary.oldestOverdueDueDate ? ` · mais antigo venceu em ${formatDueDate(financial.summary.oldestOverdueDueDate)}` : ""}`}
               />
             )}
             <Field label="Bloqueio" value={financial.blocked ? `Bloqueado${financial.blockReason ? ` — ${financial.blockReason}` : ""}` : "Sem bloqueio"} />
@@ -274,16 +306,6 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
             <Text style={styles.ctaSecondaryText}>Repetir último pedido</Text>
           </Pressable>
         )}
-        {onEdit !== undefined && !isPending && (
-          <Pressable style={styles.ctaSecondary} onPress={() => onEdit(customer)} accessibilityRole="button" accessibilityLabel="Editar cliente">
-            <Text style={styles.ctaSecondaryText}>Editar cliente</Text>
-          </Pressable>
-        )}
-        {onChangeSeller !== undefined && !isPending && (
-          <Pressable style={styles.ctaSecondary} onPress={() => onChangeSeller(customer)} accessibilityRole="button" accessibilityLabel="Trocar vendedor">
-            <Text style={styles.ctaSecondaryText}>Trocar vendedor</Text>
-          </Pressable>
-        )}
       </View>
     </View>
   );
@@ -291,7 +313,12 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  bar: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: spacing.sm },
+  bar: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: spacing.sm, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  menuButton: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)", alignItems: "flex-end", paddingTop: 56, paddingHorizontal: spacing.sm },
+  menuSheet: { minWidth: 220, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: "hidden" },
+  menuItem: { minHeight: 48, justifyContent: "center", paddingHorizontal: spacing.lg },
+  menuItemText: { fontSize: 16, fontWeight: "700", color: colors.navy },
   back: { minHeight: 48, justifyContent: "center", paddingHorizontal: spacing.md, alignSelf: "flex-start" },
   backText: { fontSize: 16, fontWeight: "700", color: colors.navy },
   content: { padding: spacing.lg, gap: spacing.lg },

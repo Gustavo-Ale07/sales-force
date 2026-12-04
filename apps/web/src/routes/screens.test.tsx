@@ -239,8 +239,9 @@ describe("Cliente (customer detail)", () => {
       },
     });
     expect(await screen.findByText(/Rua A, 10/)).toBeInTheDocument();
-    expect(screen.getByText("1133334444")).toBeInTheDocument();
-    expect(screen.getByText("11999990000")).toBeInTheDocument();
+    expect(screen.getByText("(11) 3333-4444")).toBeInTheDocument();
+    expect(screen.getByText("(11) 99999-0000")).toBeInTheDocument();
+    expect(screen.getByText(/01001-000/)).toBeInTheDocument();
     expect(screen.getByText("alfa@exemplo.com.br")).toBeInTheDocument();
     expect(screen.queryByText("Última sincronização")).not.toBeInTheDocument();
     expect(screen.queryByText("Nome fantasia")).not.toBeInTheDocument();

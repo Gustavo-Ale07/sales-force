@@ -21,6 +21,7 @@ import {
   Textarea,
   toast,
   type Tone,
+  titleCase,
 } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
@@ -252,7 +253,7 @@ function TasksTable({ items, now }: { items: TaskView[]; now: number }) {
               <TableRow key={task.id}>
                 <TableCell>{TYPE_LABEL[task.type]}</TableCell>
                 <TableCell wrap>{task.title}</TableCell>
-                <TableCell wrap>{task.customerName ?? ""}</TableCell>
+                <TableCell wrap>{task.customerName ? titleCase(task.customerName) : ""}</TableCell>
                 <TableCell>
                   <span className={isLate(task, now) ? "font-semibold text-danger" : undefined}>
                     <DateText value={task.dueAt} withTime />

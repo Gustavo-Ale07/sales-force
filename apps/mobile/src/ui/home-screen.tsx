@@ -14,6 +14,7 @@ import { roleLineOf } from "./account-labels";
 import { moneyText, percentText, positivationText } from "./goals-screen";
 import { formatTaskDateTime } from "./task-dates";
 import { showsHomeSection, showsSummaryTile } from "../phase1";
+import { FIT_ONE_LINE } from "./fit-text";
 
 /** Pending (open) local tasks due on the device's current day, late ones included. */
 export function tasksDueToday(items: readonly { status: string; dueAt: string }[], now: Date): number {
@@ -59,7 +60,7 @@ function settled<T>(result: PromiseSettledResult<T>): T | null {
 function TextTile({ label, value }: { label: string; value: string | null }) {
   return (
     <View style={styles.tile} accessible accessibilityLabel={`${label}: ${value === null ? "indisponível" : value}`}>
-      <Text style={styles.tileValue}>{value === null ? "—" : value}</Text>
+      <Text style={styles.tileValue} {...FIT_ONE_LINE}>{value === null ? "—" : value}</Text>
       <Text style={styles.tileLabel}>{label}</Text>
     </View>
   );
@@ -68,7 +69,7 @@ function TextTile({ label, value }: { label: string; value: string | null }) {
 function StatTile({ label, value }: { label: string; value: number | null }) {
   return (
     <View style={styles.tile} accessible accessibilityLabel={`${label}: ${value === null ? "indisponível" : value}`}>
-      <Text style={styles.tileValue}>{value === null ? "—" : formatCount(value)}</Text>
+      <Text style={styles.tileValue} {...FIT_ONE_LINE}>{value === null ? "—" : formatCount(value)}</Text>
       <Text style={styles.tileLabel}>{label}</Text>
     </View>
   );

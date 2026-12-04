@@ -1,7 +1,7 @@
-import { Alert, Avatar, Button, Card, PageHeader, SkeletonLines, toast, titleCase } from "@salesforce/ui";
+import { Alert, Avatar, Button, Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, PageHeader, SkeletonLines, toast, titleCase } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Pencil, Plus, RotateCcw } from "lucide-react";
+import { EllipsisVertical, Pencil, Plus, RotateCcw, UserRoundCog } from "lucide-react";
 import { useRef, useState } from "react";
 import { CustomerEditDialog } from "../components/customer-edit-dialog";
 import { SellerChangeDialog } from "../components/seller-change-dialog";
@@ -163,15 +163,26 @@ export function CustomerDetailPage({ code }: { code: number }) {
             </Button>
             <RepeatLastOrderButton mutation={repeatLast} />
             <CustomerShareControl customerCode={customer.code} customerName={titleCase(customer.name)} variant="button" />
-            {canEdit ? (
-              <Button variant="secondary" leftIcon={<Pencil size={14} aria-hidden="true" />} onClick={() => setEditing(true)}>
-                Editar cliente
-              </Button>
-            ) : null}
-            {canChangeSeller ? (
-              <Button variant="secondary" onClick={() => setChangingSeller(true)}>
-                Trocar vendedor
-              </Button>
+            {canEdit || canChangeSeller ? (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" aria-label="Mais ações do cliente" className="size-9 px-0">
+                    <EllipsisVertical size={18} aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {canEdit ? (
+                    <DropdownMenuItem onSelect={() => setEditing(true)}>
+                      <Pencil size={14} aria-hidden="true" /> Editar cliente
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canChangeSeller ? (
+                    <DropdownMenuItem onSelect={() => setChangingSeller(true)}>
+                      <UserRoundCog size={14} aria-hidden="true" /> Trocar vendedor
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : null}
           </>
         }

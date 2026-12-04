@@ -14,6 +14,7 @@ import {
   erpIpiRate,
   erpOpenTitle,
   erpProductGroup,
+  syncState,
   type Database,
 } from '@salesforce/db';
 import { subtreeOf, visibleGroups, type GroupNode, type GroupRow } from './product-groups.js';
@@ -412,6 +413,15 @@ export class MirrorRepository {
       titles: rows.map(({ syncedAt: _ignored, ...title }) => title),
       syncedAt,
     };
+  }
+
+  /**
+   * When the open-titles read last SUCCEEDED (`sync_state.last_success_at`). Row `synced_at` only moves when a title changes
+   * (hash-diff upsert), so it is "last change", not "last read": the financial stamp must use this instead.
+   */
+  async openTitlesReadAt(): Promise<Date | null> {
+    const [row] = await this.db.select({ at: syncState.lastSuccessAt }).from(syncState).where(eq(syncState.entity, 'openTitles'));
+    return row?.at ?? null;
   }
 
   /** Which of these (already scoped) customers have at least one overdue open title (due date before `today`). */

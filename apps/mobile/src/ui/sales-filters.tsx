@@ -10,6 +10,7 @@ import { Options, Sheet } from "./customer-filters";
 import { CustomerPicker } from "./customer-picker";
 import { ProductMultiPicker } from "./product-multi-picker";
 import { SearchSelectField } from "./search-field";
+import { titleCase } from "../data/display-format";
 
 const PERIOD_LABEL: Record<SalesPeriod, string> = { all: "Todo o período", today: "Hoje", "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", custom: "Personalizado" };
 const PERIOD_OPTIONS = (Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((value) => ({ value, label: PERIOD_LABEL[value] }));
@@ -126,7 +127,7 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
         <View style={styles.group}>
           <Text style={styles.groupTitle}>Cliente</Text>
           <Pressable style={styles.field} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Escolher cliente">
-            <Text style={[styles.fieldText, draft.customer === null && styles.fieldPlaceholder]}>{draft.customer?.name ?? "Todos os clientes"}</Text>
+            <Text style={[styles.fieldText, draft.customer === null && styles.fieldPlaceholder]}>{draft.customer === null ? "Todos os clientes" : titleCase(draft.customer.name)}</Text>
           </Pressable>
           {draft.customer !== null && (
             <Pressable onPress={() => setDraft({ ...draft, customer: null })} accessibilityRole="button" accessibilityLabel="Remover cliente do filtro" style={styles.inline}>

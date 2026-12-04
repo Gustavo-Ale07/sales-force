@@ -1,6 +1,7 @@
 import { checkServerCode, connectionFromCode, type CodeCheck, type ServerCodeStore, type ServerConnection } from "./server-connection";
 
 export const INVALID_CODE_MESSAGE = "Código inválido";
+export const OTHER_ENVIRONMENT_MESSAGE = "Este código é de outro ambiente.";
 
 export interface AddServerDeps {
   readonly store: ServerCodeStore;

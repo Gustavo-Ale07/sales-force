@@ -40,7 +40,7 @@ export function NotificationsScreen({ notifications, onBack, onOpenTarget }: Not
           accessibilityRole="button"
           accessibilityLabel="Marcar todas como lidas"
         >
-          <Text style={styles.secondaryText}>Marcar todas</Text>
+          <Text style={styles.secondaryText}>Marcar todas como lidas</Text>
         </Pressable>
       </View>
       <MultiFilterSheet
@@ -79,7 +79,7 @@ export function NotificationsScreen({ notifications, onBack, onOpenTarget }: Not
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.sm },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
+  titleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   title: { fontSize: 20, fontWeight: "700", color: colors.navy },
   filters: { flexDirection: "row", gap: spacing.sm },
   chip: { minHeight: 44, paddingHorizontal: spacing.md, justifyContent: "center", borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },

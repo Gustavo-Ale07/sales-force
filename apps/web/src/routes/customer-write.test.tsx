@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { customer, customerDetail, customersPage, orderEntryConfiguration } from "../test/fixtures";
+import { openCustomerMenuItem } from "../test/customer-menu";
 import { apiError, callsTo, renderApp, session, type Handlers } from "../test/harness";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,20 +22,20 @@ describe("Ficha do cliente: edição (D-AP)", () => {
   it("has no edit button while the installation has not released the edit", async () => {
     renderApp("/clientes/1001", { handlers: detailHandlers({ clientEditEnabled: false }) });
     await screen.findByRole("link", { name: /Novo pedido/ });
-    expect(screen.queryByRole("button", { name: "Editar cliente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mais ações do cliente" })).not.toBeInTheDocument();
   });
 
   it("has no edit button when the flag is absent (older server)", async () => {
     renderApp("/clientes/1001", { handlers: detailHandlers({}) });
     await screen.findByRole("link", { name: /Novo pedido/ });
-    expect(screen.queryByRole("button", { name: "Editar cliente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mais ações do cliente" })).not.toBeInTheDocument();
   });
 
   it("sends the strict PATCH body with only what was filled in", async () => {
     const { user, calls } = renderApp("/clientes/1001", {
       handlers: detailHandlers({ clientEditEnabled: true }, { "PATCH /customers/:code": { status: 202, body: updated } }),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Telefone"), "(11) 98888-7777");
     await user.type(within(dialog).getByLabelText("E-mail"), "compras@alfa.com.br");
@@ -51,7 +52,7 @@ describe("Ficha do cliente: edição (D-AP)", () => {
 
   it("has no contacts section in the edit form", async () => {
     const { user } = renderApp("/clientes/1001", { handlers: detailHandlers({ clientEditEnabled: true }) });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByText("Contatos")).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Adicionar contato" })).not.toBeInTheDocument();
@@ -64,7 +65,7 @@ describe("Ficha do cliente: edição (D-AP)", () => {
         { "PATCH /customers/:code": apiError(409, "conflict", "x", { details: { reason: "customer_edit_field_not_supported" } }) },
       ),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Telefone"), "1133334444");
     await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
@@ -73,7 +74,7 @@ describe("Ficha do cliente: edição (D-AP)", () => {
 
   it("does not send an empty form and shows what is missing", async () => {
     const { user, calls } = renderApp("/clientes/1001", { handlers: detailHandlers({ clientEditEnabled: true }) });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
     expect(await within(dialog).findByText("Preencha ao menos um campo para alterar.")).toBeInTheDocument();
@@ -87,7 +88,7 @@ describe("Ficha do cliente: edição (D-AP)", () => {
         { "PATCH /customers/:code": apiError(409, "conflict", "Edição indisponível", { details: { reason: "customer_edit_delivery_not_approved" }, requestId: "req-1" }) },
       ),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Telefone"), "1133334444");
     await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
@@ -102,7 +103,7 @@ describe("Ficha do cliente: edição (D-AP)", () => {
         { "PATCH /customers/:code": apiError(400, "validation_failed", "Dados inválidos", { issues: [{ path: "document", code: "unrecognized_keys", message: "x" }] }) },
       ),
     });
-    await user.click(await screen.findByRole("button", { name: "Editar cliente" }));
+    await openCustomerMenuItem(user, "Editar cliente");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Telefone"), "1133334444");
     await user.click(within(dialog).getByRole("button", { name: "Salvar" }));

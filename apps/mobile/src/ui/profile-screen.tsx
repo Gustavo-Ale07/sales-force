@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Account } from "../auth/auth-port";
-import { APP_BUILD_LABEL, APP_ENVIRONMENT_LABEL, PRODUCT_NAME } from "../app-info";
+import { APP_ENVIRONMENT_LABEL, APP_VERSION, PRODUCT_NAME } from "../app-info";
 import { colors, radius, spacing } from "../theme";
 import { roleLabel } from "./account-labels";
 import { Avatar } from "./avatar";
@@ -193,12 +193,11 @@ export function ProfileScreen({ account, updateFlow, onSignOut, onEnableNotifica
           </View>
         )}
         <Text style={styles.name}>{account.displayName}</Text>
+        <Text style={styles.role}>{roleLabel(account)}</Text>
       </View>
 
       <Section title="Minha conta">
-        <InfoRow label="Nome" value={account.displayName} />
         <InfoRow label="Usuário" value={account.username} />
-        <InfoRow label="Perfil" value={roleLabel(account)} />
       </Section>
 
       <Section title="Sincronização">
@@ -223,7 +222,7 @@ export function ProfileScreen({ account, updateFlow, onSignOut, onEnableNotifica
 
       <Section title="Sobre">
         <InfoRow label="Aplicativo" value={PRODUCT_NAME} />
-        <InfoRow label="Versão" value={APP_BUILD_LABEL} />
+        <InfoRow label="Versão" value={APP_VERSION} />
         {APP_ENVIRONMENT_LABEL !== null && <InfoRow label="Ambiente" value={APP_ENVIRONMENT_LABEL} />}
       </Section>
 

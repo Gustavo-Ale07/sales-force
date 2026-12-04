@@ -1,4 +1,5 @@
 import { SYNC_FAILURE_TEXT, type SyncStatus } from "@salesforce/mobile-db";
+import { formatCount } from "../data/display-format";
 import type { ConnectivityState } from "../connectivity/connectivity";
 
 export type SyncTone = "ok" | "pending" | "busy" | "offline" | "error";
@@ -45,11 +46,11 @@ export function describeSyncChip(status: SyncStatus, connectivity: ConnectivityS
   const health = healthOf(status, connectivity);
   // "Offline" means exactly: no internet or the Force server not answering.
   if (health.internet === "down" || health.server === "down") {
-    return { text: status.pending > 0 ? `Offline · ${status.pending}` : "Offline", tone: "offline" };
+    return { text: status.pending > 0 ? `Offline · ${formatCount(status.pending)}` : "Offline", tone: "offline" };
   }
   if (health.sankhyaDown) return { text: "Sankhya indisponível", tone: "pending" };
   if (status.needsAttention > 0) return { text: "Atenção", tone: "pending" };
-  if (status.pending > 0) return { text: `Pendências (${status.pending})`, tone: "pending" };
+  if (status.pending > 0) return { text: `Pendências (${formatCount(status.pending)})`, tone: "pending" };
   if (status.lastSyncedAt === null) return { text: "Online", tone: "ok" };
   const age = now - new Date(status.lastSyncedAt).getTime();
   return age >= 0 && age < JUST_NOW_MS ? { text: "Atualizado agora", tone: "ok" } : { text: "Sincronizado", tone: "ok" };
@@ -67,7 +68,7 @@ export function describeSyncStatus(status: SyncStatus, connectivity: Connectivit
   if (status.needsAttention > 0) {
     return { text: `${status.needsAttention === 1 ? "1 pedido precisa" : `${status.needsAttention} pedidos precisam`} de atenção`, tone: "error" };
   }
-  if (status.pending > 0) return { text: `Alterações pendentes (${status.pending})`, tone: "pending" };
+  if (status.pending > 0) return { text: `Alterações pendentes (${formatCount(status.pending)})`, tone: "pending" };
   const time = status.lastSyncedAt === null ? null : clock(status.lastSyncedAt);
   return { text: time === null ? "Sincronizado" : `Sincronizado às ${time}`, tone: "ok" };
 }

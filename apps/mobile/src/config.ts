@@ -47,3 +47,16 @@ function defaultAllowCleartext(): boolean {
 
 // Expo replaces `process.env.EXPO_PUBLIC_*` literally at bundle time; keep this exact member expression.
 export const apiConfig: ApiConfigResult = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL);
+
+/**
+ * The only API origin this build accepts in a server code (PROD-1: configuration of the build, never a literal). Set per EAS profile
+ * (`EXPO_PUBLIC_ALLOWED_API_ORIGIN`) and by the OTA scripts; empty (development, tests) means no restriction.
+ */
+export function resolveAllowedApiOrigin(raw: string | undefined): string | null {
+  const value = raw?.trim() ?? "";
+  const match = /^https:\/\/([^/?#\s@]+)$/i.exec(value);
+  return match ? new URL(value).origin : null;
+}
+
+// Expo replaces `process.env.EXPO_PUBLIC_*` literally at bundle time; keep this exact member expression.
+export const allowedApiOrigin: string | null = resolveAllowedApiOrigin(process.env.EXPO_PUBLIC_ALLOWED_API_ORIGIN);

@@ -12,6 +12,7 @@ import {
 import type { OrderRepository, ProductRepository } from "../data/ports";
 import { colors, control, radius, spacing } from "../theme";
 import { useAppModal } from "./app-modal";
+import { formatCount } from "../data/display-format";
 
 export interface OrderTemplatesSectionProps {
   readonly customerCode: number;
@@ -144,7 +145,7 @@ export function OrderTemplatesSection({ customerCode, templates, products, order
           <View key={template.id} style={styles.row}>
             <View style={styles.rowText} accessible accessibilityLabel={`${template.name}, ${template.itemCount} ${template.itemCount === 1 ? "item" : "itens"}`}>
               <Text style={styles.name}>{template.name}</Text>
-              <Text style={styles.meta}>{`${template.itemCount} ${template.itemCount === 1 ? "item" : "itens"}`}</Text>
+              <Text style={styles.meta}>{`${formatCount(template.itemCount)} ${template.itemCount === 1 ? "item" : "itens"}`}</Text>
             </View>
             {busy === template.id ? (
               <ActivityIndicator color={colors.navy} />

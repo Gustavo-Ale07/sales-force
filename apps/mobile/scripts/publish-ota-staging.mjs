@@ -15,6 +15,7 @@ const env = {
   SF_BUILD_PROFILE: 'staging',
   EXPO_PUBLIC_BUILD_PROFILE: 'staging',
   EXPO_PUBLIC_API_URL: API_URL,
+  EXPO_PUBLIC_ALLOWED_API_ORIGIN: API_URL, // the staging app only accepts the staging server code (inlined in the bundle)
   EXPO_UPDATES_URL: 'https://u.expo.dev/1c87d85a-9a13-4e9a-8b95-43dda00748c5',
 };
 const message = process.argv[2];

@@ -32,6 +32,11 @@ describe("app variant", () => {
     expect(out.updates.requestHeaders).toEqual({ "expo-channel-name": "production" });
     expect(() => variant.applyVariant(base, { ...PROD, EXPO_PUBLIC_API_URL: "https://x.example.com" })).toThrow(/server code/);
     expect(() => variant.applyVariant(base, { ...PROD, EXPO_PUBLIC_BUILD_PROFILE: "staging" })).toThrow(/must be production/);
+    // The allowed origin of the build is the only address variable production accepts: https origin, no path.
+    expect(() => variant.applyVariant(base, { ...PROD, EXPO_PUBLIC_ALLOWED_API_ORIGIN: "https://force.example.com" })).not.toThrow();
+    expect(() => variant.applyVariant(base, { ...PROD, EXPO_PUBLIC_ALLOWED_API_ORIGIN: "https://force.example.com/api" })).toThrow(/ALLOWED_API_ORIGIN/);
+    expect(() => variant.applyVariant(base, { ...PROD, EXPO_PUBLIC_ALLOWED_API_ORIGIN: "http://force.example.com" })).toThrow(/ALLOWED_API_ORIGIN/);
+    expect(() => variant.applyVariant(base, { ...STG, EXPO_PUBLIC_ALLOWED_API_ORIGIN: "https://x.example.com/p" })).toThrow(/ALLOWED_API_ORIGIN/);
     expect(() => variant.applyVariant(base, { ...PROD, SF_ALLOW_CLEARTEXT: "1" })).toThrow(/cleartext/);
   });
 

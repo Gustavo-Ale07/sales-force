@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { QuarantinedDraftDetail, QuarantinedDraftRecord } from "@salesforce/mobile-db";
-import { formatCount } from "../data/display-format";
+import { formatCount, titleCase } from "../data/display-format";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import { QUARANTINE_TITLE, describeQuarantineReason } from "../offline/quarantine";
 import { colors, spacing } from "../theme";
@@ -94,7 +94,7 @@ export function QuarantineScreen({ localOrders, onBack, onChanged }: QuarantineS
               accessibilityRole="button"
               accessibilityLabel={`Ver pedido retido de ${entry.draft.customerName}`}
             >
-              <Text style={styles.customer}>{entry.draft.customerName}</Text>
+              <Text style={styles.customer}>{titleCase(entry.draft.customerName)}</Text>
               <Text style={styles.meta}>{`Criado em ${formatDateTime(entry.draft.createdAt)}`}</Text>
               <Text style={styles.meta}>{itemsText(entry.draft.itemCount)}</Text>
               <Text style={styles.reason}>{describeQuarantineReason(entry.reason)}</Text>
@@ -186,7 +186,7 @@ function QuarantineDetail({
       {back}
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
-          <Text style={styles.customer}>{draft.customerName}</Text>
+          <Text style={styles.customer}>{titleCase(draft.customerName)}</Text>
           <Text style={styles.meta}>{`Cliente ${draft.customerCode}`}</Text>
           <Text style={styles.meta}>{`Criado em ${formatDateTime(draft.createdAt)}`}</Text>
           <Text style={styles.meta}>{itemsText(draft.itemCount)}</Text>

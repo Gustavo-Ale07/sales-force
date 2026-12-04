@@ -138,7 +138,7 @@ function CardImpl({ product, quantity, actions, onOpen }: ViewProps) {
   return (
     <Pressable style={styles.card} onPress={onOpen === undefined ? undefined : () => onOpen(product)} accessible={actions === undefined} accessibilityLabel={actions === undefined ? describe(product, quantity) : undefined}>
       <ProductThumb product={product} size="card" />
-      <Text style={styles.cardName} numberOfLines={2}>{product.description}</Text>
+      <Text style={styles.cardName} numberOfLines={3}>{product.description}</Text>
       <Text style={styles.meta} numberOfLines={1}>{`Cód. ${product.code}${product.reference ? ` · Ref. ${product.reference}` : ""} · ${product.unit}`}</Text>
       <Text style={styles.group} numberOfLines={1}>{product.groupName ?? " "}</Text>
       <Text style={[styles.price, noPrice && styles.noPrice]}>{priceLabel(product)}</Text>
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   thumbText: { fontSize: fontSize.title, fontWeight: "800", color: colors.textMuted },
   thumbTextRow: { fontSize: 16 },
   card: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md, margin: spacing.xs, gap: 2, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  cardName: { fontSize: 14, fontWeight: "700", color: colors.text, marginTop: spacing.xs, minHeight: 36 },
+  cardName: { fontSize: 14, fontWeight: "700", color: colors.text, marginTop: spacing.xs, minHeight: 54 },
   cardAction: { marginTop: spacing.xs, alignItems: "stretch" },
   row: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: spacing.md, paddingHorizontal: spacing.sm, marginBottom: spacing.md, gap: spacing.sm, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   rowInfo: { flex: 1, flexShrink: 1, minWidth: 0, gap: 1 },

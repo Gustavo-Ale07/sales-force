@@ -9,6 +9,7 @@ import { useAppModal } from "./app-modal";
 import { Icon } from "./icons";
 import { RefreshArrows } from "./refresh-arrows";
 import { SyncIcon } from "./sync-icon";
+import { formatCount, titleCase } from "../data/display-format";
 
 const TONE_COLOR: Record<SyncTone, string> = {
   ok: colors.ok,
@@ -96,13 +97,20 @@ export function SyncPanel({ status, connectivity, onSyncNow, quarantinedCount = 
   const offline = connectivity === "offline";
   return (
     <View style={styles.panel}>
-      <Text style={[styles.situation, { color: TONE_COLOR[tone] }]}>{text}</Text>
-      <Row label="Última sincronização" value={formatDateTime(status.lastSyncedAt)} />
-      {status.pending > 0 && <Row label="Alterações pendentes" value={String(status.pending)} />}
-      {status.needsAttention > 0 && <Row label="Pedidos que precisam de atenção" value={String(status.needsAttention)} valueColor={colors.red} />}
+      {/* One line: when everything is fine the real time of the last sync is the line itself; a problem shows its sentence instead. */}
+      {tone === "ok" ? (
+        <Row label="Última sincronização" value={formatDateTime(status.lastSyncedAt)} />
+      ) : (
+        <>
+          <Text style={[styles.situation, { color: TONE_COLOR[tone] }]}>{text}</Text>
+          {status.lastSyncedAt !== null && <Row label="Última sincronização" value={formatDateTime(status.lastSyncedAt)} />}
+        </>
+      )}
+      {status.pending > 0 && <Row label="Alterações pendentes" value={formatCount(status.pending)} />}
+      {status.needsAttention > 0 && <Row label="Pedidos que precisam de atenção" value={formatCount(status.needsAttention)} valueColor={colors.red} />}
       {(status.attention ?? []).map((item) => (
         <View key={item.localId} style={styles.attentionItem}>
-          <Text style={styles.attentionCustomer}>{item.customerName}</Text>
+          <Text style={styles.attentionCustomer}>{titleCase(item.customerName)}</Text>
           <Text style={styles.attentionReason}>{item.reason}</Text>
         </View>
       ))}
