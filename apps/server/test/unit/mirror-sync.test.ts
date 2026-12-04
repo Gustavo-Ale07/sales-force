@@ -346,9 +346,9 @@ describe('schedules, queues and locks', () => {
       neighborhoods: '20 */6 * * *',
       streets: '20 */6 * * *',
       postalCodes: '20 */6 * * *',
-      sellerGoals: '40 */2 * * *',
-      positivationOrders: '40 */2 * * *',
-    saleOrderTotals: '40 */2 * * *',
+      sellerGoals: '*/5 * * * *',
+      positivationOrders: '*/5 * * * *',
+    saleOrderTotals: '*/5 * * * *',
     });
     expect(Object.values(mirrorSchedulesFromSettings({ ...settings, SYNC_MIRROR_ENABLED: false })).every((cron) => cron === null)).toBe(
       true,

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { formatCount } from "../data/display-format";
 import { formatBrl } from "../lib/money";
-import type { GoalsPort, GoalsSnapshot } from "../offline/goals-service";
+import { erpReadAtOf, type GoalsPort, type GoalsSnapshot } from "../offline/goals-service";
 import { colors, fontSize, radius, spacing } from "../theme";
 import { BackLink } from "./back-link";
 import { formatTaskDateTime } from "./task-dates";
@@ -108,7 +108,7 @@ export function GoalsScreen({ goals, onBack }: GoalsScreenProps) {
                 {row.positivation !== null && <Text style={styles.rowLine}>{`Positivação ${positivationText(row.positivation)}`}</Text>}
               </View>
             ))}
-            <Text style={styles.sub}>{`Atualizado em ${formatTaskDateTime(snapshot?.fetchedAt ?? "")}`}</Text>
+            <Text style={styles.sub}>{`Atualizado em ${formatTaskDateTime(snapshot === null ? "" : erpReadAtOf(snapshot))}`}</Text>
           </>
         )}
       </ScrollView>

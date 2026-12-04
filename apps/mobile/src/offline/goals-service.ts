@@ -57,3 +57,13 @@ export function createGoalsPort(deps: Deps): GoalsPort {
     },
   };
 }
+
+/**
+ * When the ERP values on screen were REALLY read (owner 2026-12-04): the server stamps each whole-snapshot read; "Realizado" comes
+ * from the sales read, so that is the time shown. Never the time the app fetched them from the server (`fetchedAt`), which only
+ * says when the phone synchronized. Falls back to the goals read, and to the fetch time only for a snapshot stored by an older app.
+ */
+export function erpReadAtOf(snapshot: GoalsSnapshot): string {
+  const data = snapshot.data as { readonly salesSyncedAt?: string | null; readonly goalsSyncedAt?: string | null };
+  return data.salesSyncedAt ?? data.goalsSyncedAt ?? snapshot.fetchedAt;
+}

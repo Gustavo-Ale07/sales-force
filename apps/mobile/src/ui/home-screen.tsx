@@ -5,7 +5,7 @@ import type { Account } from "../auth/auth-port";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { DashboardIndicators, DashboardPort } from "../data/dashboard";
 import type { Repositories } from "../data/ports";
-import type { GoalsPort, GoalsSnapshot } from "../offline/goals-service";
+import { erpReadAtOf, type GoalsPort, type GoalsSnapshot } from "../offline/goals-service";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import type { TasksPort } from "../offline/tasks-service";
 import { colors, fontSize, radius, spacing } from "../theme";
@@ -236,7 +236,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
               {showsSummaryTile("tasks") && tasks !== undefined && <TextTile label="Tarefas do dia" value={tasksToday === null ? null : String(tasksToday)} />}
             </View>
           </Pressable>
-          {goalsSnapshot !== null && <Text style={styles.tileLabel}>{formatTaskDateTime(goalsSnapshot.fetchedAt)}</Text>}
+          {goalsSnapshot !== null && <Text style={styles.tileLabel}>{formatTaskDateTime(erpReadAtOf(goalsSnapshot))}</Text>}
         </View>
       )}
 

@@ -17,8 +17,8 @@ export const DEFAULT_MIRROR_CRONS = {
   salesHistory: '15 3 * * *',
   /** Address registry (cities, neighborhoods, streets): changes rarely, read every 6 hours. */
   addresses: '20 */6 * * *',
-  /** Seller goals (TGFMET, a handful of rows, whole-snapshot replace): every 2 hours. */
-  goals: '40 */2 * * *',
+  /** Seller goals, sales and positivation reads (whole-snapshot replace): every 5 minutes, the cycle of the order mirror, so the Realizado follows the orders (owner 2026-12-04). */
+  goals: '*/5 * * * *',
 } as const;
 
 export interface MirrorScheduleSettings {
