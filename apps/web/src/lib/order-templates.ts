@@ -57,8 +57,8 @@ export function describeTemplateError(
     const correlationId = error.correlationId;
     if (error.reason === NO_PREVIOUS_ORDER) {
       return {
-        title: "Nenhum pedido registrado no Sales Force para este cliente ainda",
-        description: "Assim que este cliente tiver um pedido não cancelado registrado no Sales Force, ele poderá ser repetido por aqui.",
+        title: "Nenhum pedido registrado no Force para este cliente ainda",
+        description: "Assim que este cliente tiver um pedido não cancelado registrado no Force, ele poderá ser repetido por aqui.",
         correlationId,
         reason: "no_previous_order",
       };
@@ -85,7 +85,7 @@ export function describeTemplateError(
         ? {
             title: "Nenhum item do último pedido pode ser pedido agora",
             description:
-              "Os produtos do último pedido registrado no Sales Force foram removidos, estão inativos, indisponíveis ou sem preço para este cliente. Nenhum pedido foi criado.",
+              "Os produtos do último pedido registrado no Force foram removidos, estão inativos, indisponíveis ou sem preço para este cliente. Nenhum pedido foi criado.",
             correlationId,
             reason: "no_usable_lines",
           }

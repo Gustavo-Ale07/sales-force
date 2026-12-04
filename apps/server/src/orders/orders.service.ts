@@ -453,7 +453,7 @@ export class OrdersService {
     });
   }
 
-  /** Negotiation type most used in the customer's Sales Force orders. Same scope rule as every customer read (404 outside it). */
+  /** Negotiation type most used in the customer's Force orders. Same scope rule as every customer read (404 outside it). */
   async orderHabits(user: CurrentUser, customerCode: number): Promise<CustomerOrderHabits> {
     const { scope } = await this.policy.accessContext(user);
     const customer = await this.customers.requireForOrder(scope, customerCode);
@@ -468,7 +468,7 @@ export class OrdersService {
 
   /**
    * "Repetir último pedido" (Phase C): a NEW, independent draft from the customer's own most recent
-   * NON-cancelled order recorded in Sales Force — never from Sankhya/ERP history, which is not
+   * NON-cancelled order recorded in Force — never from Sankhya/ERP history, which is not
    * mirrored here. Only `productCode` and `quantity` are copied; lines are revalidated against the
    * CURRENT catalog by the very same classification a template use goes through, so removed,
    * inactive, hidden, not sellable or unpriced lines are left out and reported, never priced by guess.
@@ -504,7 +504,7 @@ export class OrdersService {
     const source = await this.orders.findLatestForCustomer(context.scope, customer.code);
     if (source === null) {
       throw new AppError('conflict', {
-        message: 'Nenhum pedido anterior registrado no Sales Force para este cliente.',
+        message: 'Nenhum pedido anterior registrado no Force para este cliente.',
         details: { reason: 'no_previous_order' },
       });
     }
@@ -1091,7 +1091,7 @@ export class OrdersService {
       throw headerNotEligibleError(headerIssues);
     }
     // An approved order was released by an explicit approval of these very lines (an edit would have reset it).
-    // Discount authority is a Sales Force rule only in `force` mode (D-M). In `erp` mode (default) the ERP decides
+    // Discount authority is a Force rule only in `force` mode (D-M). In `erp` mode (default) the ERP decides
     // and only structural validity is checked here (below).
     const forceMode = discountAuthorityModeOf(context.configuration.sales.discountAuthority) === 'force';
     const authority = order.status === 'approved' || !forceMode ? null : await this.recomputeAuthority(order, context.configuration);

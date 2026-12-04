@@ -393,8 +393,8 @@ export function renderOrderHtml(model: OrderDocumentModel, options: OrderHtmlOpt
     .join('');
   const issued =
     options.issuedAt === undefined
-      ? 'Emitido pelo Sales Force'
-      : `Emitido pelo Sales Force em ${escapeHtml(formatDocumentDateTime(options.issuedAt))}`;
+      ? 'Emitido pelo Force'
+      : `Emitido pelo Force em ${escapeHtml(formatDocumentDateTime(options.issuedAt))}`;
   const seller = options.sellerName === undefined || options.sellerName.trim() === '' ? '' : ` · ${escapeHtml(options.sellerName)}`;
 
   return `<!DOCTYPE html>

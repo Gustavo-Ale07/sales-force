@@ -480,7 +480,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         leavingRef.current = true;
         queryClient.setQueryData(queryKeys.order(finalOrder.id), finalOrder);
         await queryClient.invalidateQueries({ queryKey: queryKeys.ordersAll });
-        toast({ title: docKind === "quote" ? "Orçamento salvo" : "Pedido salvo", description: "Salvo no Sales Force. Ainda não foi enviado ao Sankhya.", tone: "success" });
+        toast({ title: docKind === "quote" ? "Orçamento salvo" : "Pedido salvo", description: "Salvo no Force. Ainda não foi enviado ao Sankhya.", tone: "success" });
         const proceed = proceedRef.current;
         proceedRef.current = null;
         if (proceed) proceed();

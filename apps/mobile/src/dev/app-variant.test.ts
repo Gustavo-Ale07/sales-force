@@ -51,7 +51,7 @@ describe("app variant", () => {
     expect(out.android.allowBackup).toBe(false);
     expect(out.android.blockedPermissions).toEqual(["android.permission.SYSTEM_ALERT_WINDOW"]);
     expect(out.ios.bundleIdentifier).toBe("br.com.plac.force.staging");
-    expect(out.name).toBe("Sales Force STG");
+    expect(out.name).toBe("Force Teste");
     expect(out.scheme).toBe("salesforce-stg");
     expect(out.extra).toEqual({ appVariant: "staging" });
     expect(base.android.package).toBe("br.com.plac.salesforce.dev");

@@ -4,16 +4,16 @@
 // production application id and signing are a separate, later decision, so an unknown variant fails the build.
 
 const STAGING = {
-  name: "Sales Force STG",
+  name: "Force Teste",
   scheme: "salesforce-stg",
   applicationId: "br.com.plac.force.staging",
 };
 const PRODUCTION = {
-  name: "Sales Force",
+  name: "Force",
   scheme: "salesforce",
   applicationId: "br.com.plac.force",
   version: "1.1.0",
-  versionCode: 2,
+  versionCode: 3,
 };
 const VARIANTS = new Set(["development", "staging", "production"]);
 const INSTALL_PERMISSION = "android.permission.REQUEST_INSTALL_PACKAGES"; // in-app APK update (stage B, layer 2)

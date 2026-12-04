@@ -7,7 +7,7 @@ import { useApi } from "../lib/app-context";
 import { QueryError } from "./query-error";
 
 /**
- * D-M: the Sales Force approval screens (W-20, W-39) exist only in `force` mode. In `erp` mode the release of discounts
+ * D-M: the Force approval screens (W-20, W-39) exist only in `force` mode. In `erp` mode the release of discounts
  * belongs to Sankhya, so the route shows a plain explanation instead. The server enforces the mode as well.
  */
 export function ForceModeGate({ children }: { children: ReactNode }) {
@@ -20,7 +20,7 @@ export function ForceModeGate({ children }: { children: ReactNode }) {
       <EmptyState
         icon={<ShieldOff size={16} />}
         title="Liberação feita no Sankhya"
-        description="Nesta instalação, descontos acima do permitido passam pela liberação no Sankhya depois do envio. Não há aprovação nem limites de desconto no Sales Force."
+        description="Nesta instalação, descontos acima do permitido passam pela liberação no Sankhya depois do envio. Não há aprovação nem limites de desconto no Force."
       />
     );
   }

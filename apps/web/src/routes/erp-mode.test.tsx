@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { customerDetail, orderDetail, orderEntryConfiguration, ORDER_ID } from "../test/fixtures";
 import { callsTo, openUserMenu, renderApp, type Handlers } from "../test/harness";
 
-/** D-M: with `sales.discountAuthorityMode = 'erp'` Sankhya releases discounts; every Sales Force approval surface is hidden. */
+/** D-M: with `sales.discountAuthorityMode = 'erp'` Sankhya releases discounts; every Force approval surface is hidden. */
 const erpConfig = (): ApiSchema<"OrderEntryConfiguration"> => ({
   ...orderEntryConfiguration,
   sales: { ...orderEntryConfiguration.sales, discountAuthorityMode: "erp" },

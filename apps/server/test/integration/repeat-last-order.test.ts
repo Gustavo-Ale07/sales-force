@@ -158,7 +158,7 @@ describe('repeat last order: a new independent draft from the customer\'s most r
     expect(restrictedKeys(repeated.body)).toEqual([]);
   });
 
-  it('409 conflict no_previous_order when the customer has no order in Sales Force at all', async () => {
+  it('409 conflict no_previous_order when the customer has no order in Force at all', async () => {
     await reset();
     const response = await repeatLast('seller1', customer1);
     expect(response.status).toBe(409);

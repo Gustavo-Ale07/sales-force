@@ -4,7 +4,7 @@ import { ORDER_ID, customerDetail, orderDetail, ordersPage, testDataset } from "
 import { apiError, callsTo, renderApp, type Handlers, type MockRequest } from "../test/harness";
 
 /** "Repetir último pedido" (Fase C, plan §25.9): reachable from the customer page in one click. Only product +
- * quantity are copied from the customer's most recent NON-cancelled order recorded in Sales Force (never from
+ * quantity are copied from the customer's most recent NON-cancelled order recorded in Force (never from
  * Sankhya/ERP history); prices and totals are always recomputed server-side. */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,7 +46,7 @@ describe("Cliente: Repetir último pedido", () => {
       expect((request?.body as { expectedDataset: unknown }).expectedDataset).toEqual(testDataset);
     expect((request?.body as { clientRequestId: string }).clientRequestId).toMatch(UUID);
 
-    expect(await screen.findByText("Pedido preenchido a partir do último pedido registrado no Sales Force")).toBeInTheDocument();
+    expect(await screen.findByText("Pedido preenchido a partir do último pedido registrado no Force")).toBeInTheDocument();
     expect(screen.queryByRole("alert", { name: "Itens do modelo que ficaram de fora" })).not.toBeInTheDocument();
   });
 
@@ -71,13 +71,13 @@ describe("Cliente: Repetir último pedido", () => {
 
     const notice = await screen.findByRole("alert", { name: "Itens do modelo que ficaram de fora" });
     expect(notice).toHaveTextContent("2 itens do modelo não entraram no pedido");
-    expect(notice).toHaveTextContent("último pedido registrado no Sales Force");
+    expect(notice).toHaveTextContent("último pedido registrado no Force");
     expect(notice).toHaveTextContent("Código 2003: Produto removido do catálogo");
     expect(notice).toHaveTextContent("Código 2004: Produto sem preço para este cliente");
-    expect(screen.queryByText("Pedido preenchido a partir do último pedido registrado no Sales Force")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pedido preenchido a partir do último pedido registrado no Force")).not.toBeInTheDocument();
   });
 
-  it("shows an informational, non-danger alert with the honest Sales Force wording on 409 no_previous_order, and creates nothing", async () => {
+  it("shows an informational, non-danger alert with the honest Force wording on 409 no_previous_order, and creates nothing", async () => {
     const { user, calls, router } = renderApp("/clientes/1001", {
       handlers: customerPageHandlers({
         "POST /customers/:code/orders/repeat-last": apiError(409, "conflict", "Nenhum pedido anterior", {
@@ -86,7 +86,7 @@ describe("Cliente: Repetir último pedido", () => {
       }),
     });
     await user.click(await screen.findByRole("button", { name: "Repetir último pedido" }));
-    const alert = await screen.findByText("Nenhum pedido registrado no Sales Force para este cliente ainda");
+    const alert = await screen.findByText("Nenhum pedido registrado no Force para este cliente ainda");
     expect(alert.closest('[role="status"]')).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/clientes/1001");
@@ -161,7 +161,7 @@ describe("Cliente: Repetir último pedido", () => {
       }),
     });
     await user.click(await screen.findByRole("button", { name: "Repetir último pedido" }));
-    await screen.findByText("Nenhum pedido registrado no Sales Force para este cliente ainda");
+    await screen.findByText("Nenhum pedido registrado no Force para este cliente ainda");
     await user.click(screen.getByRole("button", { name: "Repetir último pedido" }));
     await waitFor(() => expect(repeatIds(calls)).toHaveLength(2));
     const [first, second] = repeatIds(calls);

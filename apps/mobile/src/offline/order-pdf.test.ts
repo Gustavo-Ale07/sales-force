@@ -159,7 +159,7 @@ describe("pdfStatusLabelOf", () => {
   it("prints a quotation as ORÇAMENTO and the issue moment, like the site", () => {
     const html = buildOrderPdfHtml(draftRecord({}), [line()], null, { kind: "quote", issuedAt: "2026-11-26T15:00:00.000Z" });
     expect(html).toContain("ORÇAMENTO");
-    expect(html).toContain("Emitido pelo Sales Force em");
+    expect(html).toContain("Emitido pelo Force em");
   });
 
   it("the document of a product-blocked order is built with that plain label", () => {
