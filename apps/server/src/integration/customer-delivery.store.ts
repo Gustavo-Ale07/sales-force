@@ -184,6 +184,18 @@ export class DrizzleCustomerDeliveryStore implements CustomerDeliveryStore {
         priceTableCode: partner.priceTableCode,
         active: partner.active,
         blockedRaw: partner.blocked ? 'true' : 'false',
+        // The address read back from the ERP: the ficha must not show an empty address until the next customers sync.
+        ...(partner.registry === undefined
+          ? {}
+          : {
+              city: partner.registry.city,
+              state: partner.registry.state,
+              postalCode: partner.registry.postalCode,
+              street: partner.registry.street,
+              addressNumber: partner.registry.number,
+              complement: partner.registry.complement,
+              neighborhood: partner.registry.neighborhood,
+            }),
       };
       const contentHash = createHash('sha256').update(JSON.stringify(['force-delivery', content])).digest('hex');
       const values = {
