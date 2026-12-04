@@ -45,10 +45,10 @@ function isPrivateOrLocalHost(host) {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const fs = require("node:fs");
 
-/** EXPO_PUBLIC_ALLOWED_API_ORIGIN: the only API origin the app accepts in a server code (https, no path). Empty is allowed (no restriction). */
+/** EXPO_PUBLIC_ALLOWED_API_ORIGIN: the only API origin the app accepts in a server code (https, no path). Required in staging and production builds (owner decision 2026-12-04): no APK or OTA leaves without the environment restriction. */
 function allowedOriginProblems(env, label) {
   const raw = (env.EXPO_PUBLIC_ALLOWED_API_ORIGIN ?? "").trim();
-  if (raw === "") return [];
+  if (raw === "") return [`EXPO_PUBLIC_ALLOWED_API_ORIGIN is required in ${label}: the build must be restricted to the server code of its own environment`];
   return /^https:\/\/[^/?#\s@]+$/i.test(raw) ? [] : [`EXPO_PUBLIC_ALLOWED_API_ORIGIN must be only an https origin (no path, credentials or query) in ${label}`];
 }
 

@@ -7,7 +7,7 @@ const variant = jest.requireActual("../../app-variant") as {
   stagingProblems(env: Env, config?: Cfg): string[];
 };
 
-const STG = { APP_VARIANT: "staging", EXPO_PUBLIC_API_URL: "https://force-teste.sistemasplac.com.br" };
+const STG = { APP_VARIANT: "staging", EXPO_PUBLIC_API_URL: "https://force-teste.sistemasplac.com.br", EXPO_PUBLIC_ALLOWED_API_ORIGIN: "https://force-teste.sistemasplac.com.br" };
 const base: Cfg = {
   name: "Force",
   scheme: "salesforce",
@@ -24,7 +24,7 @@ describe("app variant", () => {
   });
 
   it("production variant: own id, version 1.1.0, no baked API address, refuses an address or dev profile", () => {
-    const PROD = { APP_VARIANT: "production", SF_BUILD_PROFILE: "production", EXPO_PUBLIC_BUILD_PROFILE: "production", EXPO_UPDATES_URL: "https://u.example.com/m" };
+    const PROD = { APP_VARIANT: "production", SF_BUILD_PROFILE: "production", EXPO_PUBLIC_BUILD_PROFILE: "production", EXPO_UPDATES_URL: "https://u.example.com/m", EXPO_PUBLIC_ALLOWED_API_ORIGIN: "https://force.example.com" };
     const out = variant.applyVariant(base, PROD);
     expect(out.android.package).toBe("br.com.plac.force");
     expect(out.version).toBe("1.1.0");
@@ -65,6 +65,13 @@ describe("app variant", () => {
     const dev = variant.applyVariant(base, {});
     expect(dev.android.permissions).toBeUndefined();
     expect(dev.updates).toBeUndefined();
+  });
+
+  it("refuses a staging or production build without EXPO_PUBLIC_ALLOWED_API_ORIGIN (no APK or OTA leaves unrestricted)", () => {
+    const { EXPO_PUBLIC_ALLOWED_API_ORIGIN: _s, ...stg } = STG;
+    expect(variant.stagingProblems(stg).join(" ")).toMatch(/ALLOWED_API_ORIGIN is required/);
+    const prod = { APP_VARIANT: "production", SF_BUILD_PROFILE: "production", EXPO_PUBLIC_BUILD_PROFILE: "production" };
+    expect(() => variant.applyVariant(base, prod)).toThrow(/ALLOWED_API_ORIGIN is required/);
   });
 
   it("keeps OTA updates disabled without an https EXPO_UPDATES_URL, and never blocks startup when enabled", () => {
@@ -111,7 +118,7 @@ describe("app variant", () => {
 
   describe("push credentials (FCM)", () => {
     const exists = (path: string) => path === "/secrets/google-services.json";
-    const PROD = { APP_VARIANT: "production", SF_BUILD_PROFILE: "production", EXPO_PUBLIC_BUILD_PROFILE: "production", EXPO_UPDATES_URL: "https://u.example.com/m" };
+    const PROD = { APP_VARIANT: "production", SF_BUILD_PROFILE: "production", EXPO_PUBLIC_BUILD_PROFILE: "production", EXPO_UPDATES_URL: "https://u.example.com/m", EXPO_PUBLIC_ALLOWED_API_ORIGIN: "https://force.example.com" };
 
     it("the expo-notifications plugin is in the base app.json, with the default channel", () => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports

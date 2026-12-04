@@ -1149,4 +1149,4 @@ Defeito na producao (pedido 26451, TOP 1001): excluido no Sankhya, o site e o ap
 
 ### 3.38 ENV-CODE: cada app só aceita o código de servidor do próprio ambiente (owner decision 2026-12-04; APPROVED)
 
-O app de produção recusa código de staging e o de staging recusa o de produção ("Este código é de outro ambiente."). A origem permitida vem da configuração de build `EXPO_PUBLIC_ALLOWED_API_ORIGIN` (por perfil em `eas.json` e nos scripts de OTA), nunca de literal no código. Validada quando existe; não é obrigatória no build (decisão pendente se vira fail-closed).
+O app de produção recusa código de staging e o de staging recusa o de produção ("Este código é de outro ambiente."). A origem permitida vem da configuração de build `EXPO_PUBLIC_ALLOWED_API_ORIGIN` (por perfil em `eas.json` e nos scripts de OTA), nunca de literal no código. Obrigatória nos builds de staging e produção (owner decision 2026-12-04, fail-closed): `app-variant.js` recusa a configuração sem ela, para nenhum APK ou OTA sair sem a restrição de ambiente.

@@ -201,7 +201,7 @@ export class WorkerModule {
                     },
                   }),
               ...(configurationService === undefined ? {} : { configurationSync: { service: configurationService } }),
-              customerPayloadRetention: { service: new CustomerPayloadRetention({ database: db.db, now }) },
+              customerPayloadRetention: { service: new CustomerPayloadRetention({ database: db.db, now, logger }) },
               customerRefusalRetention: { service: new CustomerRefusalRetention({ database: db.db, now }) },
               ...(customerDelivery === undefined
                 ? {}
