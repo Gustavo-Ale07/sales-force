@@ -297,6 +297,7 @@ main() {
   else
     sf_state_write "$DEPLOY_SHA" "$PREVIOUS_SHA" "none" "none" "no"
   fi
+  sf_prune_old_images "$DEPLOY_SHA" "$PREVIOUS_SHA" || true
   sf_log "DEPLOY OK environment=${SF_TARGET_ENV:-staging} DEPLOYED_SHA=$DEPLOY_SHA PREVIOUS_SHA=$PREVIOUS_SHA"
 }
 

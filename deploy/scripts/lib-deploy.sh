@@ -256,3 +256,29 @@ sf_wait_all_healthy() {
   for svc in $(sf_app_services); do sf_wait_healthy "$svc" || return 1; done
   if [ "$SF_EDGE_MODE" = "caddy" ]; then sf_wait_healthy edge || return 1; fi
 }
+
+# Housekeeping after a successful deploy: remove old Force images and stale build cache so the disk does not fill up again.
+# Keeps (never removed): the tags of this deploy and of the previous one (for rollback), the tags recorded as
+# DEPLOYED_SHA/PREVIOUS_SHA by both environments (staging and production share one Docker host) and every image still
+# used by any container. Touches only the Force repositories (SF_SERVER_IMAGE_NAME / SF_WEB_IMAGE_NAME) and the build
+# cache; never volumes, databases, backups, or images and containers of other solutions. Best effort: a failure here
+# never fails a deploy.
+sf_prune_old_images() {
+  local deploy_sha="$1" previous_sha="$2" keep=" " t repo tag statefile other
+  keep+="${deploy_sha:0:12} "
+  if [ -n "$previous_sha" ] && [ "$previous_sha" != "none" ]; then keep+="${previous_sha:0:12} "; fi
+  for statefile in /opt/force-staging/logs/deployed.state /opt/force-production/logs/deployed.state "${SF_STATE_FILE:-}"; do
+    [ -n "$statefile" ] && [ -r "$statefile" ] || continue
+    for other in $(sed -n -e 's/^DEPLOYED_SHA=//p' -e 's/^PREVIOUS_SHA=//p' "$statefile"); do
+      if sf_validate_sha "$other"; then keep+="${other:0:12} "; fi
+    done
+  done
+  for t in $(docker ps -a --format '{{.Image}}' 2> /dev/null); do keep+="${t##*:} "; done
+  for repo in "$SF_SERVER_IMAGE_NAME" "$SF_WEB_IMAGE_NAME"; do
+    for tag in $(docker images "$repo" --format '{{.Tag}}' 2> /dev/null); do
+      case "$keep" in *" $tag "*) continue ;; esac
+      if docker rmi "$repo:$tag" > /dev/null 2>&1; then sf_log "pruned old image $repo:$tag"; fi
+    done
+  done
+  docker builder prune -f --filter 'until=24h' > /dev/null 2>&1 || true
+}
