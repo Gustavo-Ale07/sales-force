@@ -9,7 +9,11 @@ import { defaultBrand, parseAccent, parseBrandAsset, type Brand } from "./brand"
 /** `local`: Force-local login (admin and technical profiles) with no dev banners; the login page only ever offers the local form. */
 export type AuthMode = "dev" | "standard" | "local";
 
+/** Which environment this installation is: picks the product version shown in "Perfil". */
+export type ReleaseChannel = "staging" | "production";
+
 export interface RuntimeConfig {
+  releaseChannel?: ReleaseChannel;
   /** Name shown in the shell and on the login page. Installation-specific, never hard-coded in code. */
   installationName: string;
   /**
@@ -41,6 +45,7 @@ export function parseRuntimeConfig(input: unknown): RuntimeConfig {
     installationName: name.length > 0 && name.length <= 60 ? name : defaultRuntimeConfig.installationName,
     authMode: raw.authMode === "standard" || raw.authMode === "local" ? raw.authMode : "dev",
     brand: parseBrand(raw.brand),
+    ...(raw.releaseChannel === "staging" || raw.releaseChannel === "production" ? { releaseChannel: raw.releaseChannel } : {}),
   };
 }
 

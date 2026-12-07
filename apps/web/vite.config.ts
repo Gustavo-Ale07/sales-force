@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
-const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+// Product version, the same file the app builds from (never the internal package version).
+const productVersion = JSON.parse(readFileSync(new URL("../../packages/contracts/product-version.json", import.meta.url), "utf8")) as { staging: string; production: string };
 
 // Short commit of the build: BUILD_SHA (docker build arg) first, then git when available, else empty (no git in the image).
 function buildCommit(): string {
@@ -22,7 +23,7 @@ const apiProxy = { "/api": { target: "http://127.0.0.1:3000", changeOrigin: fals
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  define: { __APP_VERSION__: JSON.stringify(version), __APP_COMMIT__: JSON.stringify(buildCommit()) },
+  define: { __PRODUCT_VERSION__: JSON.stringify(productVersion), __APP_COMMIT__: JSON.stringify(buildCommit()) },
   server: { port: 5173, strictPort: true, proxy: apiProxy },
   preview: { port: 4173, proxy: apiProxy },
   build: { sourcemap: false, target: "es2022" },

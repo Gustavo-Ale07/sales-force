@@ -4,6 +4,7 @@
 # secret belongs here: the file is public.
 #   INSTALLATION_NAME  shown in the shell and on the login page (default: "Force PLAC";1-60 chars)
 #   WEB_AUTH_MODE      dev | standard | local (REQUIRED, no default; the server refuses dev auth in production anyway)
+#   SF_DEPLOY_ENVIRONMENT optional, staging | production: which product version the site shows
 #   BRAND_LOGO_URL     optional, /brand/<file>.(png|svg|webp|jpg|jpeg): horizontal logo (already carries the name)
 #   BRAND_MARK_URL     optional, same shape: square mark (favicon; next to the name when there is no logo)
 #   BRAND_ACCENT       optional, #rrggbb: accent color (the web app falls back to the default when white text
@@ -26,6 +27,14 @@ case "$mode" in
   dev|standard|local) ;;
   *) echo "40-runtime-config: WEB_AUTH_MODE must be 'dev', 'standard' or 'local'." >&2; exit 1 ;;
 esac
+
+channel="${SF_DEPLOY_ENVIRONMENT:-}"
+case "$channel" in
+  ''|staging|production) ;;
+  *) echo "40-runtime-config: SF_DEPLOY_ENVIRONMENT must be 'staging' or 'production'." >&2; exit 1 ;;
+esac
+channel_json=""
+[ -z "$channel" ] || channel_json="$(printf ',\n  "releaseChannel": "%s"' "$channel")"
 
 # Strip control characters, then JSON-escape backslash and double quote.
 name="$(printf '%s' "$name" | tr -d '\000-\037')"
@@ -64,8 +73,8 @@ add() { brand="${brand}${brand:+, }\"$1\": \"$2\""; }
 [ -z "$accent" ] || add accent "$accent"
 
 if [ -n "$brand" ]; then
-  printf '{\n  "installationName": "%s",\n  "authMode": "%s",\n  "brand": { %s }\n}\n' "$escaped" "$mode" "$brand" > /usr/share/nginx/html/config.json
+  printf '{\n  "installationName": "%s",\n  "authMode": "%s",\n  "brand": { %s }%s\n}\n' "$escaped" "$mode" "$brand" "$channel_json" > /usr/share/nginx/html/config.json
 else
-  printf '{\n  "installationName": "%s",\n  "authMode": "%s"\n}\n' "$escaped" "$mode" > /usr/share/nginx/html/config.json
+  printf '{\n  "installationName": "%s",\n  "authMode": "%s"%s\n}\n' "$escaped" "$mode" "$channel_json" > /usr/share/nginx/html/config.json
 fi
 echo "40-runtime-config: config.json written (authMode=$mode)"

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildVersionLabel } from "./app-version";
+import versions from "../../../../packages/contracts/product-version.json";
+import { productVersionOf } from "./app-version";
+import { parseRuntimeConfig } from "./runtime-config";
 
-describe("buildVersionLabel", () => {
-  it("appends the short commit", () => {
-    expect(buildVersionLabel("0.2.0", "a1b2c3d4e5f6a7b8c9d0")).toBe("0.2.0 · a1b2c3d");
-  });
-  it("falls back to the version alone when the commit is absent or invalid", () => {
-    expect(buildVersionLabel("0.2.0", "")).toBe("0.2.0");
-    expect(buildVersionLabel("0.2.0", "unknown")).toBe("0.2.0");
+describe("product version on the site", () => {
+  it("follows the environment of the installation, from the same file the app builds from", () => {
+    expect(productVersionOf(parseRuntimeConfig({ releaseChannel: "production" }).releaseChannel)).toBe(versions.production);
+    expect(productVersionOf(parseRuntimeConfig({ releaseChannel: "staging" }).releaseChannel)).toBe(versions.staging);
+    expect(productVersionOf(parseRuntimeConfig({ releaseChannel: "other" }).releaseChannel)).toBe(versions.staging);
   });
 });

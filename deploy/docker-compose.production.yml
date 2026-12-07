@@ -323,6 +323,7 @@ services:
       api:
         condition: service_healthy
     environment:
+      SF_DEPLOY_ENVIRONMENT: production
       INSTALLATION_NAME: ${INSTALLATION_NAME:-Force}
       # Brand files ship in the web image under /brand/ (apps/web/public/brand). Without these two the page falls back to
       # the neutral square initial. Logo: horizontal plate; mark: the round P symbol (icon-p.png, favicon and header).

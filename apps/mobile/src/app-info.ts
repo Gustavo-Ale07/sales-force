@@ -1,12 +1,12 @@
-import appConfig from "../app.json";
+import productVersion from "../../../packages/contracts/product-version.json";
 
 /** Product name shown to the seller. */
 export const PRODUCT_NAME = "Force";
 
 /**
- * The version of the INSTALLED APK (native versionName). The bundle must not read it from app.json: app.json carries the base
- * (staging) number and each variant overrides it at build time, so a production phone showed "0.4.0" while running 1.1.0.
- * app.json is only the fallback where there is no native value (tests, development shell).
+ * The version of the INSTALLED APK (native versionName), which the build takes from packages/contracts/product-version.json.
+ * A bundle must not read a fixed number of its own: a production phone showed "0.4.0" while running 1.1.0. The file is only
+ * the fallback where there is no native value (tests, development shell).
  */
 export function installedAppVersion(native: string | null | undefined, fallback: string): string {
   // Only a real version number counts (the jest preset answers "mock" for native values).
@@ -23,7 +23,7 @@ function readNativeVersion(): string | null {
   }
 }
 
-export const APP_VERSION: string = installedAppVersion(readNativeVersion(), appConfig.expo.version);
+export const APP_VERSION: string = installedAppVersion(readNativeVersion(), productVersion.staging);
 
 /** The slice of expo-updates the build label needs; injectable so tests do not touch the native module. */
 export interface UpdatesInfo {

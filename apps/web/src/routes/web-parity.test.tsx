@@ -177,6 +177,9 @@ describe("Meu perfil e atualização de dados", () => {
     expect(await screen.findByRole("heading", { name: "Sincronização" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Sobre" })).toBeInTheDocument();
     expect(screen.getByText("Versão")).toBeInTheDocument();
+    // One line for the last sync, as in the app: never the same time twice.
+    expect(screen.queryByText(/Sincronizado às/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^(Última sincronização \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}|Ainda não sincronizado)$/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sincronizar agora" }));
     expect(await screen.findByRole("progressbar", { name: "Progresso da atualização" })).toBeInTheDocument();
   });

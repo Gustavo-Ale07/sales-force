@@ -3,7 +3,11 @@
 // distributable identity (owner-approved 2026-10-02). There is deliberately no "production" variant yet: the
 // production application id and signing are a separate, later decision, so an unknown variant fails the build.
 
+// The product version (shown by the app and the site) lives only in this file; versionCode is the Android build counter.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const PRODUCT_VERSION = require("../../packages/contracts/product-version.json");
 const STAGING = {
+  version: PRODUCT_VERSION.staging,
   name: "Force Teste",
   scheme: "salesforce-stg",
   applicationId: "br.com.plac.force.staging",
@@ -12,7 +16,7 @@ const PRODUCTION = {
   name: "Force",
   scheme: "salesforce",
   applicationId: "br.com.plac.force",
-  version: "1.1.0",
+  version: PRODUCT_VERSION.production,
   versionCode: 3,
 };
 const VARIANTS = new Set(["development", "staging", "production"]);
@@ -154,6 +158,7 @@ function applyVariantIdentity(config, env) {
   return {
     ...config,
     name: STAGING.name,
+    version: STAGING.version,
     scheme: STAGING.scheme,
     ios: { ...config.ios, bundleIdentifier: STAGING.applicationId },
     android: { ...config.android, package: STAGING.applicationId, allowBackup: false, permissions: [...new Set([...(config.android?.permissions ?? []), INSTALL_PERMISSION])], blockedPermissions: [...new Set([...(config.android?.blockedPermissions ?? []), "android.permission.SYSTEM_ALERT_WINDOW"])] },

@@ -6,6 +6,7 @@ import { useSyncState } from "../components/sync-indicator";
 import { formatLastSync, type SyncDotColor } from "../lib/sync-indicator";
 import { RefreshDataDialog } from "../components/refresh-data-dialog";
 import { useAppServices } from "../lib/app-context";
+import { productVersionOf } from "../lib/app-version";
 import { sessionQueryOptions } from "../lib/auth-client";
 import { isOperationsRole } from "../lib/operations-role";
 
@@ -24,10 +25,9 @@ function SyncBlock({ role }: { role: string }) {
     <Card>
       <CardHeader title="Sincronização" />
       <CardBody>
-        <p className="m-0 mb-2 text-sm">
-          <span className={`font-semibold ${SITUATION_TEXT[situation.color]}`}>{situation.text}</span>
-          <span className="text-fg-muted">{` · ${formatLastSync(dataAsOf)}`}</span>
-        </p>
+        {/* One line, as in the app: when all is well the time of the last sync is the line; a problem adds its sentence. */}
+        {situation.color !== "green" ? <p className={`m-0 mb-1 text-sm font-semibold ${SITUATION_TEXT[situation.color]}`}>{situation.text}</p> : null}
+        <p className="m-0 mb-2 text-sm">{dataAsOf === null ? formatLastSync(null) : `Última sincronização ${formatLastSync(dataAsOf)}`}</p>
         {pendingCount > 0 || attentionCount > 0 ? (
           <KeyValueList>
             {pendingCount > 0 ? <KeyValue label="Alterações pendentes">{pendingCount}</KeyValue> : null}
@@ -107,7 +107,7 @@ export function ProfilePage() {
         <CardBody>
           <KeyValueList>
             <KeyValue label="Aplicativo">Force</KeyValue>
-            <KeyValue label="Versão">{__APP_VERSION__}</KeyValue>
+            <KeyValue label="Versão">{productVersionOf(config.releaseChannel)}</KeyValue>
             {config.authMode === "dev" ? <KeyValue label="Ambiente">DEV</KeyValue> : null}
           </KeyValueList>
         </CardBody>
