@@ -31,7 +31,7 @@ export function topOptions(tops: SalesConfiguration["orderTops"]): TopOption[] {
   return (tops.options ?? []).map((option) => ({ code: option.code, label: option.name }));
 }
 
-/** The operation a new sale starts with: the quotation the server pre-selects, else the default order operation. */
+/** The operation a new sale starts with: the one the server pre-selects (the sales order), else the default order operation. */
 export function newDocumentTop(tops: SalesConfiguration["orderTops"]): number | null {
   return tops.newDocumentTopCode ?? tops.defaultTopCode;
 }

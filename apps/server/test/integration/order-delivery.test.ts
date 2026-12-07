@@ -440,6 +440,19 @@ describe('live delivery', () => {
       expect((await w.outbox(outboxId)).status).toBe('confirmed');
     });
 
+    it('D-4: a quotation is included and never confirmed, even with the confirmation on (order 27041)', async () => {
+      const w = await world();
+      const base = configuration(1000);
+      await w.setConfiguration({ ...base, sales: { ...base.sales, quotationTopCode: 1000 }, erp: { ...(base.erp ?? {}), confirmAfterInclude: true } });
+      const { orderId, outboxId } = await w.seed();
+      await w.service.runDue();
+      expect(w.book.orders[0]?.request.topCode).toBe(1000);
+      expect(w.book.count('confirm')).toBe(0);
+      expect(w.book.orders[0]?.confirmed).toBe(false);
+      expect(await w.order(orderId)).toMatchObject({ status: 'sent' });
+      expect((await w.outbox(outboxId)).status).toBe('confirmed');
+    });
+
     it('pending release is not an error: the order is sent, the note stays unconfirmed', async () => {
       const w = await world();
       await w.setConfiguration(enabled());

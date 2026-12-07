@@ -345,7 +345,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   }, [searchFocusRequest]);
 
   const orderTops = config.data?.sales.orderTops;
-  // Every new document starts on the quotation; the last choice is never remembered for this field.
+  // Every new document starts on the operation the server pre-selects (the sales order); the last choice is never remembered.
   const orderTopCode = topChoice ?? orderTops?.newDocumentTopCode ?? orderTops?.defaultTopCode ?? null;
   // J3: the header TOP decides whether this is an order or a quote, and the texts follow.
   const docKind = documentKindOf(orderTopCode, { quoteTopCodes: orderTops?.quoteTopCodes, quotationTopCode: orderTops?.quotationTopCode });

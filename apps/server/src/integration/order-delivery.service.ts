@@ -10,7 +10,7 @@ import {
   type OutboxStep,
 } from '@salesforce/db';
 import { erpIpiRate, erpListPrice, erpPriceTableVersion, erpProduct } from '@salesforce/db';
-import { erpSubmissionBlock, findEffectiveVersion, compareDecimalStrings, ipiRefOf, isIpiFreeTop, isPriceVersionChoiceActive, normalizeDecimalString, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
+import { erpSubmissionBlock, findEffectiveVersion, compareDecimalStrings, ipiRefOf, isIpiFreeTop, isPriceVersionChoiceActive, isQuoteTopCode, normalizeDecimalString, type ErpSubmissionTarget, type InstallationConfiguration, type IpiRate, type IpiRef } from '@salesforce/domain';
 import {
   AmbiguousOriginError,
   isBudgetExhaustedError,
@@ -501,7 +501,9 @@ export class OrderDeliveryService {
         await this.finishRejected(row, order, 'validation', verdict.code, divergenceMessage(verdict.code, verdict.productCode, verdict.priceChanged === true), true);
         return;
       }
-      if (!alreadyConfirmedInErp && (await this.confirmAfterIncludeEnabled())) {
+      // D-4: a quotation is never confirmed (confirming order 27041 raised releases and it went on as a sales order).
+      const isQuote = isQuoteTopCode(request.topCode, (await this.loadConfiguration()).sales);
+      if (!alreadyConfirmedInErp && !isQuote && (await this.confirmAfterIncludeEnabled())) {
         // Confirmation (supersedes D-AJ "no confirmation"): the note is already included and verified, so only THIS step is ever
         // repeated (the origin lookup above runs on every attempt and never re-includes). A pending release is not an error:
         // the note stays unconfirmed and the order shows "Enviado ao Sankhya. Aguardando liberação.". Any other ERP refusal is a

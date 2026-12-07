@@ -90,8 +90,11 @@ describe('TOP names and quote marks (owner 2026-11-30)', () => {
     ]);
   });
 
-  it('the default for a new document is the quote TOP; without one, the configured default', () => {
-    expect(defaultNewDocumentTopCode(sales)).toBe(1000);
+  it('the default for a new document is the sales order, never a quote (owner 2026-12-07); quotes stay in the list', () => {
+    expect(defaultNewDocumentTopCode(sales)).toBe(1001);
+    const quoteAsDefault = withSales({ orderTopCode: 1000, quotationTopCode: 1000, eligibleOrderTopCodes: [1000, 1001] }).sales;
+    expect(defaultNewDocumentTopCode(quoteAsDefault)).toBe(1001);
+    expect(orderTopOptions(sales).some((option) => option.isQuote)).toBe(true);
     const noQuote = withSales({ orderTopCode: 1001, quotationTopCode: null, quoteTopCodes: [], eligibleOrderTopCodes: [1001] }).sales;
     expect(defaultNewDocumentTopCode(noQuote)).toBe(1001);
     const notEligible = withSales({ orderTopCode: 1001, quotationTopCode: 1000, eligibleOrderTopCodes: [1001] }).sales;

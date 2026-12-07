@@ -73,10 +73,10 @@ export function orderTopOptions(sales: SalesConfiguration): readonly OrderTopOpt
   return eligibleOrderTopCodesOf(sales).map((code) => ({ code, name: topNameOf(code, sales) ?? TOP_NAME_FALLBACK, isQuote: isQuoteTopCode(code, sales) }));
 }
 
-/** The TOP a new document starts with: the quote when the installation has an eligible one, else the configured default. */
+/** The TOP a new document starts with (owner 2026-12-07): the configured sales order, never a quote. Quotes stay in the list. */
 export function defaultNewDocumentTopCode(sales: SalesConfiguration): number | null {
-  const quotes = orderTopOptions(sales).filter((option) => option.isQuote);
-  const preferred = quotes.find((option) => option.code === sales.quotationTopCode) ?? quotes[0];
+  const orders = orderTopOptions(sales).filter((option) => !option.isQuote);
+  const preferred = orders.find((option) => option.code === sales.orderTopCode) ?? orders[0];
   return preferred === undefined ? sales.orderTopCode : preferred.code;
 }
 
