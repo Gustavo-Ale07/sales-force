@@ -6,6 +6,7 @@ import { FakeGateway, FakeOrderBook, RealSankhyaGateway, Secret, SankhyaGatewayE
 import { MockSankhya, TEST_CREDENTIALS, erpTablesFromDataset, httpStatus, ok, type ClockRef } from './support/mock-sankhya.js';
 
 const HEADER_COLUMNS = ['NUNOTA', 'CODTIPOPER', 'STATUSNOTA', 'PENDENTE', 'ORDEMCARGA'];
+const EXTRA_COLUMNS = ['NUNOTA', 'CODTIPVENDA', 'VLRNOTA', 'VLRIPI', 'DTALTER'];
 const RELEASE_COLUMNS = ['NUCHAVE', 'EVENTO', 'SEQCASCATA'];
 const ASSIGNEE_COLUMNS = ['NUCHAVE', 'EVENTO', 'SEQCASCATA', 'CODUSULIB'];
 const ALL_LINE_COLUMNS = ['NUCHAVE', 'EVENTO', 'SEQCASCATA', 'DHLIB', 'REPROVADO'];
@@ -34,6 +35,7 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
   it('issues exactly the five SELECTs of the stage read and maps header, pending releases, assignee and invoice link', async () => {
     const { gateway, mock } = setup();
     mock.forced.push(ok(HEADER_COLUMNS, [[2506, 1001, 'A', 'S', 0], [2507, 1001, 'L', 'N', 7]]));
+    mock.forced.push(ok(EXTRA_COLUMNS, [[2506, 2, 2811.8, 249.8, '2026-12-07 07:47:58']]));
     mock.forced.push(ok(RELEASE_COLUMNS, [[2506, 44, 1], [2506, 3, null]]));
     mock.forced.push(ok(ASSIGNEE_COLUMNS, [[2506, 44, 1, 120], [2506, 3, null, null]]));
     mock.forced.push(ok(LINK_COLUMNS, [[2507, 9100], [2507, 9101]]));
@@ -43,6 +45,7 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
     const sqls = mock.queries().map((query) => query.sql);
     expect(sqls).toEqual([
       'SELECT NUNOTA, CODTIPOPER, STATUSNOTA, PENDENTE, ORDEMCARGA FROM TGFCAB WHERE NUNOTA IN (2506,2507,9999)',
+      "SELECT NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, TO_CHAR(DTALTER, 'YYYY-MM-DD HH24:MI:SS') DTALTER FROM TGFCAB WHERE NUNOTA IN (2506,2507,9999)",
       "SELECT NUCHAVE, EVENTO, SEQCASCATA FROM TSILIB WHERE TABELA = 'TGFCAB' AND DHLIB IS NULL AND NUCHAVE IN (2506,2507,9999)",
       "SELECT NUCHAVE, EVENTO, SEQCASCATA, CODUSULIB FROM TSILIB WHERE TABELA = 'TGFCAB' AND DHLIB IS NULL AND NUCHAVE IN (2506,2507,9999)",
       'SELECT NUNOTAORIG, NUNOTA FROM TGFVAR WHERE NUNOTAORIG IN (2506,2507,9999)',
@@ -55,6 +58,7 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
         erpOrderNumber: 2506,
         found: true,
         codtipoper: 1001,
+        header: { negotiationTypeCode: 2, totalAmount: expect.stringMatching(/^2811.80?$/), ipiAmount: expect.stringMatching(/^249.80?$/), changedAt: '2026-12-07T07:47:58-03:00' },
         statusNota: 'A',
         pending: 'S',
         orderCargo: 0,
@@ -99,13 +103,13 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
     const { gateway, mock } = setup();
     const numbers = Array.from({ length: 250 }, (_, index) => 1000 + index);
     for (let chunk = 0; chunk < 3; chunk += 1) {
-      mock.forced.push(ok(HEADER_COLUMNS, []), ok(RELEASE_COLUMNS, []), ok(ASSIGNEE_COLUMNS, []), ok(LINK_COLUMNS, []), ok(ALL_LINE_COLUMNS, []));
+      mock.forced.push(ok(HEADER_COLUMNS, []), ok(EXTRA_COLUMNS, []), ok(RELEASE_COLUMNS, []), ok(ASSIGNEE_COLUMNS, []), ok(LINK_COLUMNS, []), ok(ALL_LINE_COLUMNS, []));
     }
     const readings = await gateway.readOrderStageFacts(numbers);
     expect(readings).toHaveLength(250);
     const lists = mock.queries().map((query) => /IN \(([\d,]+)\)/.exec(query.sql ?? '')?.[1]?.split(',').length ?? 0);
-    // Four SELECTs per chunk (header, releases, assignees, links), three chunks of 100/100/50; no link means no sale-note query.
-    expect(lists).toEqual([100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 50, 50, 50, 50, 50]);
+    // Six SELECTs per chunk (header, header extras, releases, assignees, links, all lines), three chunks of 100/100/50; no link means no sale-note query.
+    expect(lists).toEqual([...Array<number>(12).fill(100), ...Array<number>(6).fill(50)]);
     for (const query of mock.queries()) expect(query.sql).toMatch(/^SELECT /);
   });
 
@@ -119,19 +123,20 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
 
   it.each([
     ['header query', 0],
-    ['release query', 1],
-    ['link query', 3],
-    ['reproved (REPROVADO) query', 4],
+    ['release query', 2],
+    ['link query', 4],
+    ['reproved (REPROVADO) query', 5],
   ])('a failing %s fails the whole call (nothing is guessed from a partial read)', async (_name, failAt) => {
     const { gateway, mock } = setup();
-    const answers = [ok(HEADER_COLUMNS, [[2506, 1001, 'A', 'S', 0]]), ok(RELEASE_COLUMNS, []), ok(ASSIGNEE_COLUMNS, []), ok(LINK_COLUMNS, []), ok(ALL_LINE_COLUMNS, [])];
-    for (let index = 0; index < 5; index += 1) mock.forced.push(index === failAt ? httpStatus(503) : answers[index]!);
+    const answers = [ok(HEADER_COLUMNS, [[2506, 1001, 'A', 'S', 0]]), ok(EXTRA_COLUMNS, []), ok(RELEASE_COLUMNS, []), ok(ASSIGNEE_COLUMNS, []), ok(LINK_COLUMNS, []), ok(ALL_LINE_COLUMNS, [])];
+    for (let index = 0; index < 6; index += 1) mock.forced.push(index === failAt ? httpStatus(503) : answers[index]!);
     await expect(gateway.readOrderStageFacts([2506])).rejects.toBeInstanceOf(SankhyaGatewayError);
   });
 
   it('a failing CODUSULIB (assignee) query is SOFT: the stage facts stay valid and assigneeReadErrorCode is set', async () => {
     const { gateway, mock } = setup();
     mock.forced.push(ok(HEADER_COLUMNS, [[2506, 1001, 'A', 'S', 0]]));
+    mock.forced.push(ok(EXTRA_COLUMNS, []));
     mock.forced.push(ok(RELEASE_COLUMNS, [[2506, 44, 1]]));
     mock.forced.push(httpStatus(503));
     mock.forced.push(ok(LINK_COLUMNS, []));
@@ -143,9 +148,18 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
     expect(reading?.assigneeReadErrorCode).not.toBe('');
   });
 
+  it('a refused header-extras query is SOFT: the stage stays valid and no header is reported', async () => {
+    const { gateway, mock } = setup();
+    mock.forced.push(ok(HEADER_COLUMNS, [[2506, 1001, 'A', 'S', 0]]), httpStatus(503), ok(RELEASE_COLUMNS, []), ok(ASSIGNEE_COLUMNS, []), ok(LINK_COLUMNS, []), ok(ALL_LINE_COLUMNS, []));
+    const [reading] = await gateway.readOrderStageFacts([2506]);
+    expect(reading).toMatchObject({ found: true, codtipoper: 1001 });
+    expect(reading?.header).toBeUndefined();
+  });
+
   it('a failing sale-note number query also fails the call', async () => {
     const { gateway, mock } = setup();
     mock.forced.push(ok(HEADER_COLUMNS, [[2506, 1001, 'L', 'N', 0]]));
+    mock.forced.push(ok(EXTRA_COLUMNS, []));
     mock.forced.push(ok(RELEASE_COLUMNS, []));
     mock.forced.push(ok(ASSIGNEE_COLUMNS, []));
     mock.forced.push(ok(LINK_COLUMNS, [[2506, 9100]]));
@@ -157,6 +171,7 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
   it('a link whose sale note has no readable number still counts as an invoicing link', async () => {
     const { gateway, mock } = setup();
     mock.forced.push(ok(HEADER_COLUMNS, [[2506, 1001, 'L', 'N', 0]]));
+    mock.forced.push(ok(EXTRA_COLUMNS, []));
     mock.forced.push(ok(RELEASE_COLUMNS, []));
     mock.forced.push(ok(ASSIGNEE_COLUMNS, []));
     mock.forced.push(ok(LINK_COLUMNS, [[2506, 9100]]));
@@ -188,6 +203,7 @@ describe('order-stage-facts fixture contract', () => {
     const { gateway, mock } = setup();
     const nunota = entry.tgfcab.NUNOTA as number;
     mock.forced.push(ok(HEADER_COLUMNS, [HEADER_COLUMNS.map((column) => entry.tgfcab[column] ?? null)]));
+    mock.forced.push(ok(EXTRA_COLUMNS, []));
     mock.forced.push(ok(RELEASE_COLUMNS, entry.tsilib.map((row) => RELEASE_COLUMNS.map((column) => row[column] ?? null))));
     mock.forced.push(ok(ASSIGNEE_COLUMNS, entry.tsilib.map((row) => ASSIGNEE_COLUMNS.map((column) => row[column] ?? null))));
     mock.forced.push(ok(LINK_COLUMNS, entry.tgfvar.map((row) => LINK_COLUMNS.map((column) => row[column] ?? null))));
@@ -242,6 +258,7 @@ describe('owner Sandbox facts of 2026-11-23 (SELECT-only values, replayed throug
     const { gateway, mock } = setup();
     mock.forced.push(
       ok(HEADER_COLUMNS, [[2508, 1001, 'A', 'S', 0], [2509, 1001, 'A', 'S', 0], [2510, 1001, 'A', 'S', 0], [2511, 1001, 'A', 'S', 0], [2449, 1001, 'A', 'N', 0], [2450, 1001, 'A', 'N', 0], [2454, 1001, 'A', 'N', 0]]),
+      ok(EXTRA_COLUMNS, []),
       // 2454 has TSILIB event 2 with DHLIB filled: the SELECT (DHLIB IS NULL) returns no row for it.
       ok(RELEASE_COLUMNS, []),
       ok(ASSIGNEE_COLUMNS, []),

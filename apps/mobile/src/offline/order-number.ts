@@ -1,3 +1,4 @@
+import { documentKindOfOrder, type DocumentTopRules } from "@salesforce/domain";
 import { draftErpNumber, type DraftRecord } from "@salesforce/mobile-db";
 
 /**
@@ -37,7 +38,7 @@ export function followDelay(attempt: number): number {
   return Math.min(FOLLOW_MAX_MS, Math.round(FOLLOW_FIRST_MS * 1.4 ** attempt));
 }
 
-/** The list does not know the TOP catalog: a quotation is recognised by the stage the server classified. */
-export function isQuotationDraft(draft: Pick<DraftRecord, "erpStage">): boolean {
-  return draft.erpStage?.stage === "quotation";
+/** "Orçamento" or "Pedido" of a sale, by its current operation (`topCode` = a fresher one just read from the server). */
+export function isQuotationDraft(draft: Pick<DraftRecord, "erpStage"> & Partial<Pick<DraftRecord, "topCode">>, tops?: DocumentTopRules | null, topCode: number | null | undefined = draft.topCode): boolean {
+  return documentKindOfOrder(topCode, tops, draft.erpStage?.stage) === "quote";
 }

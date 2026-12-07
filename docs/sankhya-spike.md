@@ -1307,3 +1307,7 @@ Método (nenhuma guarda enfraquecida; `evaluateOrderEdit` inalterada): (1) scrip
 - Prova de volume (CLI de prova): a primeira rajada travou por limite do próprio CLI (pool de 3 conexoes, transacoes aninhadas); o pool do API/worker e 10. CLI ajustado (pool 12, 4 envios simultaneos).
 
 - Prova da troca (Sandbox, 2026-12-01, cliente de teste 1531): TGFPAR.CODVEND 76 -> 9 (lote a04475f7, confirmado, espelho 9); desfazer (lote 8897788c) 9 -> 76, espelho 76. Rajada de volume: 30 notas (2545-2574), 30 origens distintas, nenhuma duplicada, 30/30 enviadas em 55,7 s.
+
+### 9.75 Cabeçalho da nota lido com a etapa (NEEDS VALIDATION na primeira leitura real)
+
+SELECT em `TGFCAB`: `NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, DTALTER` (colunas já observadas em outras leituras; `DTALTER` interpretado como horário de Brasília). Consulta separada e tolerante: se recusada, a etapa continua válida e o cabeçalho gravado é mantido.

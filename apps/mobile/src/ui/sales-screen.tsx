@@ -5,6 +5,7 @@ import type { ConnectivityState } from "../connectivity/connectivity";
 import type { CustomerRepository, OrderRepository, ProductRepository, PageRequest } from "../data/ports";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import { EMPTY_SALES_FILTERS, type SalesFilters, type SalesRow } from "../offline/sales";
+import type { DocumentTopRules } from "@salesforce/domain";
 import { erpNumberOfDraft, isQuotationDraft, orderIdentity } from "../offline/order-number";
 import { saleActions, saleBadge } from "../offline/sales-status";
 import { colors, control, radius, spacing } from "../theme";
@@ -31,12 +32,12 @@ export function isEditableSale(draft: SalesRow["draft"]): boolean {
   return (label === "Salvo no aparelho" || label === "Precisa de correção") && saleActions(draft).continue;
 }
 
-export function describeSaleMeta(draft: SalesRow["draft"]): string {
-  const number = orderIdentity(erpNumberOfDraft(draft), isQuotationDraft(draft));
+export function describeSaleMeta(draft: SalesRow["draft"], tops?: DocumentTopRules | null): string {
+  const number = orderIdentity(erpNumberOfDraft(draft), isQuotationDraft(draft, tops));
   return `${number} · ${formatCount(draft.itemCount)} ${draft.itemCount === 1 ? "item" : "itens"} · ${formatDateTime(draft.createdAt)}`;
 }
 
-export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null }) {
+export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName, tops }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null; tops?: DocumentTopRules | null }) {
   const { draft, value } = row;
   const editable = isEditableSale(draft);
   const saved = saleBadge(draft).label === "Salvo no aparelho";
@@ -53,7 +54,7 @@ export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName }
         <Text style={styles.customer} numberOfLines={1}>{titleCase(draft.customerName)}</Text>
         <Text style={styles.value} {...FIT_ONE_LINE}>{describeSaleValue(value)}</Text>
       </View>
-      <Text style={styles.meta} numberOfLines={1}>{describeSaleMeta(draft)}</Text>
+      <Text style={styles.meta} numberOfLines={1}>{describeSaleMeta(draft, tops)}</Text>
       {sellerName ? <Text style={styles.meta} numberOfLines={1}>Vendedor: {sellerName}</Text> : null}
       <View style={styles.rowBottom}>
         <SaleBadgeView status={draft.status} remoteId={draft.remoteId} lastError={draft.lastError} sendState={draft.sendState} sendCode={draft.sendCode} erpStage={draft.erpStage} />
@@ -72,7 +73,7 @@ export interface SalesScreenProps {
   readonly products: ProductRepository;
   readonly syncStatus: SyncStatus;
   /** Online read of a sent order, for the read-only discount approval card (M-14). */
-  readonly orders?: Pick<OrderRepository, "get">;
+  readonly orders?: Pick<OrderRepository, "get"> & Partial<Pick<OrderRepository, "getEntryConfiguration">>;
   /** Share-sheet PDF of an order; without it the action is hidden. */
   readonly orderPdf?: OrderPdfPort;
   readonly connectivity: ConnectivityState;
@@ -121,6 +122,17 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
     setOpenId(openRequest.localId);
   }, [openRequest, setOpenId]);
   const [changes, setChanges] = useState(0);
+  // The quote operations (kept on the device, so the list names each sale right offline too).
+  const [tops, setTops] = useState<DocumentTopRules | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void orders?.getEntryConfiguration?.().then((config) => {
+      if (alive) setTops(config.sales.orderTops);
+    }, () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [orders, syncStatus.dataRevision]);
   // A manager's device holds the whole team's orders (owner 2026-12-03): the seller's name shows under each order, only when there is more than one seller.
   const [sellerNames, setSellerNames] = useState<ReadonlyMap<number, string>>(new Map());
   useEffect(() => {
@@ -194,7 +206,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           header={header}
           hideCount
           keyOf={(row) => row.draft.localId}
-          renderItem={(row) => <SaleRowView row={row} onOpen={openSale} sellerName={row.draft.sellerCode == null ? null : (sellerNames.get(row.draft.sellerCode) ?? null)} />}
+          renderItem={(row) => <SaleRowView row={row} onOpen={openSale} tops={tops} sellerName={row.draft.sellerCode == null ? null : (sellerNames.get(row.draft.sellerCode) ?? null)} />}
           searchLabel="Buscar venda"
           searchPlaceholder="Buscar"
           emptyText={filters.group === "all" ? "Nenhuma venda." : unsent ? "Nenhuma venda pendente." : "Nenhuma venda enviada ainda."}

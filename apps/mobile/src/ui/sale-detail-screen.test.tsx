@@ -225,6 +225,15 @@ describe("SaleDetailScreen Transformar em pedido", () => {
     expect(screen.queryByRole("button", { name: "Transformar em pedido" })).toBeNull();
   });
 
+  it("names the document by the operation the server reads now, never Orçamento and Pedido at once (order 27041)", async () => {
+    const stored = { ...quotation, erpNumber: 27041, sendState: "submitted" as const, sendCode: "sent" };
+    await show(fakeOrders({ getEntryConfiguration: async () => config, get: async () => orderDetail({ id: "r-x", topCode: 1001, topName: "PEDIDO DE VENDA", updatedAt: "2026-12-07T10:47:58.000Z" }) }), "online", stored);
+    expect(await screen.findByText("Operação: PEDIDO DE VENDA")).toBeTruthy();
+    expect(screen.getByText("Pedido nº 27041")).toBeTruthy();
+    expect(screen.queryByText(/Orçamento/)).toBeNull();
+    expect(screen.getByText(/Última alteração 07.12.2026/)).toBeTruthy();
+  });
+
   it("falls back to 'Tipo de operação' when no name is known", async () => {
     await show(fakeOrders({ getEntryConfiguration: async () => orderEntryConfiguration(), get: async () => orderDetail({ id: "r-x", topCode: 1000 }) }));
     expect(await screen.findByText("Operação: Tipo de operação")).toBeTruthy();

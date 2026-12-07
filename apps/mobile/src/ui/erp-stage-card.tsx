@@ -16,7 +16,7 @@ export function describeStageLine(stage: ErpStageView): string {
  * Where the order is in Sankhya: the server's last known stage (kept offline) with its timeline. Marks never rely on colour
  * alone: each step says "concluída", "etapa atual" or "próxima etapa" in its accessibility label and shows a check or a number.
  */
-export function ErpStageCard({ stage }: { stage: ErpStageView }) {
+export function ErpStageCard({ stage, quotation = stage.kind === "quotation" }: { stage: ErpStageView; quotation?: boolean }) {
   const color = TONE_COLOR[stage.tone];
   return (
     <View style={styles.box} accessibilityLabel={`Situação do pedido: ${describeStageLine(stage)}`}>
@@ -44,7 +44,7 @@ export function ErpStageCard({ stage }: { stage: ErpStageView }) {
         </View>
       )}
       {stage.releaseLevelText !== null && <Text style={styles.meta}>{stage.releaseLevelText}</Text>}
-      {stage.nunota !== null && <Text style={styles.meta}>{`${stage.kind === "quotation" ? "Orçamento" : "Pedido"} nº ${stage.nunota}`}</Text>}
+      {stage.nunota !== null && <Text style={styles.meta}>{`${quotation ? "Orçamento" : "Pedido"} nº ${stage.nunota}`}</Text>}
       {stage.invoiceNumber !== null && <Text style={styles.meta}>{`Nota fiscal nº ${stage.invoiceNumber}`}</Text>}
     </View>
   );

@@ -245,6 +245,8 @@ export class ExternalOrderMirrorService {
             erpIpiAmount: header.ipiAmount === null ? null : nonNegative(header.ipiAmount),
             erpRemovedAt: null,
             erpMissingChecks: 0,
+            // The devices read an order again only when its version moves.
+            version: sql`${salesOrder.version} + 1`,
             updatedAt: now,
           })
           .where(eq(salesOrder.id, existing.id));

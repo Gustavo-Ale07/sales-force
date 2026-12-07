@@ -4,7 +4,7 @@ import type { DraftRecord } from "@salesforce/mobile-db";
 import { isIpiFreeTopRules } from "@salesforce/domain";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import { lineAmountsOf, previewDraft, type EditorLine } from "../data/order-draft";
-import { describeConvertFailure, isQuotationTop, topLabel } from "../data/order-header";
+import { describeConvertFailure, topLabel } from "../data/order-header";
 import { newClientRequestId } from "../lib/uuid";
 import { datasetIdentityOf } from "../offline/reference-source";
 import { SearchSelectField } from "./search-field";
@@ -172,7 +172,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localOrders, localId, reloads, revision]);
 
-  const [fetched, setFetched] = useState<{ readonly remoteId: string; readonly view: ApprovalView | null; readonly topCode: number | null; readonly topName: string | null; readonly canEdit: boolean; readonly version: number; readonly convertTargets: readonly { readonly code: number; readonly name: string }[] } | null>(null);
+  const [fetched, setFetched] = useState<{ readonly remoteId: string; readonly view: ApprovalView | null; readonly topCode: number | null; readonly topName: string | null; readonly negotiationTypeCode: number | null; readonly updatedAt: string | null; readonly canEdit: boolean; readonly version: number; readonly convertTargets: readonly { readonly code: number; readonly name: string }[] } | null>(null);
   // The TOPs come from the configuration the device already holds, so the quotation label works offline.
   const [tops, setTops] = useState<OrderEntryConfiguration["sales"]["orderTops"] | null>(null);
   const [negotiationTypes, setNegotiationTypes] = useState<OrderEntryConfiguration["sales"]["negotiationTypes"] | null>(null);
@@ -203,7 +203,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
         ? Promise.resolve("force")
         : orders.getEntryConfiguration().then((config) => config.sales.discountAuthorityMode, () => "force" as const);
     Promise.all([orders.get(remoteId), mode])
-      .then(([order, authority]) => current && setFetched({ remoteId, view: approvalViewOf(order, authority), topCode: order.topCode, topName: order.topName ?? null, canEdit: order.canEdit === true, version: order.version, convertTargets: order.canConvert === true ? (order.convertTargets ?? []) : [] }))
+      .then(([order, authority]) => current && setFetched({ remoteId, view: approvalViewOf(order, authority), topCode: order.topCode, topName: order.topName ?? null, negotiationTypeCode: order.negotiationTypeCode ?? null, updatedAt: order.updatedAt ?? null, canEdit: order.canEdit === true, version: order.version, convertTargets: order.canConvert === true ? (order.convertTargets ?? []) : [] }))
       // The state is a courtesy read: when it fails the card is just absent, the local view is unaffected. A 404 means the order no longer exists (deleted in Sankhya).
       .catch((error: unknown) => {
         if (current && (error as { status?: number } | null)?.status === 404 && activeRef.current) orderGone();
@@ -231,7 +231,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   // The server's TOP wins when it was read just now; otherwise what this device stored.
   const effectiveTop = fetched !== null && fetched.remoteId === remoteId && !offline ? fetched.topCode : (loaded?.draft.topCode ?? null);
   const effectiveTopName = fetched !== null && fetched.remoteId === remoteId && !offline && fetched.topCode === effectiveTop ? fetched.topName : null;
-  const quotationNow = loaded !== null && ((tops !== null && isQuotationTop(effectiveTop, tops)) || isQuotationDraft(loaded.draft));
+  const quotationNow = loaded !== null && isQuotationDraft(loaded.draft, tops, effectiveTop);
   useEffect(() => {
     wasQuotation.current = quotationNow;
   }, [quotationNow]);
@@ -329,7 +329,12 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   const ipiFree = isIpiFreeTopRules(tops?.rules, effectiveTop);
   const preview = previewDraft(lines, { ipiFree });
   const value = saleValue(draft, lines, ipiFree);
-  const isQuotationView = (tops !== null && isQuotationTop(effectiveTop, tops)) || isQuotationDraft(draft);
+  const isQuotationView = quotationNow;
+  const noun = isQuotationView ? "orçamento" : "pedido";
+  // The header just read from the server (it follows Sankhya) wins over what the device stored.
+  const fresh = fetched !== null && fetched.remoteId === remoteId && !offline && draft.status === "synced" ? fetched : null;
+  const negotiationTypeCode = fresh?.negotiationTypeCode ?? draft.negotiationTypeCode;
+  const updatedAt = fresh?.updatedAt ?? draft.updatedAt;
 
   async function sharePdf() {
     if (orderPdf === undefined || sharing) return;
@@ -344,7 +349,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
     }
   }
 
-  const negotiationLabel = negotiationTypes?.find((type) => type.code === draft.negotiationTypeCode)?.label;
+  const negotiationLabel = negotiationTypes?.find((type) => type.code === negotiationTypeCode)?.label;
   const release = releaseViewOf(draft.serverSnapshot);
   const canConvert = draft.remoteId !== null && convertTargets.length > 0 && orders?.convert !== undefined;
 
@@ -398,8 +403,8 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   function confirmDelete() {
     void (async () => {
       const confirmed = await modal.confirm({
-        title: tops !== null && isQuotationTop(effectiveTop, tops) ? "Excluir orçamento?" : "Excluir pedido?",
-        message: "Este pedido será removido deste aparelho e não será enviado ao Force. Esta ação não pode ser desfeita.",
+        title: `Excluir ${noun}?`,
+        message: `Este ${noun} será removido deste aparelho e não será enviado ao Force. Esta ação não pode ser desfeita.`,
         confirmLabel: "Excluir",
         destructive: true,
       });
@@ -433,7 +438,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
             <CustomerOrderSeal draft={draft} />
             <Text style={styles.meta}>{orderIdentity(erpNumberOfDraft(draft), isQuotationView)}</Text>
           </View>
-          {stage !== null ? <ErpStageCard stage={stage} /> : saleActionableExplanation(draft) !== null && <Text style={styles.explanation}>{saleActionableExplanation(draft)}</Text>}
+          {stage !== null ? <ErpStageCard stage={stage} quotation={isQuotationView} /> : saleActionableExplanation(draft) !== null && <Text style={styles.explanation}>{saleActionableExplanation(draft)}</Text>}
           {release !== null && (
             <View accessibilityLabel="Liberação no Sankhya">
               <Text style={[styles.releaseLabel, { color: releaseToneColor(release.tone) }]}>{release.label}</Text>
@@ -444,13 +449,13 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
             </View>
           )}
           <Text style={styles.meta}>{`Criado em ${formatDateTime(draft.createdAt)}`}</Text>
-          <Text style={styles.meta}>{`Última alteração ${formatDateTime(draft.updatedAt)}`}</Text>
+          <Text style={styles.meta}>{`Última alteração ${formatDateTime(updatedAt)}`}</Text>
           {effectiveTop !== null && (
             <Text style={styles.meta} accessibilityLabel="Operação do pedido">
               {`Operação: ${topLabel(effectiveTop, tops, effectiveTopName)}`}
             </Text>
           )}
-          {draft.negotiationTypeCode !== null && <Text style={styles.meta}>{negotiationLabel === undefined ? `Negociação (código): ${draft.negotiationTypeCode}` : `Negociação: ${negotiationLabel}`}</Text>}
+          {negotiationTypeCode !== null && <Text style={styles.meta}>{negotiationLabel === undefined ? `Negociação (código): ${negotiationTypeCode}` : `Negociação: ${negotiationLabel}`}</Text>}
           {draft.freightType !== null && <Text style={styles.meta}>{`Frete: ${FREIGHT_TEXT[draft.freightType]}`}</Text>}
           {draft.notes !== null && draft.notes !== "" && <Text style={styles.notes}>{`Observações: ${draft.notes}`}</Text>}
         </View>
@@ -547,7 +552,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
         <View style={styles.actions}>
           {actions.continue && (
             <Pressable style={styles.primary} onPress={() => onContinue(draft.localId)} accessibilityRole="button" accessibilityLabel="Editar pedido">
-              <Text style={styles.primaryText}>Editar pedido</Text>
+              <Text style={styles.primaryText}>{`Editar ${noun}`}</Text>
             </Pressable>
           )}
           {canEdit && onEdit !== undefined && !actions.continue && draft.remoteId !== null && (
@@ -610,7 +615,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
               <Text style={styles.dangerText}>Excluir</Text>
             </Pressable>
           )}
-          {!actions.delete && draft.remoteId !== null && <Text style={styles.meta}>Pedidos já enviados ao Force não podem ser excluídos por aqui.</Text>}
+          {!actions.delete && draft.remoteId !== null && <Text style={styles.meta}>{`${isQuotationView ? "Orçamentos" : "Pedidos"} já enviados ao Force não podem ser excluídos por aqui.`}</Text>}
         </View>
       </ScrollView>
     </View>

@@ -1553,7 +1553,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       {customer ? <CustomerFichaDialog customerCode={customer.code} open={fichaOpen} onOpenChange={setFichaOpen} /> : null}
 
       <DeleteOrderDialog
-        order={deleting && order ? { id: order.id, label: orderReference(order) } : null}
+        order={deleting && order ? { id: order.id, label: orderReference(order, docKind) } : null}
         onClose={() => setDeleting(false)}
         onDeleted={() => {
           leavingRef.current = true;

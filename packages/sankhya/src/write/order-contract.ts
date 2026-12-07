@@ -223,6 +223,16 @@ export interface ErpOrderStageReading {
   /** The note exists in TGFCAB. When false the other facts are empty and the caller keeps what it stored. */
   readonly found: boolean;
   readonly codtipoper: number | null;
+  /**
+   * The rest of the note header as Sankhya holds it now (soft read: absent = not read, the stored header is kept).
+   * `changedAt` is TGFCAB.DTALTER as an ISO instant (Brasília time in the ERP).
+   */
+  readonly header?: {
+    readonly negotiationTypeCode: number | null;
+    readonly totalAmount: DecimalString | null;
+    readonly ipiAmount: DecimalString | null;
+    readonly changedAt: string | null;
+  };
   readonly statusNota: string | null;
   readonly pending: string | null;
   /** TGFCAB.ORDEMCARGA; null when empty. */

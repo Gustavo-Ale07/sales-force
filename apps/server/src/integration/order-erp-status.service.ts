@@ -29,6 +29,7 @@ import {
 } from '../orders/release-events.js';
 import { uuidv7 } from '../platform/ids.js';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
+import { refreshOrderHeader } from './order-header-refresh.js';
 import { requeueDeliveredOrder } from './order-resend.js';
 import { decideRemoval, isSuspectBatch, type OrderPresence } from './order-removal.js';
 import type { Clock } from '../platform/tokens.js';
@@ -423,7 +424,17 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
   const reuseBefore = new Date(now.getTime() - (options.reuseMs ?? 0));
   const windowStart = new Date(now.getTime() - rules.finalRereadWindowHours * 3600_000);
   const candidates = await db.db
-    .select({ id: salesOrder.id, erpNumber: salesOrder.erpNumber, origin: salesOrder.origin, stored: salesOrderErpStage })
+    .select({
+      id: salesOrder.id,
+      erpNumber: salesOrder.erpNumber,
+      origin: salesOrder.origin,
+      topCode: salesOrder.topCode,
+      negotiationTypeCode: salesOrder.negotiationTypeCode,
+      estimatedTotal: salesOrder.estimatedTotal,
+      erpIpiAmount: salesOrder.erpIpiAmount,
+      updatedAt: salesOrder.updatedAt,
+      stored: salesOrderErpStage,
+    })
     .from(salesOrder)
     .leftJoin(salesOrderErpStage, eq(salesOrderErpStage.orderId, salesOrder.id))
     .where(
@@ -442,7 +453,7 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
     // ERP (the external mirror, hundreds of them) share what is left of the batch, least recently checked first.
     .orderBy(sql`(${salesOrder.origin} = 'erp') asc`, sql`${salesOrderErpStage.checkedAt} asc nulls first`, asc(salesOrder.createdAt))
     .limit(ERP_STAGE_BATCH);
-  const due = candidates.flatMap((row) => (row.erpNumber === null ? [] : [{ id: row.id, erpNumber: row.erpNumber, origin: row.origin, stored: row.stored }]));
+  const due = candidates.flatMap((row) => (row.erpNumber === null ? [] : [{ ...row, erpNumber: row.erpNumber }]));
   if (due.length === 0) return { checked: 0, updated: 0 };
 
   let readings;
@@ -491,6 +502,8 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
       },
       rules,
     );
+    // The header follows Sankhya together with the stage (orders born in Sankhya are kept by their own mirror).
+    const headerChanged = row.origin !== 'erp' && (await refreshOrderHeader(deps, row, reading, options.signal));
     await reconfirmWhenReleased(deps, row.id, reading, stage.code === 'quotation', confirmAfterInclude, reconfirmKeys);
     // Release queue: the pending lines of an order held by Pedidos/Financeiro; any other stage (released, in invoicing, invoiced,
     // quotation) has none, so a line released in Sankhya leaves the queue on this very read.
@@ -520,6 +533,7 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
         .update(salesOrderErpStage)
         .set({ checkedAt: now, lastErrorClass: null, lastErrorCode: null, lastErrorAt: null, ...levelValues })
         .where(eq(salesOrderErpStage.orderId, row.id));
+      if (headerChanged) updated += 1;
       continue;
     }
     const values = {

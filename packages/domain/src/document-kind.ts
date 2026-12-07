@@ -39,3 +39,13 @@ export function documentVocabulary(kind: DocumentKind, number: number | string |
     notSent: 'não enviado',
   };
 }
+
+/**
+ * The ONE rule of what a document is called, on every screen and notification: its CURRENT operation decides. The stage read from
+ * Sankhya is used only while the operation or the quote operations are not known (old drafts, configuration not loaded).
+ */
+export function documentKindOfOrder(topCode: number | null | undefined, rules: DocumentTopRules | null | undefined, stage?: string | null): DocumentKind {
+  const known = rules != null && ((rules.quoteTopCodes?.length ?? 0) > 0 || (rules.quotationTopCode ?? null) !== null);
+  if (known && topCode !== null && topCode !== undefined) return documentKindOf(topCode, rules);
+  return stage === 'quotation' ? 'quote' : 'order';
+}

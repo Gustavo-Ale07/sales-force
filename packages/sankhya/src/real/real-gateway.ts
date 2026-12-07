@@ -1135,6 +1135,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
     const releaseLines = new Map<number, Array<{ event: number; cascadeSequence: number | null; released: boolean; reproved: boolean }>>();
     const links = new Map<number, Set<number>>();
     const numbers = new Map<number, number | null>();
+    const extras = new Map<number, NonNullable<ErpOrderStageReading['header']>>();
     for (let start = 0; start < erpOrderNumbers.length; start += RELEASE_READ_CHUNK) {
       const list = erpOrderNumbers.slice(start, start + RELEASE_READ_CHUNK).join(',');
       const headerColumns = ['NUNOTA', 'CODTIPOPER', 'STATUSNOTA', 'PENDENTE', 'ORDEMCARGA'] as const;
@@ -1148,6 +1149,27 @@ export class RealSankhyaGateway implements SankhyaGateway {
           orderCargo: row.nullableInt('ORDEMCARGA'),
         });
       });
+      // Header of the note (operation is above): negotiation, values and last change. SOFT: a refused query keeps the stage valid.
+      const extraColumns = ['NUNOTA', 'CODTIPVENDA', 'VLRNOTA', 'VLRIPI', 'DTALTER'] as const;
+      try {
+        const extra = await this.#query(
+          `SELECT NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, TO_CHAR(DTALTER, 'YYYY-MM-DD HH24:MI:SS') DTALTER FROM TGFCAB WHERE NUNOTA IN (${list})`,
+          extraColumns,
+          signal,
+        );
+        extra.rows.forEach((cells, index) => {
+          const row = new RowReader('orders', extraColumns, cells, index);
+          const changed = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(textCell(cells[4]) ?? '');
+          extras.set(row.int('NUNOTA'), {
+            negotiationTypeCode: row.nullableInt('CODTIPVENDA'),
+            totalAmount: row.nullableDecimal('VLRNOTA'),
+            ipiAmount: row.nullableDecimal('VLRIPI'),
+            changedAt: changed === null ? null : `${changed[1]}T${changed[2]}-03:00`,
+          });
+        });
+      } catch (error) {
+        if (!(error instanceof SankhyaGatewayError)) throw error;
+      }
       const releaseColumns = ['NUCHAVE', 'EVENTO', 'SEQCASCATA'] as const;
       const pending = await this.#query(
         `SELECT NUCHAVE, EVENTO, SEQCASCATA FROM TSILIB WHERE TABELA = 'TGFCAB' AND DHLIB IS NULL AND NUCHAVE IN (${list})`,
@@ -1227,6 +1249,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
         erpOrderNumber,
         found: header !== undefined,
         codtipoper: header?.codtipoper ?? null,
+        ...(extras.has(erpOrderNumber) ? { header: extras.get(erpOrderNumber) as NonNullable<ErpOrderStageReading['header']> } : {}),
         statusNota: header?.statusNota ?? null,
         pending: header?.pending ?? null,
         orderCargo: header?.orderCargo ?? null,

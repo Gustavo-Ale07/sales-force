@@ -36,7 +36,8 @@ import { useState } from "react";
 import { customerFinancialQueryOptions, customerQueryOptions, ordersQueryOptions } from "../lib/api-queries";
 import { useApi } from "../lib/app-context";
 import { errorStatus } from "../lib/http-error";
-import { deliveryErrorText, formatCount, orderReference, orderReviewLabel, orderReviewReasons } from "../lib/labels";
+import { deliveryErrorText, formatCount, orderReviewLabel, orderReviewReasons } from "../lib/labels";
+import { useOrderReference } from "../lib/use-order-reference";
 import { ErpStageChip } from "./order-stage";
 import { OrderStatusBadge } from "./order-status-badges";
 import { CustomerStatus, sameName } from "../routes/customers";
@@ -67,6 +68,7 @@ function useFichaCustomer(customerCode: number) {
 }
 
 function CustomerOrders({ customerCode }: { customerCode: number }) {
+  const referenceOf = useOrderReference();
   const api = useApi();
   const [page, setPage] = useState(1);
   const query = useQuery(ordersQueryOptions(api, { customerCode, pageSize: ORDERS_PAGE_SIZE, page, sort: "-updatedAt" }));
@@ -108,7 +110,7 @@ function CustomerOrders({ customerCode }: { customerCode: number }) {
                   <TableRow key={order.id}>
                     <TableCell>
                       <Link to="/pedidos/$id" params={{ id: order.id }} className="font-medium text-accent hover:underline">
-                        {orderReference(order)}
+                        {referenceOf(order)}
                       </Link>
                       {order.topName ? <span className="block text-xs text-fg-muted">{order.topName}</span> : null}
                     </TableCell>

@@ -42,7 +42,8 @@ import { QueryError } from "../components/query-error";
 import { useRefreshOrdersInView } from "../lib/realtime";
 import { customerQueryOptions, orderEntryConfigurationQueryOptions, ordersQueryOptions, sellersQueryOptions, type OrdersParams } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
-import { deliveryErrorText, formatCount, orderReference, orderReviewLabel, orderReviewReasons, orderStatusLabels } from "../lib/labels";
+import { deliveryErrorText, formatCount, orderReviewLabel, orderReviewReasons, orderStatusLabels } from "../lib/labels";
+import { useOrderReference } from "../lib/use-order-reference";
 import { MAX_ORDER_PRODUCTS, ORDER_DATE_FIELDS, ORDER_STAGE_FILTERS, ORDER_STATUSES, SENT_ORDER_STAGES, UNSENT_ORDER_STATUSES, sellerListOf, sellerQueryOf, type OrdersSearch } from "../lib/route-search";
 import { sessionQueryOptions } from "../lib/auth-client";
 import { asDate, asOneOf, compact } from "../lib/search-params";
@@ -146,6 +147,7 @@ function ItemPreview({ names, total }: { names: readonly string[]; total: number
 
 export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPageProps) {
   const api = useApi();
+  const referenceOf = useOrderReference();
   const { products, sellerCode: _sellerCode, sellerCodes: _sellerCodes, ...rest } = params;
   const stageFilter = params.stage;
   const apiParams: OrdersParams = {
@@ -428,7 +430,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
                 return (
                   <TableRow key={order.id} interactive onActivate={() => onOpenOrder(order.id)}>
                     <TableCell label="Pedido">
-                      <span className="font-medium">{orderReference(order)}</span>
+                      <span className="font-medium">{referenceOf(order)}</span>
                       {order.topName ? <span className="block text-xs text-fg-muted">{order.topName}</span> : null}
                     </TableCell>
                     <TableCell wrap card="title" className="min-w-[10rem] max-sm:order-first">
@@ -464,7 +466,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
                       <div className="flex items-center gap-1">
                         <PrintOrderButton
                           orderId={order.id}
-                          label={orderReference(order)}
+                          label={referenceOf(order)}
                           size="sm"
                           variant="ghost"
                           disabled={order.itemCount === 0}
@@ -474,11 +476,11 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label={`Excluir ${orderReference(order)}`}
+                            aria-label={`Excluir ${referenceOf(order)}`}
                             leftIcon={<Trash2 size={13} aria-hidden="true" />}
                             onClick={(event) => {
                               event.stopPropagation();
-                              setDeleting({ id: order.id, label: orderReference(order) });
+                              setDeleting({ id: order.id, label: referenceOf(order) });
                             }}
                             onKeyDown={(event) => event.stopPropagation()}
                           >

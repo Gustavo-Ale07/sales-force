@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentKindOf, documentVocabulary, type DocumentTopRules } from '../src/document-kind.js';
+import { documentKindOfOrder, documentKindOf, documentVocabulary, type DocumentTopRules } from '../src/document-kind.js';
 
 const rules: DocumentTopRules = { quoteTopCodes: [10, 11], quotationTopCode: 12 };
 
@@ -43,5 +43,17 @@ describe('documentVocabulary', () => {
   it('without a number the title has no "nº"', () => {
     expect(documentVocabulary('order', null).title).toBe('Pedido');
     expect(documentVocabulary('quote', null).heading).toBe('ORÇAMENTO');
+  });
+});
+
+describe('documentKindOfOrder (one name everywhere)', () => {
+  const rules = { quoteTopCodes: [1000], quotationTopCode: 1000 };
+  it('the current operation decides, even against an older stage', () => {
+    expect(documentKindOfOrder(1001, rules, 'quotation')).toBe('order');
+    expect(documentKindOfOrder(1000, rules, 'in_dispatch')).toBe('quote');
+  });
+  it('without the operation or the quote list, the stage read from Sankhya decides', () => {
+    expect(documentKindOfOrder(null, rules, 'quotation')).toBe('quote');
+    expect(documentKindOfOrder(1000, null, 'in_dispatch')).toBe('order');
   });
 });

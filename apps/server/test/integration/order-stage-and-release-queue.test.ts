@@ -48,6 +48,7 @@ interface Facts {
   invoiceNumber?: number | null;
   codtipoper?: number | null;
   assigneeReadErrorCode?: string;
+  header?: { negotiationTypeCode: number | null; totalAmount: string | null; ipiAmount: string | null; changedAt: string | null };
 }
 const facts = (over: Facts = {}) => ({
   found: true,
@@ -65,8 +66,12 @@ async function world(configuration?: InstallationConfiguration) {
   const app = await startCommercialApp(postgres, opened, configuration === undefined ? {} : { configuration });
   const book = new FakeOrderBook();
   const fake = new FakeGateway({ orders: book });
-  const state = { now: T0, reads: 0, failWith: null as unknown, burstOver: null as number | null, lastNumbers: [] as number[][] };
+  const state = { now: T0, reads: 0, failWith: null as unknown, burstOver: null as number | null, lastNumbers: [] as number[][], written: null as unknown, writtenReads: 0 };
   const gateway = {
+    readWrittenOrder: async () => {
+      state.writtenReads += 1;
+      return state.written;
+    },
     readOrderStageFacts: async (numbers: readonly number[], options?: unknown) => {
       state.reads += 1;
       state.lastNumbers.push([...numbers]);
@@ -732,5 +737,49 @@ describe('stage pass priority and burst_limit halving (2026-12-04)', () => {
     expect(w.state.lastNumbers.some((n) => n.length > 40)).toBe(true);
     expect(Math.max(...w.state.lastNumbers.filter((_, i) => i > 0).map((n) => n.length))).toBeLessThanOrEqual(90);
     for (const id of ids) expect((await w.stageRow(id))?.stage).toBe('received');
+  });
+});
+
+describe("order header following Sankhya together with the stage (order 27041)", () => {
+  const header = { negotiationTypeCode: 3, totalAmount: "2811.80", ipiAmount: "249.80", changedAt: "2026-09-21T10:47:58-03:00" };
+  const rowOf = async (w: Awaited<ReturnType<typeof world>>, id: string) =>
+    (await w.app.database.handle.pool.query("SELECT top_code, negotiation_type_code, erp_ipi_amount, estimated_total, version, updated_at FROM sales_order WHERE id = $1", [id])).rows[0] as Record<string, unknown>;
+  const line = (quantity: string, unitPrice: string) => ({ productCode: 4491, quantity, unitPrice, discountPercent: null, discountAmount: null, ipiAmount: null });
+  const seedLine = (w: Awaited<ReturnType<typeof world>>, id: string) =>
+    w.app.database.handle.pool.query(
+      "INSERT INTO sales_order_item (id, order_id, line_no, product_code, product_description, unit, quantity, unit_list_price, price_state, estimated_line_total) VALUES ($1, $2, 1, 4491, 'ITEM', 'UN', 30, 85.4, 'priced', 2562.00)",
+      [randomUUID(), id],
+    );
+
+  it("takes operation, negotiation, IPI and last change from the note, once, and keeps equal lines", async () => {
+    const w = await world();
+    const id = await w.seed({ erpNumber: 9701, sellerCode: 103, accountEmail: SELLER1, total: "2562.00" });
+    await seedLine(w, id);
+    await w.app.database.handle.pool.query("UPDATE sales_order SET top_code = 1000 WHERE id = $1", [id]);
+    w.state.written = { erpOrderNumber: 9701, totalAmount: "2811.80", ipiAmount: "249.80", items: [line("30", "85.4")] };
+    w.book.stageFacts.set(9701, facts({ codtipoper: 1001, statusNota: "L", header }));
+    await w.service.runStageOnce();
+    const row = await rowOf(w, id);
+    expect(row).toMatchObject({ top_code: 1001, negotiation_type_code: 3, erp_ipi_amount: "249.80", estimated_total: "2562.00", version: 2 });
+    expect((row.updated_at as Date).toISOString()).toBe("2026-09-21T13:47:58.000Z");
+    w.state.now += 5 * MIN;
+    expect(await w.service.runStageOnce()).toEqual({ checked: 1, updated: 0 });
+    expect((await rowOf(w, id)).version).toBe(2);
+    expect(w.state.writtenReads).toBe(1);
+  });
+
+  it("takes the lines of Sankhya when the note was changed there, and counts the change even with the same stage", async () => {
+    const w = await world();
+    const id = await w.seed({ erpNumber: 9702, sellerCode: 103, accountEmail: SELLER1, total: "2562.00" });
+    await seedLine(w, id);
+    w.book.stageFacts.set(9702, facts({ codtipoper: 1001 }));
+    await w.service.runStageOnce();
+    w.state.now += 5 * MIN;
+    w.state.written = { erpOrderNumber: 9702, totalAmount: "937.18", ipiAmount: "83.18", items: [line("10", "85.4")] };
+    w.book.stageFacts.set(9702, facts({ codtipoper: 1001, header: { ...header, totalAmount: "937.18", ipiAmount: "83.18" } }));
+    expect(await w.service.runStageOnce()).toEqual({ checked: 1, updated: 1 });
+    expect(await rowOf(w, id)).toMatchObject({ estimated_total: "854.00", erp_ipi_amount: "83.18" });
+    const items = await w.app.database.handle.pool.query("SELECT quantity, estimated_line_total, product_description FROM sales_order_item WHERE order_id = $1", [id]);
+    expect(items.rows).toEqual([{ quantity: "10.0000", estimated_line_total: "854.00", product_description: "ITEM" }]);
   });
 });
