@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useOrdersPing } from "../offline/orders-ping";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { formatCount } from "../data/display-format";
 import { formatBrl } from "../lib/money";
@@ -59,6 +60,7 @@ function Tile({ label, value }: { label: string; value: string }) {
 export function GoalsScreen({ goals, onBack }: GoalsScreenProps) {
   const [snapshot, setSnapshot] = useState<GoalsSnapshot | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const ordersPing = useOrdersPing();
 
   useEffect(() => {
     let current = true;
@@ -80,7 +82,7 @@ export function GoalsScreen({ goals, onBack }: GoalsScreenProps) {
     return () => {
       current = false;
     };
-  }, [goals]);
+  }, [goals, ordersPing]);
 
   const data = snapshot?.data ?? null;
   return (

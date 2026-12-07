@@ -2,6 +2,7 @@ import type { SqlDatabase, SqlExecutor, SqlRow } from "./connection";
 import { readExpectedDataset } from "./dataset-identity";
 import type { OfflineEnv } from "./offline-env";
 import { forgetOrderErpStatus } from "./order-erp-status";
+import { applyErpNumberReading } from "./erp-number";
 import { ipiJsonOf, priceContextOf, TransportError, type OrderTransport, type RemoteOrder } from "./order-sync";
 
 /**
@@ -199,9 +200,11 @@ export async function mergeServerOrders(
         );
         await writeItems(tx, localId, detail);
       }
+      // Before `send_code` moves: the number reading compares with the state the device held.
+      await applyErpNumberReading(tx, env, ownerAccountId, summary.id, { number: summary.erpNumber, status: summary.status, version: summary.version });
       await tx.execute(
-        "UPDATE local_order_draft SET send_state = ?, send_code = ?, send_error = ?, erp_number = COALESCE(?, erp_number), origin = ?, seller_code = COALESCE(?, seller_code), updated_at = ? WHERE local_id = ?",
-        [send.state, send.code, send.error, summary.erpNumber, summary.origin === "customer_link" ? "customer_link" : "seller", summary.sellerCode ?? null, summary.updatedAt, localId],
+        "UPDATE local_order_draft SET send_state = ?, send_code = ?, send_error = ?, origin = ?, seller_code = COALESCE(?, seller_code), updated_at = ? WHERE local_id = ?",
+        [send.state, send.code, send.error, summary.origin === "customer_link" ? "customer_link" : "seller", summary.sellerCode ?? null, summary.updatedAt, localId],
       );
       return true;
     });

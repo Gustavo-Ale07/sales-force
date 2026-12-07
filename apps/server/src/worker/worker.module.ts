@@ -4,6 +4,8 @@ import type { Logger } from '../observability/logger.js';
 import { InfrastructureModule, type InfrastructureDeps } from '../platform/infrastructure.module.js';
 import { CLOCK, DATABASE_HANDLE, LOGGER, type Clock } from '../platform/tokens.js';
 import { loadCurrentReadScope } from '../sync/mirror-scope.js';
+import { notifyTopic } from '../platform/pg-listener.js';
+import { REALIZED_ENTITIES, RealizedRefresh } from '../sync/realized-refresh.js';
 import { ConsistencyAwareMirrorSyncService } from '../consistency/consistency-aware-mirror.js';
 import { ConsistencyCycle, isConsistencyCheckEnabled } from '../consistency/consistency-cycle.js';
 import { ConsistencyVerifier, type ConsistencyVerifierDeps } from '../consistency/consistency-verifier.js';
@@ -152,18 +154,33 @@ export class WorkerModule {
               configurationSync === undefined
                 ? undefined
                 : new ConfigurationSyncService({ db, gateway: configurationSync.gateway, audit: new AuditService(db.db, now), logger, now });
+            // Owner 2026-12-07: an order change rereads the sales of the Realizado at once. Only entities this installation
+            // already mirrors on a schedule (the cron stays as the safety net).
+            const realizedRefresh =
+              mirror === undefined || mirrorService === undefined
+                ? undefined
+                : new RealizedRefresh({
+                    mirror: mirrorService,
+                    entities: REALIZED_ENTITIES.filter((entity) => mirror.schedules[entity] !== null),
+                    logger,
+                    // Existing content-free SSE topic: the clients reread what follows the orders.
+                    notify: () => notifyTopic(db.pool, 'orders'),
+                    ...(orderDelivery?.budget ? { budget: orderDelivery.budget } : {}),
+                  });
+            const ordersChanged = realizedRefresh === undefined ? {} : { onOrdersChanged: () => realizedRefresh.request() };
             const orderStatusService =
-              orderDelivery === undefined ? undefined : new OrderErpStatusService({ db, gateway: orderDelivery.gateway, logger, now, originField: orderDelivery.settings.originField });
+              orderDelivery === undefined ? undefined : new OrderErpStatusService({ db, gateway: orderDelivery.gateway, logger, now, originField: orderDelivery.settings.originField, ...ordersChanged });
             // Orders born in Sankhya (Vidya, typed there) are mirrored read-only so Vendas lists every order of the mobility operations.
             const externalOrders =
               orderStatusService === undefined || orderDelivery === undefined || mirror === undefined
                 ? undefined
-                : new ExternalOrderMirrorService({ db, gateway: mirror.gateway as unknown as ExternalOrderSource, logger, now, erpEnvironment: orderDelivery.settings.target.environment });
+                : new ExternalOrderMirrorService({ db, gateway: mirror.gateway as unknown as ExternalOrderSource, logger, now, erpEnvironment: orderDelivery.settings.target.environment, ...ordersChanged });
             return new WorkerRuntime({
               logger,
               db,
               now,
               options,
+              ...(realizedRefresh === undefined ? {} : { realizedRefresh }),
               ...(mirror === undefined || mirrorService === undefined
                 ? {}
                 : { mirror: { service: mirrorService, schedules: mirror.schedules, ...(mirror.startupSync === undefined ? {} : { startupSync: mirror.startupSync }) } }),
@@ -263,6 +280,7 @@ export class WorkerModule {
                         audit: new AuditService(db.db, now),
                         logger,
                         now,
+                        ...ordersChanged,
                       }),
                     },
                   }),

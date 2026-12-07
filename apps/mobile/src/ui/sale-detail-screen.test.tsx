@@ -172,6 +172,30 @@ describe("SaleDetailScreen Transformar em pedido", () => {
     await waitFor(() => expect(convert).toHaveBeenCalledWith("r-x", { clientRequestId: expect.any(String), expectedVersion: 3, expectedDataset: { environment: "prod", datasetId: "d1" }, topCode: 2209 }));
   });
 
+  it("27018 -> 27019: the accepted conversion drops the old number before the new one exists, then shows the new one", async () => {
+    let draft = { ...quotation, erpNumber: 27018, sendState: "submitted" as const, sendCode: "sent" };
+    const answer = orderDetail({ id: "r-x", status: "queued", version: 4, erpNumber: 27018, topCode: 1001 });
+    const noteReplacement = jest.fn(async () => {
+      draft = { ...draft, erpNumber: null as unknown as number, sendCode: "queued" };
+    });
+    const localOrders = fakeLocalOrders([draft], { open: async () => ({ draft, lines: [] }), noteReplacement });
+    const orders = fakeOrders({ getEntryConfiguration: async () => config, get: async () => quoteDetail, convert: async () => answer });
+    const element = (revision: number) => (
+      <SaleDetailScreen localId="x" revision={revision} localOrders={localOrders} connectivity="online" orders={orders} onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onSyncNow={noop} />
+    );
+    const { rerender } = await renderWithModal(element(0));
+    expect(await screen.findByText(/nº 27018/)).toBeTruthy();
+    fireEvent.press(await screen.findByRole("button", { name: "Transformar em pedido" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Operação PEDIDO DE VENDA" }));
+    await waitFor(() => expect(noteReplacement).toHaveBeenCalledWith(answer));
+    await waitFor(() => expect(screen.queryByText(/27018/)).toBeNull());
+
+    draft = { ...draft, erpNumber: 27019, sendCode: "sent" };
+    await rerender(element(1));
+    expect(await screen.findByText(/nº 27019/)).toBeTruthy();
+    expect(screen.queryByText(/27018/)).toBeNull();
+  });
+
   it("shows the refusal text and keeps the quotation", async () => {
     const convert = async () => {
       throw new ApiRequestError({ status: 409, code: "conflict", message: "x", reason: "version_conflict" });

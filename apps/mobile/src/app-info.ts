@@ -3,7 +3,27 @@ import appConfig from "../app.json";
 /** Product name shown to the seller. */
 export const PRODUCT_NAME = "Force";
 
-export const APP_VERSION: string = appConfig.expo.version;
+/**
+ * The version of the INSTALLED APK (native versionName). The bundle must not read it from app.json: app.json carries the base
+ * (staging) number and each variant overrides it at build time, so a production phone showed "0.4.0" while running 1.1.0.
+ * app.json is only the fallback where there is no native value (tests, development shell).
+ */
+export function installedAppVersion(native: string | null | undefined, fallback: string): string {
+  // Only a real version number counts (the jest preset answers "mock" for native values).
+  return typeof native === "string" && /^\d+(\.\d+)+$/.test(native) ? native : fallback;
+}
+
+function readNativeVersion(): string | null {
+  try {
+    // Lazy require: a missing native module must never break the app shell.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require("expo-application") as { nativeApplicationVersion?: string | null }).nativeApplicationVersion ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export const APP_VERSION: string = installedAppVersion(readNativeVersion(), appConfig.expo.version);
 
 /** The slice of expo-updates the build label needs; injectable so tests do not touch the native module. */
 export interface UpdatesInfo {

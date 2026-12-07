@@ -3,11 +3,13 @@ import { AppState } from "react-native";
 import type { SyncManager, SyncStatus } from "@salesforce/mobile-db";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import { startRecovery } from "./wake-recovery";
+import { notifyOrdersPing } from "./orders-ping";
 
 const TIMER_MS = 60_000;
 /** Fallback refresh while the change-ping stream is down (RT-1 engineering choice). */
 const ORDERS_FALLBACK_MS = 30_000;
-const REFERENCE_FALLBACK_MS = 300_000;
+/** Periodic automatic sync in the foreground (orders and reference), with or without the stream: it keeps "Última sincronização" true. */
+export const AUTO_SYNC_MS = 300_000;
 const IDLE: SyncStatus = { phase: "idle", pending: 0, needsAttention: 0, lastSyncedAt: null, lastError: null };
 
 /**
@@ -88,7 +90,8 @@ export interface SyncEventsConnector {
 /**
  * RT-1: while online and in the foreground the app follows the server by itself, with no overlay and no change to the sync icon.
  * The change-ping stream triggers a background refresh of orders or of the reference data (gated by the server's change marker);
- * while the stream is not connected a foreground timer does the same (30 s orders, 5 min reference). Opening the orders area and
+ * while the stream is not connected a 30 s foreground timer refreshes the orders; every 5 min both are checked, stream or not, so the
+ * time of the last sync stays real. Opening the orders area and
  * returning to the foreground ask the server to re-read the open orders first. Offline nothing runs; the reconnect push-then-pull
  * stays in `useSyncStatus`. Pauses in the background.
  */
@@ -125,7 +128,10 @@ function useAutomaticUpdates(sync: SyncManager | null, live0: boolean, events: S
       return undefined;
     }
     const close = events?.(
-      (topic) => void sync.backgroundRefresh?.(topic === "orders" ? { orders: true } : { reference: true }),
+      (topic) => {
+        if (topic === "orders") notifyOrdersPing();
+        void sync.backgroundRefresh?.(topic === "orders" ? { orders: true } : { reference: true });
+      },
       (isConnected) => {
         connected.current = isConnected;
         // The stream may have missed pings while it was down: catch up once it is back.
@@ -135,14 +141,12 @@ function useAutomaticUpdates(sync: SyncManager | null, live0: boolean, events: S
     const orders = setInterval(() => {
       if (!connected.current) void sync.backgroundRefresh?.({ orders: true });
     }, ORDERS_FALLBACK_MS);
-    const reference = setInterval(() => {
-      if (!connected.current) void sync.backgroundRefresh?.({ reference: true });
-    }, REFERENCE_FALLBACK_MS);
+    const full = setInterval(() => void sync.backgroundRefresh?.({ orders: true, reference: true }), AUTO_SYNC_MS);
     return () => {
       close?.();
       connected.current = false;
       clearInterval(orders);
-      clearInterval(reference);
+      clearInterval(full);
     };
   }, [live, sync, events]);
 }

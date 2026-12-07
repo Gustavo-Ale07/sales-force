@@ -385,7 +385,11 @@ export interface SyncStatus {
   readonly needsAttention: number;
   /** Confirmed orders waiting to reach Sankhya or refused by it (the Vendas tab counter). */
   readonly awaitingOrders?: number;
-  /** Time of the last SUCCESSFUL sync (pull without failures); persisted. */
+  /**
+   * Time of the last SUCCESSFUL sync; persisted. A full download without failures, or an automatic check that confirmed both the
+   * orders and the reference data against the server (nothing to download counts: the data is current). A push or a single-topic
+   * refresh does not move it.
+   */
   readonly lastSyncedAt: string | null;
   /** Seller-safe text; never a raw technical error. */
   readonly lastError: string | null;
@@ -585,6 +589,8 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
   const lastOrderRefresh = new Map<string, number>();
   let ordersFlight: Promise<boolean> | null = null;
   let referenceFlight: Promise<boolean> | null = null;
+  /** Outcome of the last reference job (shared by the callers that joined its flight). */
+  let referenceVerified = false;
   let orderFlight: Promise<boolean> | null = null;
 
   /** Tells the screens that local data changed without touching the phase (the sync icon stays as it is). */
@@ -645,13 +651,25 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
     if (signature(await getDraft(deps.db, localId)) !== before) await announceChange();
   };
 
-  const refreshReferenceInBackground = async (): Promise<void> => {
+  /** Resolves `true` only when the device's reference data is confirmed current (unchanged marker, or fully downloaded). */
+  const refreshReferenceInBackground = async (): Promise<boolean> => {
     const version = await readReferenceVersion();
-    if (version === null) return;
-    if ((await getMeta(deps.db, REFERENCE_VERSION_KEY)) === version) return;
-    await pullReferenceData(deps.db, deps.env, deps.source, deps.ownerAccountId, () => undefined, mirrorOptions);
-    await setMeta(deps.db, REFERENCE_VERSION_KEY, version, isoNow(deps.env));
+    if (version === null) return false;
+    if ((await getMeta(deps.db, REFERENCE_VERSION_KEY)) === version) return true;
+    const pulled = await pullReferenceData(deps.db, deps.env, deps.source, deps.ownerAccountId, () => undefined, mirrorOptions);
+    // A price table that failed keeps the old marker, so the next check downloads again.
+    const complete = pulled.priceTablesFailed.length === 0;
+    if (complete) await setMeta(deps.db, REFERENCE_VERSION_KEY, version, isoNow(deps.env));
     await announceChange();
+    return complete;
+  };
+
+  /** An automatic check confirmed orders and reference data: that is a successful sync (phase and icon are left alone). */
+  const markSynced = async (): Promise<void> => {
+    if (fullSyncRunning() || (await readExpectedDataset(deps.db)) === null) return;
+    const now = isoNow(deps.env);
+    await setMeta(deps.db, "sync.last_success_at", now, now);
+    publish({ ...status, lastSyncedAt: now });
   };
 
   /** Runs one automatic job single-flight; every failure is swallowed (a dead session shows at the next normal call). */
@@ -820,7 +838,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
           const versionBefore = await readReferenceVersion();
           const pulledData = await pullReferenceData(deps.db, deps.env, deps.source, deps.ownerAccountId, onPullStep, mirrorOptions);
           pulled = true;
-          if (versionBefore !== null) await setMeta(deps.db, REFERENCE_VERSION_KEY, versionBefore, isoNow(deps.env)).catch(() => undefined);
+          if (versionBefore !== null && pulledData.priceTablesFailed.length === 0) await setMeta(deps.db, REFERENCE_VERSION_KEY, versionBefore, isoNow(deps.env)).catch(() => undefined);
           // A price table that could not be read is never reported as a clean sync (its customers may be left without prices).
           if (pulledData.priceTablesFailed.length > 0) setFailure(failureOf("error", "error", PRICE_TABLES_FAILED_TEXT));
           // ERP status of the orders the device holds (GET /orders?ids=, in scope only). Secondary data: the base is already saved,
@@ -937,16 +955,34 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
         const localId = what.order.localId;
         jobs.push(guarded(orderFlight, () => refreshOneOrderInBackground(localId), (p) => (orderFlight = p)));
       }
-      if (what.reference === true) jobs.push(guarded(referenceFlight, refreshReferenceInBackground, (p) => (referenceFlight = p)));
-      return (await Promise.all(jobs)).every(Boolean);
+      let referenceCurrent = false;
+      if (what.reference === true) {
+        jobs.push(
+          guarded(
+            referenceFlight,
+            async () => {
+              referenceVerified = await refreshReferenceInBackground();
+            },
+            (p) => (referenceFlight = p),
+          ).then((ok) => {
+            referenceCurrent = ok && referenceVerified;
+            return ok;
+          }),
+        );
+      }
+      const ok = (await Promise.all(jobs)).every(Boolean);
+      if (ok && what.orders === true && referenceCurrent) await markSynced().catch((error: unknown) => deps.onUnexpectedError?.(error));
+      return ok;
     },
     async readOrderNumber(localId) {
       const draft = await getDraft(deps.db, localId);
       if (draft === null || draft.remoteId === null) return null;
       if (internet() === "offline") return draftErpNumber(draft);
       try {
-        const read = await refreshOneOrderErpStatus(deps.db, deps.env, deps.source, deps.ownerAccountId, draft.remoteId);
-        return read?.erpNumber ?? read?.stage?.nunota ?? draftErpNumber(draft);
+        await refreshOneOrderErpStatus(deps.db, deps.env, deps.source, deps.ownerAccountId, draft.remoteId);
+        // What the device holds AFTER the read: never the number it held before (that note may have been replaced).
+        const after = await getDraft(deps.db, localId);
+        return after === null ? null : draftErpNumber(after);
       } catch (error) {
         if (!(error instanceof TransportError)) deps.onUnexpectedError?.(error);
         return draftErpNumber(draft);
@@ -989,7 +1025,9 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
       for (;;) {
         try {
           const read = await refreshOneOrderErpStatus(deps.db, deps.env, deps.source, deps.ownerAccountId, draft.remoteId);
-          const number = read?.erpNumber ?? read?.stage?.nunota ?? null;
+          // The stored value, not the raw answer: a number being replaced is never announced.
+          const current = read === null ? null : await readDraft();
+          const number = current === null ? null : draftErpNumber(current);
           if (number !== null) return { kind: "sent", erpNumber: number };
         } catch (error) {
           if (!(error instanceof TransportError)) deps.onUnexpectedError?.(error);

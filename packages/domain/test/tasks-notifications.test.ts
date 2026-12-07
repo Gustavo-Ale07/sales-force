@@ -97,6 +97,17 @@ describe('notification content', () => {
     expect(orderNotificationEventOfStage('sent_to_force')).toBeNull();
     expect(ORDER_NOTIFICATION_BODIES.invoiced).toBe('Parabéns! Seu pedido foi faturado.');
   });
+  it('a quotation is called orçamento in the title and in every body', () => {
+    const base = { orderId: 'o1', draftNumber: 7, erpNumber: 16638, customerName: 'ACME', kind: 'quote' as const };
+    const removed = orderNotification({ ...base, event: 'removed' });
+    expect(removed.title).toBe('Orçamento 16638 · ACME');
+    expect(removed.body).toBe('Seu orçamento foi excluído no Sankhya.');
+    expect(orderNotification({ ...base, event: 'sent' }).body).toBe('Orçamento enviado. Agora está em conferência.');
+    for (const event of Object.keys(ORDER_NOTIFICATION_BODIES) as (keyof typeof ORDER_NOTIFICATION_BODIES)[]) {
+      expect(orderNotification({ ...base, event }).body).not.toMatch(/pedido/i);
+    }
+    expect(orderNotification({ ...base, kind: 'order', event: 'removed' }).body).toBe('Seu pedido foi excluído no Sankhya.');
+  });
   it('customer and task content', () => {
     expect(customerNotification({ registrationId: 'r', kind: 'rejected', customerName: 'ACME' }).title).toBe('Cliente recusado');
     const t = taskReminderNotification({ taskId: 't', title: 'Visita', dueAt: new Date('2026-12-01T13:00:00Z') });

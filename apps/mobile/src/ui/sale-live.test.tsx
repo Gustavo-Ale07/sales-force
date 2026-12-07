@@ -167,6 +167,18 @@ describe("SaleDetailScreen follows Sankhya by itself (RT-1)", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it("calls a deleted quotation a quotation, never an order", async () => {
+    let current: DraftRecord | null = sent({ erpStage: stage("quotation") });
+    const local = fakeLocalOrders([sent()], { open: async () => (current === null ? null : { draft: current, lines: [] }) });
+    const live = fakeLive({ refreshOrder: async () => ((current = null), true) });
+    await renderWithModal(detail(local, live));
+    await screen.findAllByText(/Orçamento nº 555/);
+    await tick(15_000);
+    expect(screen.getByText("Orçamento excluído")).toBeTruthy();
+    expect(screen.getByText("Este orçamento foi excluído no Sankhya.")).toBeTruthy();
+    expect(screen.queryByText("Pedido excluído")).toBeNull();
+  });
+
   it("stays quiet and keeps the screen when the refresh fails (offline in the middle)", async () => {
     const current = sent();
     const local = fakeLocalOrders([current], { open: async () => ({ draft: current, lines: [] }) });

@@ -76,6 +76,14 @@ describe("checkAndUpdate", () => {
     expect([...new Set(steps)]).toEqual(["checking", "downloading", "verifying", "installing"]);
   });
 
+  it("never opens the installer after the seller dismisses the update", async () => {
+    const { io, log } = fakeIo();
+    let dismissed = false;
+    const result = await checkAndUpdate({ ...base, io, installedVersionCode: 10, cancelled: () => dismissed, onStep: (step) => { if (step === "downloading") dismissed = true; } });
+    expect(result.kind).toBe("skipped");
+    expect(log.some((line) => line.startsWith("install "))).toBe(false);
+  });
+
   it("does nothing when the app is current", async () => {
     const { io, log } = fakeIo();
     expect((await checkAndUpdate({ ...base, io, installedVersionCode: 12 })).kind).toBe("up-to-date");

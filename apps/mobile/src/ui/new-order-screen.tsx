@@ -1125,6 +1125,8 @@ export function NewOrderScreen({
           requestIdRef.current = { payload, id: newClientRequestId() };
         }
         const updated = await repositories.orders.edit(editingOrder.id, { clientRequestId: requestIdRef.current.id, ...edit });
+        // Best-effort: the edit was accepted; a failed local note is corrected by the next read.
+        await localOrders?.noteReplacement?.(updated).catch(() => undefined);
         setEditingOrder(updated);
         setSavedOrder(updated);
         orderUpdatedRef.current?.();

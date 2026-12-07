@@ -5,6 +5,7 @@ import type { Secret } from '@salesforce/sankhya';
 import { PgBoss } from 'pg-boss';
 import type { Logger } from '../observability/logger.js';
 import type { Clock } from '../platform/tokens.js';
+import { withTimeout } from '../platform/with-timeout.js';
 import {
   recordWorkerHeartbeat,
   type WorkerHeartbeatCursor,
@@ -141,6 +142,8 @@ export interface WorkerRuntimeDeps {
   readonly syncRefresh?: { readonly runner: SyncRefreshRunner; readonly pollMs?: number };
   /** RF-NOT: notification generation, task reminders and push. Absent = no handler and the schedule is dropped. */
   readonly notifications?: { readonly service: NotificationSweepService };
+  /** Immediate reread of the Realizado after order changes; its triggers are wired into the order services, here only the shutdown. */
+  readonly realizedRefresh?: { stop(): Promise<void> };
 }
 
 /**
@@ -482,6 +485,11 @@ export class WorkerRuntime {
     this.#orderTimer = undefined;
     await this.#statusCycle?.stop();
     this.#statusCycle = undefined;
+    if (this.deps.realizedRefresh !== undefined) {
+      await withTimeout(this.deps.realizedRefresh.stop(), this.deps.options.shutdownTimeoutMs, 'Realizado reread stop').catch((error: unknown) =>
+        this.deps.logger.warn({ err: error }, 'the Realizado reread did not stop in time'),
+      );
+    }
     if (this.#refreshTimer !== undefined) clearInterval(this.#refreshTimer);
     this.#refreshTimer = undefined;
     if (this.#customerTimer !== undefined) clearInterval(this.#customerTimer);

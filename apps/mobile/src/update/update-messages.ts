@@ -21,6 +21,6 @@ export function updateResultMessage(result: UpdateResult): string {
 export function updateStepMessage(step: UpdateStep, progress?: { written: number; total: number }): string {
   if (step === "checking") return "Verificando atualizações…";
   if (step === "downloading") return progress && progress.total > 0 ? `Baixando… ${Math.min(100, Math.floor((progress.written / progress.total) * 100))}%` : "Baixando…";
-  if (step === "verifying") return "Verificando integridade…";
+  if (step === "verifying") return progress && progress.total > 0 ? `Verificando o arquivo… ${Math.min(100, Math.floor((progress.written / progress.total) * 100))}%` : "Verificando o arquivo…";
   return "Abrindo o instalador…";
 }

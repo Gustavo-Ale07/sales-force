@@ -39,6 +39,8 @@ export function invalidateTopic(queryClient: QueryClient, topic: RealtimeTopic):
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
     void queryClient.invalidateQueries({ queryKey: ["release-queue"] });
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    // "Realizado": the server pings `orders` again after re-reading the sales.
+    void queryClient.invalidateQueries({ queryKey: ["goals"] });
     return;
   }
   for (const key of REFERENCE_KEYS) void queryClient.invalidateQueries({ queryKey: key });

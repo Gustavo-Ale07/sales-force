@@ -123,6 +123,8 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   // The order was deleted in Sankhya while its screen was open: say so once and go back to the list.
   const wasLoaded = useRef(false);
   const leaving = useRef(false);
+  // Kept for the deletion notice, which can fire when the record is already gone from the device.
+  const wasQuotation = useRef(false);
   const activeRef = useRef(active);
   useEffect(() => {
     activeRef.current = active;
@@ -135,7 +137,11 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   const orderGone = useCallback(() => {
     if (leaving.current) return;
     leaving.current = true;
-    modal.show({ variant: "info", title: "Pedido excluído", message: "Este pedido foi excluído no Sankhya." });
+    modal.show(
+      wasQuotation.current
+        ? { variant: "info", title: "Orçamento excluído", message: "Este orçamento foi excluído no Sankhya." }
+        : { variant: "info", title: "Pedido excluído", message: "Este pedido foi excluído no Sankhya." },
+    );
     onChanged();
     onBack();
   }, [modal, onChanged, onBack]);
@@ -225,6 +231,10 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   // The server's TOP wins when it was read just now; otherwise what this device stored.
   const effectiveTop = fetched !== null && fetched.remoteId === remoteId && !offline ? fetched.topCode : (loaded?.draft.topCode ?? null);
   const effectiveTopName = fetched !== null && fetched.remoteId === remoteId && !offline && fetched.topCode === effectiveTop ? fetched.topName : null;
+  const quotationNow = loaded !== null && ((tops !== null && isQuotationTop(effectiveTop, tops)) || isQuotationDraft(loaded.draft));
+  useEffect(() => {
+    wasQuotation.current = quotationNow;
+  }, [quotationNow]);
   // Only the server says an order can be turned into a sale (`canConvert`); the last read keeps the button while offline, where the action says "Sem conexão".
   const convertTargets = fetched !== null && fetched.remoteId === remoteId ? fetched.convertTargets : [];
 
@@ -361,8 +371,10 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       }
       const key = `${draft.remoteId}:${fetched.version}:${topCode}`;
       if (convertRequest.current?.key !== key) convertRequest.current = { key, id: newClientRequestId() };
-      await orders.convert(draft.remoteId, { clientRequestId: convertRequest.current.id, expectedVersion: fetched.version, expectedDataset, topCode });
+      const converted = await orders.convert(draft.remoteId, { clientRequestId: convertRequest.current.id, expectedVersion: fetched.version, expectedDataset, topCode });
       convertRequest.current = null;
+      // Best-effort: the conversion was accepted; a failed local note is corrected by the next read.
+      await localOrders.noteReplacement?.(converted).catch(() => undefined);
       onChanged();
       setReloads((n) => n + 1);
     } catch (error) {

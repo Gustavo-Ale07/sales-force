@@ -1,7 +1,7 @@
 import { apiConfig } from "../config";
 import { getServerConnection } from "../server/server-connection";
 import { checkUpdateNeed } from "./apk-update";
-import { createDeviceIo, installedVersionCode, runApkUpdate } from "./apk-update-io";
+import { cancelPendingInstall, createDeviceIo, installedVersionCode, runApkUpdate } from "./apk-update-io";
 import { runStartupCheck, type StartupCheck } from "./startup-check";
 import { checkOtaUpdate, downloadOtaAndReload, runOtaUpdate, type OtaCheck, type UpdatesPort } from "./ota-update";
 import { updateResultMessage, updateStepMessage } from "./update-messages";
@@ -41,7 +41,7 @@ export function applyOtaOnLaunch(updates: UpdatesPort = loadUpdates()): Promise<
 }
 
 /** Downloads, verifies and opens the installer; resolves with the pt-BR message to show. */
-export async function installUpdate(onStatus: (text: string) => void): Promise<string> {
+export async function installUpdate(onStatus: (text: string) => void, cancelled?: () => boolean): Promise<string> {
   // OTA first (JS bundle): check, download, save local work, restart on the new bundle. No OTA -> the APK check below.
   onStatus(updateStepMessage("checking"));
   const ota = await runOtaUpdate(loadUpdates());
@@ -50,8 +50,10 @@ export async function installUpdate(onStatus: (text: string) => void): Promise<s
   if (ota === "failed") return "Não foi possível baixar a atualização. Tente novamente.";
   const origin = currentOrigin();
   if (origin === undefined) return updateResultMessage({ kind: "unavailable", reason: "no-channel" });
-  return updateResultMessage(await runApkUpdate({ apiOrigin: origin, channel, onStep: (step, progress) => onStatus(updateStepMessage(step, progress)) }));
+  return updateResultMessage(await runApkUpdate({ apiOrigin: origin, channel, onStep: (step, progress) => onStatus(updateStepMessage(step, progress)), ...(cancelled ? { cancelled } : {}) }));
 }
+
+export { cancelPendingInstall };
 
 /** Manual flow behind the Profile button: ask first, download only when the user agrees. */
 export interface AppUpdateFlow {

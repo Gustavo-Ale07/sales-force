@@ -72,8 +72,8 @@ export interface UpdateIo {
   /** Downloads to a private cache file; resolves with its path. Rejects on any failure. */
   download(url: string, onProgress: (written: number, total: number) => void): Promise<string>;
   fileSize(path: string): number;
-  /** Reads the file in chunks, feeding each one to `consume`. */
-  readChunks(path: string, chunkBytes: number, consume: (chunk: Uint8Array) => void): void;
+  /** Reads the file in chunks, feeding each one to `consume`. On a device it must yield between chunks (the screen stays alive). */
+  readChunks(path: string, chunkBytes: number, consume: (chunk: Uint8Array) => void): void | Promise<void>;
   remove(path: string): void;
   openInstaller(path: string): Promise<void>;
 }
@@ -86,6 +86,8 @@ export interface UpdateDeps {
   readonly channel: string | undefined;
   readonly installedVersionCode: number;
   readonly onStep?: (step: UpdateStep, progress?: { written: number; total: number }) => void;
+  /** True once the seller gave up ("Agora não"): nothing else runs and the installer is not opened. */
+  readonly cancelled?: () => boolean;
   /** Lets the UI ask the user before a non-required update downloads; required updates never ask. */
   readonly confirm?: (decision: Exclude<UpdateDecision, "none">, release: LatestRelease) => Promise<boolean>;
 }
@@ -130,14 +132,25 @@ export async function checkAndUpdate(deps: UpdateDeps): Promise<UpdateResult> {
   } catch {
     return { kind: "failed", reason: "download", release };
   }
-  deps.onStep?.("verifying");
+  if (deps.cancelled?.()) return { kind: "skipped", release };
+  deps.onStep?.("verifying", { written: 0, total: release.sizeBytes });
   try {
     if (deps.io.fileSize(path) !== release.sizeBytes) {
       deps.io.remove(path);
       return { kind: "failed", reason: "size-mismatch", release };
     }
     const hash = deps.sha256();
-    deps.io.readChunks(path, CHUNK, (chunk) => hash.update(chunk));
+    let read = 0;
+    let reported = 0;
+    await deps.io.readChunks(path, CHUNK, (chunk) => {
+      hash.update(chunk);
+      read += chunk.length;
+      // One report per 5% is enough for the screen.
+      if (read - reported >= release.sizeBytes / 20) {
+        reported = read;
+        deps.onStep?.("verifying", { written: read, total: release.sizeBytes });
+      }
+    });
     if (hash.digestHex() !== release.sha256) {
       deps.io.remove(path);
       return { kind: "failed", reason: "digest-mismatch", release };
@@ -150,6 +163,7 @@ export async function checkAndUpdate(deps: UpdateDeps): Promise<UpdateResult> {
     }
     return { kind: "failed", reason: "digest-mismatch", release };
   }
+  if (deps.cancelled?.()) return { kind: "skipped", release };
   deps.onStep?.("installing");
   try {
     await deps.io.openInstaller(path);

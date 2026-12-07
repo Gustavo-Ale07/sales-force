@@ -1654,6 +1654,8 @@ function LoadingHeader({ title }: { title: string }) {
 function ExistingOrder({ orderId, onCreated, onClose, onSent, notice }: { orderId: string; onCreated: (id: string) => void; onClose: () => void; onSent: (sent: SentDocument) => void; notice?: ReactNode }) {
   const api = useApi();
   const query = useQuery(orderQueryOptions(api, orderId));
+  const tops = useQuery(orderEntryConfigurationQueryOptions(api)).data?.sales.orderTops;
+  const deletedKind = documentKindOf(query.data?.topCode ?? null, { quoteTopCodes: tops?.quoteTopCodes, quotationTopCode: tops?.quotationTopCode });
   // RT-1: opening the detail (and returning to the tab) re-reads this order in Sankhya.
   useRefreshOrdersInView(query.data ? [query.data.id] : [], ORDER_DETAIL_REFETCH_MS);
   // RT-1: once the order was shown, a 404 on a background read means it was deleted in Sankhya: short notice, back to the list.
@@ -1662,9 +1664,9 @@ function ExistingOrder({ orderId, onCreated, onClose, onSent, notice }: { orderI
   useEffect(() => {
     if (!deletedInErp || leftRef.current) return;
     leftRef.current = true;
-    toast({ title: "Este pedido foi excluído no Sankhya", tone: "warning" });
+    toast({ title: deletedKind === "quote" ? "Este orçamento foi excluído no Sankhya" : "Este pedido foi excluído no Sankhya", tone: "warning" });
     onClose();
-  }, [deletedInErp, onClose]);
+  }, [deletedInErp, deletedKind, onClose]);
   // While the form holds unsaved changes its key stays put: a background refetch (new version, new status) never discards them.
   // An editable order is keyed by status, a read-only one by server version (nothing to type there).
   const data = query.data;

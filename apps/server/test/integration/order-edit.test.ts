@@ -91,6 +91,7 @@ describe('POST /orders/{id}/edit', () => {
     expect(audit.some((a) => (a.detail as Record<string, unknown> | null)?.orderId === order.id)).toBe(true);
   });
 
+it('never shows the number of the document being replaced, in the detail and in the list; a refused edit shows it again', async () => {    const order = await sentOrder('received');    const response = await ctx.call('seller1', 'POST', `/orders/${order.id}/edit`, { ...body(), expectedVersion: order.version });    expect(response.body.erpNumber).toBeNull();    const list = (await ctx.call('seller1', 'GET', '/orders?pageSize=100')).body.items as Json[];    expect(list.find((o) => o.id === order.id)?.erpNumber).toBeNull();    await ctx.database.handle.pool.query(`UPDATE integration_outbox SET status = 'rejected' WHERE aggregate_id = $1 AND operation = 'edit_order'`, [order.id]);    await ctx.database.handle.pool.query(`UPDATE sales_order SET status = 'sent' WHERE id = $1`, [order.id]);    expect((await ctx.call('seller1', 'GET', `/orders/${order.id}`)).body.erpNumber).toBe(order.erpNumber);  });
   it('guarantees the order send_order row at enqueue time (the worker role cannot insert it)', async () => {
     const order = await sentOrder('received');
     const response = await ctx.call('seller1', 'POST', `/orders/${order.id}/edit`, { ...body(), expectedVersion: order.version });

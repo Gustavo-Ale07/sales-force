@@ -452,3 +452,44 @@ describe('RT-1 deleted-order detection (runReleaseOnce)', () => {
     expect(await w.row(id)).toMatchObject({ erpRemovedAt: null, erpMissingChecks: 0 });
   });
 });
+
+describe('order change signal and replaced notes (owner 2026-12-07)', () => {
+  it('signals only a real change, and a deletion perceived by the release read signals too', async () => {
+    const w = await world();
+    let signals = 0;
+    const service = new OrderErpStatusService({
+      db: w.database.handle,
+      gateway: new FakeGateway({ orders: w.book }),
+      logger: createLogger({ level: 'silent', service: 'test' }),
+      now: () => new Date(NOW),
+      onOrdersChanged: () => (signals += 1),
+    });
+    await w.seed(7600);
+    w.book.statusFacts.set(7600, facts({ awaitingBilling: true }));
+    expect(await service.runOnce()).toEqual({ checked: 1, updated: 1 });
+    expect(await service.runOnce()).toEqual({ checked: 1, updated: 0 });
+    expect(signals).toBe(1);
+    // The book has no note 7600: the release read confirms the absence and removes the order.
+    expect(await service.runReleaseOnce({ confirmNow: true })).toEqual({ checked: 1, updated: 1 });
+    expect(signals).toBe(2);
+  });
+
+  it('an edit requested while the ERP was being read is not taken as a deletion', async () => {
+    const w = await world();
+    const id = await w.seed(7601);
+    const inner = new FakeGateway({ orders: w.book });
+    const service = new OrderErpStatusService({
+      db: w.database.handle,
+      gateway: {
+        readOrderReleaseFacts: async (numbers: readonly number[]) => {
+          await w.database.handle.pool.query(`update sales_order set status = 'queued' where id = $1`, [id]);
+          return inner.readOrderReleaseFacts(numbers);
+        },
+      } as never,
+      logger: createLogger({ level: 'silent', service: 'test' }),
+      now: () => new Date(NOW),
+    });
+    expect(await service.runReleaseOnce({ confirmNow: true })).toEqual({ checked: 1, updated: 0 });
+    expect((await w.row(id))?.erpRemovedAt).toBeNull();
+  });
+});

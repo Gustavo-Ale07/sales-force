@@ -16,7 +16,7 @@ import { AddServerScreen } from "./src/ui/add-server-screen";
 import { SplashView } from "./src/ui/brand";
 import { Shell } from "./src/ui/shell";
 import { UpdateGate } from "./src/ui/update-gate";
-import { applyOtaOnLaunch, installUpdate, startupUpdateCheck } from "./src/update/device-update";
+import { applyOtaOnLaunch, cancelPendingInstall, installUpdate, startupUpdateCheck } from "./src/update/device-update";
 
 // The native splash stays up until the first React frame is laid out, then hands over to the (identical) JS splash: no blank flash.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -162,7 +162,7 @@ export default function App() {
         ) : boot.phase === "add_server" ? (
           <AddServerScreen onSubmit={submitCode} />
         ) : boot.phase === "ready" ? (
-          <UpdateGate {...(startupUpdateCheck ? { check: startupUpdateCheck } : {})} install={installUpdate}>
+          <UpdateGate {...(startupUpdateCheck ? { check: startupUpdateCheck } : {})} install={installUpdate} onDismiss={cancelPendingInstall}>
             <Shell dependencies={boot.dependencies} />
           </UpdateGate>
         ) : boot.phase === "key_lost" ? (

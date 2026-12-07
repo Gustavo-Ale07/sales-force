@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BackHandler, KeyboardAvoidingView, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
+import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useConnectivity } from "../connectivity/use-connectivity";
 import type { Account } from "../auth/auth-port";
 import type { AppDependencies } from "../dependencies";
@@ -47,6 +47,7 @@ import { HeaderSyncStatus } from "./sync-status";
 import { SyncProgressOverlay } from "./sync-progress-overlay";
 import { useInsets } from "./use-insets";
 import { useKeyboardVisible } from "./use-keyboard-visible";
+import { OverlayPanel, Underlay } from "./overlay-layer";
 
 type Session =
   | { readonly phase: "checking" }
@@ -298,11 +299,22 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     }
   }, [pushTick, services, openOrderByServerId]);
 
+  // Panels over the tab bodies. Whatever is under the topmost one is hidden (overlay-layer.tsx).
+  const quarantineShown = quarantineOpen && services !== null;
+  const goalsShown = panel === "goals" && services?.goals !== undefined;
+  const notificationsShown = panel === "notifications" && services?.notifications !== undefined;
+  const bodyCovered = quarantineShown || goalsShown || notificationsShown;
+  // A search box left focused underneath would keep the keyboard open and receive the typing.
+  useEffect(() => {
+    if (bodyCovered) Keyboard.dismiss();
+  }, [bodyCovered, panel]);
+
   // Android Back: ONE resolver (back-navigation.ts) decides; this only carries out its answer.
   const syncOverlayOn = syncStatus.phase === "syncing" && (syncStatus.steps ?? null) !== null;
   const backState = useRef<Omit<BackState, "now">>({ overlay: "none", tab, wizardOpen: false, saleDetailOpen: false, customerDetailOpen: false, exitArmedAt: null });
   backState.current = {
-    overlay: syncOverlayOn ? "sync" : quarantineOpen ? "quarantine" : panel !== null ? "panel" : "none",
+    // A panel opened from the header sits over the quarantine: Back closes what is on top.
+    overlay: syncOverlayOn ? "sync" : panel !== null ? "panel" : quarantineOpen ? "quarantine" : "none",
     tab,
     wizardOpen: salesView === "newOrder",
     saleDetailOpen,
@@ -541,6 +553,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
       <ProductImageProvider store={services?.productImages ?? null} online={connectivityState !== "offline"}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <View style={styles.flex}>
+          <Underlay covered={bodyCovered} testID="shell-body">
           <Pane active={tab === "home"} visited={visited.has("home")}>
             <HomeScreen
               account={session.account}
@@ -796,18 +809,19 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               {...(account !== null && offline !== undefined ? { loadUnsent: () => offline.unsentWork(account.id) } : {})}
             />
           </Pane>
+          </Underlay>
           {quarantineOpen && services !== null && (
-            <View style={styles.overlay}>
+            <OverlayPanel covered={goalsShown || notificationsShown} testID="shell-quarantine">
               <QuarantineScreen localOrders={services.localOrders} onBack={closeQuarantine} onChanged={quarantineChanged} />
-            </View>
+            </OverlayPanel>
           )}
           {panel === "goals" && services?.goals !== undefined && (
-            <View style={styles.overlay}>
+            <OverlayPanel>
               <GoalsScreen goals={services.goals} onBack={() => setPanel(null)} />
-            </View>
+            </OverlayPanel>
           )}
           {panel === "notifications" && services?.notifications !== undefined && (
-            <View style={styles.overlay}>
+            <OverlayPanel>
               <NotificationsScreen
                 notifications={services.notifications}
                 onBack={() => setPanel(null)}
@@ -816,7 +830,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                   if (target.refType === "order") void openOrderByServerId(target.refId);
                 }}
               />
-            </View>
+            </OverlayPanel>
           )}
         </View>
         {exitHint && <ExitHint bottom={(keyboardVisible ? 0 : 56 + insets.bottom) + spacing.md} />}
@@ -832,7 +846,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
   paneActive: { flex: 1 },
   paneHidden: { display: "none" },
-  overlay: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background },
   header: {
     flexDirection: "row",
     alignItems: "center",

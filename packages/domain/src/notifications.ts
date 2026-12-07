@@ -4,6 +4,8 @@
  * such a field (P-20, P-21). The recipient is always decided by the server from the owner of the thing.
  */
 
+import type { DocumentKind } from './document-kind.js';
+
 export const NOTIFICATION_CATEGORIES = ['order', 'customer', 'task'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
@@ -52,6 +54,12 @@ export const ORDER_NOTIFICATION_BODIES: Readonly<Record<OrderNotificationEvent, 
   removed: 'Seu pedido foi excluído no Sankhya.',
 };
 
+/** Same sentences for a quotation (owner 2026-12-07): "orçamento" is masculine like "pedido", so only the noun changes. */
+export function orderNotificationBody(event: OrderNotificationEvent, kind: DocumentKind): string {
+  const body = ORDER_NOTIFICATION_BODIES[event];
+  return kind === 'quote' ? body.replace('Pedido', 'Orçamento').replace('pedido', 'orçamento') : body;
+}
+
 /** Keys kept compatible with the notifications created before this rule (`invoiced`, `error`), so none is repeated. */
 const ORDER_EVENT_KEY: Readonly<Record<OrderNotificationEvent, string>> = {
   sent: 'stage:sent',
@@ -90,17 +98,20 @@ export interface OrderNotificationFacts {
   readonly erpNumber: number | null;
   readonly customerName: string;
   readonly event: OrderNotificationEvent;
+  /** Quotation or order, from the document's TOP (`documentKindOf`); absent = order. */
+  readonly kind?: DocumentKind;
 }
 
 export function orderNotification(facts: OrderNotificationFacts): NotificationContent {
-  const prefix = `Pedido ${facts.erpNumber ?? facts.draftNumber}`;
+  const kind = facts.kind ?? 'order';
+  const prefix = `${kind === 'quote' ? 'Orçamento' : 'Pedido'} ${facts.erpNumber ?? facts.draftNumber}`;
   const name = clip(facts.customerName, Math.max(8, PUSH_TITLE_MAX - [...prefix].length - 3));
   return {
     category: 'order',
     refType: 'order',
     refId: facts.orderId,
     title: clip(name === '' ? prefix : `${prefix} · ${name}`, PUSH_TITLE_MAX),
-    body: ORDER_NOTIFICATION_BODIES[facts.event],
+    body: orderNotificationBody(facts.event, kind),
     dedupeKey: `order:${facts.orderId}:${ORDER_EVENT_KEY[facts.event]}`,
   };
 }

@@ -10,6 +10,7 @@ import {
   getDraftItems,
   getQuarantinedDraft,
   listOperationalDrafts,
+  noteErpReplacement,
   listQuarantinedDrafts,
   readExpectedDataset,
   requestOrderSend,
@@ -97,6 +98,8 @@ export interface LocalOrdersPort {
   confirm?(localId: string): Promise<ConfirmOutcome>;
   /** Reads the order's status once and returns its Sankhya number (`null` = not there yet; offline or failed read = what is stored). Absent = nothing to read. */
   readOrderNumber?(localId: string): Promise<number | null>;
+  /** The server accepted an edit or a quote conversion made online: the replaced Sankhya number leaves the device at once. */
+  noteReplacement?(order: { readonly id: string; readonly status: string; readonly version: number; readonly erpNumber: number | null }): Promise<void>;
   /** The local row of an order known by its server id (push tap: the notification carries the server id), or `null` when it is not on this device. */
   findByRemoteId?(remoteId: string): Promise<string | null>;
   /**
@@ -280,6 +283,10 @@ export function createLocalOrdersPort(deps: {
       const outcome = await deps.confirmOrder(localId);
       onChanged();
       return outcome;
+    },
+    async noteReplacement(order) {
+      await noteErpReplacement(db, env, ownerAccountId, order);
+      onChanged();
     },
     async findByRemoteId(remoteId) {
       const rows = await db.query<{ local_id: string }>("SELECT local_id FROM local_order_draft WHERE remote_id = ? AND owner_account_id = ? AND kind = 'saved' LIMIT 1", [remoteId, ownerAccountId]);

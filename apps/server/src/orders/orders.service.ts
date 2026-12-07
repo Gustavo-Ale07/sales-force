@@ -62,7 +62,7 @@ import { deleteOrderDeliveries, enqueueOrderDelivery, requestDeliveryVerificatio
 import { enqueueOrderEdit, findEditCommandOrder, type OrderEditSnapshot } from './order-edit.js';
 import { orderFingerprint } from './order-fingerprint.js';
 import { InstallationConfigurationService } from '../configuration/configuration.service.js';
-import { erpDeliveryOf, freightTypeOf, ipiOverrideOf, listGrandTotal, toOrderApproval, toOrderDetail, toOrderListItem } from './order.mapper.js';
+import { erpDeliveryOf, freightTypeOf, ipiOverrideOf, listGrandTotal, toOrderApproval, toOrderDetail, toOrderListItem, withoutReplacedDocument } from './order.mapper.js';
 import { OrdersRepository, type Executor, type OrderCounts, type OrderListRow, type OrderRow } from './orders.repository.js';
 
 type ValidDraft = Extract<DraftOutcome, { ok: true }>;
@@ -305,7 +305,10 @@ export class OrdersService {
     const codes = [...new Set([...lines.values()].flatMap((list) => list.map((line) => line.productCode)))];
     const lookup = codes.length === 0 ? { codes: new Map<number, number>(), rates: new Map() } : await this.mirror.ipiLookup(codes);
     const { configuration } = await this.installation.current();
-    return rows.map((row) => withTopInfo(toOrderListItem(row, listGrandTotal(lines.get(row.order.id) ?? [], lookup, ipiOverrideFor(row.order, configuration.sales))), row.order, configuration.sales, false));
+    return rows.map((row) => {
+      const item = withTopInfo(toOrderListItem(row, listGrandTotal(lines.get(row.order.id) ?? [], lookup, ipiOverrideFor(row.order, configuration.sales))), row.order, configuration.sales, false);
+      return row.replacingDocument === true ? withoutReplacedDocument(item, row.order) : item;
+    });
   }
 
   /* ---------- create (idempotent) ---------- */
@@ -1383,7 +1386,8 @@ export class OrdersService {
     }, images, toOrderApproval(approval), liberationEventLabels, ipiLookup, showExpedicao, lastDelivery, dryRun, convertedInto, erpStage, barcodes, ipiOverrideFor(order, configuration.sales));
     // Owner ruling 2026-11-13: lines that would block sending right now (derived, never stored).
     const sendBlocks = await this.sendBlocksOf(order, configuration);
-    const withTop = withTopInfo(detail, order, configuration.sales, true);
+    const replacing = order.erpNumber != null && (await this.orders.isReplacingDocument(order.id));
+    const withTop = withTopInfo(replacing ? withoutReplacedDocument(detail, order) : detail, order, configuration.sales, true);
     return sendBlocks.length === 0 ? withTop : { ...withTop, sendBlocks };
   }
 

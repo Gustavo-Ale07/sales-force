@@ -1,5 +1,16 @@
 import type * as AppInfo from "./app-info";
-import { APP_VERSION, buildLabel } from "./app-info";
+import { APP_VERSION, buildLabel, installedAppVersion } from "./app-info";
+
+describe("installedAppVersion", () => {
+  it("shows the installed APK version, not the base number of app.json", () => {
+    expect(installedAppVersion("1.1.0", "0.4.0")).toBe("1.1.0");
+  });
+
+  it("falls back only when there is no real native value", () => {
+    expect(installedAppVersion(null, "0.4.0")).toBe("0.4.0");
+    expect(installedAppVersion("mock", "0.4.0")).toBe("0.4.0");
+  });
+});
 
 describe("buildLabel", () => {
   it("shows the first 7 characters of the OTA update id when an update runs", () => {

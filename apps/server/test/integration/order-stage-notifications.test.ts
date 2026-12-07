@@ -48,12 +48,12 @@ afterAll(async () => {
 });
 
 /** Inserts an order of the seller (or of another origin / account) and returns its id and draft number. */
-async function newOrder(opts: { status?: string; origin?: string; accountId?: string; erpNumber?: number; erpRemovedAt?: Date; updatedAt?: Date } = {}) {
+async function newOrder(opts: { status?: string; origin?: string; accountId?: string; erpNumber?: number; erpRemovedAt?: Date; updatedAt?: Date; erpEnvironment?: string } = {}) {
   const id = randomUUID();
   const created = await pool().query(
     `insert into sales_order (id, client_request_id, customer_code, seller_code, created_by_account_id, config_version_id, status, origin, erp_number, erp_removed_at, updated_at, dataset_origin, erp_environment)
-     values ($1, $2, $3, 103, $4, $5, $6, $7, $8, $9, $10, 'sankhya', 'sandbox') returning draft_number`,
-    [id, randomUUID(), customer1, opts.accountId ?? idOf('seller1'), ctx.accounts.configVersionId, opts.status ?? 'sent', opts.origin ?? 'seller', opts.erpNumber ?? null, opts.erpRemovedAt ?? null, opts.updatedAt ?? new Date('2026-01-01T00:00:00Z')],
+     values ($1, $2, $3, 103, $4, $5, $6, $7, $8, $9, $10, 'sankhya', $11) returning draft_number`,
+    [id, randomUUID(), customer1, opts.accountId ?? idOf('seller1'), ctx.accounts.configVersionId, opts.status ?? 'sent', opts.origin ?? 'seller', opts.erpNumber ?? null, opts.erpRemovedAt ?? null, opts.updatedAt ?? new Date('2026-01-01T00:00:00Z'), opts.erpEnvironment ?? 'sandbox'],
   );
   return { id, draft: created.rows[0].draft_number as number };
 }
@@ -179,29 +179,85 @@ describe('order step notifications', () => {
     expect(await notesOf(oldStageOrderId)).toHaveLength(0);
   });
 
-  it('the deletion in Sankhya of an order born in Sankhya warns the linked seller; a deletion that is a conversion does not (owner 2026-12-04)', async () => {
-    const quote = await newOrder({ origin: 'erp', erpNumber: 16638 });
-    const converted = await newOrder({ origin: 'erp', erpNumber: 16640 });
-    const successor = await newOrder({ origin: 'erp', erpNumber: 16641 });
-    const longAgo = new Date(ctx.clock.fn().getTime() - minutes(120));
-    // The quote and its successor... only the "converted" one has a new note of the same seller and customer around the removal.
-    await pool().query('update sales_order set created_at = $2 where id = $1', [quote.id, longAgo]);
-    await pool().query('update sales_order set created_at = $2 where id = $1', [converted.id, longAgo]);
-    ctx.clock.advance(minutes(1));
-    await pool().query('update sales_order set created_at = $2 where id = $1', [successor.id, ctx.clock.fn()]);
+  const removeAt = (ids: string[]) => pool().query('update sales_order set erp_removed_at = $2, updated_at = $2 where id = any($1::uuid[])', [ids, ctx.clock.fn()]);
+  const history = (orderId: string, erpNumber: number) =>
+    pool().query('insert into sales_order_erp_history (id, order_id, erp_number, replaced_at) values ($1, $2, $3, $4)', [randomUUID(), orderId, erpNumber, ctx.clock.fn()]);
+  const editCommand = (orderId: string, oldErpNumber: number, status: string) =>
+    pool().query(
+      `insert into integration_outbox (id, aggregate_type, aggregate_id, operation, payload, origin_id, status) values ($1, 'sales_order', $2, 'edit_order', $3::jsonb, $4, $5)`,
+      [randomUUID(), orderId, JSON.stringify({ edit: { oldErpNumber } }), `edit:${randomUUID()}`, status],
+    );
+
+  it('a common deletion warns the linked seller even with another note of the same customer created together (owner 2026-12-07)', async () => {
+    const deleted = await newOrder({ origin: 'erp', erpNumber: 16638 });
+    const sibling = await newOrder({ origin: 'erp', erpNumber: 16639 });
+    await pool().query('update sales_order set created_at = $2 where id = any($1::uuid[])', [[deleted.id, sibling.id], ctx.clock.fn()]);
     ctx.clock.advance(minutes(2));
-    const at = ctx.clock.fn();
-    // The quote is deleted with no new note around (one deleted AFTER the others to keep the successor window apart).
-    await pool().query('update sales_order set erp_removed_at = $2, updated_at = $2 where id = $1', [converted.id, at]);
-    await pool().query('update sales_order set customer_code = $2 where id = $1', [quote.id, (await pool().query('select code from erp_customer where code <> $1 limit 1', [customer1])).rows[0].code]);
-    await pool().query('update sales_order set erp_removed_at = $2, updated_at = $2 where id = $1', [quote.id, at]);
+    await removeAt([deleted.id]);
     ctx.clock.advance(minutes(1));
     await sweep().run();
-    expect((await notesOf(quote.id)).map((r) => r.body)).toEqual(['Seu pedido foi excluído no Sankhya.']);
-    expect(await notesOf(converted.id)).toHaveLength(0);
-    // It never notifies twice, and the manager (not the seller of the note) is not warned.
     await sweep().run();
-    expect(await notesOf(quote.id)).toHaveLength(1);
-    expect(await notesOf(quote.id, idOf('manager'))).toHaveLength(0);
+    expect((await notesOf(deleted.id)).map((r) => r.body)).toEqual(['Seu pedido foi excluído no Sankhya.']);
+    expect(await notesOf(deleted.id, idOf('manager'))).toHaveLength(0);
+    expect(await notesOf(sibling.id)).toHaveLength(0);
+  });
+
+  it('a deleted quotation is announced as orçamento, born in the Force or in Sankhya', async () => {
+    const [config] = (await pool().query('select payload from installation_configuration_version where is_current')).rows;
+    const quoteTop = (config.payload.sales.quotationTopCode ?? config.payload.sales.quoteTopCodes?.[0]) as number;
+    expect(quoteTop).toBeGreaterThan(0);
+    const mirrored = await newOrder({ origin: 'erp', erpNumber: 16660 });
+    const own = await newOrder({ erpNumber: 16661 });
+    await pool().query('update sales_order set top_code = $2 where id = any($1::uuid[])', [[mirrored.id, own.id], quoteTop]);
+    ctx.clock.advance(minutes(2));
+    await removeAt([mirrored.id, own.id]);
+    ctx.clock.advance(minutes(1));
+    await sweep().run();
+    for (const [order, number] of [[mirrored, 16660], [own, 16661]] as const) {
+      const [row] = await notesOf(order.id);
+      expect(row!.title.startsWith(`Orçamento ${number} · `)).toBe(true);
+      expect(row!.body).toBe('Seu orçamento foi excluído no Sankhya.');
+    }
+  });
+
+  it('a note the Force replaced never warns, even captured as an ERP-born row; another environment does not count', async () => {
+    const forceOrder = await newOrder({ erpNumber: 17002 });
+    const mirroredOld = await newOrder({ origin: 'erp', erpNumber: 17001 });
+    await history(forceOrder.id, 17001);
+    const otherEnvironment = await newOrder({ origin: 'erp', erpNumber: 17003, erpEnvironment: 'production' });
+    await history(forceOrder.id, 17003);
+    ctx.clock.advance(minutes(2));
+    await removeAt([mirroredOld.id, otherEnvironment.id]);
+    ctx.clock.advance(minutes(1));
+    await sweep().run();
+    expect(await notesOf(mirroredOld.id)).toHaveLength(0);
+    expect(await notesOf(otherEnvironment.id)).toHaveLength(1);
+  });
+
+  it('while an edit is open (note already deleted, history not yet written) nothing is announced; a refused edit does not hide a deletion', async () => {
+    const inFlight = await newOrder({ status: 'queued', erpNumber: 17010 });
+    const mirroredInFlight = await newOrder({ origin: 'erp', erpNumber: 17010 });
+    await editCommand(inFlight.id, 17010, 'processing');
+    const refused = await newOrder({ erpNumber: 17011 });
+    const mirroredRefused = await newOrder({ origin: 'erp', erpNumber: 17011 });
+    await editCommand(refused.id, 17011, 'rejected');
+    ctx.clock.advance(minutes(2));
+    await removeAt([mirroredInFlight.id, mirroredRefused.id]);
+    ctx.clock.advance(minutes(1));
+    await sweep().run();
+    expect(await notesOf(mirroredInFlight.id)).toHaveLength(0);
+    expect(await notesOf(mirroredRefused.id)).toHaveLength(1);
+  });
+
+  it('a Force order really deleted warns its creator and the seller, once each, even after an earlier edit', async () => {
+    const order = await newOrder({ erpNumber: 17021, accountId: idOf('manager') });
+    await history(order.id, 17020);
+    ctx.clock.advance(minutes(2));
+    await removeAt([order.id]);
+    ctx.clock.advance(minutes(1));
+    await sweep().run();
+    await sweep().run();
+    expect(await notesOf(order.id)).toHaveLength(1);
+    expect(await notesOf(order.id, idOf('manager'))).toHaveLength(1);
   });
 });

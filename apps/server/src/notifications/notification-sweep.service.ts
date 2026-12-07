@@ -4,25 +4,32 @@ import {
   activityTask,
   customerRegistration,
   erpCustomer,
+  installationConfigurationVersion,
+  integrationOutbox,
   notification,
   pushDevice,
   salesOrder,
+  salesOrderErpHistory,
   salesOrderErpStage,
   syncState,
   type Database,
 } from '@salesforce/db';
 import {
   customerNotification,
+  documentKindOf,
   isReminderDue,
   orderNotification,
   orderNotificationEventOfStage,
   pushMessageOf,
   taskReminderNotification,
+  type DocumentTopRules,
   type NotificationContent,
   type OrderNotificationEvent,
 } from '@salesforce/domain';
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { validateInstallationConfiguration } from '../configuration/validate.js';
 import type { Logger } from '../observability/logger.js';
+import { ORDER_EDIT_OPERATION } from '../orders/order-edit.js';
 import { uuidv7 } from '../platform/ids.js';
 import type { Clock } from '../platform/tokens.js';
 
@@ -61,8 +68,6 @@ export const MAX_PUSH_ATTEMPTS = 3;
 /** Reserved sync_state row (`worker.` prefix: hidden from sync summaries) whose `last_success_at` is the notification baseline. */
 export const ORDER_NOTIFICATION_BASELINE_ENTITY = 'worker.order_notification_baseline';
 const PUSH_BATCH = 100;
-/** A note deleted this close (before/after) to a new note of the same seller and customer is read as a conversion, not a deletion. */
-const CONVERSION_WINDOW_MS = 20 * 60_000;
 
 export interface SweepSummary {
   readonly generated: number;
@@ -74,8 +79,8 @@ export interface SweepSummary {
  * One sweep (worker, every minute): (1) turns order and customer events into notifications, (2) fires task
  * reminders, (3) pushes pending notifications. Every step is idempotent: a notification is unique per
  * (account, dedupe key), a reminder is marked in the same transaction, a push leaves `pending` only once.
- * Recipients are always the account that created the order/customer/task; content comes from the domain
- * builders, which take no cost, margin or price fields.
+ * Recipients are the account that created the order/customer/task (a deletion in Sankhya also warns the accounts of the
+ * order's seller); content comes from the domain builders, which take no cost, margin or price fields.
  */
 export class NotificationSweepService {
   constructor(
@@ -196,6 +201,16 @@ export class NotificationSweepService {
     return row?.at ?? now;
   }
 
+  /** Quote TOPs of the current configuration; none available = every document reads as an order. */
+  private async documentRules(): Promise<DocumentTopRules> {
+    const [current] = await this.deps.db
+      .select({ payload: installationConfigurationVersion.payload })
+      .from(installationConfigurationVersion)
+      .where(eq(installationConfigurationVersion.isCurrent, true));
+    const validated = current === undefined ? null : validateInstallationConfiguration(current.payload);
+    return validated?.ok === true ? validated.value.sales : {};
+  }
+
   private async generateEvents(): Promise<number> {
     const now = this.deps.now();
     const since = new Date(now.getTime() - EVENT_WINDOW_MS);
@@ -205,10 +220,13 @@ export class NotificationSweepService {
     // the order's updated_at for a rejection, or erp_removed_at); the window only bounds a long downtime.
     const baseline = await this.baseline(now);
     const cut = baseline.getTime() > since.getTime() ? baseline : since;
+    const rules = await this.documentRules();
     const orders = await this.deps.db
       .select({
         id: salesOrder.id,
         accountId: salesOrder.createdByAccountId,
+        sellerCode: salesOrder.sellerCode,
+        topCode: salesOrder.topCode,
         draftNumber: salesOrder.draftNumber,
         erpNumber: salesOrder.erpNumber,
         status: salesOrder.status,
@@ -232,7 +250,7 @@ export class NotificationSweepService {
         ),
       );
     for (const order of orders) {
-      const base = { orderId: order.id, draftNumber: order.draftNumber, erpNumber: order.erpNumber, customerName: order.customerName ?? '' };
+      const base = { orderId: order.id, draftNumber: order.draftNumber, erpNumber: order.erpNumber, customerName: order.customerName ?? '', kind: documentKindOf(order.topCode, rules) };
       const events: OrderNotificationEvent[] = [];
       if (order.erpRemovedAt !== null) {
         if (order.erpRemovedAt.getTime() > cut.getTime()) events.push('removed');
@@ -244,10 +262,14 @@ export class NotificationSweepService {
         }
       }
       // One notification per step: the same event twice (rejected + send_error) collapses on the dedupe key.
-      for (const event of events) if (await this.insert(order.accountId, orderNotification({ ...base, event }), now)) created += 1;
+      for (const event of events) {
+        // A deletion also warns the seller of the order when someone else created it (decisions.md 3.39).
+        const recipients = new Set([order.accountId, ...(event === 'removed' ? await this.sellerAccounts(order.sellerCode) : [])]);
+        for (const accountId of recipients) if (await this.insert(accountId, orderNotification({ ...base, event }), now)) created += 1;
+      }
     }
 
-    created += await this.generateErpOrderRemovals(cut, now);
+    created += await this.generateErpOrderRemovals(cut, now, rules);
 
     const registrations = await this.deps.db
       .select({
@@ -269,23 +291,64 @@ export class NotificationSweepService {
     return created;
   }
 
+  /** Active accounts linked to a seller code. */
+  private async sellerAccounts(sellerCode: number | null): Promise<string[]> {
+    if (sellerCode === null) return [];
+    const rows = await this.deps.db
+      .select({ accountId: accountSellerLink.accountId })
+      .from(accountSellerLink)
+      .innerJoin(account, eq(account.id, accountSellerLink.accountId))
+      .where(and(eq(accountSellerLink.sellerCode, sellerCode), eq(account.status, 'active')));
+    return rows.map((row) => row.accountId);
+  }
+
   /**
-   * Owner ruling 2026-12-04: the deletion in Sankhya of ANY order or quotation of a seller warns that seller, even when it was not
-   * made in the Force. Orders born in Sankhya belong to a technical account; the warned account(s) are the ones linked to the
-   * order's seller code. Exception: a note deleted because it became another note (a quotation turned into an order) is not
-   * announced. NEEDS VALIDATION: no Sankhya fact says "converted", so a removed note is taken as converted when the same seller has
-   * another note of the same customer that appeared within CONVERSION_WINDOW_MS of the removal (an order born in the Force replaces
-   * the number through its edit history and never reaches here). Stage notifications stay Force-only.
+   * True only when the Force itself replaced this note (order edit, quotation turned into order): the number is in the edit
+   * history of an order of the same ERP environment, or an edit of it is still open. The `edit_order` outbox row exists before
+   * the worker deletes the note and the history row is written only after, so the open command covers that window.
    */
-  private async generateErpOrderRemovals(cut: Date, now: Date): Promise<number> {
+  private async replacedByForce(erpNumber: number, erpEnvironment: string | null): Promise<boolean> {
+    const sameEnvironment = sql`${salesOrder.erpEnvironment} is not distinct from ${erpEnvironment}`;
+    const history = await this.deps.db
+      .select({ id: salesOrderErpHistory.id })
+      .from(salesOrderErpHistory)
+      .innerJoin(salesOrder, eq(salesOrder.id, salesOrderErpHistory.orderId))
+      .where(and(eq(salesOrderErpHistory.erpNumber, erpNumber), sameEnvironment))
+      .limit(1);
+    if (history.length > 0) return true;
+    const open = await this.deps.db
+      .select({ id: integrationOutbox.id })
+      .from(integrationOutbox)
+      .innerJoin(salesOrder, eq(salesOrder.id, integrationOutbox.aggregateId))
+      .where(
+        and(
+          eq(integrationOutbox.aggregateType, 'sales_order'),
+          eq(integrationOutbox.operation, ORDER_EDIT_OPERATION),
+          // Refused ('rejected') = nothing was deleted by the Force; 'confirmed' = the history row above exists.
+          inArray(integrationOutbox.status, ['pending', 'processing', 'unknown']),
+          sql`${integrationOutbox.payload} -> 'edit' ->> 'oldErpNumber' = ${String(erpNumber)}`,
+          sameEnvironment,
+        ),
+      )
+      .limit(1);
+    return open.length > 0;
+  }
+
+  /**
+   * Owner rulings 2026-12-04 and 2026-12-07 (decisions.md 3.39): the deletion in Sankhya of ANY order or quotation of a seller
+   * warns that seller, even when it was not made in the Force; the only exception is a note the Force itself replaced. Orders
+   * born in Sankhya belong to a technical account, so the warned accounts are the ones linked to the order's seller code.
+   * Stage notifications stay Force-only.
+   */
+  private async generateErpOrderRemovals(cut: Date, now: Date, rules: DocumentTopRules): Promise<number> {
     const removed = await this.deps.db
       .select({
         id: salesOrder.id,
         draftNumber: salesOrder.draftNumber,
         erpNumber: salesOrder.erpNumber,
+        erpEnvironment: salesOrder.erpEnvironment,
         sellerCode: salesOrder.sellerCode,
-        customerCode: salesOrder.customerCode,
-        removedAt: salesOrder.erpRemovedAt,
+        topCode: salesOrder.topCode,
         customerName: erpCustomer.name,
       })
       .from(salesOrder)
@@ -293,28 +356,10 @@ export class NotificationSweepService {
       .where(and(eq(salesOrder.origin, 'erp'), isNotNull(salesOrder.erpRemovedAt), gt(salesOrder.erpRemovedAt, cut), isNotNull(salesOrder.sellerCode)));
     let created = 0;
     for (const order of removed) {
-      if (order.removedAt === null || order.sellerCode === null) continue;
-      const lo = new Date(order.removedAt.getTime() - CONVERSION_WINDOW_MS);
-      const hi = new Date(order.removedAt.getTime() + CONVERSION_WINDOW_MS);
-      const successors = await this.deps.db
-        .select({ id: salesOrder.id })
-        .from(salesOrder)
-        .where(
-          and(
-            ne(salesOrder.id, order.id),
-            eq(salesOrder.sellerCode, order.sellerCode),
-            order.customerCode === null ? isNull(salesOrder.customerCode) : eq(salesOrder.customerCode, order.customerCode),
-            isNull(salesOrder.erpRemovedAt),
-            gte(salesOrder.createdAt, lo),
-            lt(salesOrder.createdAt, hi),
-          ),
-        )
-        .limit(1);
-      if (successors.length > 0) continue;
-      const owners = await this.deps.db.select({ accountId: accountSellerLink.accountId }).from(accountSellerLink).where(eq(accountSellerLink.sellerCode, order.sellerCode));
-      for (const owner of owners) {
-        const content = orderNotification({ orderId: order.id, draftNumber: order.draftNumber, erpNumber: order.erpNumber, customerName: order.customerName ?? '', event: 'removed' });
-        if (await this.insert(owner.accountId, content, now)) created += 1;
+      if (order.erpNumber !== null && (await this.replacedByForce(order.erpNumber, order.erpEnvironment))) continue;
+      for (const accountId of await this.sellerAccounts(order.sellerCode)) {
+        const content = orderNotification({ orderId: order.id, draftNumber: order.draftNumber, erpNumber: order.erpNumber, customerName: order.customerName ?? '', event: 'removed', kind: documentKindOf(order.topCode, rules) });
+        if (await this.insert(accountId, content, now)) created += 1;
       }
     }
     return created;

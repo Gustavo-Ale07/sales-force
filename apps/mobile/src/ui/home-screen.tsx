@@ -6,6 +6,7 @@ import type { ConnectivityState } from "../connectivity/connectivity";
 import type { DashboardIndicators, DashboardPort } from "../data/dashboard";
 import type { Repositories } from "../data/ports";
 import { erpReadAtOf, type GoalsPort, type GoalsSnapshot } from "../offline/goals-service";
+import { useOrdersPing } from "../offline/orders-ping";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import type { TasksPort } from "../offline/tasks-service";
 import { colors, fontSize, radius, spacing } from "../theme";
@@ -126,6 +127,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
     };
   }, [active, online, dashboard, syncStatus.lastSyncedAt]);
 
+  const ordersPing = useOrdersPing();
   // DSH-5: the stored value first (works offline), then the server's when there is a connection.
   useEffect(() => {
     if (!active || goals === undefined) return;
@@ -147,7 +149,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
     return () => {
       current = false;
     };
-  }, [active, online, goals, syncStatus.lastSyncedAt]);
+  }, [active, online, goals, syncStatus.lastSyncedAt, ordersPing]);
 
   useEffect(() => {
     if (!active || !showsSummaryTile("tasks") || tasks === undefined) return;

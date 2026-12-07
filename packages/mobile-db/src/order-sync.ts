@@ -20,6 +20,7 @@ import {
   type PriceReviewEntry,
 } from "./local-orders";
 import { DatasetUnavailableError, classifyEligibility, ineligibleMessage, readExpectedDataset, sameDataset, type DatasetIdentity, type IneligibleReason } from "./dataset-identity";
+import { applyErpNumberReading } from "./erp-number";
 import { isoNow, type OfflineEnv } from "./offline-env";
 import { pendingCustomerBlockOf, pendingCustomerOrderGate } from "./pending-customer-guard";
 import { productBlockOf } from "./product-guard";
@@ -773,9 +774,11 @@ export async function pushSendRequests(
     try {
       const outcome = await transport.submitOrder(draft.remoteId as string, draft.dataset);
       await db.transaction(async (tx) => {
+        // The number is the one the server answers now (or none): a resend never keeps the number held before it.
+        await applyErpNumberReading(tx, env, ownerAccountId, draft.remoteId as string, { number: outcome.erpNumber ?? null, status: outcome.status, version: outcome.version });
         await tx.execute(
-          `UPDATE local_order_draft SET send_state = 'submitted', send_code = ?, send_error = NULL, send_attempts = ?, send_next_attempt_at = NULL, remote_version = ?, erp_number = COALESCE(?, erp_number) WHERE local_id = ? AND send_state = 'requested'`,
-          [outcome.status, attemptsNow, outcome.version, outcome.erpNumber ?? null, draft.localId],
+          `UPDATE local_order_draft SET send_state = 'submitted', send_code = ?, send_error = NULL, send_attempts = ?, send_next_attempt_at = NULL, remote_version = ? WHERE local_id = ? AND send_state = 'requested'`,
+          [outcome.status, attemptsNow, outcome.version, draft.localId],
         );
       });
       submitted += 1;

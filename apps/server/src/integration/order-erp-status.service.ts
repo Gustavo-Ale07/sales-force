@@ -52,6 +52,8 @@ export interface OrderErpStatusDeps {
   readonly now: Clock;
   /** Dedicated origin field (SNK-5); with it, `reconcileByOriginOnce` can link orders the ERP already holds. */
   readonly originField?: string;
+  /** Called (never awaited) when a pass really changed an order, whoever called it: the Realizado is read again. */
+  readonly onOrdersChanged?: () => void;
 }
 
 /** Restricts a run to these orders (the on-demand refresh of RT-1); the batch limit still applies. */
@@ -83,12 +85,22 @@ export class OrderErpStatusService {
 
   constructor(private readonly deps: OrderErpStatusDeps) {}
 
-  async runOnce(options: OrderErpScopeOptions = {}): Promise<OrderErpStatusRun> {
+  async #signalled(pass: Promise<OrderErpStatusRun>): Promise<OrderErpStatusRun> {
+    const run = await pass;
+    if (run.updated > 0) this.deps.onOrdersChanged?.();
+    return run;
+  }
+
+  runOnce(options: OrderErpScopeOptions = {}): Promise<OrderErpStatusRun> {
+    return this.#signalled(this.#statusPass(options));
+  }
+
+  async #statusPass(options: OrderErpScopeOptions): Promise<OrderErpStatusRun> {
     const { db, gateway, logger } = this.deps;
     const now = this.deps.now();
     const since = new Date(now.getTime() - ERP_STATUS_MAX_AGE_DAYS * 24 * 3600_000);
     const due = await db.db
-      .select({ id: salesOrder.id, erpNumber: salesOrder.erpNumber, statusCode: salesOrder.erpStatusCode })
+      .select({ id: salesOrder.id, erpNumber: salesOrder.erpNumber, statusCode: salesOrder.erpStatusCode, statusLabel: salesOrder.erpStatusLabel, invoiceNumber: salesOrder.erpInvoiceNumber })
       .from(salesOrder)
       .where(
         and(
@@ -144,7 +156,8 @@ export class OrderErpStatusService {
           ...(reading.releaseEventCodes === undefined ? {} : { erpStatusDetail: encodeReleaseEventCodes(reading.releaseEventCodes) }),
         })
         .where(eq(salesOrder.id, row.id));
-      updated += 1;
+      // Only a real change counts: a repeated identical reading must not ping the clients or reread the Realizado.
+      if (mapped.code !== row.statusCode || mapped.label !== row.statusLabel || reading.invoiceNumber !== row.invoiceNumber) updated += 1;
     }
     return { checked: due.length, updated };
   }
@@ -157,7 +170,7 @@ export class OrderErpStatusService {
    */
   /** Order stage following Sankhya; see `runOrderStageOnce`. */
   runStageOnce(options: OrderStageRunOptions = {}): Promise<OrderErpStatusRun> {
-    return runOrderStageOnce(this.deps, options);
+    return this.#signalled(runOrderStageOnce(this.deps, options));
   }
 
   /**
@@ -166,7 +179,11 @@ export class OrderErpStatusService {
    * (SNK-4, never a heuristic); an exact match is linked and the order becomes `sent`. Read-only toward the ERP. A failed or
    * ambiguous lookup changes nothing for that order.
    */
-  async reconcileByOriginOnce(options: OrderErpScopeOptions = {}): Promise<OrderErpStatusRun> {
+  reconcileByOriginOnce(options: OrderErpScopeOptions = {}): Promise<OrderErpStatusRun> {
+    return this.#signalled(this.#reconcilePass(options));
+  }
+
+  async #reconcilePass(options: OrderErpScopeOptions): Promise<OrderErpStatusRun> {
     const { db, gateway, logger, originField } = this.deps;
     if (originField === undefined || originField === '') return { checked: 0, updated: 0 };
     const now = this.deps.now();
@@ -220,7 +237,11 @@ export class OrderErpStatusService {
     return { checked: candidates.length, updated };
   }
 
-  async runReleaseOnce(options: OrderErpScopeOptions & { readonly countAbsence?: boolean; readonly confirmNow?: boolean } = {}): Promise<OrderErpStatusRun> {
+  runReleaseOnce(options: OrderErpScopeOptions & { readonly countAbsence?: boolean; readonly confirmNow?: boolean } = {}): Promise<OrderErpStatusRun> {
+    return this.#signalled(this.#releasePass(options));
+  }
+
+  async #releasePass(options: OrderErpScopeOptions & { readonly countAbsence?: boolean; readonly confirmNow?: boolean }): Promise<OrderErpStatusRun> {
     const { db, gateway, logger } = this.deps;
     const now = this.deps.now();
     const since = new Date(now.getTime() - BILLING_MAX_AGE_DAYS * 24 * 3600_000);
@@ -298,6 +319,9 @@ export class OrderErpStatusService {
     for (const row of due) {
       const reading = row.erpNumber === null ? undefined : byNumber.get(row.erpNumber);
       if (reading === undefined) continue;
+      // The reading is about THIS number in THIS state: an edit requested (or applied) while the ERP was being read replaces the
+      // note, so nothing is counted or removed on the stale answer (it would announce the Force's own replacement as a deletion).
+      const unchanged = and(eq(salesOrder.id, row.id), eq(salesOrder.status, row.status), row.erpNumber === null ? isNull(salesOrder.erpNumber) : eq(salesOrder.erpNumber, row.erpNumber));
       const decision = decideRemoval(
         { presence: presenceOf(reading), missingChecks: row.missingChecks, removed: row.removedAt !== null },
         suspect,
@@ -305,22 +329,25 @@ export class OrderErpStatusService {
         options.confirmNow === true,
       );
       if (decision.action === 'count') {
-        await db.db.update(salesOrder).set({ erpMissingChecks: decision.missingChecks }).where(eq(salesOrder.id, row.id));
+        await db.db.update(salesOrder).set({ erpMissingChecks: decision.missingChecks }).where(unchanged);
       } else if (decision.action === 'reset') {
         await db.db.update(salesOrder).set({ erpMissingChecks: 0 }).where(eq(salesOrder.id, row.id));
       } else if (decision.action === 'remove' || decision.action === 'restore') {
         const removing = decision.action === 'remove';
-        await db.db.transaction(async (tx) => {
-          await tx
+        const applied = await db.db.transaction(async (tx) => {
+          const rows = await tx
             .update(salesOrder)
             .set(removing ? { erpRemovedAt: now, erpMissingChecks: decision.missingChecks } : { erpRemovedAt: null, erpMissingChecks: 0 })
-            .where(eq(salesOrder.id, row.id));
+            .where(unchanged)
+            .returning({ id: salesOrder.id });
+          if (rows.length === 0) return false;
           await audit.record(
             { action: removing ? AUDIT_ACTIONS.orderErpRemoved : AUDIT_ACTIONS.orderErpRestored, actorAccountId: null, detail: { orderId: row.id, erpNumber: row.erpNumber } },
             tx,
           );
+          return true;
         });
-        updated += 1;
+        if (applied) updated += 1;
       }
       if (row.status !== 'sent') continue; // refused orders: presence only, no release/billing detail
       const stored = decodeReleaseDetail(row.detail);
@@ -335,8 +362,8 @@ export class OrderErpStatusService {
       // No change in the lines or billing: keep the row untouched (the reading time is only stored with a change).
       if (stored !== null && next !== null && sameDetail(stored, decodeReleaseDetail(next))) continue;
       if (stored === null && next === null) continue;
-      await db.db.update(salesOrder).set({ erpStatusDetail: next }).where(eq(salesOrder.id, row.id));
-      updated += 1;
+      const written = await db.db.update(salesOrder).set({ erpStatusDetail: next }).where(unchanged).returning({ id: salesOrder.id });
+      if (written.length > 0) updated += 1;
     }
     return { checked: due.length, updated };
   }

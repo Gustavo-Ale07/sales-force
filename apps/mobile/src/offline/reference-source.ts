@@ -280,6 +280,8 @@ export function createReferenceSource(api: ApiClient, timing: RefreshTiming = {}
             found.push({
               orderId: order.id,
               erpNumber: order.erpNumber,
+              ...(order.status === undefined ? {} : { orderStatus: order.status }),
+              ...(order.version === undefined ? {} : { version: order.version }),
               code: order.erpStatus?.code ?? null,
               label: order.erpStatus?.label ?? null,
               invoiceNumber: order.erpStatus?.invoiceNumber ?? null,

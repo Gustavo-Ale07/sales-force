@@ -188,7 +188,28 @@ describe("automatic updates while online (RT-1)", () => {
     await act(async () => {
       jest.advanceTimersByTime(270_000);
     });
-    expect(backgroundRefresh).toHaveBeenCalledWith({ reference: true });
+    expect(backgroundRefresh).toHaveBeenCalledWith({ orders: true, reference: true });
+  });
+
+  it("every 5 min both are checked even with the stream connected and no ping (the last sync time stays real)", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(AppState, "addEventListener").mockImplementation((() => ({ remove: () => undefined })) as never);
+    const { manager, backgroundRefresh } = liveManager();
+    const events = jest.fn((_topic: (topic: "orders" | "reference") => void, onConnection: (connected: boolean) => void) => {
+      onConnection(true);
+      return () => undefined;
+    });
+    await renderHook(() => useSyncStatus(manager, "online", false, events));
+    backgroundRefresh.mockClear();
+    await act(async () => {
+      jest.advanceTimersByTime(299_000);
+    });
+    expect(backgroundRefresh).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+    });
+    expect(backgroundRefresh).toHaveBeenCalledTimes(1);
+    expect(backgroundRefresh).toHaveBeenCalledWith({ orders: true, reference: true });
   });
 
   it("screen back on with the radio not ready: the refresh is retried within seconds and the error state clears, with no tap", async () => {

@@ -112,9 +112,6 @@ export function PagedListView<T, R extends PageRequest = PageRequest>({
       <View style={[styles.topBlock, singleCard && styles.card]}>
       <View style={styles.searchRow}>
         <View style={styles.searchField}>
-          <View style={styles.lens} pointerEvents="none">
-            <Icon name="search" color={colors.textMuted} size={20} />
-          </View>
           <TextInput
             style={[styles.search, searchTrailing !== undefined && styles.searchWithTrailing]}
             value={text}
@@ -128,6 +125,10 @@ export function PagedListView<T, R extends PageRequest = PageRequest>({
             {...(searchTrailing === undefined ? { clearButtonMode: "while-editing" as const } : {})}
             onSubmitEditing={() => Keyboard.dismiss()}
           />
+          {/* After the input so it draws on top of it. No stacking order style here: it would escape and paint over the panels. */}
+          <View style={styles.lens} pointerEvents="none" testID="search-lens">
+            <Icon name="search" color={colors.textMuted} size={20} />
+          </View>
           {searchTrailing !== undefined && <View style={styles.trailing}>{searchTrailing}</View>}
         </View>
         {searchAside}
@@ -198,7 +199,7 @@ const styles = StyleSheet.create({
   titleText: { flex: 1, minWidth: 0 },
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   searchField: { flex: 1, minWidth: 0, justifyContent: "center" },
-  lens: { position: "absolute", left: spacing.md, zIndex: 1 },
+  lens: { position: "absolute", left: spacing.md },
   searchWithTrailing: { paddingRight: 52 },
   trailing: { position: "absolute", right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   title: { fontSize: fontSize.title, fontWeight: "800", color: colors.navy },

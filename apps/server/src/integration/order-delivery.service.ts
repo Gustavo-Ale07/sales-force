@@ -82,6 +82,8 @@ export interface OrderDeliveryDeps {
   readonly audit: Pick<AuditService, 'record'>;
   readonly logger: Logger;
   readonly now: Clock;
+  /** Called (never awaited) after a live sweep attempted a send or an edit: the Realizado is read again. */
+  readonly onOrdersChanged?: () => void;
 }
 
 export interface RunOptions {
@@ -180,7 +182,7 @@ export class OrderDeliveryService {
     const recovered = await this.recoverStale();
     await this.reviveAndEscalateStuck();
     // Owner ruling 2026-11-27 ("Editar pedido"): edits run first, so the re-queued send is picked up in the same sweep.
-    await this.edits.runDue(options);
+    const edited = await this.edits.runDue(options);
     const limit = options.limit ?? DEFAULT_SWEEP_LIMIT;
     let processed = 0;
     while (processed < limit && options.signal?.aborted !== true) {
@@ -203,6 +205,8 @@ export class OrderDeliveryService {
         this.deps.logger.info({ outboxId: claimed.row.id, attempt: claimed.row.attemptCount, durationMs: this.deps.now().getTime() - startedMs }, 'order delivery attempt finished');
       }
     }
+    // Any attempt may have created or deleted a note (even one with an unknown outcome); a dry run writes nothing.
+    if (this.deps.settings.mode === 'live' && processed + edited > 0) this.deps.onOrdersChanged?.();
     return { processed, recovered };
   }
 

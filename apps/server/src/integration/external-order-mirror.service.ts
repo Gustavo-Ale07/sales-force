@@ -42,6 +42,8 @@ export interface ExternalOrderMirrorDeps {
   readonly now: Clock;
   /** Environment label of the dataset this process serves (`SF_ERP_ENVIRONMENT`); without it no row can be bound to Sankhya. */
   readonly erpEnvironment: string | null;
+  /** Called (never awaited) when a run inserted, changed, removed or restored an order: the Realizado is read again. */
+  readonly onOrdersChanged?: () => void;
 }
 
 export interface ExternalOrderMirrorRun {
@@ -260,6 +262,7 @@ export class ExternalOrderMirrorService {
     }
 
     updated += await this.#settleAbsent(present, since, now, audit);
+    if (updated > 0) this.deps.onOrdersChanged?.();
     return { checked: headers.length, updated };
   }
 

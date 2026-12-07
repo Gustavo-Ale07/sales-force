@@ -248,6 +248,14 @@ function canEditOf(order: OrderRow, stored: SalesOrderErpStageRow | null | undef
   return canEditFromStage(stored == null ? null : { code: stored.stage }, order.erpNumber != null, order.status, stored?.invoiceNumber ?? null);
 }
 
+/**
+ * While an edit replaces the Sankhya document, nothing read from the old note is shown (number, status, release, billing,
+ * stage): the order reads as one still being sent. If the edit is refused, the stored number is shown again.
+ */
+export function withoutReplacedDocument<T extends OrderListItem | OrderDetail>(dto: T, order: OrderRow): T {
+  return { ...dto, erpNumber: null, erpStatus: null, erpRelease: null, erpBilling: null, erpStage: erpStageOf({ ...order, erpNumber: null, erpStatusCode: null }, null) };
+}
+
 export function toOrderListItem(row: OrderListRow, grandTotalEstimated?: string): OrderListItem {
   const { order } = row;
   return {

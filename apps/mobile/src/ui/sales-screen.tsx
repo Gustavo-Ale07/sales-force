@@ -19,6 +19,7 @@ import { formatDateTime } from "./sync-status";
 import { ORDER_LIST_REFRESH_MS, useForeground, useInterval, type LiveOrdersPort } from "../offline/live-orders";
 import { formatCount, titleCase } from "../data/display-format";
 import { FIT_ONE_LINE } from "./fit-text";
+import { OverlayPanel, Underlay } from "./overlay-layer";
 
 /** One line under the customer: order number (or none yet), item count and the local creation date. */
 /**
@@ -177,13 +178,14 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
   const unsent = filters.group === "unsent";
   return (
     <View style={styles.flex}>
+      <Underlay covered={openId !== null}>
       <View style={styles.cta}>
         <Pressable style={styles.ctaButton} onPress={onNewSale} accessibilityRole="button" accessibilityLabel="Novo pedido">
           <Icon name="plus" color={colors.onNavy} size={20} />
           <Text style={styles.ctaText}>Novo pedido</Text>
         </Pressable>
       </View>
-      <View style={[styles.flex, openId !== null && styles.hidden]}>
+      <View style={styles.flex}>
         <PagedListView<SalesRow, SalesRequest>
           load={load}
           extra={extra}
@@ -202,7 +204,9 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           onUnauthenticated={onUnauthenticated}
         />
       </View>
+      </Underlay>
       {openId !== null && (
+        <OverlayPanel>
         <SaleDetailScreen
           localId={openId}
           localOrders={localOrders}
@@ -220,6 +224,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           active={active}
           revision={dataRevision}
         />
+        </OverlayPanel>
       )}
     </View>
   );
@@ -227,7 +232,6 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  hidden: { display: "none" },
   cta: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   ctaButton: { minHeight: control.heightLarge, borderRadius: radius.md, backgroundColor: colors.red, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: spacing.sm },
   ctaText: { color: colors.onNavy, fontSize: 16, fontWeight: "800" },

@@ -4,6 +4,7 @@ import { isoNow } from "./offline-env";
 import type { DraftErpStage } from "./local-orders";
 import { deleteMeta, getMeta, setMeta } from "./reference-cache";
 import { dropRemovedServerOrders } from "./server-orders";
+import { applyErpNumberReading, forgetReplacedErpNumber } from "./erp-number";
 
 /**
  * ERP status of one order the device holds, as the server last read it from the ERP (`GET /orders?ids=`, owner ruling
@@ -19,6 +20,9 @@ export interface OrderErpStatus {
   readonly checkedAt: string | null;
   /** Stage following Sankhya as the server classified it. Absent/`null` = an old server, or not read yet: the last known one is kept. */
   readonly stage?: DraftErpStage | null;
+  /** Server order status and version of the same answer (never stored with the status); used to tell a replaced note apart. */
+  readonly orderStatus?: string;
+  readonly version?: number;
 }
 
 /**
@@ -42,6 +46,7 @@ const keyOf = (orderId: string) => `cache.order_erp_status.${orderId}`;
 /** Removes the cached ERP status of an order (it left the device). */
 export async function forgetOrderErpStatus(tx: SqlExecutor, orderId: string): Promise<void> {
   await deleteMeta(tx, keyOf(orderId));
+  await forgetReplacedErpNumber(tx, orderId);
 }
 
 async function sentOrderIds(db: SqlExecutor, ownerAccountId: string): Promise<string[]> {
@@ -49,10 +54,15 @@ async function sentOrderIds(db: SqlExecutor, ownerAccountId: string): Promise<st
   return rows.map((row) => String(row.remote_id));
 }
 
-/** The Sankhya number never changes once assigned: only a known number is written (an unknown one never clears a known one). */
-async function storeErpNumber(tx: SqlExecutor, ownerAccountId: string, remoteId: string, erpNumber: number | null): Promise<void> {
-  if (erpNumber === null) return;
-  await tx.execute("UPDATE local_order_draft SET erp_number = ? WHERE owner_account_id = ? AND remote_id = ?", [erpNumber, ownerAccountId, remoteId]);
+/**
+ * Stores one answered status: the current number (or none, see `erp-number`) and the stage. Only a stage the server sent replaces
+ * the stored one; without it the last known stage stays (offline-safe, old servers), unless it describes a note that is gone.
+ */
+async function storeStatus(tx: SqlExecutor, env: OfflineEnv, ownerAccountId: string, remoteId: string, answered: OrderErpStatus): Promise<void> {
+  const { stage, orderStatus, version, ...status } = answered;
+  const reported = status.erpNumber ?? stage?.nunota ?? null;
+  const current = await applyErpNumberReading(tx, env, ownerAccountId, remoteId, { number: reported, stage, status: orderStatus, version });
+  await setMeta(tx, keyOf(remoteId), JSON.stringify({ ...status, erpNumber: current === null ? null : status.erpNumber }), isoNow(env));
 }
 
 /**
@@ -66,7 +76,6 @@ export async function refreshOrderErpStatuses(db: SqlDatabase, env: OfflineEnv, 
   for (let start = 0; start < ids.length; start += ORDER_STATUS_CHUNK) {
     const chunk = ids.slice(start, start + ORDER_STATUS_CHUNK);
     const answered = await source.fetchOrderStatuses(chunk);
-    const now = isoNow(env);
     const byId = new Map(answered.filter((s) => chunk.includes(s.orderId)).map((s) => [s.orderId, s]));
     const removed = new Set((answered.removedIds ?? []).filter((id) => chunk.includes(id)));
     await db.transaction(async (tx) => {
@@ -80,14 +89,7 @@ export async function refreshOrderErpStatuses(db: SqlDatabase, env: OfflineEnv, 
           await deleteMeta(tx, keyOf(id));
           await tx.execute("UPDATE local_order_draft SET erp_stage = NULL, erp_stage_json = NULL WHERE owner_account_id = ? AND remote_id = ?", [ownerAccountId, id]);
         } else {
-          const { stage, ...status } = found;
-          await setMeta(tx, keyOf(id), JSON.stringify(status), now);
-          await storeErpNumber(tx, ownerAccountId, id, status.erpNumber ?? stage?.nunota ?? null);
-          // Only a stage the server sent replaces the stored one; without it the last known stage stays (offline-safe, old servers).
-          if (stage !== undefined && stage !== null) {
-            const { stage: code, ...rest } = stage;
-            await tx.execute("UPDATE local_order_draft SET erp_stage = ?, erp_stage_json = ? WHERE owner_account_id = ? AND remote_id = ?", [code, JSON.stringify(rest), ownerAccountId, id]);
-          }
+          await storeStatus(tx, env, ownerAccountId, id, found);
         }
       }
     });
@@ -105,16 +107,7 @@ export async function refreshOneOrderErpStatus(db: SqlDatabase, env: OfflineEnv,
   }
   const answered = answer.find((status) => status.orderId === remoteId);
   if (answered === undefined) return null;
-  const now = isoNow(env);
-  const { stage, ...status } = answered;
-  await db.transaction(async (tx) => {
-    await setMeta(tx, keyOf(remoteId), JSON.stringify(status), now);
-    await storeErpNumber(tx, ownerAccountId, remoteId, status.erpNumber ?? stage?.nunota ?? null);
-    if (stage !== undefined && stage !== null) {
-      const { stage: code, ...rest } = stage;
-      await tx.execute("UPDATE local_order_draft SET erp_stage = ?, erp_stage_json = ? WHERE owner_account_id = ? AND remote_id = ?", [code, JSON.stringify(rest), ownerAccountId, remoteId]);
-    }
-  });
+  await db.transaction((tx) => storeStatus(tx, env, ownerAccountId, remoteId, answered));
   return answered;
 }
 

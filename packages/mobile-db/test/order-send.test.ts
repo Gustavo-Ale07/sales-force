@@ -8,6 +8,7 @@ import {
   createPendingCustomer,
   createSyncManager,
   DraftNotEditableError,
+  draftErpNumber,
   getDraft,
   getOrderErpStatuses,
   listAttentionItems,
@@ -818,14 +819,18 @@ describe("SyncManager.confirmOrder", () => {
     expect(await mk().confirmOrder?.("nope", { sleep: fakeSleep().sleep })).toEqual({ kind: "queued" });
   });
 
-  it("the Sankhya number is stored on the draft (status read, also from the stage's nunota) and never cleared by a later read without it", async () => {
+  it("the Sankhya number follows the server (also from the stage's nunota): a failed read keeps it, an answer without it clears it (replaced note)", async () => {
     const id = await send();
     statuses = async () => [number(null, { stage: { stage: "received", label: "Recebido", pendingSector: null, nunota: 2511, invoiceNumber: null, updatedAt: "2026-11-20T11:00:00.000Z", checkedAt: null, readError: null } })];
     expect(await mk().confirmOrder?.(id, { sleep: fakeSleep().sleep })).toEqual({ kind: "sent", erpNumber: 2511 });
     expect((await getDraft(db, id))?.erpNumber).toBe(2511);
-    statuses = async () => [number(null)];
+    statuses = async () => {
+      throw fail("network");
+    };
     expect(await mk().readOrderNumber?.(id)).toBe(2511);
-    expect((await getDraft(db, id))?.erpNumber).toBe(2511);
+    statuses = async () => [number(null)];
+    expect(await mk().readOrderNumber?.(id)).toBeNull();
+    expect(draftErpNumber((await getDraft(db, id))!)).toBeNull();
   });
 
   it("readOrderNumber: reads once, returns the number as soon as it exists, null before; offline or a failed read returns the stored value", async () => {

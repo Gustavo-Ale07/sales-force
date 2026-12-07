@@ -69,6 +69,9 @@ export interface OrderCustomerState {
   readonly customerLive: boolean | null;
 }
 
+const replacingDocumentSql = () =>
+  sql`exists (select 1 from ${integrationOutbox} e where e.aggregate_type = 'sales_order' and e.operation = 'edit_order' and e.aggregate_id = ${salesOrder.id} and e.status in ('pending', 'processing', 'unknown') and e.payload -> 'edit' ->> 'oldErpNumber' = ${salesOrder.erpNumber}::text)`;
+
 export interface OrderListRow extends OrderCustomerState {
   readonly order: OrderRow;
   readonly itemCount: number;
@@ -78,6 +81,8 @@ export interface OrderListRow extends OrderCustomerState {
   /** K3: class and code of the last delivery error; read only for `rejected` orders. */
   readonly deliveryErrorClass: string | null;
   readonly deliveryErrorMessage: string | null;
+  /** The stored Sankhya number belongs to a document an open edit is replacing: it is never shown. */
+  readonly replacingDocument?: boolean;
   /** Last known Sankhya stage (worker mirror); `null` until the first read. */
   readonly stage?: SalesOrderErpStageRow | null;
 }
@@ -329,6 +334,19 @@ export class OrdersRepository {
     return row ?? null;
   }
 
+  /**
+   * An open `edit_order` command is replacing the document that carries this order's number (quote -> order, Editar). The
+   * command is written before the old note is deleted, so from this moment the old number is no longer the order's.
+   */
+  async isReplacingDocument(orderId: string, executor: Executor = this.db): Promise<boolean> {
+    const [row] = await executor
+      .select({ id: salesOrder.id })
+      .from(salesOrder)
+      .where(and(eq(salesOrder.id, orderId), replacingDocumentSql()))
+      .limit(1);
+    return row !== undefined;
+  }
+
   /** D-Z: the newest simulated delivery of an order (when, payload hash). */
   async latestDryRunOf(orderId: string, executor: Executor = this.db): Promise<{ at: Date; payloadHash: string } | null> {
     const [row] = await executor
@@ -456,6 +474,7 @@ export class OrdersRepository {
           itemCount: sql<number>`(select count(*)::int from ${salesOrderItem} where ${salesOrderItem.orderId} = ${salesOrder.id})`,
           itemPreview: sql<string[]>`array(select ${salesOrderItem.productDescription} from ${salesOrderItem} where ${salesOrderItem.orderId} = ${salesOrder.id} order by ${previewFirst}${salesOrderItem.lineNo} limit ${sql.raw(String(ITEM_PREVIEW_SIZE))})`,
           unpricedCount: sql<number>`(select count(*)::int from ${salesOrderItem} where ${salesOrderItem.orderId} = ${salesOrder.id} and ${salesOrderItem.priceState} = 'none')`,
+          replacingDocument: sql<boolean>`${replacingDocumentSql()}`,
           deliveryErrorClass: sql<string | null>`(select o.last_error_class from ${integrationOutbox} o where ${salesOrder.status} = 'rejected' and o.aggregate_type = 'sales_order' and o.operation = 'send_order' and o.aggregate_id = ${salesOrder.id} order by o.created_at desc limit 1)`,
           deliveryErrorMessage: sql<string | null>`(select o.last_error_message from ${integrationOutbox} o where ${salesOrder.status} = 'rejected' and o.aggregate_type = 'sales_order' and o.operation = 'send_order' and o.aggregate_id = ${salesOrder.id} order by o.created_at desc limit 1)`,
         })
