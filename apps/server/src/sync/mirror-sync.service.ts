@@ -7,7 +7,7 @@ import { TransientJobError } from '../worker/job-contract.js';
 import { withEntityLock } from './entity-lock.js';
 import { MirrorScopeUnavailableError } from './mirror-scope.js';
 import { describeSyncFailure, type SyncFailure } from './failure.js';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import {
   MIRROR_ENTITIES,
   MIRROR_SPECS,
@@ -352,6 +352,8 @@ export class MirrorSyncService {
     }
 
     const finishedAt = this.deps.now();
+    // What `table` receives: the rows read, or the summary derived from them. It is the recorded row count of the entity.
+    const summaryRows = spec.detail === undefined ? rows : spec.detail.summary(rows);
     await session.transaction(async (tx) => {
       const existing = ((await tx.execute(sql`select count(*)::int as n from ${spec.table}`)).rows[0] as { n: number } | undefined)?.n ?? 0;
       if (rows.length === 0 && existing > 0) {
@@ -360,16 +362,24 @@ export class MirrorSyncService {
           message: `${entity}: the source returned no rows while the mirror holds rows. The mirror was not changed; check the source and the TOP configuration before repeating the run.`,
         });
       }
-      const targets = [{ table: spec.table, rows }, ...(spec.secondary === undefined ? [] : [{ table: spec.secondary.table, rows: secondaryRows }])];
+      const targets: { table: typeof spec.table; rows: readonly Readonly<Record<string, unknown>>[]; where?: SQL | undefined }[] = [
+        ...(spec.detail === undefined
+          ? [{ table: spec.table, rows: summaryRows }]
+          : [
+              { table: spec.detail.table, rows: spec.detail.rows(rows), where: spec.detail.where },
+              { table: spec.table, rows: summaryRows },
+            ]),
+        ...(spec.secondary === undefined ? [] : [{ table: spec.secondary.table, rows: secondaryRows }]),
+      ];
       for (const target of targets) {
-        await tx.delete(target.table);
+        await tx.delete(target.table).where(target.where);
         for (let offset = 0; offset < target.rows.length; offset += REPLACE_CHUNK_ROWS) {
           const chunk = target.rows.slice(offset, offset + REPLACE_CHUNK_ROWS).map((row) => ({ ...row, syncedAt: finishedAt }));
           await tx.insert(target.table).values(chunk as never);
         }
       }
       const stats: RunStats = { read: rows.length, created: rows.length, updated: 0, reactivated: 0, unchanged: 0, deactivated: 0 };
-      await markSucceeded(tx, entity, { startedAt, finishedAt, stats, rowCount: rows.length });
+      await markSucceeded(tx, entity, { startedAt, finishedAt, stats, rowCount: summaryRows.length });
     });
 
     logger.info({ entity, rows: rows.length, durationMs: Date.now() - readStartedAt, payloadBytes }, 'mirror sync completed (snapshot replaced)');

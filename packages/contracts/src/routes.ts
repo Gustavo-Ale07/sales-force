@@ -9,6 +9,8 @@ import {
 import {
   ManagementCommissionSchema,
   ManagementCustomersSchema,
+  ManagementDetailQuerySchema,
+  ManagementDetailSchema,
   ManagementRegionsQuerySchema,
   ManagementRegionsSchema,
   MyPortfolioSchema,
@@ -777,6 +779,17 @@ export const routes = {
         headers: { 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store' },
       },
     },
+    errors: [400, 401, 403],
+  }),
+  getManagementDetail: defineRoute({
+    operationId: 'getManagementDetail',
+    method: 'get',
+    path: '/management/detail',
+    tags: ['management'],
+    summary: 'Management panel: what adds up to one number card (manager only)',
+    auth: 'session',
+    request: { query: ManagementDetailQuerySchema },
+    responses: { 200: { description: 'OK', schema: ManagementDetailSchema } },
     errors: [400, 401, 403],
   }),
   getMyPortfolio: defineRoute({

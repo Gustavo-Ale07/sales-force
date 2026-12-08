@@ -51,6 +51,8 @@ export interface SaleDetailScreenProps {
   /** Share-sheet PDF (PLAC template, from the local data, works offline). Absent = no button. */
   readonly orderPdf?: OrderPdfPort;
   readonly onBack: () => void;
+  /** Name of the screen "back" returns to. Default "Vendas". */
+  readonly backLabel?: string;
   /** Something changed locally (deleted, resolved, price accepted): the list must reload. */
   readonly onChanged: () => void;
   readonly onContinue: (localId: string) => void;
@@ -110,7 +112,7 @@ async function pdfRegistryExtras(
 }
 
 /** Read-only view of one sale, with only the actions that are safe for its state. Explains what each state means in plain words. */
-export function SaleDetailScreen({ localId, localOrders, connectivity, orders, customers, orderPdf, onBack, onChanged, onContinue, onDuplicate, onEdit, onSyncNow, live, active = true, revision = 0 }: SaleDetailScreenProps) {
+export function SaleDetailScreen({ localId, localOrders, connectivity, orders, customers, orderPdf, onBack, onChanged, onContinue, onDuplicate, onEdit, onSyncNow, live, active = true, revision = 0, backLabel = "Vendas" }: SaleDetailScreenProps) {
   const modal = useAppModal();
   const errors = useErrorPopup();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -427,7 +429,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   return (
     <View style={styles.flex}>
       <View style={styles.bar}>
-        <BackLink label="Vendas" onPress={onBack} accessibilityLabel="Voltar para Vendas" />
+        <BackLink label={backLabel} onPress={onBack} accessibilityLabel={`Voltar para ${backLabel}`} />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
@@ -658,3 +660,6 @@ const styles = StyleSheet.create({
   dangerText: { color: colors.red, fontSize: 15, fontWeight: "700" },
   off: { opacity: 0.45 },
 });
+
+/** Shared with the online read-only view of an order the device does not hold. */
+export const saleDetailStyles = styles;

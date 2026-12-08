@@ -22,7 +22,8 @@ import { callApi } from "../../lib/api";
 import { useApi } from "../../lib/app-context";
 import { amountCell, isZeroAmount, money, NONE, percent, type ManagementMonthParams } from "../../lib/management";
 import { QueryError } from "../query-error";
-import { sellerName } from "./pieces";
+import { useOpenDetail } from "./open-detail";
+import { CardHit, sellerName } from "./pieces";
 
 type Commission = ApiSchema<"ManagementCommission">;
 type Seller = Commission["sellers"][number];
@@ -166,6 +167,7 @@ function SellerPanel({ seller }: { seller: Seller }) {
 export function CommissionTab({ params }: { params: ManagementMonthParams }) {
   const api = useApi();
   const [chosen, setChosen] = useState<number>();
+  const open = useOpenDetail();
   const query = useQuery({
     queryKey: ["management", "commission", params] as const,
     queryFn: () => callApi(() => api.GET("/management/commission", { params: { query: params } })),
@@ -193,14 +195,20 @@ export function CommissionTab({ params }: { params: ManagementMonthParams }) {
   // Opposite signs may cancel in the total, so the column follows the rows.
   const billing = data.sellers.some((seller) => !isZeroAmount(seller.billing));
   const { total } = data;
+  const tile = (label: string, value: string, detalhe: "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable") => (
+    <>
+      {label}
+      <CardHit label={label} value={money(value)} onOpen={() => open({ detalhe })} />
+    </>
+  );
 
   return (
     <div aria-busy={query.isPlaceholderData} className={cn("flex min-w-0 flex-col gap-6", query.isPlaceholderData && "opacity-70")}>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4">
-        <StatTile label="Convencional" value={money(total.conventional)} tone="accent" icon={<Percent size={15} aria-hidden="true" />} />
-        <StatTile label="Promo" value={money(total.promo)} icon={<BadgeDollarSign size={15} aria-hidden="true" />} />
-        {isZeroAmount(total.billing) ? null : <StatTile label="Faturamento" value={money(total.billing)} icon={<Receipt size={15} aria-hidden="true" />} />}
-        <StatTile label="A pagar" value={money(total.payable)} tone="success" icon={<Wallet size={15} aria-hidden="true" />} />
+        <StatTile label={tile("Convencional", total.conventional, "commissionConventional")} value={money(total.conventional)} tone="accent" icon={<Percent size={15} aria-hidden="true" />} />
+        <StatTile label={tile("Promo", total.promo, "commissionPromo")} value={money(total.promo)} icon={<BadgeDollarSign size={15} aria-hidden="true" />} />
+        {isZeroAmount(total.billing) ? null : <StatTile label={tile("Faturamento", total.billing, "commissionBilling")} value={money(total.billing)} icon={<Receipt size={15} aria-hidden="true" />} />}
+        <StatTile label={tile("A pagar", total.payable, "commissionPayable")} value={money(total.payable)} tone="success" icon={<Wallet size={15} aria-hidden="true" />} />
       </div>
       <div className="flex flex-wrap items-start gap-4">
         <SellersTable sellers={data.sellers} billing={billing} selected={selected.sellerCode} onSelect={setChosen} />

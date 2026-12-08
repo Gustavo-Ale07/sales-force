@@ -1,12 +1,11 @@
 import { monthKey } from '../sales-history.js';
 import type {
   ManagementCommissionBilling,
-  ManagementCommissionBucket,
+  ManagementCommissionNote,
   ManagementCustomerProductMonth,
   ManagementPurchaseMonth,
-  ManagementOrderBalance,
+  ManagementDocument,
   ManagementProductBucket,
-  ManagementSalesBucket,
   ManagementSellerConfig,
   ManagementSellerProfile,
 } from '../management.js';
@@ -14,8 +13,9 @@ import type { EntitySpec, RowReader } from './mapping.js';
 
 /**
  * Management panel queries (rules validated read-only in production, 2026-12-08, docs/sankhya-spike.md). SELECT only,
- * aggregated in the ERP. Every interpolated value comes from the validators of `../management.js`.
- * Amounts are rounded to cents in the ERP (the source columns are floating point) and never negative.
+ * aggregated in the ERP
+ * (invoices, orders and commission at document grain: their sums are derived from those rows). Every interpolated value comes from the validators of `../management.js`.
+ * Amounts are rounded to cents in the ERP (the source columns are floating point). Aggregates are never negative.
  */
 
 /** Invoiced note: a released, not cancelled sale whose operation version (TOP + DHALTER) updates the financial. Returns are not deducted. */
@@ -26,72 +26,80 @@ const ITEM_VALUE = 'NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0)';
 const NOTE_VALUE = 'NVL(C.VLRNOTA, 0) - NVL(C.VLRIPI, 0)';
 const cents = (expression: string): string => `GREATEST(ROUND(SUM(${expression}), 2), 0)`;
 
-const OPEN_MONTH = '9999-12';
-
 function month(row: RowReader, column: string): string {
   const value = row.text(column);
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : row.reject(column, 'is not a YYYY-MM month');
 }
 
-export function managementInvoicedSpec(since: string): EntitySpec<ManagementSalesBucket> {
-  // The "came from an earlier month's order" test is evaluated per note in the inner query, then summed outside.
-  const fromEarlier =
-    'CASE WHEN EXISTS (SELECT 1 FROM TGFVAR R INNER JOIN TGFCAB P ON P.NUNOTA = R.NUNOTAORIG' +
-    ` WHERE R.NUNOTA = C.NUNOTA AND P.TIPMOV = 'P' AND P.DTNEG < TRUNC(C.DTNEG, 'MM')) THEN ${NOTE_VALUE} ELSE 0 END`;
+/** Columns of one panel document, in the order of both document reads. */
+const DOCUMENT_COLUMNS = ['NUNOTA', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES', 'SEMANA', 'VLR'] as const;
+const documentColumns = (alias: string): string =>
+  `${alias}.NUNOTA AS NUNOTA, NVL(${alias}.NUMNOTA, 0) AS NUMNOTA, NVL(${alias}.CODVEND, 0) AS CODVEND, NVL(${alias}.CODPARC, 0) AS CODPARC,` +
+  ` TO_CHAR(${alias}.DTNEG, 'YYYY-MM-DD') AS DIA, TO_CHAR(${alias}.DTNEG, 'YYYY-MM') AS MES,` +
+  ` TO_CHAR(TRUNC(${alias}.DTNEG, 'IW'), 'YYYY-MM-DD') AS SEMANA, ROUND(NVL(${alias}.VLRNOTA, 0) - NVL(${alias}.VLRIPI, 0), 2) AS VLR`;
+
+function day(row: RowReader, column: string): string {
+  const value = row.text(column);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : row.reject(column, 'is not a YYYY-MM-DD date');
+}
+
+function documentOf(row: RowReader): Omit<ManagementDocument, 'orderId' | 'fromEarlier' | 'billedMonth'> {
+  return {
+    documentId: row.int('NUNOTA'),
+    number: row.int('NUMNOTA'),
+    sellerCode: row.int('CODVEND'),
+    customerCode: row.int('CODPARC'),
+    date: day(row, 'DIA'),
+    month: month(row, 'MES'),
+    weekStart: day(row, 'SEMANA'),
+    amount: row.signedDecimal('VLR'),
+  };
+}
+
+/** One row per invoiced note, with the order it came from (the smallest origin when there are several). */
+export function managementInvoicedSpec(since: string): EntitySpec<ManagementDocument> {
+  const origin = 'FROM TGFVAR R INNER JOIN TGFCAB P ON P.NUNOTA = R.NUNOTAORIG WHERE R.NUNOTA = C.NUNOTA AND P.TIPMOV = \'P\'';
   const inner =
-    "SELECT NVL(C.CODVEND, 0) AS CODVEND, TO_CHAR(C.DTNEG, 'YYYY-MM') AS MES, TO_CHAR(TRUNC(C.DTNEG, 'IW'), 'YYYY-MM-DD') AS SEMANA," +
-    ` ${NOTE_VALUE} AS VALOR, ${fromEarlier} AS ANTERIOR FROM ${INVOICED_FROM} WHERE ${invoicedWhere(since)}`;
+    `SELECT ${documentColumns('C')},` +
+    ` CASE WHEN EXISTS (SELECT 1 ${origin} AND P.DTNEG < TRUNC(C.DTNEG, 'MM')) THEN 1 ELSE 0 END AS ANTERIOR,` +
+    ` (SELECT MIN(R.NUNOTAORIG) ${origin}) AS NUPEDIDO FROM ${INVOICED_FROM} WHERE ${invoicedWhere(since)}`;
+  const columns = [...DOCUMENT_COLUMNS, 'ANTERIOR', 'NUPEDIDO'];
   return {
     entity: 'managementInvoiced',
     table: `(${inner}) X`,
-    select: ['CODVEND', 'MES', 'SEMANA', `${cents('VALOR')} AS VLRFAT`, `${cents('ANTERIOR')} AS VLRANT`],
-    columns: ['CODVEND', 'MES', 'SEMANA', 'VLRFAT', 'VLRANT'],
-    groupBy: 'CODVEND, MES, SEMANA',
-    orderBy: 'CODVEND, MES, SEMANA',
-    map: (row) => {
-      const weekStart = row.text('SEMANA');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) return row.reject('SEMANA', 'is not a YYYY-MM-DD date');
-      return {
-        sellerCode: row.int('CODVEND'),
-        month: month(row, 'MES'),
-        weekStart,
-        invoiced: row.decimal('VLRFAT'),
-        invoicedFromEarlier: row.decimal('VLRANT'),
-      };
-    },
-    keyOf: (r) => [r.sellerCode, monthKey(r.month), Number(r.weekStart.replaceAll('-', ''))],
+    select: columns,
+    columns,
+    orderBy: 'NUNOTA',
+    map: (row) => ({ ...documentOf(row), orderId: row.nullableInt('NUPEDIDO'), fromEarlier: row.int('ANTERIOR') === 1, billedMonth: null }),
+    keyOf: (r) => [r.documentId],
   };
 }
 
 /**
- * Orders not invoiced in their own month. `billed month` = month of the first not cancelled sale note linked to the order.
- * Open orders (no note, still pending) come in whatever their age. The inner bound (pending, or placed up to a year before
- * the window) only avoids scanning the whole order history for notes.
+ * Orders not invoiced in their own month, one row each. `billed month` = month of the first not cancelled sale note linked to
+ * the order. Open orders (no note, still pending) come in whatever their age. The inner bound (pending, or placed up to a year
+ * before the window) only avoids scanning the whole order history for notes.
  */
-export function managementOrderSpec(topCodes: readonly number[], since: string): EntitySpec<ManagementOrderBalance> {
+export function managementOrderSpec(topCodes: readonly number[], since: string): EntitySpec<ManagementDocument> {
   const billed =
     "(SELECT TRUNC(MIN(N.DTNEG), 'MM') FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA" +
     " WHERE R.NUNOTAORIG = P.NUNOTA AND N.TIPMOV = 'V' AND NVL(N.CANCELADO, 'N') <> 'S')";
   const inner =
-    "SELECT NVL(P.CODVEND, 0) AS CODVEND, TRUNC(P.DTNEG, 'MM') AS MESPED, NVL(P.PENDENTE, 'N') AS PENDENTE," +
-    ` NVL(P.VLRNOTA, 0) - NVL(P.VLRIPI, 0) AS VALOR, ${billed} AS MESFAT FROM TGFCAB P` +
+    `SELECT ${documentColumns('P')}, TRUNC(P.DTNEG, 'MM') AS MESPED, NVL(P.PENDENTE, 'N') AS PENDENTE, ${billed} AS MESFAT FROM TGFCAB P` +
     ` WHERE P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (${topCodes.join(', ')})` +
     ` AND (NVL(P.PENDENTE, 'N') = 'S' OR P.DTNEG >= ADD_MONTHS(TO_DATE('${since}', 'YYYY-MM-DD'), -12))`;
-  const orderMonth = "TO_CHAR(MESPED, 'YYYY-MM')";
-  const billedMonth = `NVL(TO_CHAR(MESFAT, 'YYYY-MM'), '${OPEN_MONTH}')`;
   return {
     entity: 'managementOrders',
     table: `(${inner}) X`,
-    select: ['CODVEND', `${orderMonth} AS MP`, `${billedMonth} AS MF`, `${cents('VALOR')} AS VLR`],
-    columns: ['CODVEND', 'MP', 'MF', 'VLR'],
+    select: [...DOCUMENT_COLUMNS, "TO_CHAR(MESFAT, 'YYYY-MM') AS MF"],
+    columns: [...DOCUMENT_COLUMNS, 'MF'],
     where: `(MESFAT IS NULL AND PENDENTE = 'S') OR (MESFAT > MESPED AND MESFAT >= TO_DATE('${since}', 'YYYY-MM-DD'))`,
-    groupBy: `CODVEND, ${orderMonth}, ${billedMonth}`,
-    orderBy: 'CODVEND, MP, MF',
+    orderBy: 'NUNOTA',
     map: (row) => {
-      const billedAt = month(row, 'MF');
-      return { sellerCode: row.int('CODVEND'), orderMonth: month(row, 'MP'), billedMonth: billedAt === OPEN_MONTH ? null : billedAt, amount: row.decimal('VLR') };
+      const document = documentOf(row);
+      return { ...document, orderId: document.documentId, fromEarlier: false, billedMonth: row.nullableText('MF') === null ? null : month(row, 'MF') };
     },
-    keyOf: (r) => [r.sellerCode, monthKey(r.orderMonth), monthKey(r.billedMonth ?? OPEN_MONTH)],
+    keyOf: (r) => [r.documentId],
   };
 }
 
@@ -160,40 +168,45 @@ const COMMISSION_FROM = `${INVOICED_FROM} INNER JOIN TGFITE I ON I.NUNOTA = C.NU
 const COMMISSION_RULE = "C.TIPMOV IN ('V', 'D') AND C.STATUSNOTA = 'L' AND NVL(C.CANCELADO, 'N') <> 'S' AND T.ATUALCOM = 'C'";
 const COMMISSION_SIGN = "(CASE WHEN C.TIPMOV = 'D' THEN -1 ELSE 1 END)";
 
-/** One month `[from, to)`: the ERP function is applied per item, then summed by seller, applied rate and promo flag. */
+/** One month `[from, to)`: the ERP function is applied per item, then summed by note, applied rate and promo flag. */
 export function managementCommissionSpec(
   commissionFunction: string,
   promoTopCodes: readonly number[],
   from: string,
   to: string,
-): EntitySpec<ManagementCommissionBucket> {
+): EntitySpec<ManagementCommissionNote> {
   const promo = promoTopCodes.length === 0 ? '0' : `CASE WHEN C.CODTIPOPER IN (${promoTopCodes.join(', ')}) THEN 1 ELSE 0 END`;
   const items =
-    `SELECT NVL(C.CODVEND, 0) AS CODVEND, TO_CHAR(C.DTNEG, 'YYYY-MM') AS MES, ${promo} AS PROMO, NVL(I.PERCDESC, 0) AS DESCONTO,` +
+    `SELECT C.NUNOTA AS NUNOTA, NVL(C.NUMNOTA, 0) AS NUMNOTA, NVL(C.CODVEND, 0) AS CODVEND, NVL(C.CODPARC, 0) AS CODPARC,` +
+    ` TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DIA, TO_CHAR(C.DTNEG, 'YYYY-MM') AS MES, ${promo} AS PROMO, NVL(I.PERCDESC, 0) AS DESCONTO,` +
     ` ${COMMISSION_SIGN} * (${ITEM_VALUE}) AS VALOR,` +
     ` ${COMMISSION_SIGN} * NVL(${commissionFunction}(C.CODVEND, ${ITEM_VALUE}, I.PERCDESC, I.CODPROD), 0) AS COM` +
     ` FROM ${COMMISSION_FROM} WHERE ${COMMISSION_RULE}` +
     ` AND C.DTNEG >= TO_DATE('${from}', 'YYYY-MM-DD') AND C.DTNEG < TO_DATE('${to}', 'YYYY-MM-DD')`;
-  const rated = `SELECT CODVEND, MES, PROMO, DESCONTO, VALOR, COM, CASE WHEN VALOR = 0 THEN 0 ELSE ROUND(COM / VALOR * 100, 1) END AS TAXA FROM (${items}) Y`;
+  const rated =
+    'SELECT NUNOTA, NUMNOTA, CODVEND, CODPARC, DIA, MES, PROMO, DESCONTO, VALOR, COM,' +
+    ` CASE WHEN VALOR = 0 THEN 0 ELSE ROUND(COM / VALOR * 100, 1) END AS TAXA FROM (${items}) Y`;
+  const identity = ['NUNOTA', 'TAXA', 'PROMO', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES'];
   return {
     entity: 'managementCommission',
     table: `(${rated}) X`,
     select: [
-      'CODVEND',
-      'MES',
-      'TAXA',
-      'PROMO',
+      ...identity,
       'ROUND(MIN(DESCONTO), 2) AS DESCDE',
       'ROUND(MAX(DESCONTO), 2) AS DESCATE',
       'ROUND(SUM(VALOR), 2) AS BASE',
       'ROUND(SUM(DESCONTO * VALOR), 4) AS PESO',
       'ROUND(SUM(COM), 2) AS COMISSAO',
     ],
-    columns: ['CODVEND', 'MES', 'TAXA', 'PROMO', 'DESCDE', 'DESCATE', 'BASE', 'PESO', 'COMISSAO'],
-    groupBy: 'CODVEND, MES, TAXA, PROMO',
-    orderBy: 'CODVEND, MES, TAXA, PROMO',
+    columns: [...identity, 'DESCDE', 'DESCATE', 'BASE', 'PESO', 'COMISSAO'],
+    groupBy: identity.join(', '),
+    orderBy: 'NUNOTA, TAXA, PROMO',
     map: (row) => ({
+      documentId: row.int('NUNOTA'),
+      number: row.int('NUMNOTA'),
       sellerCode: row.int('CODVEND'),
+      customerCode: row.int('CODPARC'),
+      date: day(row, 'DIA'),
       month: month(row, 'MES'),
       ratePercent: row.signedDecimal('TAXA'),
       promo: row.int('PROMO') === 1,
@@ -203,7 +216,7 @@ export function managementCommissionSpec(
       discountWeight: row.signedDecimal('PESO'),
       commission: row.signedDecimal('COMISSAO'),
     }),
-    keyOf: (r) => [r.sellerCode, monthKey(r.month), Number(r.ratePercent), r.promo ? 1 : 0],
+    keyOf: (r) => [r.documentId, Number(r.ratePercent), r.promo ? 1 : 0],
   };
 }
 

@@ -111,6 +111,7 @@ function port(overrides: Partial<ManagementPort> = {}) {
     seller: jest.fn(async () => detail),
     regions: jest.fn(async (_filter: unknown, area: ManagementArea) => regions(area)),
     commission: jest.fn(async () => commission),
+    detail: jest.fn(),
     ...overrides,
   };
 }

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
-import type { PortfolioCounts } from "@salesforce/contracts";
+import type { ManagementDetailCard, PortfolioCounts } from "@salesforce/contracts";
 import { formatCount } from "../data/display-format";
 import { colors, control, dataColors, fontSize, radius, spacing } from "../theme";
 import { FIT_ONE_LINE } from "./fit-text";
@@ -87,13 +87,35 @@ export function RemoteView<T>({ remote, children }: { remote: Remote<T>; childre
   return remote.data === null ? null : <>{children(remote.data)}</>;
 }
 
-export function Kpi({ label, value, detail }: { label: string; value: string; detail?: string }) {
-  return (
-    <View style={[parts.card, parts.kpi]}>
+/** What a number card asks the detail screen for (the screen adds month, group and supervisor). */
+export interface CardTarget {
+  readonly card: ManagementDetailCard;
+  /** Defaults to the card's label. */
+  readonly title?: string;
+  readonly seller?: number;
+  /** "Regiões" asks with the server's region rule. */
+  readonly scope?: "region";
+  readonly uf?: string;
+  readonly city?: string;
+  readonly neighborhood?: string;
+}
+
+export const OpenCardContext = createContext<(target: CardTarget & { readonly title: string }) => void>(() => undefined);
+
+export function Kpi({ label, value, detail, target }: { label: string; value: string; detail?: string; target?: CardTarget }) {
+  const open = useContext(OpenCardContext);
+  const body = (
+    <>
       <Text style={parts.label}>{label}</Text>
       <Text style={parts.kpiValue} {...FIT_ONE_LINE}>{value}</Text>
       {detail !== undefined && <Text style={parts.label}>{detail}</Text>}
-    </View>
+    </>
+  );
+  if (target === undefined) return <View style={[parts.card, parts.kpi]}>{body}</View>;
+  return (
+    <Pressable style={[parts.card, parts.kpi]} onPress={() => open({ title: label, ...target })} accessibilityRole="button" accessibilityLabel={`Detalhar ${label}`}>
+      {body}
+    </Pressable>
   );
 }
 
@@ -108,21 +130,26 @@ const SITUATIONS = [
 ] as const;
 
 /** Customers by situation: one segmented bar with its legend. */
-export function PortfolioCard({ title, counts }: { title: string; counts: PortfolioCounts }) {
+export function PortfolioCard({ title, counts, onOpen }: { title: string; counts: PortfolioCounts; onOpen?: (card: "atRisk" | "stopped", label: string) => void }) {
   return (
     <View style={[parts.card, parts.portfolio]}>
       <View style={parts.line}>
         <Text style={parts.title} accessibilityRole="header">{title}</Text>
         <Text style={parts.label}>{formatCount(counts.total)}</Text>
       </View>
-      <View style={parts.segments} accessible accessibilityRole="image" accessibilityLabel={`${title}: ${counts.active} ativos, ${counts.atRisk} em risco, ${counts.stopped} parados`}>
-        {SITUATIONS.map(([key, , color]) =>
-          counts[key] > 0 ? (
-            <View key={key} style={[parts.segment, { flexGrow: counts[key], backgroundColor: color }]}>
-              <Text style={[parts.segmentText, key === "atRisk" && parts.segmentTextDark]} numberOfLines={1}>{formatCount(counts[key])}</Text>
-            </View>
-          ) : null,
-        )}
+      <View style={parts.segments} accessible={onOpen === undefined} accessibilityRole="image" accessibilityLabel={`${title}: ${counts.active} ativos, ${counts.atRisk} em risco, ${counts.stopped} parados`}>
+        {SITUATIONS.map(([key, label, color]) => {
+          if (counts[key] <= 0) return null;
+          const style = [parts.segment, { flexGrow: counts[key], backgroundColor: color }];
+          const text = <Text style={[parts.segmentText, key === "atRisk" && parts.segmentTextDark]} numberOfLines={1}>{formatCount(counts[key])}</Text>;
+          return onOpen === undefined || key === "active" ? (
+            <View key={key} style={style}>{text}</View>
+          ) : (
+            <Pressable key={key} style={style} hitSlop={12} onPress={() => onOpen(key, label)} accessibilityRole="button" accessibilityLabel={`Detalhar ${label} da carteira`}>
+              {text}
+            </Pressable>
+          );
+        })}
       </View>
       <View style={parts.legend}>
         {SITUATIONS.map(([key, label, color]) => (

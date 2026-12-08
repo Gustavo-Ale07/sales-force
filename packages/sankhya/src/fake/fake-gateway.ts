@@ -236,11 +236,11 @@ export class FakeGateway implements SankhyaGateway {
     return this.#snapshot('saleOrderTotals', demoSaleOrderTotals(this.#notes(), options.config), options);
   }
   readManagementInvoiced(options: ManagementWindowReadOptions) {
-    return this.#snapshot('managementInvoiced', demoManagementInvoiced(this.#dataset.sellers, options.config, new Date().toISOString()), options);
+    return this.#snapshot('managementInvoiced', demoManagementInvoiced(this.#dataset.sellers, this.#dataset.customers, options.config, new Date().toISOString()), options);
   }
   readManagementOrders(options: ManagementOrderReadOptions) {
     validateManagementTops(options.config.topCodes);
-    return this.#snapshot('managementOrders', demoManagementOrders(this.#dataset.sellers, options.config, new Date().toISOString()), options);
+    return this.#snapshot('managementOrders', demoManagementOrders(this.#dataset.sellers, this.#dataset.customers, options.config, new Date().toISOString()), options);
   }
   readManagementProducts(options: ManagementWindowReadOptions) {
     return this.#snapshot('managementProducts', demoManagementProducts(this.#dataset.sellers, this.#dataset.products, options.config, new Date().toISOString()), options);
@@ -259,7 +259,7 @@ export class FakeGateway implements SankhyaGateway {
   readManagementCommission(options: ManagementCommissionReadOptions) {
     validateManagementFunction(options.config.commissionFunction);
     validateOptionalManagementTops(options.config.promoTopCodes);
-    return this.#snapshot('managementCommission', demoManagementCommission(this.#dataset.sellers, options.config, new Date().toISOString()), options);
+    return this.#snapshot('managementCommission', demoManagementCommission(this.#dataset.sellers, this.#dataset.customers, options.config, new Date().toISOString()), options);
   }
   readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions) {
     const { billingFunction } = options.config;

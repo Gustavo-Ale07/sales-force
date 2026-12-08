@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useContext, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { ManagementFigures, ManagementMonth, ManagementSellerRow } from "@salesforce/contracts";
 import type { ManagementArea, ManagementFilter, ManagementPort } from "../data/management";
@@ -9,16 +9,24 @@ import { moneyText, percentText } from "./goals-screen";
 import { Icon } from "./icons";
 import { ManagementCommissionTab } from "./management-commission-tab";
 import { ManagementCustomersTab } from "./management-customers-tab";
-import { EmptyData, Kpi, KpiRow, RemoteView, barWidth, monthName, monthOptionLabel, parts } from "./management-parts";
+import { ManagementDetailScreen, type HeldOrders, type ManagementDetailRequest, type OpenedOrder } from "./management-detail-screen";
+import { EmptyData, Kpi, KpiRow, OpenCardContext, RemoteView, barWidth, monthName, monthOptionLabel, parts, previousMonth, signedMoneyText, useBackStep, type CardTarget } from "./management-parts";
 import { ManagementRegionsTab } from "./management-regions-tab";
 import { attainedColor } from "./management-screen-colors";
 import { ManagementSellersTab } from "./management-sellers-tab";
+import { OrderReadonlyScreen, type OrderReader } from "./order-readonly-screen";
+import { OverlayPanel, Underlay } from "./overlay-layer";
 import { SearchSelectField } from "./search-field";
 import { useRemote } from "./use-remote";
 
 export interface ManagementScreenProps {
   readonly management: ManagementPort;
   readonly onUnauthenticated: () => void;
+  /** Online read of an order the device does not hold (read-only view). */
+  readonly orders?: OrderReader;
+  /** Device copies of the orders; with `renderOrder`, a held order opens with the app's own order detail. */
+  readonly localOrders?: HeldOrders;
+  readonly renderOrder?: (localId: string, onBack: () => void) => ReactNode;
 }
 
 /** "2026-11-30" -> "30/11" (string slicing: a calendar date never goes through a time zone). */
@@ -42,6 +50,7 @@ const LEGEND = [
 ] as const;
 
 function MonthCard({ month, total }: { month: string; total: ManagementFigures }) {
+  const openCard = useContext(OpenCardContext);
   const invoiced = barWidth(total.invoicedPercent);
   const open = Math.min(barWidth(total.openPercent), 100 - invoiced);
   const barLabel =
@@ -49,7 +58,12 @@ function MonthCard({ month, total }: { month: string; total: ManagementFigures }
       ? undefined
       : `Do objetivo: ${percentText(total.invoicedPercent)} faturado, ${percentText(total.openPercent)} em pedidos na empresa, falta ${percentText(total.missingPercent)}`;
   return (
-    <View style={[parts.card, styles.monthCard]}>
+    <Pressable
+      style={[parts.card, styles.monthCard]}
+      onPress={() => openCard({ card: "invoiced", title: `Faturado em ${monthName(month)}` })}
+      accessibilityRole="button"
+      accessibilityLabel={`Detalhar Faturado em ${monthName(month)}`}
+    >
       <View style={styles.monthHead}>
         <View style={styles.monthValues}>
           <Text style={parts.label}>{`Faturado em ${monthName(month)}`}</Text>
@@ -71,7 +85,7 @@ function MonthCard({ month, total }: { month: string; total: ManagementFigures }
           </View>
         ))}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -106,8 +120,13 @@ function MonthTab({ data }: { data: ManagementMonth }) {
     <View style={parts.stack}>
       <MonthCard month={data.month} total={data.total} />
       <KpiRow>
-        <Kpi label="Pedidos na empresa" value={moneyText(data.total.openOrders)} detail={`em ${dayMonth(data.referenceDate)}`} />
+        <Kpi label="Faturado na semana" value={moneyText(data.total.week)} target={{ card: "invoicedWeek" }} />
+        <Kpi label="Pedidos na empresa" value={moneyText(data.total.openOrders)} detail={`em ${dayMonth(data.referenceDate)}`} target={{ card: "openOrders" }} />
+      </KpiRow>
+      <KpiRow>
+        <Kpi label={`Saldo de ${monthName(previousMonth(data.month))}`} value={signedMoneyText(data.total.previousBalance)} target={{ card: "previousBalance" }} />
         <Kpi
+          target={{ card: "monthSales" }}
           label={`Vendas de ${monthName(data.month)}`}
           value={moneyText(data.total.monthSales)}
           detail={data.total.attainedPercent === null ? "—" : `${percentText(data.total.attainedPercent)} do objetivo`}
@@ -131,13 +150,28 @@ function MonthTab({ data }: { data: ManagementMonth }) {
  * state and is gone when the tab is left. The shell mounts it only while the tab is on screen and only for an account with
  * the panel. The month read feeds the selectors, "Mês" and "Representantes"; the other tabs read when opened.
  */
-export function ManagementScreen({ management, onUnauthenticated }: ManagementScreenProps) {
+export function ManagementScreen({ management, onUnauthenticated, orders, localOrders, renderOrder }: ManagementScreenProps) {
   const [filter, setFilter] = useState<ManagementFilter>({});
   const [tab, setTab] = useState<Tab>("month");
   const [area, setArea] = useState<ManagementArea>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const load = useCallback(() => management.month(filter), [management, filter]);
   const remote = useRemote(load, onUnauthenticated);
+
+  // Opened card details (a "Vendas do mês" line stacks another) and the order opened from one of them.
+  const [details, setDetails] = useState<readonly ManagementDetailRequest[]>([]);
+  const [order, setOrder] = useState<OpenedOrder | null>(null);
+  const closeDetail = useCallback(() => setDetails((current) => current.slice(0, -1)), []);
+  const openDetail = useCallback((request: ManagementDetailRequest) => setDetails((current) => [...current, request]), []);
+  const closeOrder = useCallback(() => setOrder(null), []);
+  useBackStep(details.length === 0 ? null : closeDetail);
+  useBackStep(order === null ? null : closeOrder);
+  const shownMonth = filter.month ?? remote.last?.month;
+  const openCard = useCallback(
+    ({ title, ...target }: CardTarget & { readonly title: string }) =>
+      openDetail({ title, query: { ...filter, ...(shownMonth === undefined ? {} : { month: shownMonth }), ...target } }),
+    [filter, shownMonth, openDetail],
+  );
 
   const header = remote.last;
   const selected = filter.month ?? header?.month;
@@ -152,6 +186,9 @@ export function ManagementScreen({ management, onUnauthenticated }: ManagementSc
   };
 
   return (
+    <OpenCardContext.Provider value={openCard}>
+    <View style={styles.flex}>
+    <Underlay covered={details.length > 0}>
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.title} accessibilityRole="header">Gestão</Text>
       {selected !== undefined && (
@@ -229,10 +266,37 @@ export function ManagementScreen({ management, onUnauthenticated }: ManagementSc
         }
       </RemoteView>
     </ScrollView>
+    </Underlay>
+    {details.map((request, index) => (
+      <OverlayPanel key={index} covered={index < details.length - 1 || order !== null}>
+        <ManagementDetailScreen
+          management={management}
+          request={request}
+          {...(localOrders === undefined || renderOrder === undefined ? {} : { localOrders })}
+          onBack={closeDetail}
+          onOpen={openDetail}
+          onOrder={setOrder}
+          online={orders !== undefined}
+          onUnauthenticated={onUnauthenticated}
+        />
+      </OverlayPanel>
+    ))}
+    {order !== null && (
+      <OverlayPanel>
+        {order.localId !== undefined && renderOrder !== undefined ? (
+          renderOrder(order.localId, closeOrder)
+        ) : orders !== undefined ? (
+          <OrderReadonlyScreen orderId={order.orderId} sellerName={order.sellerName} orders={orders} backLabel="Gestão" onBack={closeOrder} onUnauthenticated={onUnauthenticated} />
+        ) : null}
+      </OverlayPanel>
+    )}
+    </View>
+    </OpenCardContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   content: { padding: spacing.lg, gap: spacing.md },
   title: { fontSize: fontSize.title, fontWeight: "800", color: colors.navy },
   selectors: { flexDirection: "row", alignItems: "center", gap: spacing.sm },

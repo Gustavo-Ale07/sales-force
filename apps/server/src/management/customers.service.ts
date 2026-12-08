@@ -11,6 +11,7 @@ const LIST_LIMIT = 200;
 const MOVEMENT_MONTHS = 12;
 
 interface CustomerLists {
+  readonly newCustomers: PortfolioCustomer[];
   readonly reactivations: PortfolioCustomer[];
   readonly atRisk: PortfolioCustomer[];
   readonly stopped: PortfolioCustomer[];
@@ -26,7 +27,7 @@ const listOf = (items: readonly PortfolioCustomer[]) => ({
 });
 
 function listsOf(customers: readonly PortfolioCustomerRecord[], month: string, sellerName: (code: number | null) => string | null): CustomerLists {
-  const lists: CustomerLists = { reactivations: [], atRisk: [], stopped: [] };
+  const lists: CustomerLists = { newCustomers: [], reactivations: [], atRisk: [], stopped: [] };
   for (const customer of customers) {
     const situation = portfolioSituation(customer.history, month);
     if (situation === null) continue;
@@ -38,9 +39,11 @@ function listsOf(customers: readonly PortfolioCustomerRecord[], month: string, s
       months,
       value,
     });
+    if (situation.isNew) lists.newCustomers.push(row(0, situation.purchased ?? '0.00'));
     if (situation.reactivatedAfter !== null) lists.reactivations.push(row(situation.reactivatedAfter, situation.purchased ?? '0.00'));
     if (situation.status !== 'active') lists[situation.status].push(row(situation.monthsSince, usualMonthlyPurchase(customer.history, month)));
   }
+  lists.newCustomers.sort(largestFirst);
   lists.reactivations.sort(largestFirst);
   lists.atRisk.sort(largestFirst);
   lists.stopped.sort(largestFirst);
@@ -55,6 +58,12 @@ export class CustomersService {
     @Inject(PortfolioRepository) private readonly repository: PortfolioRepository,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
+
+  /** The whole lists behind the cards of the tab, with the records they came from. */
+  async lists(user: CurrentUser, query: ManagementMonthQuery) {
+    const { panel, customers, sellerName } = await this.load(user, query);
+    return { panel, customers, lists: listsOf(customers, panel.month, sellerName) };
+  }
 
   private async load(user: CurrentUser, query: ManagementMonthQuery) {
     const panel = await this.context.open(user, query);

@@ -54,7 +54,7 @@
 --   erp_sales_history_monthly, erp_seller_goal, erp_positivation_order, erp_sale_order_total,
 --   erp_sales_history_customer_product    S           S I D          sales-history snapshots (stage D): the worker REPLACES the whole window in one transaction (DELETE + INSERT, no UPDATE). API is read-only (sales-history repository)
 --   erp_panel_invoiced_week, erp_panel_order_balance,
---   erp_panel_product_month, erp_panel_seller, erp_panel_purchase_month, erp_panel_customer_product_month, erp_panel_commission, erp_panel_commission_billing
+--   erp_panel_product_month, erp_panel_seller, erp_panel_purchase_month, erp_panel_customer_product_month, erp_panel_commission, erp_panel_commission_billing, erp_panel_document, erp_panel_commission_note
 --                                         S           S I D          management panel summaries (manager only): the worker replaces each snapshot; API is read-only (management repository)
 --                                         + column UPDATE (synced_at) on erp_customer for force_api only: templates.repository takes
 --                                           SELECT ... FOR SHARE on the customer row, and PostgreSQL requires an UPDATE privilege for any
@@ -323,6 +323,8 @@ BEGIN
       ('erp_panel_customer_product_month', 'force_api',    'SELECT'),
       ('erp_panel_commission', 'force_api',    'SELECT'),
       ('erp_panel_commission_billing', 'force_api',    'SELECT'),
+      ('erp_panel_document', 'force_api',    'SELECT'),
+      ('erp_panel_commission_note', 'force_api',    'SELECT'),
       ('erp_price_table',                    'force_api',    'SELECT'),
       ('erp_price_table_version',            'force_api',    'SELECT'),
       ('erp_list_price',                     'force_api',    'SELECT'),
@@ -368,6 +370,8 @@ BEGIN
       ('erp_panel_customer_product_month', 'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_panel_commission', 'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_panel_commission_billing', 'force_worker', 'SELECT, INSERT, DELETE'),
+      ('erp_panel_document', 'force_worker', 'SELECT, INSERT, DELETE'),
+      ('erp_panel_commission_note', 'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_price_table',                    'force_worker', 'SELECT, INSERT, UPDATE'),
       ('erp_price_table_version',            'force_worker', 'SELECT, INSERT, UPDATE'),
       ('erp_list_price',                     'force_worker', 'SELECT, INSERT, UPDATE'),

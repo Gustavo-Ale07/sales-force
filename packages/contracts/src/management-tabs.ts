@@ -169,3 +169,79 @@ export const MyPortfolioSchema = named(
   }),
 );
 export type MyPortfolio = z.infer<typeof MyPortfolioSchema>;
+
+/**
+ * Detail behind one number card: the same total as the card, split by representative, and what adds up to it. Manager only.
+ */
+export const MANAGEMENT_DETAIL_CARDS = [
+  'invoiced',
+  'invoicedWeek',
+  'openOrders',
+  'previousBalance',
+  'monthSales',
+  'newCustomers',
+  'reactivated',
+  'atRisk',
+  'stopped',
+  'commissionConventional',
+  'commissionPromo',
+  'commissionBilling',
+  'commissionPayable',
+] as const;
+export const ManagementDetailCardSchema = z.enum(MANAGEMENT_DETAIL_CARDS);
+export type ManagementDetailCard = z.infer<typeof ManagementDetailCardSchema>;
+
+export const ManagementDetailQuerySchema = z.strictObject({
+  card: ManagementDetailCardSchema,
+  month: ManagementMonthKeySchema.optional(),
+  group: z.coerce.number().int().min(0).optional(),
+  supervisor: z.coerce.number().int().min(0).optional(),
+  /** Narrows to one representative (cards of the "Representantes" tab). */
+  seller: z.coerce.number().int().min(0).optional(),
+  /** `region` = asked from the "Regiões" tab: its rule (the filter follows the customer's portfolio seller). Only with card=invoiced. */
+  scope: z.enum(['region']).optional(),
+  /** Area of the "Regiões" tab; only with card=invoiced. */
+  uf: z.string().regex(/^[A-Z]{2}$/).optional(),
+  city: z.string().min(1).max(120).optional(),
+  neighborhood: z.string().min(1).max(120).optional(),
+});
+export type ManagementDetailQuery = z.infer<typeof ManagementDetailQuerySchema>;
+
+export const ManagementDetailItemSchema = named(
+  'ManagementDetailItem',
+  z.object({
+    key: z.string(),
+    /** document: an invoice or order. customer: a portfolio card. billing: commission over invoicing, no document. */
+    kind: z.enum(['document', 'customer', 'billing']),
+    /** Note or order number. */
+    number: z.number().int().nullable(),
+    customerCode: codeInt().nullable(),
+    customerName: z.string().nullable(),
+    sellerName: z.string().nullable(),
+    /** `YYYY-MM-DD` for documents, `YYYY-MM` (last purchase) for customers. */
+    date: z.string().nullable(),
+    /** BRL, signed. */
+    value: z.string(),
+    /** The Force order to open (the order itself, or the order the note came from); null when it is not in the Force. */
+    orderId: z.string().uuid().nullable(),
+  }),
+);
+export type ManagementDetailItem = z.infer<typeof ManagementDetailItemSchema>;
+
+export const ManagementDetailSchema = named(
+  'ManagementDetail',
+  z.object({
+    card: ManagementDetailCardSchema,
+    month: ManagementMonthKeySchema,
+    /** money: `total` and `bySeller` are BRL. count: they are numbers of customers. */
+    unit: z.enum(['money', 'count']),
+    total: z.string(),
+    /** Largest first; sums to `total`. */
+    bySeller: z.array(z.object({ sellerCode: codeInt().nullable(), name: z.string(), value: z.string() })),
+    /** Only card=monthSales: invoiced (+), openOrders (+), previousBalance (-). */
+    parts: z.array(z.object({ card: ManagementDetailCardSchema, value: z.string(), sign: z.union([z.literal(1), z.literal(-1)]) })),
+    /** Every item (no paging; the search is done on the client). For money cards their values sum to `total`; for count cards their number is `total`. Empty for monthSales. */
+    items: z.array(ManagementDetailItemSchema),
+  }),
+);
+export type ManagementDetail = z.infer<typeof ManagementDetailSchema>;

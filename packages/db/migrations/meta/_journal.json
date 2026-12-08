@@ -547,6 +547,13 @@
       "when": 1796739139690,
       "tag": "0077_management_tabs",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796750477459,
+      "tag": "0078_management_documents",
+      "breakpoints": true
     }
   ]
 }

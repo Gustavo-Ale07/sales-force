@@ -6,6 +6,7 @@ import { useState } from "react";
 import { FilterSheet, type FilterSheetValues } from "../components/filter-sheet";
 import { CommissionTab } from "../components/management/commission-tab";
 import { CustomersTab } from "../components/management/customers-tab";
+import { DetailPanel } from "../components/management/detail-panel";
 import { MonthTab } from "../components/management/month-tab";
 import { RegionsTab } from "../components/management/regions-tab";
 import { SellersTab } from "../components/management/sellers-tab";
@@ -155,6 +156,7 @@ function ManagementPanel() {
           </div>
         </Tabs>
       )}
+      {synced ? <DetailPanel data={data} search={search} params={params} /> : null}
     </>
   );
 }

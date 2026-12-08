@@ -1,11 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useContext, useState } from "react";
 import type { ManagementCustomers, PortfolioCustomer } from "@salesforce/contracts";
 import type { ManagementFilter, ManagementPort } from "../data/management";
 import { formatCount, titleCase } from "../data/display-format";
 import { View } from "react-native";
 import { dataColors } from "../theme";
 import { moneyText, percentText } from "./goals-screen";
-import { EmptyData, Kpi, KpiRow, ListCard, PortfolioCard, RemoteView, Row, ShortList, Toggle, barWidth, deltaText, monthName, monthsText, parts, previousMonth } from "./management-parts";
+import { EmptyData, Kpi, KpiRow, ListCard, OpenCardContext, PortfolioCard, RemoteView, Row, ShortList, Toggle, barWidth, deltaText, monthName, monthsText, parts, previousMonth } from "./management-parts";
 import { useRemote } from "./use-remote";
 
 type ListKey = "reactivations" | "atRiskList" | "stoppedList";
@@ -16,6 +16,7 @@ const customerSubtitle = (item: PortfolioCustomer, key: ListKey): string =>
     .join(" · ");
 
 function Content({ data }: { data: ManagementCustomers }) {
+  const openCard = useContext(OpenCardContext);
   const [list, setList] = useState<ListKey>("atRiskList");
   const against = `contra ${monthName(previousMonth(data.month))}`;
   const compared = (figure: { value: number; previous: number | null }) =>
@@ -24,14 +25,14 @@ function Content({ data }: { data: ManagementCustomers }) {
   return (
     <View style={parts.stack}>
       <KpiRow>
-        <Kpi label="Novos" value={formatCount(data.newCustomers.value)} {...compared(data.newCustomers)} />
-        <Kpi label="Reativados" value={formatCount(data.reactivated.value)} {...compared(data.reactivated)} />
+        <Kpi target={{ card: "newCustomers" }} label="Novos" value={formatCount(data.newCustomers.value)} {...compared(data.newCustomers)} />
+        <Kpi target={{ card: "reactivated" }} label="Reativados" value={formatCount(data.reactivated.value)} {...compared(data.reactivated)} />
       </KpiRow>
       <KpiRow>
-        <Kpi label="Em risco" value={formatCount(data.atRisk.value)} {...compared(data.atRisk)} />
-        <Kpi label="Parados" value={formatCount(data.stopped.value)} {...compared(data.stopped)} />
+        <Kpi target={{ card: "atRisk" }} label="Em risco" value={formatCount(data.atRisk.value)} {...compared(data.atRisk)} />
+        <Kpi target={{ card: "stopped" }} label="Parados" value={formatCount(data.stopped.value)} {...compared(data.stopped)} />
       </KpiRow>
-      <PortfolioCard title="Carteira" counts={data.counts} />
+      <PortfolioCard title="Carteira" counts={data.counts} onOpen={(card, title) => openCard({ card, title })} />
       <ListCard title="Representantes" aside="Ativos">
         <ShortList
           items={data.bySeller}

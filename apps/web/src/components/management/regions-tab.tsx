@@ -9,7 +9,8 @@ import { useApi } from "../../lib/app-context";
 import { monthName, NONE, percent, thousands, type ManagementMonthParams, type ManagementSearch } from "../../lib/management";
 import { compact } from "../../lib/search-params";
 import { QueryError } from "../query-error";
-import { RankBar, sellerName } from "./pieces";
+import { useOpenDetail } from "./open-detail";
+import { CardHit, RankBar, sellerName } from "./pieces";
 import { HeatLegend, heatColor, heatText, RegionMap, useOutline, type MapShape } from "./region-map";
 
 type Regions = ApiSchema<"ManagementRegions">;
@@ -44,7 +45,7 @@ const largest = (items: readonly { value: string }[]): string =>
   items.reduce((max, item) => (Number(item.value) > Number(max) ? item.value : max), "0");
 
 /** What the URL asks for; a deeper step without the one above it is ignored. */
-function areaQuery({ uf, cidade, bairro }: Position) {
+export function areaQuery({ uf, cidade, bairro }: Position) {
   const state = uf === undefined ? undefined : regionState(uf)?.uf;
   const city = state === undefined ? undefined : cidade;
   return compact({ uf: state, city, neighborhood: city === undefined ? undefined : bairro });
@@ -230,6 +231,8 @@ const plural = (count: number, singular: string, many: string): string => `${cou
 
 function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: Position) => void }) {
   const [hover, setHover] = useState<string | null>(null);
+  const openDetail = useOpenDetail();
+  const openInvoiced = () => openDetail({ detalhe: "invoiced" });
   const month = monthName(data.month);
   const empty = `Sem venda em ${month}`;
   const state = data.uf === null ? undefined : regionState(data.uf);
@@ -290,7 +293,10 @@ function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: P
           <Crumbs steps={steps} />
           <div className="flex flex-wrap items-baseline gap-2.5">
             <h2 className="m-0 flex-1 text-xl font-semibold tracking-tight">{title}</h2>
-            <span className="text-sm text-fg-faint">{[shortMoney(data.value), share].filter(Boolean).join(" · ")}</span>
+            <span className="relative text-sm text-fg-faint">
+              {[shortMoney(data.value), share].filter(Boolean).join(" · ")}
+              {data.level === "country" ? <CardHit label="Brasil" value={shortMoney(data.value)} onOpen={openInvoiced} /> : null}
+            </span>
           </div>
           {data.level === "country" ? (
             <>
@@ -343,10 +349,13 @@ function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: P
             </Panel>
           ) : (
             <Card aria-label="Resumo" className="flex min-w-0 flex-col gap-1.5 p-5">
-              <span className="text-sm text-fg-muted">{summary.kind}</span>
-              <span className="text-[32px] font-semibold leading-10 tracking-tight tabular-nums">{shortMoney(data.value)}</span>
-              {share ? <span className="text-sm text-fg-faint">{share}</span> : null}
-              <span className="text-sm text-fg-faint">{summary.count}</span>
+              <div className="relative flex flex-col gap-1.5 rounded-lg">
+                <CardHit label={title} value={shortMoney(data.value)} onOpen={openInvoiced} />
+                <span className="text-sm text-fg-muted">{summary.kind}</span>
+                <span className="text-[32px] font-semibold leading-10 tracking-tight tabular-nums">{shortMoney(data.value)}</span>
+                {share ? <span className="text-sm text-fg-faint">{share}</span> : null}
+                <span className="text-sm text-fg-faint">{summary.count}</span>
+              </div>
               {data.sellers.length > 0 ? (
                 <ul aria-label="Representantes" className="m-0 mt-2 max-h-60 list-none overflow-y-auto border-t border-line p-0">
                   {data.sellers.map((seller) => (

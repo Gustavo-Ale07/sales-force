@@ -1,6 +1,8 @@
 import type {
   ManagementCommission,
   ManagementCustomers,
+  ManagementDetail,
+  ManagementDetailQuery,
   ManagementMonth,
   ManagementRegions,
   ManagementSellerDetail,
@@ -32,6 +34,8 @@ export interface ManagementPort {
   seller(sellerCode: number, month: string): Promise<ManagementSellerDetail>;
   regions(filter: ManagementFilter, area: ManagementArea): Promise<ManagementRegions>;
   commission(filter: ManagementFilter): Promise<ManagementCommission>;
+  /** What adds up to one number card. */
+  detail(query: ManagementDetailQuery): Promise<ManagementDetail>;
 }
 
 export function createManagementPort(api: ApiClient): ManagementPort {
@@ -41,5 +45,6 @@ export function createManagementPort(api: ApiClient): ManagementPort {
     seller: (sellerCode, month) => callApi(() => api.GET("/management/sellers/{sellerCode}", { params: { path: { sellerCode }, query: { month } } })),
     regions: (filter, area) => callApi(() => api.GET("/management/regions", { params: { query: { ...filter, ...area } } })),
     commission: (filter) => callApi(() => api.GET("/management/commission", { params: { query: { ...filter } } })),
+    detail: (query) => callApi(() => api.GET("/management/detail", { params: { query: { ...query } } })),
   };
 }

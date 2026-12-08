@@ -9,7 +9,8 @@ import { money, NONE, previousMonthName, thousands, wholeAmount, type Management
 import { sellerLabel } from "../../routes/metas";
 import { QueryError } from "../query-error";
 import { MovementChart } from "./movement-chart";
-import { Delta } from "./pieces";
+import { useOpenDetail } from "./open-detail";
+import { CardHit, Delta } from "./pieces";
 import { count, PortfolioHeading, SituationBar } from "./portfolio-pieces";
 
 type Customers = ApiSchema<"ManagementCustomers">;
@@ -28,6 +29,7 @@ function ExpandButton({ expanded, onToggle, of }: { expanded: boolean; onToggle:
 }
 
 function Kpi({
+  card,
   label,
   figure,
   month,
@@ -35,6 +37,7 @@ function Kpi({
   tone,
   icon,
 }: {
+  card: "newCustomers" | "reactivated" | "atRisk" | "stopped";
   label: string;
   figure: Customers["atRisk"];
   month: string;
@@ -43,11 +46,17 @@ function Kpi({
   icon: ReactNode;
 }) {
   const delta = figure.previous === null ? null : figure.value - figure.previous;
+  const open = useOpenDetail();
   return (
     <StatTile
       role="group"
       aria-label={label}
-      label={label}
+      label={
+        <>
+          {label}
+          <CardHit label={label} value={count(figure.value)} onOpen={() => open({ detalhe: card })} />
+        </>
+      }
       value={count(figure.value)}
       hint={
         <span className="flex items-center gap-1.5">
@@ -189,10 +198,10 @@ export function CustomersTab({ params }: { params: ManagementMonthParams }) {
   return (
     <div aria-busy={query.isPlaceholderData} className={`flex flex-col gap-4${query.isPlaceholderData ? " opacity-70" : ""}`}>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-4">
-        <Kpi label="Novos" figure={data.newCustomers} month={data.month} tone="accent" icon={<UserPlus size={15} />} />
-        <Kpi label="Reativados" figure={data.reactivated} month={data.month} tone="success" icon={<RotateCcw size={15} />} />
-        <Kpi label="Em risco · 3 a 6 meses sem comprar" figure={data.atRisk} month={data.month} inverted tone="warning" icon={<TriangleAlert size={15} />} />
-        <Kpi label="Parados · mais de 6 meses sem comprar" figure={data.stopped} month={data.month} inverted tone="danger" icon={<CirclePause size={15} />} />
+        <Kpi card="newCustomers" label="Novos" figure={data.newCustomers} month={data.month} tone="accent" icon={<UserPlus size={15} />} />
+        <Kpi card="reactivated" label="Reativados" figure={data.reactivated} month={data.month} tone="success" icon={<RotateCcw size={15} />} />
+        <Kpi card="atRisk" label="Em risco · 3 a 6 meses sem comprar" figure={data.atRisk} month={data.month} inverted tone="warning" icon={<TriangleAlert size={15} />} />
+        <Kpi card="stopped" label="Parados · mais de 6 meses sem comprar" figure={data.stopped} month={data.month} inverted tone="danger" icon={<CirclePause size={15} />} />
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-4">
         <Portfolio counts={data.counts} sellers={data.bySeller} />

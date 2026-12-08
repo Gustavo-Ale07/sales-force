@@ -1,11 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useContext, useState } from "react";
 import { View } from "react-native";
 import type { ManagementMonth, ManagementSellerDetail } from "@salesforce/contracts";
 import type { ManagementPort } from "../data/management";
 import { formatCount } from "../data/display-format";
 import { BackLink } from "./back-link";
 import { moneyText, percentText } from "./goals-screen";
-import { Kpi, KpiRow, ListCard, PortfolioCard, RemoteView, Row, ShortList, barWidth, deltaText, monthName, parts, previousMonth, useBackStep, variationText } from "./management-parts";
+import { Kpi, KpiRow, ListCard, OpenCardContext, PortfolioCard, RemoteView, Row, ShortList, barWidth, deltaText, monthName, parts, previousMonth, signedMoneyText, useBackStep, variationText } from "./management-parts";
 import { attainedColor } from "./management-screen-colors";
 import { useRemote } from "./use-remote";
 
@@ -14,15 +14,26 @@ const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "s
 const shortMonth = (key: string): string => MONTHS_SHORT[Number(key.slice(5, 7)) - 1] ?? key;
 
 function Detail({ detail }: { detail: ManagementSellerDetail }) {
+  const openCard = useContext(OpenCardContext);
   const { seller, figures, performance, portfolio, comparisons } = detail;
   const against = `contra ${monthName(previousMonth(detail.month))}`;
+  const sellerCode = seller.sellerCode;
   return (
     <View style={parts.stack}>
       <ListCard title={seller.name}>
         <Row title={[seller.region, seller.supervisor?.name ?? null].filter((part) => part !== null).join(" · ") || "—"} />
       </ListCard>
       <KpiRow>
+        <Kpi label={`Faturado em ${monthName(detail.month)}`} value={moneyText(figures.invoiced)} target={{ card: "invoiced", seller: sellerCode }} />
+        <Kpi label="Faturado na semana" value={moneyText(figures.week)} target={{ card: "invoicedWeek", seller: sellerCode }} />
+      </KpiRow>
+      <KpiRow>
+        <Kpi label="Pedidos na empresa" value={moneyText(figures.openOrders)} target={{ card: "openOrders", seller: sellerCode }} />
+        <Kpi label={`Saldo de ${monthName(previousMonth(detail.month))}`} value={signedMoneyText(figures.previousBalance)} target={{ card: "previousBalance", seller: sellerCode }} />
+      </KpiRow>
+      <KpiRow>
         <Kpi
+          target={{ card: "monthSales", seller: sellerCode }}
           label={`Vendas de ${monthName(detail.month)}`}
           value={moneyText(figures.monthSales)}
           detail={figures.attainedPercent === null ? "—" : `${percentText(figures.attainedPercent)} do objetivo`}
@@ -69,10 +80,10 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
       </ListCard>
       {portfolio != null && (
         <>
-          <PortfolioCard title="Carteira" counts={portfolio.counts} />
+          <PortfolioCard title="Carteira" counts={portfolio.counts} onOpen={(card, title) => openCard({ card, title, seller: sellerCode })} />
           <KpiRow>
-            <Kpi label="Novos" value={formatCount(portfolio.newCustomers)} />
-            <Kpi label="Reativados" value={formatCount(portfolio.reactivated)} />
+            <Kpi label="Novos" value={formatCount(portfolio.newCustomers)} target={{ card: "newCustomers", seller: sellerCode }} />
+            <Kpi label="Reativados" value={formatCount(portfolio.reactivated)} target={{ card: "reactivated", seller: sellerCode }} />
           </KpiRow>
         </>
       )}

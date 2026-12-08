@@ -46,3 +46,4 @@ export * from './management.js';
 export * from './portfolio.js';
 export * from './panel-regions.js';
 export * from './commission-panel.js';
+export * from './panel-documents.js';

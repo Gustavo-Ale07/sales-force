@@ -33,15 +33,14 @@ import type { ExternalOrder, ExternalOrderItem, ExternalOrderReadOptions } from 
 import type {
   ManagementCommissionBilling,
   ManagementCommissionBillingReadOptions,
-  ManagementCommissionBucket,
+  ManagementCommissionNote,
   ManagementCommissionReadOptions,
   ManagementCustomerProductMonth,
   ManagementPurchaseMonth,
   ManagementPurchaseReadOptions,
-  ManagementOrderBalance,
+  ManagementDocument,
   ManagementOrderReadOptions,
   ManagementProductBucket,
-  ManagementSalesBucket,
   ManagementSellerProfile,
   ManagementSellerReadOptions,
   ManagementWindowReadOptions,
@@ -233,10 +232,10 @@ export interface SankhyaReadPort {
   readPositivationOrders(options?: ReadOptions): Snapshot<PositivationOrder>;
   /** Ordered by `(sellerCode, month)`. Sale-order totals (owner ruling 2026-12-02): orders of the configured TOPs that keep ERP mobility, by negotiation month and the order seller, not cancelled; read in full on every run. */
   readSaleOrderTotals(options: SaleOrderReadOptions): Snapshot<SaleOrderTotal>;
-  /** Ordered by `(sellerCode, month, weekStart)`. Management panel: invoiced value per seller, month and week; read in full on every run. */
-  readManagementInvoiced(options: ManagementWindowReadOptions): Snapshot<ManagementSalesBucket>;
-  /** Ordered by `(sellerCode, orderMonth, billedMonth)` (open last). Management panel: sales orders not invoiced in their own month; open ones of any age. */
-  readManagementOrders(options: ManagementOrderReadOptions): Snapshot<ManagementOrderBalance>;
+  /** Ordered by `documentId`. Management panel: one row per invoiced note; read in full on every run. */
+  readManagementInvoiced(options: ManagementWindowReadOptions): Snapshot<ManagementDocument>;
+  /** Ordered by `documentId`. Management panel: one row per sales order not invoiced in its own month; open ones of any age. */
+  readManagementOrders(options: ManagementOrderReadOptions): Snapshot<ManagementDocument>;
   /** Ordered by `(sellerCode, month, productCode)`. Management panel: invoiced item value per seller, month and product. */
   readManagementProducts(options: ManagementWindowReadOptions): Snapshot<ManagementProductBucket>;
   /** Ordered by `sellerCode`. Management panel: seller identity (names, supervisor, region, group); never credentials. */
@@ -245,8 +244,8 @@ export interface SankhyaReadPort {
   readManagementPurchases(options: ManagementPurchaseReadOptions): Snapshot<ManagementPurchaseMonth>;
   /** Ordered by `(month, customerCode, productCode)`. Management panel: invoiced item value, one ERP query per month. */
   readManagementCustomerProducts(options: ManagementWindowReadOptions): Snapshot<ManagementCustomerProductMonth>;
-  /** Ordered by `(month, sellerCode, ratePercent, promo)`. Commission as the installation's ERP function computes it. */
-  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionBucket>;
+  /** One ERP query per month, each ordered by `(documentId, ratePercent, promo)`. Management panel: commission per note. */
+  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionNote>;
   /** Ordered by `(sellerCode, month)`. Commission over the month invoiced; non-zero results only; empty without a function. */
   readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions): Snapshot<ManagementCommissionBilling>;
   /** Ordered by `IpiRate.code`. IPI rates (TGFIPI) for the display estimate; read in full on every run. */

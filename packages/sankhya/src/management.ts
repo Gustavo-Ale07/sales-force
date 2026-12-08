@@ -1,11 +1,11 @@
-import type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket } from '@salesforce/domain';
+import type { ManagementProductBucket, PanelCommissionNote, PanelDocument } from '@salesforce/domain';
 import { SankhyaGatewayError } from './errors.js';
 import type { ReadOptions } from './gateway.js';
 
 /**
- * Management panel reads (manager only): read-only monthly AGGREGATES per seller or customer code, plus the seller identity.
- * Only codes, display names of sellers/regions/groups and decimal strings cross the boundary: never customer names or
- * documents, cost, margin or credentials. Commission is what the installation's own ERP functions compute; nothing is
+ * Management panel reads (manager only): read-only monthly AGGREGATES per seller or customer code, the invoices, orders and
+ * commission notes behind the panel's sums, plus the seller identity. Only codes, document numbers and dates, display names of sellers/regions/groups and decimal strings cross the boundary: never customer names or
+ * tax ids, cost, margin or credentials. Commission is what the installation's own ERP functions compute; nothing is
  * calculated here.
  */
 
@@ -23,26 +23,13 @@ export interface ManagementCustomerProductMonth {
   readonly amount: string;
 }
 
-/** One applied rate of a seller in a month. Returns make `base`, `discountWeight` and `commission` negative. */
-export interface ManagementCommissionBucket {
-  readonly sellerCode: number;
-  readonly month: string;
-  readonly ratePercent: string;
-  readonly promo: boolean;
-  readonly discountFrom: string;
-  readonly discountTo: string;
-  readonly base: string;
-  readonly discountWeight: string;
-  readonly commission: string;
-}
-
 export interface ManagementCommissionBilling {
   readonly sellerCode: number;
   readonly month: string;
   readonly commission: string;
 }
 
-export type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket };
+export type { ManagementProductBucket, PanelDocument as ManagementDocument, PanelCommissionNote as ManagementCommissionNote };
 
 export const MANAGEMENT_WINDOW_MONTHS = 36;
 export const MANAGEMENT_PRODUCT_WINDOW_MONTHS = 13;

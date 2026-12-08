@@ -2862,6 +2862,158 @@
         }
       }
     },
+    "/management/detail": {
+      "get": {
+        "operationId": "getManagementDetail",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: what adds up to one number card (manager only)",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "invoiced",
+                "invoicedWeek",
+                "openOrders",
+                "previousBalance",
+                "monthSales",
+                "newCustomers",
+                "reactivated",
+                "atRisk",
+                "stopped",
+                "commissionConventional",
+                "commissionPromo",
+                "commissionBilling",
+                "commissionPayable"
+              ]
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "supervisor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "seller",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "region"
+              ]
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "neighborhood",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/portfolio/mine": {
       "get": {
         "operationId": "getMyPortfolio",
@@ -13273,6 +13425,219 @@
           "reactivations",
           "atRiskList",
           "stoppedList"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementDetail": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "type": "string",
+            "enum": [
+              "invoiced",
+              "invoicedWeek",
+              "openOrders",
+              "previousBalance",
+              "monthSales",
+              "newCustomers",
+              "reactivated",
+              "atRisk",
+              "stopped",
+              "commissionConventional",
+              "commissionPromo",
+              "commissionBilling",
+              "commissionPayable"
+            ]
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "money",
+              "count"
+            ]
+          },
+          "total": {
+            "type": "string"
+          },
+          "bySeller": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sellerCode": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sellerCode",
+                "name",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "card": {
+                  "type": "string",
+                  "enum": [
+                    "invoiced",
+                    "invoicedWeek",
+                    "openOrders",
+                    "previousBalance",
+                    "monthSales",
+                    "newCustomers",
+                    "reactivated",
+                    "atRisk",
+                    "stopped",
+                    "commissionConventional",
+                    "commissionPromo",
+                    "commissionBilling",
+                    "commissionPayable"
+                  ]
+                },
+                "value": {
+                  "type": "string"
+                },
+                "sign": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": -1
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "card",
+                "value",
+                "sign"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementDetailItem"
+            }
+          }
+        },
+        "required": [
+          "card",
+          "month",
+          "unit",
+          "total",
+          "bySeller",
+          "parts",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementDetailItem": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "document",
+              "customer",
+              "billing"
+            ]
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customerCode": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sellerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": "string"
+          },
+          "orderId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "number",
+          "customerCode",
+          "customerName",
+          "sellerName",
+          "date",
+          "value",
+          "orderId"
         ],
         "additionalProperties": false
       },

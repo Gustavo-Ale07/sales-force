@@ -110,9 +110,21 @@ const money = (value: Decimal): string => value.toFixed(2);
 
 const total = (rows: readonly RegionCustomer[]): Decimal => rows.reduce((sum, row) => (row.amount === null ? sum : sum.plus(row.amount)), ZERO);
 
-const stateOf = (row: RegionCustomer): string => (row.state === null ? '' : (regionState(row.state)?.uf ?? ''));
-const cityName = (row: RegionCustomer): string => row.city?.trim() || NO_CITY;
-const neighborhoodName = (row: RegionCustomer): string => row.neighborhood?.trim() || NO_NEIGHBORHOOD;
+const stateOf = (row: Pick<RegionCustomer, 'state'>): string => (row.state === null ? '' : (regionState(row.state)?.uf ?? ''));
+const cityName = (row: Pick<RegionCustomer, 'city'>): string => row.city?.trim() || NO_CITY;
+const neighborhoodName = (row: Pick<RegionCustomer, 'neighborhood'>): string => row.neighborhood?.trim() || NO_NEIGHBORHOOD;
+
+/** Whether the customer's address is in the area, by the same normalisation the levels below group with. */
+export function inRegion(
+  row: Pick<RegionCustomer, 'state' | 'city' | 'neighborhood'>,
+  area: { readonly uf: string; readonly city?: string; readonly neighborhood?: string },
+): boolean {
+  return (
+    stateOf(row) === area.uf &&
+    (area.city === undefined || placeKey(cityName(row)) === placeKey(area.city)) &&
+    (area.neighborhood === undefined || placeKey(neighborhoodName(row)) === placeKey(area.neighborhood))
+  );
+}
 
 function addTo<K>(map: Map<K, Decimal>, key: K, amount: string): void {
   map.set(key, (map.get(key) ?? ZERO).plus(amount));

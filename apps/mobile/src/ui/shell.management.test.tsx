@@ -42,6 +42,8 @@ describe("shell: the Gestão tab", () => {
     }
 
     expect(screen.queryByRole("tab", { name: "Gestão" })).toBeNull();
+    // Neither the panel nor a card detail (/management/detail).
+    expect(urls.filter((url) => url.includes("/management/"))).toEqual([]);
     expect(urls).toEqual([]);
   });
 

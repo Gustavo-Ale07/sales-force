@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { erpCity, erpCustomer, erpPanelCustomerProductMonth, erpPanelPurchaseMonth, syncState, type Database } from '@salesforce/db';
-import { eq, isNull } from 'drizzle-orm';
+import { erpCity, erpCustomer, erpPanelCustomerProductMonth, erpPanelDocument, type Database } from '@salesforce/db';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 
 /** Reads of the "Regiões" tab. No row scope, like the rest of the panel: access is checked before any of them. */
@@ -8,17 +8,28 @@ import { DATABASE } from '../platform/tokens.js';
 export class RegionsRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  /** Last success of the purchases read; null while it never happened. */
+  /** When the invoices were read (the snapshot is replaced whole); null while none was ever read. */
   async syncedAt(): Promise<Date | null> {
-    const [row] = await this.db.select({ at: syncState.lastSuccessAt }).from(syncState).where(eq(syncState.entity, 'managementPurchases'));
+    const [row] = await this.db
+      .select({ at: erpPanelDocument.syncedAt })
+      .from(erpPanelDocument)
+      .where(eq(erpPanelDocument.kind, 'invoice'))
+      .orderBy(desc(erpPanelDocument.syncedAt))
+      .limit(1);
     return row?.at ?? null;
   }
 
+  /** Invoiced value and number of invoices of each customer in the month. */
   purchases(month: string) {
     return this.db
-      .select({ customerCode: erpPanelPurchaseMonth.customerCode, amount: erpPanelPurchaseMonth.amount, documents: erpPanelPurchaseMonth.documents })
-      .from(erpPanelPurchaseMonth)
-      .where(eq(erpPanelPurchaseMonth.month, `${month}-01`));
+      .select({
+        customerCode: erpPanelDocument.customerCode,
+        amount: sql<string>`sum(${erpPanelDocument.amount})::text`,
+        documents: sql<number>`count(*)::int`,
+      })
+      .from(erpPanelDocument)
+      .where(and(eq(erpPanelDocument.kind, 'invoice'), eq(erpPanelDocument.month, `${month}-01`)))
+      .groupBy(erpPanelDocument.customerCode);
   }
 
   /** Address of every mirrored partner, removed ones included: what was invoiced to them still has a place. */

@@ -11,7 +11,7 @@ import { RegionsRepository } from './regions.repository.js';
 
 const AREA_TITLES = { country: 'Estado', state: 'Cidade', city: 'Bairro' } as const;
 
-function assertPath(query: ManagementRegionsQuery): void {
+export function assertPath(query: Pick<ManagementRegionsQuery, 'uf' | 'city' | 'neighborhood'>): void {
   const missing = query.city !== undefined && query.uf === undefined ? 'uf' : query.neighborhood !== undefined && query.city === undefined ? 'city' : null;
   if (missing !== null) {
     throw new AppError('validation_failed', { details: { issues: [{ path: missing, code: 'required', message: 'Informe a área anterior.' }] } });

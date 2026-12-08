@@ -1,3 +1,4 @@
+import { invoicedWeeksFromDocuments, orderBalancesFromDocuments } from '@salesforce/domain';
 import { describe, expect, it } from 'vitest';
 import { FakeGateway, RealSankhyaGateway, SankhyaGatewayError, Secret } from '../src/index.js';
 import { collect } from './support/gateway-contract.js';
@@ -33,31 +34,49 @@ const read = async <T>(snapshot: AsyncIterable<readonly T[]>): Promise<T[]> => (
 
 const FORBIDDEN = /SENHA|INTERNO|CUSTO|MARGEM|COMIS|EMAIL|CGC_CPF|NOMEPARC/i;
 
-describe('invoiced per seller, month and week', () => {
-  it('reads released financial sales over 36 months, paginated and count-checked', async () => {
+const DOCUMENT = ['NUNOTA', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES', 'SEMANA', 'VLR'];
+
+describe('invoiced notes', () => {
+  it('reads one row per released financial sale over 36 months, with its origin order, paginated and count-checked', async () => {
     const { gateway, sql } = setup(
-      ['CODVEND', 'MES', 'SEMANA', 'VLRFAT', 'VLRANT'],
+      [...DOCUMENT, 'ANTERIOR', 'NUPEDIDO'],
       [
         [
-          [7, '2026-10', '2026-09-28', 10.5, 0],
-          [7, '2026-11', '2026-11-02', 100, 25.25],
+          [11, 501, 7, 10, '2026-10-01', '2026-10', '2026-09-28', 10.5, 0, null],
+          [12, 502, 7, 10, '2026-11-03', '2026-11', '2026-11-02', -100, 1, 4],
         ],
-        [[8, '2026-11', '2026-11-16', 1, 0]],
+        [[13, 503, 8, 9, '2026-11-17', '2026-11', '2026-11-16', 1, 0, 5]],
       ],
     );
     const rows = await read(gateway.readManagementInvoiced({ config: {} }));
-    expect(rows[1]).toEqual({ sellerCode: 7, month: '2026-11', weekStart: '2026-11-02', invoiced: '100', invoicedFromEarlier: '25.25' });
+    expect(rows[1]).toEqual({
+      documentId: 12,
+      number: 502,
+      sellerCode: 7,
+      customerCode: 10,
+      date: '2026-11-03',
+      month: '2026-11',
+      weekStart: '2026-11-02',
+      amount: '-100',
+      orderId: 4,
+      fromEarlier: true,
+      billedMonth: null,
+    });
+    expect(rows[0]).toMatchObject({ orderId: null, fromEarlier: false });
     const [first, second, count] = sql();
     expect(first).toContain('T.CODTIPOPER = C.CODTIPOPER AND T.DHALTER = C.DHTIPOPER');
     expect(first).toContain("C.TIPMOV = 'V' AND T.ATUALFIN = 1 AND C.STATUSNOTA = 'L' AND NVL(C.CANCELADO, 'N') <> 'S'");
-    expect(first).toContain('NVL(C.VLRNOTA, 0) - NVL(C.VLRIPI, 0)');
+    expect(first).toContain('ROUND(NVL(C.VLRNOTA, 0) - NVL(C.VLRIPI, 0), 2) AS VLR');
     expect(first).toContain("P.TIPMOV = 'P' AND P.DTNEG < TRUNC(C.DTNEG, 'MM')");
+    expect(first).toContain('SELECT MIN(R.NUNOTAORIG) FROM TGFVAR R');
     expect(first).toContain("TRUNC(C.DTNEG, 'IW')");
     expect(first).toContain("TO_DATE('2023-12-01', 'YYYY-MM-DD')");
+    expect(first).toContain('ORDER BY NUNOTA');
+    expect(first).not.toContain('GROUP BY');
     // No fixed list of operations: they qualify through the financial flag.
     expect(first).not.toContain('CODTIPOPER IN');
     expect(second).toContain('OFFSET 2 ROWS FETCH NEXT 2 ROWS ONLY');
-    expect(count).toMatch(/^SELECT COUNT\(\*\) AS TOTAL FROM \(SELECT 1 AS X FROM /);
+    expect(count).toMatch(/^SELECT COUNT\(\*\) AS TOTAL FROM /);
     for (const text of sql()) expect(text).not.toMatch(FORBIDDEN);
   });
 });
@@ -65,23 +84,24 @@ describe('invoiced per seller, month and week', () => {
 describe('orders not invoiced in their own month', () => {
   it('uses the configured TOPs, keeps open ones of any age and maps an open order to a null billed month', async () => {
     const { gateway, sql } = setup(
-      ['CODVEND', 'MP', 'MF', 'VLR'],
+      [...DOCUMENT, 'MF'],
       [
         [
-          [7, '2019-01', '9999-12', 3],
-          [7, '2026-10', '2026-11', 4.1],
+          [21, 1, 7, 10, '2019-01-02', '2019-01', '2018-12-31', 3, null],
+          [22, 2, 7, 10, '2026-10-05', '2026-10', '2026-10-05', 4.1, '2026-11'],
         ],
       ],
     );
     const rows = await read(gateway.readManagementOrders({ config: { topCodes: [2309, 2209, 2209] } }));
-    expect(rows).toEqual([
-      { sellerCode: 7, orderMonth: '2019-01', billedMonth: null, amount: '3' },
-      { sellerCode: 7, orderMonth: '2026-10', billedMonth: '2026-11', amount: '4.1' },
+    expect(rows).toMatchObject([
+      { documentId: 21, orderId: 21, month: '2019-01', billedMonth: null, amount: '3', fromEarlier: false },
+      { documentId: 22, orderId: 22, month: '2026-10', billedMonth: '2026-11', amount: '4.1', fromEarlier: false },
     ]);
     const [page] = sql();
     expect(page).toContain("P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (2209, 2309)");
     expect(page).toContain("(MESFAT IS NULL AND PENDENTE = 'S') OR (MESFAT > MESPED");
     expect(page).toContain("N.TIPMOV = 'V' AND NVL(N.CANCELADO, 'N') <> 'S'");
+    expect(page).toContain('ORDER BY NUNOTA');
     expect(page).not.toContain('AD_MOBILIDADE');
   });
 
@@ -184,19 +204,20 @@ describe('customer x product, one month per query', () => {
 });
 
 describe('commission', () => {
-  const columns = ['CODVEND', 'MES', 'TAXA', 'PROMO', 'DESCDE', 'DESCATE', 'BASE', 'PESO', 'COMISSAO'];
+  const columns = ['NUNOTA', 'TAXA', 'PROMO', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES', 'DESCDE', 'DESCATE', 'BASE', 'PESO', 'COMISSAO'];
   const config = { windowMonths: 1, commissionFunction: 'FN_TESTE', promoTopCodes: [1951] };
 
   it('calls the configured function per item, negates returns and maps negative sums', async () => {
     const { gateway, sql } = scripted([
-      [columns, [[7, '2026-11', 2.5, 0, 0, 10, -100.5, -1005, -2.51], [7, '2026-11', 3, 1, 5, 5, 200, 1000, 6]]],
+      [columns, [[31, 2.5, 0, 601, 7, 10, '2026-11-03', '2026-11', 0, 10, -100.5, -1005, -2.51], [31, 3, 1, 601, 7, 10, '2026-11-03', '2026-11', 5, 5, 200, 1000, 6]]],
       [columns, []],
       [['TOTAL'], [[2]]],
     ]);
     const rows = await read(gateway.readManagementCommission({ config }));
+    const note = { documentId: 31, number: 601, sellerCode: 7, customerCode: 10, date: '2026-11-03', month: '2026-11' };
     expect(rows).toEqual([
-      { sellerCode: 7, month: '2026-11', ratePercent: '2.5', promo: false, discountFrom: '0', discountTo: '10', base: '-100.5', discountWeight: '-1005', commission: '-2.51' },
-      { sellerCode: 7, month: '2026-11', ratePercent: '3', promo: true, discountFrom: '5', discountTo: '5', base: '200', discountWeight: '1000', commission: '6' },
+      { ...note, ratePercent: '2.5', promo: false, discountFrom: '0', discountTo: '10', base: '-100.5', discountWeight: '-1005', commission: '-2.51' },
+      { ...note, ratePercent: '3', promo: true, discountFrom: '5', discountTo: '5', base: '200', discountWeight: '1000', commission: '6' },
     ]);
     const [page] = sql();
     expect(page).toContain('FN_TESTE(C.CODVEND, NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0), I.PERCDESC, I.CODPROD)');
@@ -205,6 +226,8 @@ describe('commission', () => {
     expect(page).toContain("CASE WHEN C.TIPMOV = 'D' THEN -1 ELSE 1 END");
     expect(page).toContain('C.CODTIPOPER IN (1951)');
     expect(page).toContain('CASE WHEN VALOR = 0 THEN 0 ELSE ROUND(COM / VALOR * 100, 1) END');
+    expect(page).toContain('GROUP BY NUNOTA, TAXA, PROMO, NUMNOTA, CODVEND, CODPARC, DIA, MES');
+    expect(page).toContain('ORDER BY NUNOTA, TAXA, PROMO');
   });
 
   it('calls the billing function over the month total and keeps only non-zero results', async () => {
@@ -238,7 +261,7 @@ describe('fake gateway', () => {
     expect(new Set(purchases.map((r) => `${r.customerCode}/${r.month}`)).size).toBe(purchases.length);
     expect((await read(gateway.readManagementCustomerProducts({ config: { asOf } }))).length).toBeGreaterThan(0);
     const commission = await read(gateway.readManagementCommission({ config: { asOf, commissionFunction: 'FN_TESTE', promoTopCodes: [] } }));
-    expect(new Set(commission.map((r) => `${r.sellerCode}/${r.month}/${r.ratePercent}/${r.promo}`)).size).toBe(commission.length);
+    expect(new Set(commission.map((r) => `${r.documentId}/${r.ratePercent}/${r.promo}`)).size).toBe(commission.length);
     expect((await read(gateway.readManagementCommissionBilling({ config: { asOf, billingFunction: 'FN_TESTE_FAT' } }))).length).toBeGreaterThan(0);
   });
 
@@ -248,6 +271,12 @@ describe('fake gateway', () => {
     const sales = await read(gateway.readManagementInvoiced({ config }));
     expect(sales).toEqual(await read(gateway.readManagementInvoiced({ config })));
     expect(new Set(sales.map((r) => r.month)).size).toBe(36);
+    expect(new Set(sales.map((r) => r.documentId)).size).toBe(sales.length);
+    // The documents add up to coherent weeks: the part from earlier orders never exceeds the week.
+    for (const week of invoicedWeeksFromDocuments(sales)) expect(Number(week.invoicedFromEarlier)).toBeLessThan(Number(week.invoiced));
+    const orders = await read(gateway.readManagementOrders({ config: { ...config, topCodes: [1] } }));
+    expect(orders.every((o) => o.orderId === o.documentId)).toBe(true);
+    expect(orderBalancesFromDocuments(orders).length).toBeGreaterThan(0);
     expect((await read(gateway.readManagementProducts({ config }))).length).toBeGreaterThan(0);
     expect((await read(gateway.readManagementSellers({ config: { managerGroupCode: null, sellerGroup: null } }))).length).toBeGreaterThan(0);
   });

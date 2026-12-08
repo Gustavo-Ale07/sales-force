@@ -635,3 +635,60 @@ export const erpPanelCommissionBilling = pgTable(
     check('erp_panel_commission_billing_chk', sql`extract(day from ${t.month}) = 1`),
   ],
 );
+
+/**
+ * Invoices and sales orders behind the panel's sums. The weekly and order-balance summaries are computed from these rows,
+ * so a card and its detail list always add up.
+ */
+export const erpPanelDocument = pgTable(
+  'erp_panel_document',
+  {
+    kind: text('kind').notNull(),
+    nunota: integer('nunota').notNull(),
+    number: integer('number').notNull(),
+    sellerCode: integer('seller_code').notNull(),
+    customerCode: integer('customer_code').notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    weekStart: date('week_start', { mode: 'string' }).notNull(),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+    /** Order to open: an order's own number; for an invoice, the order it came from. */
+    orderNunota: integer('order_nunota'),
+    /** Invoice only: it came from an order of an earlier month. */
+    fromEarlier: boolean('from_earlier').notNull(),
+    /** Order only: month it was first invoiced; null = still open. */
+    billedMonth: date('billed_month', { mode: 'string' }),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_document_pk', columns: [t.kind, t.nunota] }),
+    check('erp_panel_document_chk', sql`${t.kind} in ('invoice', 'order') and extract(day from ${t.month}) = 1`),
+    index('erp_panel_document_month_idx').on(t.kind, t.month),
+  ],
+);
+
+/** Commission per note and applied rate; `erp_panel_commission` is the sum of these rows. */
+export const erpPanelCommissionNote = pgTable(
+  'erp_panel_commission_note',
+  {
+    nunota: integer('nunota').notNull(),
+    ratePercent: numeric('rate_percent', { precision: 7, scale: 2 }).notNull(),
+    promo: boolean('promo').notNull(),
+    number: integer('number').notNull(),
+    sellerCode: integer('seller_code').notNull(),
+    customerCode: integer('customer_code').notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    discountFrom: numeric('discount_from', { precision: 7, scale: 2 }).notNull(),
+    discountTo: numeric('discount_to', { precision: 7, scale: 2 }).notNull(),
+    base: numeric('base', { precision: 16, scale: 2 }).notNull(),
+    discountWeight: numeric('discount_weight', { precision: 22, scale: 4 }).notNull(),
+    commission: numeric('commission', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_commission_note_pk', columns: [t.nunota, t.ratePercent, t.promo] }),
+    check('erp_panel_commission_note_chk', sql`extract(day from ${t.month}) = 1`),
+    index('erp_panel_commission_note_month_idx').on(t.month),
+  ],
+);

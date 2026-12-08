@@ -41,6 +41,7 @@ import { Avatar, useProfilePhotoUri } from "./avatar";
 import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
 import { ManagementScreen } from "./management-screen";
+import { SaleDetailScreen } from "./sale-detail-screen";
 import { PortfolioScreen } from "./portfolio-screen";
 import { isPhase1NotificationRef, showsImportKind, type Phase1Panel } from "../phase1";
 import { NotificationsScreen } from "./notifications-screen";
@@ -826,7 +827,34 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           {/* Not a Pane: mounted only while on screen, so the panel's figures are dropped from memory on leaving and never read in the background. */}
           {managementPort !== undefined && tab === "management" && (
             <View style={styles.paneActive}>
-              <ManagementScreen key={`${session.account.id}:${epochs.management}`} management={managementPort} onUnauthenticated={expire} />
+              <ManagementScreen key={`${session.account.id}:${epochs.management}`} management={managementPort}
+                onUnauthenticated={expire}
+                orders={repositories.orders}
+                {...(services === null
+                  ? {}
+                  : {
+                      localOrders: services.localOrders,
+                      renderOrder: (localId: string, onBack: () => void) => (
+                        <SaleDetailScreen
+                          localId={localId}
+                          backLabel="Gestão"
+                          localOrders={services.localOrders}
+                          connectivity={connectivityState}
+                          orders={repositories.orders}
+                          customers={repositories.customers}
+                          {...(dependencies.orderPdf !== undefined ? { orderPdf: dependencies.orderPdf } : {})}
+                          onBack={onBack}
+                          onChanged={() => setSalesRefresh((n) => n + 1)}
+                          onContinue={openDraft}
+                          onDuplicate={duplicateSale}
+                          onEdit={editSentOrder}
+                          onSyncNow={syncNow}
+                          {...(liveOrders !== undefined ? { live: liveOrders } : {})}
+                          revision={syncStatus.dataRevision ?? 0}
+                        />
+                      ),
+                    })}
+              />
             </View>
           )}
           <Pane active={tab === "profile"} visited={visited.has("profile")}>

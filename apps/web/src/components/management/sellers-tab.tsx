@@ -22,7 +22,8 @@ import {
 } from "../../lib/management";
 import { QueryError } from "../query-error";
 import { EvolutionChart } from "./evolution-chart";
-import { Delta, GoalReached, PercentDelta, RankBar, sellerName, sellerPlace } from "./pieces";
+import { useOpenDetail } from "./open-detail";
+import { CardHit, Delta, GoalReached, PercentDelta, RankBar, sellerName, sellerPlace } from "./pieces";
 import { count, SellerPortfolioCard } from "./portfolio-pieces";
 
 const VISIBLE_SELLERS = 10;
@@ -142,6 +143,7 @@ function TopProducts({ products }: { products: ManagementSellerDetail["topProduc
 function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string }) {
   const api = useApi();
   const query = useQuery(managementSellerQueryOptions(api, sellerCode, month));
+  const open = useOpenDetail();
   if (query.isPending) return <LoadingPanel title="Carregando representante…" lines={6} />;
   if (query.isError) {
     return (
@@ -164,7 +166,16 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(214px,1fr))] gap-4">
         <StatTile
-          label={`Vendas de ${monthName(query.data.month)}`}
+          label={
+            <>
+              {`Vendas de ${monthName(query.data.month)}`}
+              <CardHit
+                label={`Vendas de ${monthName(query.data.month)}`}
+                value={money(figures.monthSales)}
+                onOpen={() => open({ detalhe: "monthSales", detalheVendedor: sellerCode })}
+              />
+            </>
+          }
           value={money(figures.monthSales)}
           hint={
             <span className="flex items-center gap-1.5">
@@ -224,7 +235,7 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-4">
         <Comparisons comparisons={comparisons} />
         <TopProducts products={topProducts} />
-        {portfolio ? <SellerPortfolioCard portfolio={portfolio} name={name} /> : null}
+        {portfolio ? <SellerPortfolioCard portfolio={portfolio} name={name} onOpen={(detalhe) => open({ detalhe, detalheVendedor: sellerCode })} /> : null}
       </div>
     </>
   );

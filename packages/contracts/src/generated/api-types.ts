@@ -665,6 +665,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/management/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: what adds up to one number card (manager only) */
+        get: operations["getManagementDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portfolio/mine": {
         parameters: {
             query?: never;
@@ -2761,6 +2778,38 @@ export interface components {
                 value: components["schemas"]["DecimalString"];
                 items: components["schemas"]["PortfolioCustomer"][];
             };
+        };
+        ManagementDetail: {
+            /** @enum {string} */
+            card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable";
+            month: string;
+            /** @enum {string} */
+            unit: "money" | "count";
+            total: string;
+            bySeller: {
+                sellerCode: number | null;
+                name: string;
+                value: string;
+            }[];
+            parts: {
+                /** @enum {string} */
+                card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable";
+                value: string;
+                sign: 1 | -1;
+            }[];
+            items: components["schemas"]["ManagementDetailItem"][];
+        };
+        ManagementDetailItem: {
+            key: string;
+            /** @enum {string} */
+            kind: "document" | "customer" | "billing";
+            number: number | null;
+            customerCode: number | null;
+            customerName: string | null;
+            sellerName: string | null;
+            date: string | null;
+            value: string;
+            orderId: string | null;
         };
         ManagementFigures: {
             goal: components["schemas"]["DecimalString"] | null;
@@ -6011,6 +6060,63 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementDetail: {
+        parameters: {
+            query: {
+                card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable";
+                month?: string;
+                group?: number;
+                supervisor?: number;
+                seller?: number;
+                scope?: "region";
+                uf?: string;
+                city?: string;
+                neighborhood?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementDetail"];
                 };
             };
             /** @description Requisição inválida (validation_failed) */

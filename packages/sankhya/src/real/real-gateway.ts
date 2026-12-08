@@ -204,17 +204,16 @@ import {
   validateOptionalManagementTops,
   type ManagementCommissionBilling,
   type ManagementCommissionBillingReadOptions,
-  type ManagementCommissionBucket,
+  type ManagementCommissionNote,
   type ManagementCommissionReadOptions,
   type ManagementCustomerProductMonth,
   type ManagementPurchaseMonth,
   type ManagementPurchaseReadOptions,
   validateManagementSellerConfig,
   validateManagementTops,
-  type ManagementOrderBalance,
+  type ManagementDocument,
   type ManagementOrderReadOptions,
   type ManagementProductBucket,
-  type ManagementSalesBucket,
   type ManagementSellerProfile,
   type ManagementSellerReadOptions,
   type ManagementWindowReadOptions,
@@ -536,10 +535,10 @@ export class RealSankhyaGateway implements SankhyaGateway {
     const config = validateSaleOrderConfig(options.config, new Date(this.#now()).toISOString());
     return this.#paged(saleOrderTotalsSpec(config), options);
   }
-  readManagementInvoiced(options: ManagementWindowReadOptions): Snapshot<ManagementSalesBucket> {
+  readManagementInvoiced(options: ManagementWindowReadOptions): Snapshot<ManagementDocument> {
     return this.#paged(managementInvoicedSpec(managementWindowStart(options.config, MANAGEMENT_WINDOW_MONTHS, this.#nowIso())), options);
   }
-  readManagementOrders(options: ManagementOrderReadOptions): Snapshot<ManagementOrderBalance> {
+  readManagementOrders(options: ManagementOrderReadOptions): Snapshot<ManagementDocument> {
     const since = managementWindowStart(options.config, MANAGEMENT_WINDOW_MONTHS, this.#nowIso());
     return this.#paged(managementOrderSpec(validateManagementTops(options.config.topCodes), since), options);
   }
@@ -556,7 +555,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
     const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());
     return this.#sequence(months.map((m) => managementCustomerProductSpec(m.from, m.to)), options);
   }
-  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionBucket> {
+  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionNote> {
     const commissionFunction = validateManagementFunction(options.config.commissionFunction);
     const promoTops = validateOptionalManagementTops(options.config.promoTopCodes);
     const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());

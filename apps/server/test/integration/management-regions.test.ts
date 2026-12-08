@@ -3,9 +3,8 @@ import {
   erpCity,
   erpCustomer,
   erpPanelCustomerProductMonth,
-  erpPanelPurchaseMonth,
+  erpPanelDocument,
   erpPanelSeller,
-  syncState,
 } from '@salesforce/db';
 import { ManagementRegionsSchema, type ManagementRegions } from '@salesforce/contracts';
 import { eq } from 'drizzle-orm';
@@ -62,19 +61,24 @@ async function seed(): Promise<void> {
     { sellerCode: 103, nickname: 'ZULMIRA', userName: null, supervisorCode: null, supervisorName: null, regionName: 'ACRE', groupCode: 2, groupName: 'GRUPO A', syncedAt },
     { sellerCode: 107, nickname: 'ANTONIO', userName: null, supervisorCode: null, supervisorName: null, regionName: null, groupCode: null, groupName: null, syncedAt },
   ]);
-  const purchase = (customerCode: number, amount: string, month = '2026-09-01') => ({ customerCode, month, amount, documents: 2, syncedAt });
-  await db.insert(erpPanelPurchaseMonth).values([
-    purchase(9001, '600.00'),
-    purchase(9002, '200.00'),
-    purchase(9003, '100.00'),
-    purchase(9005, '100.00'),
+  let nunota = 0;
+  // Two invoices per customer, adding up to the amount.
+  const purchase = (customerCode: number, amount: string, month = '2026-09-01') =>
+    [(Number(amount) - 10).toFixed(2), '10.00'].map((part) => {
+      nunota += 1;
+      return { kind: 'invoice', nunota, number: nunota, sellerCode: 103, customerCode, date: month, month, weekStart: month, amount: part, orderNunota: null, fromEarlier: false, billedMonth: null, syncedAt };
+    });
+  await db.insert(erpPanelDocument).values([
+    ...purchase(9001, '600.00'),
+    ...purchase(9002, '200.00'),
+    ...purchase(9003, '100.00'),
+    ...purchase(9005, '100.00'),
     // Not in the customer mirror: counts in the country only.
-    purchase(999_999, '50.00'),
-    purchase(9004, '7777.00', '2026-08-01'),
+    ...purchase(999_999, '50.00'),
+    ...purchase(9004, '7777.00', '2026-08-01'),
   ]);
   const line = (customerCode: number, productCode: number, amount: string) => ({ month: '2026-09-01', customerCode, productCode, amount, syncedAt });
   await db.insert(erpPanelCustomerProductMonth).values([line(9001, 999_999, '600.00'), line(9002, 999_999, '100.00'), line(9005, 999_998, '100.00')]);
-  await db.insert(syncState).values({ entity: 'managementPurchases', status: 'succeeded', lastSuccessAt: syncedAt, lastAttemptAt: syncedAt, rowCount: 1 });
 }
 
 async function regions(query = ''): Promise<ManagementRegions> {
@@ -107,7 +111,7 @@ describe('access', () => {
     }
   });
 
-  it('shows no number while the purchases were never read', async () => {
+  it('shows no number while the invoices were never read', async () => {
     expect(await regions()).toMatchObject({ syncedAt: null, value: '0.00', products: [], sellers: [] });
   });
 });

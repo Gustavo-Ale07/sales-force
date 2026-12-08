@@ -10,7 +10,7 @@ import {
   type Database,
 } from '@salesforce/db';
 import type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket, SellerGoal } from '@salesforce/domain';
-import { and, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, or, type AnyColumn } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 
 export type PanelSellerRecord = typeof erpPanelSeller.$inferSelect;
@@ -19,6 +19,10 @@ export type PanelSellerRecord = typeof erpPanelSeller.$inferSelect;
 const REQUIRED_ENTITIES = ['managementInvoiced', 'managementOrders', 'managementSellers'];
 
 const monthKey = (day: string): string => day.slice(0, 7);
+
+/** Orders open at the end of the month (the rule of `managementMonthRows`), for the balances and for the documents behind them. */
+export const openAtMonth = (orderMonth: AnyColumn, billedMonth: AnyColumn, month: string) =>
+  and(lte(orderMonth, `${month}-01`), or(isNull(billedMonth), gt(billedMonth, `${month}-01`)));
 
 /**
  * Reads of the management panel summaries. They have no row scope on purpose: the panel shows every seller to the one profile
@@ -64,7 +68,7 @@ export class ManagementRepository {
       .from(table)
       .where(
         'month' in filter
-          ? and(lte(table.orderMonth, `${filter.month}-01`), or(isNull(table.billedMonth), gt(table.billedMonth, `${filter.month}-01`)))
+          ? openAtMonth(table.orderMonth, table.billedMonth, filter.month)
           : eq(table.sellerCode, filter.sellerCode),
       );
     return rows.map((row) => ({

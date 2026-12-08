@@ -212,6 +212,35 @@ describe('mirror sync (RF-SNK-1/2/8 subset, WP 0.8)', () => {
     // The commission entity fills its second table in the same replacement.
     expect(await count(database, 'erp_panel_commission_billing')).toBeGreaterThan(0);
 
+    // The panel summaries are exactly the sums of the mirrored documents, and each document kind is replaced on its own.
+    const mismatches = async (statement: string) => (await database.handle.pool.query(statement)).rows;
+    expect(
+      await mismatches(`select 1 from erp_panel_invoiced_week w full join (
+          select seller_code, month, week_start, greatest(sum(amount), 0) as invoiced,
+                 greatest(coalesce(sum(amount) filter (where from_earlier), 0), 0) as earlier
+          from erp_panel_document where kind = 'invoice' group by 1, 2, 3) d using (seller_code, month, week_start)
+        where w.invoiced is distinct from d.invoiced or w.invoiced_from_earlier is distinct from d.earlier`),
+    ).toEqual([]);
+    expect(
+      await mismatches(`select 1 from erp_panel_order_balance b full join (
+          select seller_code, month as order_month, billed_month, greatest(sum(amount), 0) as amount
+          from erp_panel_document where kind = 'order' group by 1, 2, 3) d
+        on b.seller_code = d.seller_code and b.order_month = d.order_month and b.billed_month is not distinct from d.billed_month
+        where b.amount is distinct from d.amount`),
+    ).toEqual([]);
+    expect(
+      await mismatches(`select 1 from erp_panel_commission c full join (
+          select seller_code, month, rate_percent, promo, sum(base) as base, sum(commission) as commission
+          from erp_panel_commission_note group by 1, 2, 3, 4) d using (seller_code, month, rate_percent, promo)
+        where c.base is distinct from d.base or c.commission is distinct from d.commission`),
+    ).toEqual([]);
+    const kinds = () => mismatches('select kind, count(*)::int as n from erp_panel_document group by 1 order by 1');
+    const before = await kinds();
+    expect(before).toHaveLength(2);
+    await serviceFor(database, new FakeGateway()).run('managementInvoiced');
+    await serviceFor(database, new FakeGateway()).run('managementOrders');
+    expect(await kinds()).toEqual(before);
+
     // Group names are denormalized from the product groups; prices keep the exact decimal text.
     expect(await count(database, TABLES.products, 'group_code is not null and group_name is null')).toBe(0);
     const price = source.listPrices[0];

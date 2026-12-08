@@ -205,6 +205,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   getManagementRegions: { roles: ['manager'] },
   exportManagementRegions: { roles: ['manager'] },
   getManagementCommission: { roles: ['manager'] },
+  getManagementDetail: { roles: ['manager'] },
   exportManagementCommission: { roles: ['manager'] },
   // The seller's own portfolio: only the customers of the caller's seller codes; not part of the panel.
   getMyPortfolio: { roles: ['seller'] },

@@ -3,6 +3,19 @@ import { ArrowDown, ArrowUp, CircleCheck } from "lucide-react";
 import { sellerLabel } from "../../routes/metas";
 import { barWidth, NONE, percent, type ManagementSellerRow } from "../../lib/management";
 
+/** Makes the surrounding card (a positioned box) one button without changing how it looks. */
+export function CardHit({ label, value, onOpen }: { label: string; value: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={`Detalhar ${label}: ${value}`}
+      onClick={onOpen}
+      className="absolute inset-0 z-[1] cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+    />
+  );
+}
+
 export function GoalReached({ size = 16 }: { size?: number }) {
   return <CircleCheck size={size} strokeWidth={2} role="img" aria-label="Objetivo batido" className="shrink-0 text-ok" />;
 }

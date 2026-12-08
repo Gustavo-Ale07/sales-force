@@ -1,5 +1,6 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { Card, cn } from "@salesforce/ui";
+import { CardHit } from "./pieces";
 
 type Counts = ApiSchema<"PortfolioCounts">;
 
@@ -65,9 +66,10 @@ export function PortfolioHeading({ counts, name }: { counts: Counts; name?: stri
   );
 }
 
-export function Metric({ label, value }: { label: string; value: string }) {
+export function Metric({ label, value, onOpen }: { label: string; value: string; onOpen?: () => void }) {
   return (
-    <div>
+    <div className="relative">
+      {onOpen ? <CardHit label={label} value={value} onOpen={onOpen} /> : null}
       <div className="text-xs text-fg-muted">{label}</div>
       <div className="text-xl font-semibold tabular-nums">{value}</div>
     </div>
@@ -75,13 +77,23 @@ export function Metric({ label, value }: { label: string; value: string }) {
 }
 
 /** "Carteira" of one representative. */
-export function SellerPortfolioCard({ portfolio, name }: { portfolio: ApiSchema<"ManagementSellerPortfolio">; name: string }) {
+export function SellerPortfolioCard({
+  portfolio,
+  name,
+  onOpen,
+}: {
+  portfolio: ApiSchema<"ManagementSellerPortfolio">;
+  name: string;
+  onOpen: (card: "newCustomers" | "reactivated" | "atRisk" | "stopped") => void;
+}) {
   return (
     <Card aria-label="Carteira" className="flex min-w-0 flex-col gap-3.5 p-5">
       <PortfolioHeading counts={portfolio.counts} name={name} />
       <div className="flex flex-wrap gap-x-8 gap-y-3">
-        <Metric label="Novos" value={count(portfolio.newCustomers)} />
-        <Metric label="Reativados" value={count(portfolio.reactivated)} />
+        <Metric label="Novos" value={count(portfolio.newCustomers)} onOpen={() => onOpen("newCustomers")} />
+        <Metric label="Reativados" value={count(portfolio.reactivated)} onOpen={() => onOpen("reactivated")} />
+        <Metric label="Em risco" value={count(portfolio.counts.atRisk)} onOpen={() => onOpen("atRisk")} />
+        <Metric label="Parados" value={count(portfolio.counts.stopped)} onOpen={() => onOpen("stopped")} />
       </div>
     </Card>
   );

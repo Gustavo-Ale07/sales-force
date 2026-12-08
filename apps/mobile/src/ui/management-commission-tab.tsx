@@ -58,12 +58,12 @@ function Content({ data }: { data: ManagementCommission }) {
   return (
     <View style={parts.stack}>
       <KpiRow>
-        <Kpi label="Convencional" value={signedMoneyText(total.conventional)} />
-        <Kpi label="Promo" value={signedMoneyText(total.promo)} />
+        <Kpi target={{ card: "commissionConventional" }} label="Convencional" value={signedMoneyText(total.conventional)} />
+        <Kpi target={{ card: "commissionPromo" }} label="Promo" value={signedMoneyText(total.promo)} />
       </KpiRow>
       <KpiRow>
-        {!isZero(total.billing) && <Kpi label="Faturamento" value={signedMoneyText(total.billing)} />}
-        <Kpi label="A pagar" value={signedMoneyText(total.payable)} />
+        {!isZero(total.billing) && <Kpi target={{ card: "commissionBilling" }} label="Faturamento" value={signedMoneyText(total.billing)} />}
+        <Kpi target={{ card: "commissionPayable" }} label="A pagar" value={signedMoneyText(total.payable)} />
       </KpiRow>
       <ListCard title="Representantes" aside="A pagar">
         {data.sellers.map((item) => (

@@ -27,10 +27,12 @@ import {
   percent,
   previousMonthName,
   reachedGoal,
+  type ManagementDetailCard,
   type ManagementFigures,
   type ManagementMonth,
 } from "../../lib/management";
-import { GoalReached, sellerName, sellerPlace, SplitBar } from "./pieces";
+import { useOpenDetail } from "./open-detail";
+import { CardHit, GoalReached, sellerName, sellerPlace, SplitBar } from "./pieces";
 
 const VISIBLE_ROWS = 14;
 
@@ -48,8 +50,10 @@ function Legend({ swatch, label, value }: { swatch: string; label: string; value
 
 function InvoicedCard({ month, total }: { month: string; total: ManagementFigures }) {
   const title = `Faturado em ${monthName(month)}`;
+  const open = useOpenDetail();
   return (
-    <Card aria-label={title} className="flex flex-[2_1_520px] flex-col justify-between gap-5 p-6">
+    <Card aria-label={title} className="relative flex flex-[2_1_520px] flex-col justify-between gap-5 p-6 hover:border-line-strong">
+      <CardHit label={title} value={money(total.invoiced)} onOpen={() => open({ detalhe: "invoiced" })} />
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <div className="flex flex-auto flex-col gap-0.5">
           <h2 className="m-0 text-sm font-medium text-fg-muted">{title}</h2>
@@ -74,13 +78,15 @@ function InvoicedCard({ month, total }: { month: string; total: ManagementFigure
 }
 
 function GroupsCard({ groups }: { groups: ManagementMonth["groups"] }) {
+  const open = useOpenDetail();
   return (
     <Card aria-label="Grupos" className="flex flex-[1_1_320px] flex-col gap-5 p-6">
       <h2 className="m-0 text-[15px] font-semibold">Grupos</h2>
       {groups.map(({ code, name, figures }) => {
         const label = titleCase(name);
         return (
-          <div key={code} className="flex flex-col gap-2">
+          <div key={code} className="relative flex flex-col gap-2 rounded-lg">
+            <CardHit label={label} value={money(figures.invoiced)} onOpen={() => open({ detalhe: "invoiced", detalheGrupo: code })} />
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{label}</span>
               {reachedGoal(figures.invoicedPercent) ? <GoalReached /> : null}
@@ -229,6 +235,13 @@ function SellersTable({ data }: { data: ManagementMonth }) {
 export function MonthTab({ data }: { data: ManagementMonth }) {
   const { month, total } = data;
   const previous = previousMonthName(month);
+  const open = useOpenDetail();
+  const tile = (label: string, value: string, detalhe: ManagementDetailCard) => (
+    <>
+      {label}
+      <CardHit label={label} value={value} onOpen={() => open({ detalhe })} />
+    </>
+  );
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap gap-4">
@@ -237,27 +250,27 @@ export function MonthTab({ data }: { data: ManagementMonth }) {
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4">
         <StatTile
-          label="Faturado na semana"
+          label={tile("Faturado na semana", money(total.week), "invoicedWeek")}
           value={money(total.week)}
           hint={`semana de ${dayMonth(data.weekStart)}`}
           tone="accent"
           icon={<CalendarDays size={15} aria-hidden="true" />}
         />
         <StatTile
-          label="Pedidos na empresa"
+          label={tile("Pedidos na empresa", money(total.openOrders), "openOrders")}
           value={money(total.openOrders)}
           hint={`em ${dayMonth(data.referenceDate)}`}
           tone="warning"
           icon={<Package size={15} aria-hidden="true" />}
         />
         <StatTile
-          label={`Saldo de ${previous}`}
+          label={tile(`Saldo de ${previous}`, money(total.previousBalance), "previousBalance")}
           value={money(total.previousBalance)}
           hint={`pedidos de ${previous}`}
           icon={<History size={15} aria-hidden="true" />}
         />
         <StatTile
-          label={`Vendas de ${monthName(month)}`}
+          label={tile(`Vendas de ${monthName(month)}`, money(total.monthSales), "monthSales")}
           value={money(total.monthSales)}
           hint={`${percent(total.attainedPercent)} do objetivo`}
           tone="success"

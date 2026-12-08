@@ -37,7 +37,7 @@ function Content({ data, area, onArea }: { data: ManagementRegions; area: Manage
   return (
     <View style={parts.stack}>
       <KpiRow>
-        <Kpi label={areaName(area)} value={moneyText(data.value)} {...(data.share === null ? {} : { detail: percentText(data.share) })} />
+        <Kpi target={{ card: "invoiced", scope: "region", ...area }} label={areaName(area)} value={moneyText(data.value)} {...(data.share === null ? {} : { detail: percentText(data.share) })} />
       </KpiRow>
       {data.macroRegions.length > 0 && (
         <ListCard title="Regiões">

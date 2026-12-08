@@ -27,8 +27,12 @@ import {
   erpPanelCustomerProductMonth,
   erpPanelCommission,
   erpPanelCommissionBilling,
+  erpPanelCommissionNote,
+  erpPanelDocument,
 } from '@salesforce/db';
-import { classifySalesHistoryTop } from '@salesforce/domain';
+import { classifySalesHistoryTop, commissionBucketsFromNotes, invoicedWeeksFromDocuments, orderBalancesFromDocuments } from '@salesforce/domain';
+import type { PanelCommissionNote, PanelDocument } from '@salesforce/domain';
+import { eq, type SQL } from 'drizzle-orm';
 import type { Carrier, City, Neighborhood, Street, PostalCodeEntry, Customer, OpenTitle, DirectoryUser, ListPrice, PriceTable, PriceTableVersion, Product, ProductGroup, Seller } from '@salesforce/domain';
 import { salesHistoryReadConfig, type SalesHistorySyncConfig } from './sales-history-config.js';
 import {
@@ -571,6 +575,16 @@ export interface SnapshotReplaceSpec {
   readonly requires: readonly ReadEntity[];
   readonly table: PgTable;
   read(context: MirrorReadContext): AsyncIterable<readonly Readonly<Record<string, unknown>>[]>;
+  /**
+   * The rows read are documents: they go to `detail.table` (only the rows matching `where` are replaced) and `table` holds the
+   * summary derived from them, in the same transaction.
+   */
+  readonly detail?: {
+    readonly table: PgTable;
+    readonly where?: SQL;
+    rows(read: readonly Readonly<Record<string, unknown>>[]): readonly Readonly<Record<string, unknown>>[];
+    summary(read: readonly Readonly<Record<string, unknown>>[]): readonly Readonly<Record<string, unknown>>[];
+  };
   /** A second table of the same entity, replaced in the same transaction. It may legitimately be empty. */
   readonly secondary?: {
     readonly table: PgTable;
@@ -725,18 +739,46 @@ const saleOrderTotals: SnapshotReplaceSpec = {
   },
 };
 
+/** A validated panel document, still in the domain shape (the summaries are derived from these). */
+function panelDocument(entity: MirrorEntity, row: PanelDocument): PanelDocument {
+  return {
+    documentId: keyColumn(entity, 'nunota', row.documentId),
+    number: nonNegativeCount(entity, 'number', row.number),
+    sellerCode: keyColumn(entity, 'sellerCode', row.sellerCode),
+    customerCode: keyColumn(entity, 'customerCode', row.customerCode),
+    date: dayColumn(entity, 'date', row.date),
+    month: monthStart(entity, row.month).slice(0, 7),
+    weekStart: dayColumn(entity, 'weekStart', row.weekStart),
+    amount: signedDecimalColumn(entity, 'amount', row.amount, 16, 2),
+    orderId: row.orderId === null ? null : keyColumn(entity, 'orderNunota', row.orderId),
+    fromEarlier: row.fromEarlier,
+    billedMonth: row.billedMonth === null ? null : monthStart(entity, row.billedMonth).slice(0, 7),
+  };
+}
+
+function documentRow(kind: 'invoice' | 'order', document: PanelDocument): Readonly<Record<string, unknown>> {
+  const { documentId, orderId, month, billedMonth, ...rest } = document;
+  return { ...rest, kind, nunota: documentId, orderNunota: orderId, month: `${month}-01`, billedMonth: billedMonth === null ? null : `${billedMonth}-01` };
+}
+
 const managementInvoiced: SnapshotReplaceSpec = {
   entity: 'managementInvoiced',
   requires: ['managementInvoiced'],
   table: erpPanelInvoicedWeek,
   read: (context) =>
-    mappedPlain(context.gateway.readManagementInvoiced({ ...readOptions(context), config: {} }), (row) => ({
-      sellerCode: keyColumn('managementInvoiced', 'sellerCode', row.sellerCode),
-      month: monthStart('managementInvoiced', row.month),
-      weekStart: dayColumn('managementInvoiced', 'weekStart', row.weekStart),
-      invoiced: requiredDecimal('managementInvoiced', 'invoiced', row.invoiced, 16, 2),
-      invoicedFromEarlier: requiredDecimal('managementInvoiced', 'invoicedFromEarlier', row.invoicedFromEarlier, 16, 2),
-    })),
+    mappedPlain(context.gateway.readManagementInvoiced({ ...readOptions(context), config: {} }), (row) => ({ ...panelDocument('managementInvoiced', row) })),
+  detail: {
+    table: erpPanelDocument,
+    where: eq(erpPanelDocument.kind, 'invoice'),
+    rows: (read) => (read as unknown as readonly PanelDocument[]).map((document) => documentRow('invoice', document)),
+    summary: (read) =>
+      invoicedWeeksFromDocuments(read as unknown as readonly PanelDocument[]).map((week) => ({
+        ...week,
+        month: `${week.month}-01`,
+        invoiced: requiredDecimal('managementInvoiced', 'invoiced', week.invoiced, 16, 2),
+        invoicedFromEarlier: requiredDecimal('managementInvoiced', 'invoicedFromEarlier', week.invoicedFromEarlier, 16, 2),
+      })),
+  },
 };
 
 const managementOrders: SnapshotReplaceSpec = {
@@ -752,11 +794,20 @@ const managementOrders: SnapshotReplaceSpec = {
       });
     }
     return mappedPlain(context.gateway.readManagementOrders({ ...readOptions(context), config: { topCodes } }), (row) => ({
-      sellerCode: keyColumn('managementOrders', 'sellerCode', row.sellerCode),
-      orderMonth: monthStart('managementOrders', row.orderMonth),
-      billedMonth: row.billedMonth === null ? null : monthStart('managementOrders', row.billedMonth),
-      amount: requiredDecimal('managementOrders', 'amount', row.amount, 16, 2),
+      ...panelDocument('managementOrders', row),
     }));
+  },
+  detail: {
+    table: erpPanelDocument,
+    where: eq(erpPanelDocument.kind, 'order'),
+    rows: (read) => (read as unknown as readonly PanelDocument[]).map((document) => documentRow('order', document)),
+    summary: (read) =>
+      orderBalancesFromDocuments(read as unknown as readonly PanelDocument[]).map((balance) => ({
+        ...balance,
+        orderMonth: `${balance.orderMonth}-01`,
+        billedMonth: balance.billedMonth === null ? null : `${balance.billedMonth}-01`,
+        amount: requiredDecimal('managementOrders', 'amount', balance.amount, 16, 2),
+      })),
   },
 };
 
@@ -837,8 +888,12 @@ const managementCommission: SnapshotReplaceSpec = {
   read: (context) => {
     const { commissionFunction, promoTopCodes } = panelCommissionOf(context);
     return mappedPlain(context.gateway.readManagementCommission({ ...readOptions(context), config: { commissionFunction, promoTopCodes } }), (row) => ({
+      documentId: keyColumn('managementCommission', 'nunota', row.documentId),
+      number: nonNegativeCount('managementCommission', 'number', row.number),
       sellerCode: keyColumn('managementCommission', 'sellerCode', row.sellerCode),
-      month: monthStart('managementCommission', row.month),
+      customerCode: keyColumn('managementCommission', 'customerCode', row.customerCode),
+      date: dayColumn('managementCommission', 'date', row.date),
+      month: monthStart('managementCommission', row.month).slice(0, 7),
       ratePercent: signedDecimalColumn('managementCommission', 'ratePercent', row.ratePercent, 7, 2),
       promo: row.promo,
       discountFrom: signedDecimalColumn('managementCommission', 'discountFrom', row.discountFrom, 7, 2),
@@ -847,6 +902,19 @@ const managementCommission: SnapshotReplaceSpec = {
       discountWeight: signedDecimalColumn('managementCommission', 'discountWeight', row.discountWeight, 22, 4),
       commission: signedDecimalColumn('managementCommission', 'commission', row.commission, 16, 2),
     }));
+  },
+  detail: {
+    table: erpPanelCommissionNote,
+    rows: (read) =>
+      (read as unknown as readonly PanelCommissionNote[]).map(({ documentId, month, ...rest }) => ({ ...rest, nunota: documentId, month: `${month}-01` })),
+    summary: (read) =>
+      commissionBucketsFromNotes(read as unknown as readonly PanelCommissionNote[]).map((bucket) => ({
+        ...bucket,
+        month: `${bucket.month}-01`,
+        base: signedDecimalColumn('managementCommission', 'base', bucket.base, 16, 2),
+        discountWeight: signedDecimalColumn('managementCommission', 'discountWeight', bucket.discountWeight, 22, 4),
+        commission: signedDecimalColumn('managementCommission', 'commission', bucket.commission, 16, 2),
+      })),
   },
   secondary: {
     table: erpPanelCommissionBilling,

@@ -14,6 +14,28 @@ export type ManagementFigures = ApiSchema<"ManagementFigures">;
 export type ManagementSellerRow = ApiSchema<"ManagementSellerRow">;
 export type ManagementSellerDetail = ApiSchema<"ManagementSellerDetail">;
 
+export type ManagementDetail = ApiSchema<"ManagementDetail">;
+export type ManagementDetailItem = ApiSchema<"ManagementDetailItem">;
+export type ManagementDetailCard = ManagementDetail["card"];
+
+const DETAIL_CARDS: Record<ManagementDetailCard, true> = {
+  invoiced: true,
+  invoicedWeek: true,
+  openOrders: true,
+  previousBalance: true,
+  monthSales: true,
+  newCustomers: true,
+  reactivated: true,
+  atRisk: true,
+  stopped: true,
+  commissionConventional: true,
+  commissionPromo: true,
+  commissionBilling: true,
+  commissionPayable: true,
+};
+const detailCard = (value: unknown): ManagementDetailCard | undefined =>
+  typeof value === "string" && Object.hasOwn(DETAIL_CARDS, value) ? (value as ManagementDetailCard) : undefined;
+
 export type ManagementTab = "clientes" | "representantes" | "regioes" | "comissao";
 
 const TABS: readonly string[] = ["clientes", "representantes", "regioes", "comissao"];
@@ -29,6 +51,11 @@ export interface ManagementSearch {
   grupo?: number;
   supervisor?: number;
   representante?: number;
+  /** Open card of the side panel; `parte` is one of the lines of "Vendas do mês". */
+  detalhe?: ManagementDetailCard;
+  parte?: ManagementDetailCard;
+  detalheGrupo?: number;
+  detalheVendedor?: number;
 }
 
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -43,6 +70,10 @@ export function parseManagementSearch(search: Record<string, unknown>): Manageme
     grupo: asInt(search.grupo, 0),
     supervisor: asInt(search.supervisor, 0),
     representante: asInt(search.representante, 0),
+    detalhe: detailCard(search.detalhe),
+    parte: detailCard(search.parte),
+    detalheGrupo: asInt(search.detalheGrupo, 0),
+    detalheVendedor: asInt(search.detalheVendedor, 0),
   });
 }
 
