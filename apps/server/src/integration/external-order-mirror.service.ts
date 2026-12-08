@@ -99,6 +99,11 @@ function itemRowOf(orderId: string, line: ExternalOrderItem, lineNo: number): ty
   };
 }
 
+/** The ERP's own last change; the fallback is used only while it records none. */
+function changedAtOf(header: ExternalOrder, fallback: Date): Date {
+  return header.changedAt === null ? fallback : new Date(header.changedAt);
+}
+
 /** Comparable form of the items of one order (the quantity and amounts the Force shows). */
 function signatureOfLines(lines: readonly { productCode: number; quantity: string; unitPrice: string | null; discountPercent: string; lineTotal: string | null }[]): string {
   return lines
@@ -149,7 +154,7 @@ export class ExternalOrderMirrorService {
     const numbers = headers.map((h) => h.erpNumber);
 
     // Everything the Force already holds under these numbers (any origin): Force-born orders are never touched here.
-    const known = new Map<number, { id: string; origin: string; customerCode: number; sellerCode: number | null; topCode: number | null; estimatedTotal: string; erpIpiAmount: string | null; removedAt: Date | null }>();
+    const known = new Map<number, { id: string; origin: string; customerCode: number; sellerCode: number | null; topCode: number | null; estimatedTotal: string; erpIpiAmount: string | null; removedAt: Date | null; negotiationTypeCode: number | null; updatedAt: Date }>();
     for (let start = 0; start < numbers.length; start += 1000) {
       const chunk = numbers.slice(start, start + 1000);
       const rows = await db.db
@@ -163,6 +168,8 @@ export class ExternalOrderMirrorService {
           estimatedTotal: salesOrder.estimatedTotal,
           erpIpiAmount: salesOrder.erpIpiAmount,
           removedAt: salesOrder.erpRemovedAt,
+          negotiationTypeCode: salesOrder.negotiationTypeCode,
+          updatedAt: salesOrder.updatedAt,
         })
         .from(salesOrder)
         .where(inArray(salesOrder.erpNumber, chunk));
@@ -187,6 +194,7 @@ export class ExternalOrderMirrorService {
             createdByAccountId: ownerId,
             status: 'sent',
             topCode: header.topCode,
+            negotiationTypeCode: header.negotiationTypeCode,
             origin: 'erp',
             estimatedTotal: nonNegative(header.totalAmount),
             erpIpiAmount: header.ipiAmount === null ? null : nonNegative(header.ipiAmount),
@@ -196,8 +204,8 @@ export class ExternalOrderMirrorService {
             datasetOrigin: 'sankhya',
             erpEnvironment,
             createdAt: negotiatedAtOf(header.negotiatedAt),
-            // The negotiation day, not the mirroring day: the manager device keeps the last 30 days by this date (TEAM-1).
-            updatedAt: negotiatedAtOf(header.negotiatedAt),
+            // The ERP's change time (or the negotiation day), never the mirroring day: the manager device keeps 30 days by it (TEAM-1).
+            updatedAt: changedAtOf(header, negotiatedAtOf(header.negotiatedAt)),
           });
           const rows = orderLines.map((line, index) => itemRowOf(id, line, index + 1));
           for (let start = 0; start < rows.length; start += ITEM_INSERT_CHUNK) {
@@ -227,6 +235,8 @@ export class ExternalOrderMirrorService {
         existing.customerCode === header.customerCode &&
         existing.sellerCode === header.sellerCode &&
         existing.topCode === header.topCode &&
+        existing.negotiationTypeCode === header.negotiationTypeCode &&
+        existing.updatedAt.getTime() === changedAtOf(header, existing.updatedAt).getTime() &&
         Number(existing.estimatedTotal) === Number(nonNegative(header.totalAmount)) &&
         Number(existing.erpIpiAmount ?? -1) === Number(header.ipiAmount === null ? -1 : nonNegative(header.ipiAmount));
       const restoring = existing.removedAt !== null;
@@ -241,13 +251,14 @@ export class ExternalOrderMirrorService {
             customerCode: header.customerCode,
             sellerCode: header.sellerCode,
             topCode: header.topCode,
+            negotiationTypeCode: header.negotiationTypeCode,
             estimatedTotal: nonNegative(header.totalAmount),
             erpIpiAmount: header.ipiAmount === null ? null : nonNegative(header.ipiAmount),
             erpRemovedAt: null,
             erpMissingChecks: 0,
             // The devices read an order again only when its version moves.
             version: sql`${salesOrder.version} + 1`,
-            updatedAt: now,
+            updatedAt: changedAtOf(header, now),
           })
           .where(eq(salesOrder.id, existing.id));
         if (!sameItems) {

@@ -27,6 +27,13 @@ describe("session guard", () => {
     await waitFor(() => expect(document.title).toBe("Clientes — Force PLAC"));
   });
 
+  it("the header brand takes the user to the Início from any screen", async () => {
+    const { router, user } = renderApp("/clientes", { handlers: shellData });
+    expect(await screen.findByRole("heading", { name: "Clientes", level: 1 })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Ir para o Início" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
   it("uses the installation name from the runtime configuration, never a built-in brand", async () => {
     renderApp("/clientes", { handlers: shellData, config: { installationName: "Instalação Teste" } });
     expect(await screen.findByRole("heading", { name: "Clientes", level: 1 })).toBeInTheDocument();

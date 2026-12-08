@@ -52,7 +52,7 @@ export interface ForceDiscountLimit {
 export interface DirectoryUser {
   readonly code: number;
   readonly sellerCode: number | null;
-  /** TSIUSU.CODGRUPO (the ERP user group); `null` when absent/0. Decides the manager role at login (owner ruling 2026-12-02). */
+  /** The ERP user group; `null` when absent/0. Decides the manager role at login (owner ruling 2026-12-02). */
   readonly groupCode: number | null;
 }
 

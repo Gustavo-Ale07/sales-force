@@ -27,6 +27,8 @@ const header = (erpNumber: number, over: Partial<ExternalOrder> = {}): ExternalO
   negotiatedAt: '2026-11-20',
   totalAmount: '200.00',
   ipiAmount: null,
+  negotiationTypeCode: null,
+  changedAt: null,
   ...over,
 });
 const line = (erpNumber: number, lineNo: number, over: Partial<ExternalOrderItem> = {}): ExternalOrderItem => ({
@@ -181,6 +183,24 @@ describe('ExternalOrderMirrorService.runOnce', () => {
     const third = (await w.order(9301))!;
     expect(third.updatedAt.getTime()).toBeGreaterThan(second.updatedAt.getTime());
     expect((await w.items(third.id)).map((i) => i.productCode)).toEqual([501, 502]);
+  });
+
+  it('follows the negotiation and the last change made in Sankhya', async () => {
+    const w = await world();
+    w.set([header(9401, { negotiationTypeCode: 11, changedAt: '2026-11-20T09:15:00-03:00' })], [line(9401, 1)]);
+    await w.service.runOnce();
+    const first = (await w.order(9401))!;
+    expect(first.negotiationTypeCode).toBe(11);
+    expect(first.updatedAt.toISOString()).toBe('2026-11-20T12:15:00.000Z');
+    w.advance(5 * 60_000);
+    expect(await w.service.runOnce()).toEqual({ checked: 1, updated: 0 });
+
+    w.set([header(9401, { negotiationTypeCode: 12, changedAt: '2026-11-23T07:47:58-03:00' })], [line(9401, 1)]);
+    expect(await w.service.runOnce()).toEqual({ checked: 1, updated: 1 });
+    const second = (await w.order(9401))!;
+    expect(second.negotiationTypeCode).toBe(12);
+    expect(second.updatedAt.toISOString()).toBe('2026-11-23T10:47:58.000Z');
+    expect(second.version).toBe(first.version + 1);
   });
 
   it('never touches an order born in the Force that shares the ERP number', async () => {

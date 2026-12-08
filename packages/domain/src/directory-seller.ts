@@ -51,7 +51,7 @@ export type DirectoryDecision =
   | { readonly ok: false; readonly refusal: DirectoryRefusal };
 
 export interface DirectoryAccessFacts extends Omit<DirectoryFacts, 'user'> {
-  /** `null` = the user is not in the mirror (or soft-deleted). `groupCode` is TSIUSU.CODGRUPO (null when unknown). */
+  /** `null` = the user is not in the mirror (or soft-deleted). `groupCode` is the ERP user group (null when unknown). */
   readonly user: { readonly sellerCode: number | null; readonly groupCode: number | null } | null;
   /** The ERP group whose members are managers (installation configuration); `null` = no manager group configured. */
   readonly managerGroupCode: number | null;

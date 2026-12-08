@@ -54,20 +54,20 @@ describe('order TOP (D-A / D-B)', () => {
 
 describe('TOP names and quote marks (owner 2026-11-30)', () => {
   const sales = withSales({
-    orderTopCode: 1001,
+    orderTopCode: 51,
     quotationTopCode: 1000,
     quoteTopCodes: [1000],
-    eligibleOrderTopCodes: [1000, 1001, 2209],
+    eligibleOrderTopCodes: [1000, 51, 2209],
     topLabels: [
       { code: 1000, label: 'ORÇAMENTO DE VENDA' },
-      { code: 1001, label: ' PEDIDO DE VENDA ' },
+      { code: 51, label: ' PEDIDO DE VENDA ' },
       { code: 2209, label: '   ' },
     ],
   }).sales;
 
   it('the name is the trimmed Sankhya description; a blank or missing one gives the neutral fallback, never the code', () => {
     expect(topNameOf(1000, sales)).toBe('ORÇAMENTO DE VENDA');
-    expect(topNameOf(1001, sales)).toBe('PEDIDO DE VENDA');
+    expect(topNameOf(51, sales)).toBe('PEDIDO DE VENDA');
     expect(topNameOf(2209, sales)).toBe(TOP_NAME_FALLBACK);
     expect(topNameOf(9999, sales)).toBe(TOP_NAME_FALLBACK);
     expect(topNameOf(null, sales)).toBeNull();
@@ -76,7 +76,7 @@ describe('TOP names and quote marks (owner 2026-11-30)', () => {
 
   it('a quote TOP is the quotation TOP or any TOP of the quote group', () => {
     expect(isQuoteTopCode(1000, sales)).toBe(true);
-    expect(isQuoteTopCode(1001, sales)).toBe(false);
+    expect(isQuoteTopCode(51, sales)).toBe(false);
     expect(isQuoteTopCode(null, sales)).toBe(false);
     const group = withSales({ quotationTopCode: null, quoteTopCodes: [7] }).sales;
     expect(isQuoteTopCode(7, group)).toBe(true);
@@ -85,24 +85,24 @@ describe('TOP names and quote marks (owner 2026-11-30)', () => {
   it('options list every eligible TOP with its name and quote mark', () => {
     expect(orderTopOptions(sales)).toEqual([
       { code: 1000, name: 'ORÇAMENTO DE VENDA', isQuote: true },
-      { code: 1001, name: 'PEDIDO DE VENDA', isQuote: false },
+      { code: 51, name: 'PEDIDO DE VENDA', isQuote: false },
       { code: 2209, name: TOP_NAME_FALLBACK, isQuote: false },
     ]);
   });
 
   it('the default for a new document is the sales order, never a quote (owner 2026-12-07); quotes stay in the list', () => {
-    expect(defaultNewDocumentTopCode(sales)).toBe(1001);
-    const quoteAsDefault = withSales({ orderTopCode: 1000, quotationTopCode: 1000, eligibleOrderTopCodes: [1000, 1001] }).sales;
-    expect(defaultNewDocumentTopCode(quoteAsDefault)).toBe(1001);
+    expect(defaultNewDocumentTopCode(sales)).toBe(51);
+    const quoteAsDefault = withSales({ orderTopCode: 1000, quotationTopCode: 1000, eligibleOrderTopCodes: [1000, 51] }).sales;
+    expect(defaultNewDocumentTopCode(quoteAsDefault)).toBe(51);
     expect(orderTopOptions(sales).some((option) => option.isQuote)).toBe(true);
-    const noQuote = withSales({ orderTopCode: 1001, quotationTopCode: null, quoteTopCodes: [], eligibleOrderTopCodes: [1001] }).sales;
-    expect(defaultNewDocumentTopCode(noQuote)).toBe(1001);
-    const notEligible = withSales({ orderTopCode: 1001, quotationTopCode: 1000, eligibleOrderTopCodes: [1001] }).sales;
-    expect(defaultNewDocumentTopCode(notEligible)).toBe(1001);
+    const noQuote = withSales({ orderTopCode: 51, quotationTopCode: null, quoteTopCodes: [], eligibleOrderTopCodes: [51] }).sales;
+    expect(defaultNewDocumentTopCode(noQuote)).toBe(51);
+    const notEligible = withSales({ orderTopCode: 51, quotationTopCode: 1000, eligibleOrderTopCodes: [51] }).sales;
+    expect(defaultNewDocumentTopCode(notEligible)).toBe(51);
   });
 
   it('conversion targets are the eligible TOPs that are not quotes', () => {
-    expect(convertTargetTopCodes(sales)).toEqual([1001, 2209]);
+    expect(convertTargetTopCodes(sales)).toEqual([51, 2209]);
   });
 
   it('canConvertQuote needs a quote, the edit rule satisfied and at least one target', () => {

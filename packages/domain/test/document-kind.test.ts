@@ -49,7 +49,7 @@ describe('documentVocabulary', () => {
 describe('documentKindOfOrder (one name everywhere)', () => {
   const rules = { quoteTopCodes: [1000], quotationTopCode: 1000 };
   it('the current operation decides, even against an older stage', () => {
-    expect(documentKindOfOrder(1001, rules, 'quotation')).toBe('order');
+    expect(documentKindOfOrder(51, rules, 'quotation')).toBe('order');
     expect(documentKindOfOrder(1000, rules, 'in_dispatch')).toBe('quote');
   });
   it('without the operation or the quote list, the stage read from Sankhya decides', () => {

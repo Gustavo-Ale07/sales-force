@@ -194,11 +194,15 @@ export function AppShell({ user, onLogout, children }: AppShellProps) {
             title="Menu de navegação"
             className="bg-sidebar [--drawer-w:280px] px-3 py-4"
           >
-            <Brand tone="dark" size="lg" preferMark className="px-1.5 pb-3 pt-1" />
+            <Link to="/" aria-label="Ir para o Início" onClick={() => setNavOpen(false)} className="rounded-sm px-1.5 pb-3 pt-1 focus-visible:outline-2 focus-visible:outline-offset-2">
+              <Brand tone="dark" size="lg" preferMark />
+            </Link>
             <DrawerNav role={user?.role} onNavigate={() => setNavOpen(false)} />
           </DrawerContent>
         </Drawer>
-        <Brand tone="dark" size="md" preferMark className="shrink-0" />
+        <Link to="/" aria-label="Ir para o Início" className="shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+          <Brand tone="dark" size="md" preferMark />
+        </Link>
         <div className="@container flex min-w-0 flex-1 items-center lg:pl-4">
           <TopNav role={user?.role} />
         </div>

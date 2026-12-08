@@ -1311,3 +1311,7 @@ Método (nenhuma guarda enfraquecida; `evaluateOrderEdit` inalterada): (1) scrip
 ### 9.75 Cabeçalho da nota lido com a etapa (NEEDS VALIDATION na primeira leitura real)
 
 SELECT em `TGFCAB`: `NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, DTALTER` (colunas já observadas em outras leituras; `DTALTER` interpretado como horário de Brasília). Consulta separada e tolerante: se recusada, a etapa continua válida e o cabeçalho gravado é mantido.
+
+### 9.76 `CODTIPVENDA` e `DTALTER` no espelho de pedidos (VALIDATED em produção pela leitura da etapa, 2026-12-07)
+
+As duas colunas de 9.75 responderam na primeira leitura real (pedido 27041). O espelho de pedidos criados no Sankhya passa a lê-las também.

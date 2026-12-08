@@ -1083,14 +1083,19 @@ export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
       "TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DTNEG",
       'NVL(C.VLRNOTA, 0) AS VLRNOTA',
       'C.VLRIPI AS VLRIPI',
+      'C.CODTIPVENDA AS CODTIPVENDA',
+      "TO_CHAR(C.DTALTER, 'YYYY-MM-DD HH24:MI:SS') AS DTALTER",
     ],
-    columns: ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI'],
+    columns: ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER'],
     where: externalOrderWhere(since),
     orderBy: 'NUNOTA',
     map: (row) => {
       const negotiatedAt = row.text('DTNEG');
       if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(negotiatedAt)) return row.reject('DTNEG', 'is not a YYYY-MM-DD date');
       const seller = row.int('CODVEND');
+      const negotiation = row.nullableInt('CODTIPVENDA');
+      // Same reading as the order stage pass: the ERP database clock is Brasília time (F-39).
+      const changed = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(row.nullableText('DTALTER') ?? '');
       return {
         erpNumber: row.int('NUNOTA'),
         customerCode: row.int('CODPARC'),
@@ -1099,6 +1104,8 @@ export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
         negotiatedAt,
         totalAmount: row.nullableDecimal('VLRNOTA') ?? '0',
         ipiAmount: row.nullableDecimal('VLRIPI'),
+        negotiationTypeCode: negotiation !== null && negotiation > 0 ? negotiation : null,
+        changedAt: changed === null ? null : `${changed[1]}T${changed[2]}-03:00`,
       };
     },
     keyOf: (order) => [order.erpNumber],

@@ -532,7 +532,9 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     <View style={styles.flex}>
       <StatusBar barStyle="light-content" />
       <View style={[styles.header, { paddingTop: insets.top, height: insets.top + HEADER_HEIGHT }]}>
-        <BrandLogo height={24} />
+        <Pressable onPress={() => selectTab("home")} accessibilityRole="button" accessibilityLabel="Ir para o Início" hitSlop={8} testID="header-logo">
+          <BrandLogo height={24} />
+        </Pressable>
         <View style={styles.headerSpacer} />
         {services !== null && <HeaderSyncStatus {...syncView} />}
         {services?.notifications !== undefined && (

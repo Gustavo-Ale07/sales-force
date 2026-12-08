@@ -22,6 +22,10 @@ export interface ExternalOrder {
   readonly negotiatedAt: string;
   readonly totalAmount: DecimalString;
   readonly ipiAmount: DecimalString | null;
+  /** Payment negotiation of the order; `null` when the ERP has none. */
+  readonly negotiationTypeCode: number | null;
+  /** Last change of the order in the ERP, ISO 8601 with offset; `null` when absent. */
+  readonly changedAt: string | null;
 }
 
 export interface ExternalOrderItem {

@@ -34,6 +34,8 @@ beforeAll(async () => {
     negotiatedAt: day,
     totalAmount: '200.00',
     ipiAmount: null,
+    negotiationTypeCode: null,
+    changedAt: null,
   });
   const l = (erpNumber: number): ExternalOrderItem => ({
     erpNumber,

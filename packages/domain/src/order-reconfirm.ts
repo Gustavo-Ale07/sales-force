@@ -10,9 +10,9 @@ export interface ReconfirmFacts {
   /** `erp.confirmAfterInclude` of the installation. */
   readonly enabled: boolean;
   readonly isQuotation: boolean;
-  /** TGFCAB.STATUSNOTA: 'L' = confirmed. */
+  /** ERP note status: 'L' = confirmed. */
   readonly statusNota: string | null;
-  /** TSILIB lines of the note with DHLIB null. */
+  /** Release lines of the note that are not decided yet. */
   readonly pendingReleaseCount: number;
   readonly hasReprovedRelease: boolean;
   /** Every release line of the note; absent = not read. */

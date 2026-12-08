@@ -1169,3 +1169,8 @@ A cada releitura da etapa, o pedido enviado pelo Force passa a refletir o que o 
 
 - Venda nova abre com a operação de pedido de venda configurada (hoje 1001) selecionada, no app e no site. Orçamento continua na lista, só deixa de ser o padrão. Motivo: nos 60 dias anteriores, de 72 documentos de uma vendedora, 67 foram pedido e 1 orçamento.
 - Orçamento enviado pelo Force continua orçamento até alguém transformar em pedido. O Force inclui e **não confirma** (D-4), mesmo com `erp.confirmAfterInclude` ligado. O 27041 foi confirmado pelo Force em 04/12 porque o código não excluía orçamento; a troca de operação 1000 para 1001 não é feita pelo Force e segue a conferir no Sankhya.
+
+### 3.42 Releitura dos pedidos criados no Sankhya e logo para o Início (owner decision 2026-12-08; APPROVED)
+
+- Pedidos criados direto no Sankhya passam a ter a negociação e a hora da última alteração relidas pelo espelho, como já acontece com os do Force (3.40).
+- No site e no app, a logo do cabeçalho leva para o Início, em qualquer tela.

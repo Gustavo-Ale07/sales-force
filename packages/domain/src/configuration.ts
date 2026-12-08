@@ -222,7 +222,7 @@ export interface InstallationConfiguration {
     readonly topAllowlist?: readonly number[];
     readonly negotiationTypeExclusions?: readonly number[];
     readonly quoteTopCodes?: readonly number[];
-    /** Names (TGFTOP.DESCROPER) of the enabled order TOPs, read from Sankhya at every configuration sync; never typed by hand. */
+    /** Operation names of the enabled order TOPs, read from Sankhya at every configuration sync; never typed by hand. */
     readonly topLabels?: readonly { readonly code: number; readonly label: string }[];
     readonly skipConfirmationTopCodes?: readonly number[];
     /** Rules of each enabled order TOP, mirrored from the ERP (current version) at every configuration sync; never typed by hand. */

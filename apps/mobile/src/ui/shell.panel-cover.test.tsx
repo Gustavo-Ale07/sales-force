@@ -119,6 +119,16 @@ describe("a panel opened over a screen with search covers all of it", () => {
     expectCovered(searchLabel);
   });
 
+  it.each(SEARCH_SCREENS)("the header logo goes to the Início from %s, also over an open panel", async (tab, searchLabel) => {
+    await mount();
+    await openTab(tab);
+    await screen.findByLabelText(searchLabel);
+    await openNotifications();
+    await fireEvent.press(screen.getByRole("button", { name: "Ir para o Início" }));
+    expect(await screen.findByText("Olá, Ana Vendedora")).toBeTruthy();
+    expectCovered(searchLabel);
+  });
+
   it("the ficha do cliente leaves no search behind", async () => {
     await mount();
     await openTab("Clientes");
