@@ -82,8 +82,9 @@ function nonNegative(value: string): string {
 }
 
 function itemRowOf(orderId: string, line: ExternalOrderItem, lineNo: number): typeof salesOrderItem.$inferInsert {
-  const price = Number(line.unitPrice);
-  const priced = price > 0;
+  // The database requires a price state: no price at all stays "none", never a zero the ERP did not give.
+  const known = line.unitPrice !== null && line.lineTotal !== null;
+  const priced = known && Number(line.unitPrice) > 0;
   return {
     id: uuidv7(),
     orderId,
@@ -92,12 +93,26 @@ function itemRowOf(orderId: string, line: ExternalOrderItem, lineNo: number): ty
     productDescription: line.description,
     unit: line.unit,
     quantity: line.quantity,
-    unitListPrice: priced ? line.unitPrice : '0',
-    priceState: priced ? 'priced' : 'zero',
+    unitListPrice: priced ? line.unitPrice : known ? '0' : null,
+    priceState: priced ? 'priced' : known ? 'zero' : 'none',
     discountPercent: clampDiscount(line.discountPercent),
-    estimatedLineTotal: priced ? nonNegative(line.lineTotal) : null,
+    estimatedLineTotal: priced ? nonNegative(line.lineTotal as string) : null,
+    erpIpiAmount: line.ipiAmount === null ? null : nonNegative(line.ipiAmount),
   };
 }
+
+/** Header fields shown on the read screen of an order born in the ERP. */
+function documentOf(header: ExternalOrder) {
+  return {
+    erpFreightAmount: header.freightAmount === null ? null : nonNegative(header.freightAmount),
+    freightType: header.freightType,
+    carrierCode: header.carrierCode,
+    erpCarrierName: header.carrierName,
+    notes: header.notes,
+  };
+}
+
+const sameText = (a: string | number | null, b: string | number | null): boolean => (a === null || b === null ? a === b : String(a) === String(b));
 
 /** The ERP's own last change; the fallback is used only while it records none. */
 function changedAtOf(header: ExternalOrder, fallback: Date): Date {
@@ -105,9 +120,9 @@ function changedAtOf(header: ExternalOrder, fallback: Date): Date {
 }
 
 /** Comparable form of the items of one order (the quantity and amounts the Force shows). */
-function signatureOfLines(lines: readonly { productCode: number; quantity: string; unitPrice: string | null; discountPercent: string; lineTotal: string | null }[]): string {
+function signatureOfLines(lines: readonly { productCode: number; quantity: string; unitPrice: string | null; discountPercent: string; lineTotal: string | null; ipi: string | null }[]): string {
   return lines
-    .map((l) => [l.productCode, Number(l.quantity), Number(l.unitPrice ?? 0), Number(l.discountPercent), Number(l.lineTotal ?? 0)].join('|'))
+    .map((l) => [l.productCode, Number(l.quantity), Number(l.unitPrice ?? 0), Number(l.discountPercent), Number(l.lineTotal ?? 0), l.ipi === null ? '' : Number(l.ipi)].join('|'))
     .sort()
     .join(';');
 }
@@ -154,7 +169,7 @@ export class ExternalOrderMirrorService {
     const numbers = headers.map((h) => h.erpNumber);
 
     // Everything the Force already holds under these numbers (any origin): Force-born orders are never touched here.
-    const known = new Map<number, { id: string; origin: string; customerCode: number; sellerCode: number | null; topCode: number | null; estimatedTotal: string; erpIpiAmount: string | null; removedAt: Date | null; negotiationTypeCode: number | null; updatedAt: Date }>();
+    const known = new Map<number, { id: string; origin: string; customerCode: number; sellerCode: number | null; topCode: number | null; estimatedTotal: string; erpIpiAmount: string | null; removedAt: Date | null; negotiationTypeCode: number | null; updatedAt: Date; erpFreightAmount: string | null; freightType: string | null; carrierCode: number | null; erpCarrierName: string | null; notes: string | null }>();
     for (let start = 0; start < numbers.length; start += 1000) {
       const chunk = numbers.slice(start, start + 1000);
       const rows = await db.db
@@ -170,6 +185,11 @@ export class ExternalOrderMirrorService {
           removedAt: salesOrder.erpRemovedAt,
           negotiationTypeCode: salesOrder.negotiationTypeCode,
           updatedAt: salesOrder.updatedAt,
+          erpFreightAmount: salesOrder.erpFreightAmount,
+          freightType: salesOrder.freightType,
+          carrierCode: salesOrder.carrierCode,
+          erpCarrierName: salesOrder.erpCarrierName,
+          notes: salesOrder.notes,
         })
         .from(salesOrder)
         .where(inArray(salesOrder.erpNumber, chunk));
@@ -198,6 +218,7 @@ export class ExternalOrderMirrorService {
             origin: 'erp',
             estimatedTotal: nonNegative(header.totalAmount),
             erpIpiAmount: header.ipiAmount === null ? null : nonNegative(header.ipiAmount),
+            ...documentOf(header),
             clientRequestId: randomUUID(),
             erpNumber: header.erpNumber,
             configVersionId: current.id,
@@ -224,14 +245,23 @@ export class ExternalOrderMirrorService {
           unitPrice: salesOrderItem.unitListPrice,
           discountPercent: salesOrderItem.discountPercent,
           lineTotal: salesOrderItem.estimatedLineTotal,
+          ipi: salesOrderItem.erpIpiAmount,
         })
         .from(salesOrderItem)
         .where(eq(salesOrderItem.orderId, existing.id));
       const incoming = orderLines.map((line, index) => itemRowOf(existing.id, line, index + 1));
       const sameItems =
         signatureOfLines(storedLines) ===
-        signatureOfLines(incoming.map((r) => ({ productCode: r.productCode, quantity: r.quantity, unitPrice: r.unitListPrice ?? null, discountPercent: r.discountPercent ?? '0', lineTotal: r.estimatedLineTotal ?? null })));
+        signatureOfLines(incoming.map((r) => ({ productCode: r.productCode, quantity: r.quantity, unitPrice: r.unitListPrice ?? null, discountPercent: r.discountPercent ?? '0', lineTotal: r.estimatedLineTotal ?? null, ipi: r.erpIpiAmount ?? null })));
+      const document = documentOf(header);
+      const sameDocument =
+        sameText(existing.erpFreightAmount === null ? null : Number(existing.erpFreightAmount), document.erpFreightAmount === null ? null : Number(document.erpFreightAmount)) &&
+        sameText(existing.freightType, document.freightType) &&
+        sameText(existing.carrierCode, document.carrierCode) &&
+        sameText(existing.erpCarrierName, document.erpCarrierName) &&
+        sameText(existing.notes, document.notes);
       const sameHeader =
+        sameDocument &&
         existing.customerCode === header.customerCode &&
         existing.sellerCode === header.sellerCode &&
         existing.topCode === header.topCode &&
@@ -254,6 +284,7 @@ export class ExternalOrderMirrorService {
             negotiationTypeCode: header.negotiationTypeCode,
             estimatedTotal: nonNegative(header.totalAmount),
             erpIpiAmount: header.ipiAmount === null ? null : nonNegative(header.ipiAmount),
+            ...document,
             erpRemovedAt: null,
             erpMissingChecks: 0,
             // The devices read an order again only when its version moves.

@@ -1,9 +1,12 @@
 import { Decimal as BaseDecimal } from 'decimal.js';
+import { billingCommission, itemCommission, type CommissionRule } from './commission-rules.js';
 import type { DecimalString } from './money.js';
 
 /**
- * Tab "Comissão" of the management panel: sums of what the ERP's own commission rule already computed. No rate or band is
- * decided here. Exact decimal arithmetic only; returns make values negative.
+ * Commission of the management panel. The money paid is the sum of what the ERP's own rule already computed; the mirrored
+ * rules only say in which registered band each of those items falls, price what the ERP has not computed (forecast of the
+ * billing rule, drafts, simulations) and never replace an ERP value. Exact decimal arithmetic only; returns make values
+ * negative.
  */
 
 const Decimal = BaseDecimal.clone({ precision: 40, rounding: BaseDecimal.ROUND_HALF_UP });
@@ -24,6 +27,18 @@ export interface CommissionItemBucket {
   readonly commission: DecimalString;
 }
 
+/** Items of one note with the same parent group and discount, as the ERP function paid them. */
+export interface CommissionLine {
+  readonly sellerCode: number;
+  /** Parent product group; 0 = unknown. */
+  readonly productGroup: number;
+  readonly discountPercent: DecimalString;
+  readonly promo: boolean;
+  readonly items: number;
+  readonly base: DecimalString;
+  readonly commission: DecimalString;
+}
+
 export interface CommissionAmounts {
   readonly invoiced: DecimalString;
   readonly conventional: DecimalString;
@@ -31,12 +46,21 @@ export interface CommissionAmounts {
   readonly billing: DecimalString;
   /** conventional + promo + billing */
   readonly payable: DecimalString;
+  /** Invoiced plus the orders still in the company. */
+  readonly forecast: DecimalString;
 }
 
+/** One band of a registered rule, with what fell in it. */
 export interface CommissionBand {
+  readonly ruleCode: number | null;
+  readonly ruleName: string;
+  /** Product groups the rule is restricted to; empty = general rule. */
+  readonly groups: string[];
+  /** The previous band's ceiling; null = first band. */
+  readonly floorPercent: DecimalString | null;
+  /** Inclusive; null = above the last band. */
+  readonly ceilingPercent: DecimalString | null;
   readonly ratePercent: DecimalString;
-  readonly discountFrom: DecimalString;
-  readonly discountTo: DecimalString;
   readonly base: DecimalString;
   readonly value: DecimalString;
 }
@@ -45,7 +69,7 @@ export interface CommissionSeller extends CommissionAmounts {
   readonly sellerCode: number;
   /** Value-weighted over every item (promo included); null when the base is zero. */
   readonly averageDiscountPercent: string | null;
-  /** Conventional commission only, highest rate first. */
+  /** Conventional commission only; general rule first, then by ceiling. */
   readonly bands: CommissionBand[];
   readonly promoBase: DecimalString;
 }
@@ -55,19 +79,23 @@ interface Sums {
   conventional: Dec;
   promo: Dec;
   billing: Dec;
+  forecast: Dec;
 }
 
 interface Raw extends Sums {
   base: Dec;
   discountWeight: Dec;
   promoBase: Dec;
-  bands: Map<string, { discountFrom: Dec; discountTo: Dec; base: Dec; value: Dec }>;
+  openBase: Dec;
+  openCommission: Dec;
+  lines: CommissionLine[];
 }
 
 const fixed = (value: Dec, places: number): string => (value.isZero() ? ZERO : value).toFixed(places).replace(/^-(0(\.0+)?)$/, '$1');
 const money = (value: Dec): DecimalString => fixed(value, 2);
+const percent = (value: DecimalString | null): DecimalString | null => (value === null ? null : new Decimal(value).toFixed(2));
 
-const emptySums = (): Sums => ({ invoiced: ZERO, conventional: ZERO, promo: ZERO, billing: ZERO });
+const emptySums = (): Sums => ({ invoiced: ZERO, conventional: ZERO, promo: ZERO, billing: ZERO, forecast: ZERO });
 
 const amountsOf = (sums: Sums): CommissionAmounts => ({
   invoiced: money(sums.invoiced),
@@ -75,26 +103,74 @@ const amountsOf = (sums: Sums): CommissionAmounts => ({
   promo: money(sums.promo),
   billing: money(sums.billing),
   payable: money(sums.conventional.plus(sums.promo).plus(sums.billing)),
+  forecast: money(sums.forecast),
 });
 
 /** Base of the conventional total line: the sum of the band bases (signed). */
 export const commissionBaseTotal = (bands: readonly Pick<CommissionBand, 'base'>[]): DecimalString =>
   money(bands.reduce((sum, band) => sum.plus(band.base), ZERO));
 
+/** The registered bands the invoiced lines fall in. Without mirrored rules there is no band to name. */
+function bandsOf(lines: readonly CommissionLine[], rules: readonly CommissionRule[], groupNames: ReadonlyMap<number, string>): CommissionBand[] {
+  if (rules.length === 0) return [];
+  const bands = new Map<string, { rule: CommissionRule | null; floor: DecimalString | null; ceiling: DecimalString | null; rate: DecimalString; base: Dec; value: Dec }>();
+  for (const line of lines) {
+    const found = itemCommission(rules, {
+      sellerCode: line.sellerCode,
+      groupCode: line.productGroup === 0 ? null : line.productGroup,
+      // Only a rule banded by item value reads it, and then the lines of a group are taken as equal items.
+      value: new Decimal(line.base).abs().div(Math.max(1, line.items)).toFixed(2),
+      discountPercent: line.discountPercent,
+    });
+    const floor = percent(found.floor);
+    const ceiling = percent(found.ceiling);
+    const rate = new Decimal(found.ratePercent).toFixed(2);
+    const key = `${found.rule?.code ?? '-'}|${floor ?? '-'}|${ceiling ?? '-'}|${rate}`;
+    const band = bands.get(key) ?? { rule: found.rule, floor, ceiling, rate, base: ZERO, value: ZERO };
+    bands.set(key, { ...band, base: band.base.plus(line.base), value: band.value.plus(line.commission) });
+  }
+  // General rule first, then each restricted rule, "no rule" last; inside a rule by ceiling, "above the last" at the end.
+  const rank = (rule: CommissionRule | null): number => (rule === null ? 2 : rule.groups.length === 0 ? 0 : 1);
+  const limit = (ceiling: DecimalString | null): number => (ceiling === null ? Number.MAX_SAFE_INTEGER : Number(ceiling));
+  return [...bands.values()]
+    .sort((a, b) => rank(a.rule) - rank(b.rule) || (a.rule?.code ?? 0) - (b.rule?.code ?? 0) || limit(a.ceiling) - limit(b.ceiling))
+    .map((band) => ({
+      ruleCode: band.rule?.code ?? null,
+      ruleName: band.rule?.name ?? 'Sem regra',
+      groups: (band.rule?.groups ?? []).map((code) => groupNames.get(code) ?? String(code)),
+      floorPercent: band.floor,
+      ceilingPercent: band.ceiling,
+      ratePercent: band.rate,
+      base: money(band.base),
+      value: money(band.value),
+    }));
+}
+
 /**
- * Sellers are those with any item or billing row; invoiced value alone does not list anyone. The total is the sum of the
- * listed sellers. The inputs are already of one month (and of the filtered sellers).
+ * Sellers are those with any item, billing or open-order row; invoiced value alone does not list anyone. The total is the sum
+ * of the listed sellers. The inputs are already of one month (open orders: of that month or earlier) and of the filtered sellers.
+ *
+ * Forecast = conventional + promo + the open orders' item commission + the billing commission over invoiced plus open value
+ * (the ERP's own billing figure while there is no open value or no billing rule covers the seller).
  */
 export function commissionPanel(input: {
   readonly items: readonly CommissionItemBucket[];
   readonly billing: readonly { readonly sellerCode: number; readonly commission: DecimalString }[];
   readonly invoiced: readonly { readonly sellerCode: number; readonly invoiced: DecimalString }[];
+  /** Invoiced lines, for the bands (promo ones are ignored). */
+  readonly lines?: readonly CommissionLine[];
+  /** Lines of the orders still in the company. */
+  readonly open?: readonly Pick<CommissionLine, 'sellerCode' | 'base' | 'commission'>[];
+  readonly rules?: readonly CommissionRule[];
+  readonly groupNames?: ReadonlyMap<number, string>;
 }): { sellers: CommissionSeller[]; total: CommissionAmounts } {
+  const rules = input.rules ?? [];
   const bySeller = new Map<number, Raw>();
   const rawOf = (sellerCode: number): Raw => {
     let raw = bySeller.get(sellerCode);
     if (raw === undefined) {
-      bySeller.set(sellerCode, (raw = { ...emptySums(), base: ZERO, discountWeight: ZERO, promoBase: ZERO, bands: new Map() }));
+      raw = { ...emptySums(), base: ZERO, discountWeight: ZERO, promoBase: ZERO, openBase: ZERO, openCommission: ZERO, lines: [] };
+      bySeller.set(sellerCode, raw);
     }
     return raw;
   };
@@ -106,22 +182,20 @@ export function commissionPanel(input: {
     if (item.promo) {
       raw.promo = raw.promo.plus(item.commission);
       raw.promoBase = raw.promoBase.plus(item.base);
-      continue;
+    } else {
+      raw.conventional = raw.conventional.plus(item.commission);
     }
-    raw.conventional = raw.conventional.plus(item.commission);
-    const rate = new Decimal(item.ratePercent).toFixed(2);
-    const band = raw.bands.get(rate);
-    raw.bands.set(rate, {
-      discountFrom: band === undefined ? new Decimal(item.discountFrom) : Decimal.min(band.discountFrom, item.discountFrom),
-      discountTo: band === undefined ? new Decimal(item.discountTo) : Decimal.max(band.discountTo, item.discountTo),
-      base: (band?.base ?? ZERO).plus(item.base),
-      value: (band?.value ?? ZERO).plus(item.commission),
-    });
   }
   for (const line of input.billing) {
     const raw = rawOf(line.sellerCode);
     raw.billing = raw.billing.plus(line.commission);
   }
+  for (const line of input.open ?? []) {
+    const raw = rawOf(line.sellerCode);
+    raw.openBase = raw.openBase.plus(line.base);
+    raw.openCommission = raw.openCommission.plus(line.commission);
+  }
+  for (const line of input.lines ?? []) if (!line.promo) bySeller.get(line.sellerCode)?.lines.push(line);
   for (const sale of input.invoiced) {
     const raw = bySeller.get(sale.sellerCode);
     if (raw !== undefined) raw.invoiced = raw.invoiced.plus(sale.invoiced);
@@ -131,25 +205,60 @@ export function commissionPanel(input: {
   const sellers = [...bySeller.entries()]
     .sort(([a], [b]) => a - b)
     .map(([sellerCode, raw]): CommissionSeller => {
-      total.invoiced = total.invoiced.plus(raw.invoiced);
-      total.conventional = total.conventional.plus(raw.conventional);
-      total.promo = total.promo.plus(raw.promo);
-      total.billing = total.billing.plus(raw.billing);
+      const billingRule = rules.some((rule) => rule.kind === 'billing' && (rule.sellers.length === 0 || rule.sellers.includes(sellerCode)));
+      const billingForecast =
+        raw.openBase.isZero() || !billingRule
+          ? raw.billing
+          : new Decimal(billingCommission(rules, sellerCode, Decimal.max(ZERO, raw.base.plus(raw.openBase)).toFixed(2)));
+      raw.forecast = raw.conventional.plus(raw.promo).plus(billingForecast).plus(raw.openCommission);
+      for (const field of ['invoiced', 'conventional', 'promo', 'billing', 'forecast'] as const) total[field] = total[field].plus(raw[field]);
       return {
         sellerCode,
         ...amountsOf(raw),
         averageDiscountPercent: raw.base.isZero() ? null : fixed(raw.discountWeight.div(raw.base), 1),
-        bands: [...raw.bands.entries()]
-          .sort(([a], [b]) => new Decimal(b).comparedTo(a))
-          .map(([ratePercent, band]) => ({
-            ratePercent,
-            discountFrom: band.discountFrom.toFixed(2),
-            discountTo: band.discountTo.toFixed(2),
-            base: money(band.base),
-            value: money(band.value),
-          })),
+        bands: bandsOf(raw.lines, rules, input.groupNames ?? new Map()),
         promoBase: money(raw.promoBase),
       };
     });
   return { sellers, total: amountsOf(total) };
 }
+
+export interface ForecastLine {
+  /** Parent group of the product; null = unknown or no product. */
+  readonly groupCode: number | null;
+  /** Item value after discount. */
+  readonly base: DecimalString;
+  readonly discountPercent: DecimalString;
+}
+
+/** Commission of lines the ERP has not computed (an order being edited, a simulation), item by item as the ERP does. */
+export function forecastCommission(
+  rules: readonly CommissionRule[],
+  sellerCode: number,
+  lines: readonly ForecastLine[],
+): {
+  lines: { ratePercent: DecimalString; commission: DecimalString; ruleName: string | null }[];
+  base: DecimalString;
+  commission: DecimalString;
+  /** Commission over base; null when the base is zero. */
+  ratePercent: DecimalString | null;
+} {
+  let base = ZERO;
+  let commission = ZERO;
+  const priced = lines.map((line) => {
+    const found = itemCommission(rules, { sellerCode, groupCode: line.groupCode, value: line.base, discountPercent: line.discountPercent });
+    base = base.plus(line.base);
+    commission = commission.plus(found.commission);
+    return { ratePercent: new Decimal(found.ratePercent).toFixed(2), commission: found.commission, ruleName: found.rule?.name ?? null };
+  });
+  return {
+    lines: priced,
+    base: money(base),
+    commission: money(commission),
+    ratePercent: base.isZero() ? null : fixed(commission.times(100).div(base), 2),
+  };
+}
+
+/** Value after a percentage discount, in cents. */
+export const discountedValue = (gross: DecimalString, discountPercent: DecimalString): DecimalString =>
+  money(new Decimal(gross).times(new Decimal(100).minus(discountPercent)).div(100));

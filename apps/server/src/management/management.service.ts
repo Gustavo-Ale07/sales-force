@@ -91,13 +91,16 @@ export class ManagementService {
     const syncedAt = await this.repository.syncedAt();
 
     let rows: ManagementSellerRow[] = [];
+    let inactive = new Set<number>();
     if (syncedAt !== null) {
-      const [sales, orders, goals, sellers] = await Promise.all([
+      const [sales, orders, goals, sellers, gone] = await Promise.all([
         this.repository.sales({ month }),
         this.repository.orders({ month }),
         this.repository.goals({ month }),
         this.repository.sellers(),
+        this.repository.inactiveSellers(),
       ]);
+      inactive = gone;
       rows = managementMonthRows({ sales, orders, goals }, month, weekStart)
         .map((row) => ({ ...identityOf(row.sellerCode, sellers.get(row.sellerCode)), figures: row.figures }))
         .sort((a, b) => byName(a, b) || a.sellerCode - b.sellerCode);
@@ -107,6 +110,10 @@ export class ManagementService {
         (query.group === undefined || row.group?.code === query.group) &&
         (query.supervisor === undefined || row.supervisor?.code === query.supervisor),
     );
+    // An inactive seller keeps a row only with money in the month; totals and groups keep everyone.
+    const listed = (row: ManagementSellerRow): boolean =>
+      !inactive.has(row.sellerCode) ||
+      [row.figures.week, row.figures.invoiced, row.figures.openOrders, row.figures.previousBalance].some((value) => Number(value) !== 0);
     return {
       month,
       availableMonths,
@@ -119,8 +126,8 @@ export class ManagementService {
         figures: managementTotal(filtered.filter((row) => row.group?.code === group.code)),
       })),
       groupOptions: options(rows.map((row) => row.group)),
-      supervisorOptions: options(rows.map((row) => row.supervisor)),
-      sellers: filtered,
+      supervisorOptions: options(rows.filter(listed).map((row) => row.supervisor)),
+      sellers: filtered.filter(listed),
     };
   }
 

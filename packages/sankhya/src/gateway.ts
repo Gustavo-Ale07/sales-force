@@ -33,8 +33,12 @@ import type { ExternalOrder, ExternalOrderItem, ExternalOrderReadOptions } from 
 import type {
   ManagementCommissionBilling,
   ManagementCommissionBillingReadOptions,
-  ManagementCommissionNote,
+  ManagementCommissionLine,
   ManagementCommissionReadOptions,
+  ManagementCommissionRule,
+  ManagementCommissionRuleReadOptions,
+  ManagementItemSale,
+  ManagementOpenCommissionReadOptions,
   ManagementCustomerProductMonth,
   ManagementPurchaseMonth,
   ManagementPurchaseReadOptions,
@@ -78,6 +82,9 @@ export type ReadEntity =
   | 'managementCustomerProducts'
   | 'managementCommission'
   | 'managementCommissionBilling'
+  | 'managementOpenCommission'
+  | 'managementCommissionRules'
+  | 'managementItemSales'
   | 'externalOrders'
   | 'externalOrderItems'
   | 'ipiRates'
@@ -113,6 +120,9 @@ export const READ_ENTITIES: readonly ReadEntity[] = [
   'managementCustomerProducts',
   'managementCommission',
   'managementCommissionBilling',
+  'managementOpenCommission',
+  'managementCommissionRules',
+  'managementItemSales',
   'externalOrders',
   'externalOrderItems',
   'ipiRates',
@@ -244,8 +254,17 @@ export interface SankhyaReadPort {
   readManagementPurchases(options: ManagementPurchaseReadOptions): Snapshot<ManagementPurchaseMonth>;
   /** Ordered by `(month, customerCode, productCode)`. Management panel: invoiced item value, one ERP query per month. */
   readManagementCustomerProducts(options: ManagementWindowReadOptions): Snapshot<ManagementCustomerProductMonth>;
-  /** One ERP query per month, each ordered by `(documentId, ratePercent, promo)`. Management panel: commission per note. */
-  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionNote>;
+  /**
+   * One ERP query per month, each ordered by `(documentId, productGroup, discountPercent, promo, ratePercent)`. Management
+   * panel: commission lines of invoiced sales and returns.
+   */
+  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionLine>;
+  /** Same shape and order, for the orders still in the company (all ages); empty without order operations. */
+  readManagementOpenCommission(options: ManagementOpenCommissionReadOptions): Snapshot<ManagementCommissionLine>;
+  /** Ordered by rule code. Active commission rules, delivered whole; empty when no rule tables are configured. */
+  readManagementCommissionRules(options: ManagementCommissionRuleReadOptions): Snapshot<ManagementCommissionRule>;
+  /** Ordered by `(month, sellerCode, customerCode, productCode)`. Invoiced item value, one ERP query per month. */
+  readManagementItemSales(options: ManagementWindowReadOptions): Snapshot<ManagementItemSale>;
   /** Ordered by `(sellerCode, month)`. Commission over the month invoiced; non-zero results only; empty without a function. */
   readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions): Snapshot<ManagementCommissionBilling>;
   /** Ordered by `IpiRate.code`. IPI rates (TGFIPI) for the display estimate; read in full on every run. */

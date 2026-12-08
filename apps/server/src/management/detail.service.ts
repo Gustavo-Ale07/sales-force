@@ -10,6 +10,9 @@ import {
   orderBalancesFromDocuments,
   panelRegions,
   shiftMonth,
+  sumTotals,
+  managementSellerAnalysis,
+  soldProducts,
   type ManagementData,
   type ManagementRow,
 } from '@salesforce/domain';
@@ -18,22 +21,26 @@ import type { CurrentUser } from '../iam/current-user.js';
 import { ManagementContext } from './context.service.js';
 import { CustomersService } from './customers.service.js';
 import { DetailRepository, type PanelDocument } from './detail.repository.js';
+import { ProductsService } from './products.service.js';
 import { ManagementRepository } from './management.repository.js';
 import { RegionsRepository } from './regions.repository.js';
 import { assertPath } from './regions.service.js';
 
 type Panel = Awaited<ReturnType<ManagementContext['open']>>;
 type DocumentCard = 'invoiced' | 'invoicedWeek' | 'openOrders' | 'previousBalance';
-type CustomerCard = 'newCustomers' | 'reactivated' | 'atRisk' | 'stopped';
+type CustomerCard = 'newCustomers' | 'reactivated' | 'atRisk' | 'stopped' | 'servedCustomers';
+type AbcCard = 'abcA' | 'abcB' | 'abcC';
 type CommissionCard = 'commissionConventional' | 'commissionPromo' | 'commissionBilling' | 'commissionPayable';
 type BySeller = ManagementDetail['bySeller'];
-type Body = Pick<ManagementDetail, 'unit' | 'total' | 'bySeller' | 'parts' | 'items'>;
+type Body = Pick<ManagementDetail, 'unit' | 'total' | 'bySeller' | 'parts' | 'items' | 'average'>;
 
 const FIGURE_OF = { invoiced: 'invoiced', invoicedWeek: 'week', openOrders: 'openOrders', previousBalance: 'previousBalance' } as const;
 const COMMISSION_OF = { commissionConventional: 'conventional', commissionPromo: 'promo', commissionBilling: 'billing', commissionPayable: 'payable' } as const;
-const CUSTOMER_LIST_OF = { newCustomers: 'newCustomers', reactivated: 'reactivations', atRisk: 'atRisk', stopped: 'stopped' } as const;
+const CUSTOMER_LIST_OF = { newCustomers: 'newCustomers', reactivated: 'reactivations', atRisk: 'atRisk', stopped: 'stopped', servedCustomers: 'served' } as const;
+const ABC_OF = { abcA: 'A', abcB: 'B', abcC: 'C' } as const;
 
 const isDocumentCard = (card: ManagementDetailCard): card is DocumentCard => card in FIGURE_OF;
+const isAbcCard = (card: ManagementDetailCard): card is AbcCard => card in ABC_OF;
 const isCommissionCard = (card: ManagementDetailCard): card is CommissionCard => card in COMMISSION_OF;
 
 // Ordering only; no arithmetic is done on these numbers.
@@ -48,6 +55,27 @@ const sellerName = (panel: Panel, code: number): string => panel.sellers.get(cod
 const keeper = (panel: Panel, seller: number | undefined) => (code: number) =>
   (panel.selected === null || panel.selected.has(code)) && (seller === undefined || code === seller);
 
+/** The cards of one representative have no meaning without one. */
+function oneSeller(query: ManagementDetailQuery): number {
+  if (query.seller === undefined) {
+    throw new AppError('validation_failed', { details: { issues: [{ path: 'seller', code: 'required', message: 'Informe o representante.' }] } });
+  }
+  return query.seller;
+}
+
+const productItem = (productCode: number, label: string, value: string, seller: string | null): ManagementDetailItem => ({
+  key: `product-${productCode}`,
+  kind: 'product',
+  label,
+  number: null,
+  customerCode: null,
+  customerName: null,
+  sellerName: seller,
+  date: null,
+  value,
+  orderId: null,
+});
+
 /**
  * "What adds up to this number" of the management panel. Every figure comes from the same domain functions the tabs use;
  * `ManagementContext.open` checks the access before any read.
@@ -60,6 +88,7 @@ export class DetailService {
     @Inject(ManagementRepository) private readonly management: ManagementRepository,
     @Inject(RegionsRepository) private readonly regions: RegionsRepository,
     @Inject(CustomersService) private readonly customers: CustomersService,
+    @Inject(ProductsService) private readonly products: ProductsService,
   ) {}
 
   async detail(user: CurrentUser, query: ManagementDetailQuery): Promise<ManagementDetail> {
@@ -76,10 +105,90 @@ export class DetailService {
       ? await this.documents(panel, card, query)
       : isCommissionCard(card)
         ? await this.commission(panel, card, query.seller)
-        : card === 'monthSales'
-          ? await this.monthSales(panel, query.seller)
-          : await this.portfolio(user, card as CustomerCard, query);
+        : isAbcCard(card)
+          ? await this.abc(panel, card, query)
+          : card === 'monthSales'
+            ? await this.monthSales(panel, query.seller)
+            : card === 'productsSold'
+              ? await this.productsSold(panel, oneSeller(query))
+              : card === 'performance'
+                ? await this.performance(panel, oneSeller(query))
+                : await this.portfolio(user, card, query);
     return { card, month: panel.month, ...body };
+  }
+
+  /** The products behind "Produtos vendidos" of one representative: same rows and rule as the card. */
+  private async productsSold(panel: Panel, seller: number): Promise<Body> {
+    const synced = (await this.management.syncedAt()) !== null && keeper(panel, seller)(seller);
+    const sold = synced ? soldProducts(await this.management.products(seller, [panel.month]), seller, panel.month) : [];
+    const names = await this.management.productNames(sold.map((product) => product.productCode));
+    const name = sellerName(panel, seller);
+    return {
+      unit: 'count',
+      total: String(sold.length),
+      bySeller: sold.length === 0 ? [] : [{ sellerCode: seller, name, value: String(sold.length) }],
+      parts: [],
+      items: sold.map((product) =>
+        productItem(product.productCode, names.get(product.productCode) ?? String(product.productCode), product.value, name),
+      ),
+    };
+  }
+
+  /** The months that form the average behind "Performance". The total is the card's percent, empty when there is none. */
+  private async performance(panel: Panel, seller: number): Promise<Body> {
+    const empty: Body = { unit: 'percent', total: '', average: null, bySeller: [], parts: [], items: [] };
+    if ((await this.management.syncedAt()) === null || !keeper(panel, seller)(seller)) return empty;
+    const [sales, orders] = await Promise.all([this.management.sales({ sellerCode: seller }), this.management.orders({ sellerCode: seller })]);
+    const analysis = managementSellerAnalysis(
+      { sales, orders, goals: [], products: [] },
+      seller,
+      panel.month,
+      this.weekStart(panel),
+      panel.historyStart,
+    );
+    return {
+      ...empty,
+      total: analysis.performance.percent ?? '',
+      average: analysis.performanceBase.average,
+      items: analysis.performanceBase.months.map(({ month, value }) => ({
+        key: `month-${month}`,
+        kind: 'month' as const,
+        number: null,
+        customerCode: null,
+        customerName: null,
+        sellerName: sellerName(panel, seller),
+        date: month,
+        value,
+        orderId: null,
+      })),
+    };
+  }
+
+  /** The products of one class of the ABC curve, from the very curve the tab shows. */
+  private async abc(panel: Panel, card: AbcCard, query: ManagementDetailQuery): Promise<Body> {
+    const curve = await this.products.curve(panel, {
+      ...(query.period === undefined ? {} : { period: query.period }),
+      ...(query.productGroup === undefined ? {} : { productGroup: query.productGroup }),
+      ...(query.productSubgroup === undefined ? {} : { productSubgroup: query.productSubgroup }),
+      ...(query.seller === undefined ? {} : { seller: query.seller }),
+      ...(query.customer === undefined ? {} : { customer: query.customer }),
+    });
+    const items = curve.items.filter((item) => item.abc === ABC_OF[card]);
+    const inClass = new Set(items.map((item) => item.productCode));
+    const sales = curve.sales.filter((sale) => inClass.has(sale.productCode));
+    return {
+      unit: 'money',
+      total: curve.classes.find((entry) => entry.abc === ABC_OF[card])?.value ?? '0.00',
+      bySeller: largestFirst(
+        [...new Set(sales.map((sale) => sale.sellerCode))].map((sellerCode) => ({
+          sellerCode,
+          name: sellerName(panel, sellerCode),
+          value: sumTotals(sales.filter((sale) => sale.sellerCode === sellerCode).map((sale) => sale.value)),
+        })),
+      ),
+      parts: [],
+      items: items.map((item) => productItem(item.productCode, item.name, item.value, null)),
+    };
   }
 
   private weekStart(panel: Panel): string {
@@ -249,8 +358,8 @@ export class DetailService {
       const code = codeOf.get(customer.customerCode) ?? null;
       counts.set(code, (counts.get(code) ?? 0) + 1);
     }
-    // New and reactivated bought in the month; for the others `months` is the time since the last purchase.
-    const boughtNow = card === 'newCustomers' || card === 'reactivated';
+    // New, reactivated and served bought in the month; for the others `months` is the time since the last purchase.
+    const boughtNow = card === 'newCustomers' || card === 'reactivated' || card === 'servedCustomers';
     return {
       unit: 'count',
       total: String(listed.length),

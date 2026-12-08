@@ -32,13 +32,29 @@ const DETAIL_CARDS: Record<ManagementDetailCard, true> = {
   commissionPromo: true,
   commissionBilling: true,
   commissionPayable: true,
+  servedCustomers: true,
+  productsSold: true,
+  performance: true,
+  abcA: true,
+  abcB: true,
+  abcC: true,
 };
 const detailCard = (value: unknown): ManagementDetailCard | undefined =>
   typeof value === "string" && Object.hasOwn(DETAIL_CARDS, value) ? (value as ManagementDetailCard) : undefined;
 
-export type ManagementTab = "clientes" | "representantes" | "regioes" | "comissao";
+export type ManagementTab = "clientes" | "representantes" | "regioes" | "comissao" | "produtos" | "simulador";
 
-const TABS: readonly string[] = ["clientes", "representantes", "regioes", "comissao"];
+const TABS: readonly string[] = ["clientes", "representantes", "regioes", "comissao", "produtos", "simulador"];
+
+export type ProductsPeriod = ApiSchema<"ManagementProducts">["period"];
+/** Address value of each period; "month" is the default and is not written. */
+export const PERIOD_ADDRESS = { month: undefined, quarter: "trimestre", semester: "semestre", year: "ano" } as const;
+export type PeriodAddress = "trimestre" | "semestre" | "ano";
+const PERIOD_OF: Record<PeriodAddress, ProductsPeriod> = { trimestre: "quarter", semestre: "semester", ano: "year" };
+export const periodOf = (value: PeriodAddress | undefined): ProductsPeriod => (value === undefined ? "month" : PERIOD_OF[value]);
+const periodAddress = (value: unknown): PeriodAddress | undefined =>
+  typeof value === "string" && Object.hasOwn(PERIOD_OF, value) ? (value as PeriodAddress) : undefined;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 
 export interface ManagementSearch {
@@ -56,6 +72,14 @@ export interface ManagementSearch {
   parte?: ManagementDetailCard;
   detalheGrupo?: number;
   detalheVendedor?: number;
+  /** Filters of the "Produtos" tab. */
+  periodo?: PeriodAddress;
+  produtoGrupo?: number;
+  produtoSubgrupo?: number;
+  produtoVendedor?: number;
+  cliente?: number;
+  /** Order loaded in the simulator. */
+  pedido?: string;
 }
 
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -74,6 +98,40 @@ export function parseManagementSearch(search: Record<string, unknown>): Manageme
     parte: detailCard(search.parte),
     detalheGrupo: asInt(search.detalheGrupo, 0),
     detalheVendedor: asInt(search.detalheVendedor, 0),
+    periodo: periodAddress(search.periodo),
+    produtoGrupo: asInt(search.produtoGrupo, 0),
+    produtoSubgrupo: asInt(search.produtoSubgrupo, 0),
+    produtoVendedor: asInt(search.produtoVendedor, 0),
+    cliente: asInt(search.cliente, 0),
+    pedido: typeof search.pedido === "string" && UUID.test(search.pedido) ? search.pedido : undefined,
+  });
+}
+
+/** Query of the "Produtos" tab, shared by the table, the export and the class cards' detail. */
+export function productsParams(search: ManagementSearch, month: string) {
+  return compact({
+    month,
+    period: periodOf(search.periodo),
+    productGroup: search.produtoGrupo,
+    productSubgroup: search.produtoSubgrupo,
+    seller: search.produtoVendedor,
+    customer: search.cliente,
+  });
+}
+
+export function managementProductsQueryOptions(api: ApiClient, params: ReturnType<typeof productsParams>) {
+  return queryOptions({
+    queryKey: ["management", "products", params] as const,
+    queryFn: () => callApi(() => api.GET("/management/products", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** `version` only keys the cache: a saved order is read again. */
+export function orderCommissionQueryOptions(api: ApiClient, id: string, version?: number) {
+  return queryOptions({
+    queryKey: ["management", "order-commission", id, version ?? null] as const,
+    queryFn: () => callApi(() => api.GET("/management/orders/{id}/commission", { params: { path: { id } } })),
   });
 }
 
@@ -153,6 +211,27 @@ export function thousands(value: string): string {
 
 export const money = (value: string | null): string => formatMoney(value);
 export const percent = (value: string | null): string => formatPercent(value);
+
+/** "10.00" -> "10", "10.10" -> "10,1". Trims text only. */
+export const plainDecimal = (value: string): string => value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace(".", ",");
+/** A percent as registered, without rounding: "15.46" -> "15,46%". */
+export const ratePercent = (value: string | null): string => (value === null ? "—" : `${plainDecimal(value)}%`);
+
+/** "1.234,50" or "1234,5" -> "1234.50" / "1234.5"; null when it is not a positive-or-zero amount. Text only, no arithmetic. */
+export function parseAmountText(text: string): string | null {
+  const trimmed = text.trim().replace(/^R\$\s*/, "");
+  if (!/^(\d{1,3}(\.\d{3})+|\d{1,15})(,\d{1,6})?$/.test(trimmed)) return null;
+  return trimmed.replace(/\./g, "").replace(",", ".");
+}
+
+/** "12,5" or "12,5%" -> "12.5", 0 to 100; empty is "0"; null when invalid. */
+export function parsePercentText(text: string): string | null {
+  const trimmed = text.trim().replace(/\s*%$/, "");
+  if (trimmed === "") return "0";
+  if (!/^\d{1,3}(,\d{1,6})?$/.test(trimmed)) return null;
+  const value = trimmed.replace(",", ".");
+  return Number(value) <= 100 ? value : null;
+}
 
 /** Percent text as a drawing width, 0-100. */
 export function barWidth(value: string | null): number {

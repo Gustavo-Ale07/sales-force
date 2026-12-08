@@ -140,6 +140,10 @@ listCustomerRegistrations: { admin: 'allow', manager: 'allow', seller: 'allow', 
   getManagementCommission: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   getManagementDetail: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   exportManagementCommission: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  getManagementProducts: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  exportManagementProducts: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  getManagementOrderCommission: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  simulateManagementCommission: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   // The seller's own portfolio (row scope: management-customers.test.ts).
   getMyPortfolio: { admin: 'deny', manager: 'deny', seller: 'allow', technical: 'deny', operations: 'deny' },
 };

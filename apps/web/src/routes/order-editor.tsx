@@ -53,6 +53,7 @@ import { DiscountLimitDialog, type DiscountLimitPrompt } from "../components/dis
 import { classifyBulk, formatLimit, limitOf, lineExceedsLimit, sellerLimitContext, withSellerLimit } from "../lib/discount-limit";
 import { NO_PRICE_TEXT, PriceCell } from "../components/price-cell";
 import { INITIAL_PRODUCT_FILTERS, ProductBrowser, type ProductFilters } from "../components/product-browser";
+import { OrderCommission } from "../components/management/order-commission";
 import { PrintOrderButton } from "../components/print-order-button";
 import { QueryError } from "../components/query-error";
 import { SaveTemplateDialog } from "../components/save-template-dialog";
@@ -1407,6 +1408,8 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
             </div>
           </CardBody>
         </Card>
+
+        {order ? <OrderCommission orderId={order.id} version={order.version} /> : null}
 
         <div className="sticky bottom-0 z-20 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-3 py-2 shadow-[0_-2px_6px_rgba(0,0,0,0.06)] md:-mx-6 md:px-6">
           {!readOnly && sendBlocked ? (

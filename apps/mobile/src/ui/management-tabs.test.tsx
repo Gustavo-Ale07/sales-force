@@ -86,7 +86,7 @@ function regions(area: ManagementArea): ManagementRegions {
 
 const commission: ManagementCommission = {
   ...header,
-  total: { invoiced: "1000.00", conventional: "100.00", promo: "10.00", billing: "0.00", payable: "110.00" },
+  total: { invoiced: "1000.00", conventional: "100.00", promo: "10.00", billing: "0.00", payable: "110.00", forecast: "150.00" },
   sellers: [
     {
       sellerCode: 1,
@@ -97,8 +97,13 @@ const commission: ManagementCommission = {
       promo: "10.00",
       billing: "0.00",
       payable: "5.00",
+      forecast: "42.00",
       averageDiscountPercent: "7.4",
-      bands: [{ ratePercent: "7.0", discountFrom: "5.1", discountTo: "7.0", base: "500.00", value: "35.00" }],
+      bands: [
+        { ruleCode: 1, ruleName: "Escalonado", groups: [], floorPercent: null, ceilingPercent: "0", ratePercent: "10", base: "100.00", value: "10.00" },
+        { ruleCode: 1, ruleName: "Escalonado", groups: [], floorPercent: "5.1", ceilingPercent: "7.1", ratePercent: "6", base: "500.00", value: "30.00" },
+        { ruleCode: 2, ruleName: "Descartáveis", groups: ["Copos", "Pratos"], floorPercent: "15.46", ceilingPercent: null, ratePercent: "0", base: "20.00", value: "0.00" },
+      ],
       promoBase: "200.00",
     },
   ],
@@ -112,6 +117,9 @@ function port(overrides: Partial<ManagementPort> = {}) {
     regions: jest.fn(async (_filter: unknown, area: ManagementArea) => regions(area)),
     commission: jest.fn(async () => commission),
     detail: jest.fn(),
+    products: jest.fn(),
+    orderCommission: jest.fn(),
+    simulate: jest.fn(),
     ...overrides,
   };
 }
@@ -183,7 +191,12 @@ describe("Gestão: the other tabs", () => {
     expect(screen.queryByText("Faturamento")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Abrir comissão de Amorim" }));
     expect(screen.getByText("-R$ 5,00")).toBeTruthy();
-    expect(screen.getByText("5,1 a 7,0%")).toBeTruthy();
+    expect(screen.getByText("R$ 42,00")).toBeTruthy();
+    expect(screen.getByText("Previsto")).toBeTruthy();
+    expect(screen.getByText("Até 0%")).toBeTruthy();
+    expect(screen.getByText("5,1 a 7,1%")).toBeTruthy();
+    expect(screen.getByText("Copos, Pratos")).toBeTruthy();
+    expect(screen.getByText("Acima de 15,46%")).toBeTruthy();
     expect(screen.queryByText(/\bIR\b/)).toBeNull();
   });
 

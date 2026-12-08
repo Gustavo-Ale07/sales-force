@@ -12,12 +12,12 @@ export const MAX_INTEGER_DIGITS = 12;
 export const MAX_SCALE = 6;
 
 /** Canonical form of a plain unsigned decimal string, or `null` when malformed or out of range. */
-export function canonicalDecimal(input: string): DecimalString | null {
+export function canonicalDecimal(input: string, maxScale: number = MAX_SCALE): DecimalString | null {
   const match = PLAIN_UNSIGNED.exec(input);
   if (!match) return null;
   const integer = (match[1] ?? '').replace(/^0+(?=\d)/, '');
   const fraction = (match[2] ?? '').replace(/0+$/, '');
-  if (integer.length > MAX_INTEGER_DIGITS || fraction.length > MAX_SCALE) return null;
+  if (integer.length > MAX_INTEGER_DIGITS || fraction.length > maxScale) return null;
   return fraction === '' ? integer : `${integer}.${fraction}`;
 }
 
@@ -27,19 +27,22 @@ export type DecimalProblem = 'not_a_number' | 'negative' | 'out_of_range';
  * Converts a raw JSON cell (number or numeric string) into a canonical decimal string.
  * Floats are formatted through `toFixed` at the storage scale so an exponent form never leaks.
  */
-export function decimalFromCell(cell: unknown): { ok: true; value: DecimalString } | { ok: false; problem: DecimalProblem } {
+export function decimalFromCell(
+  cell: unknown,
+  maxScale: number = MAX_SCALE,
+): { ok: true; value: DecimalString } | { ok: false; problem: DecimalProblem } {
   let text: string;
   if (typeof cell === 'number') {
     if (!Number.isFinite(cell)) return { ok: false, problem: 'not_a_number' };
     if (cell < 0) return { ok: false, problem: 'negative' };
-    text = /e/i.test(String(cell)) ? cell.toFixed(MAX_SCALE + 1) : String(cell);
+    text = /e/i.test(String(cell)) ? cell.toFixed(maxScale + 1) : String(cell);
   } else if (typeof cell === 'string') {
     text = cell.trim();
     if (/^-\d/.test(text)) return { ok: false, problem: 'negative' };
   } else {
     return { ok: false, problem: 'not_a_number' };
   }
-  const canonical = canonicalDecimal(text);
+  const canonical = canonicalDecimal(text, maxScale);
   if (canonical === null) {
     return { ok: false, problem: PLAIN_UNSIGNED.test(text) ? 'out_of_range' : 'not_a_number' };
   }
@@ -47,7 +50,7 @@ export function decimalFromCell(cell: unknown): { ok: true; value: DecimalString
 }
 
 /** Like `decimalFromCell`, accepting a leading minus (values that are legitimately negative, e.g. returns). */
-export function signedDecimalFromCell(cell: unknown): ReturnType<typeof decimalFromCell> {
+export function signedDecimalFromCell(cell: unknown, maxScale: number = MAX_SCALE): ReturnType<typeof decimalFromCell> {
   let magnitude = cell;
   let negative = false;
   if (typeof cell === 'number' && cell < 0) {
@@ -57,7 +60,7 @@ export function signedDecimalFromCell(cell: unknown): ReturnType<typeof decimalF
     negative = true;
     magnitude = cell.trim().slice(1);
   }
-  const parsed = decimalFromCell(magnitude);
+  const parsed = decimalFromCell(magnitude, maxScale);
   if (!parsed.ok || !negative || parsed.value === '0') return parsed;
   return { ok: true, value: `-${parsed.value}` };
 }

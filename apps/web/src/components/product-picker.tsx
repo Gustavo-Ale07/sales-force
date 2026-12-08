@@ -9,8 +9,8 @@ import { NO_PRICE_TEXT } from "./price-cell";
 import { ProductImage } from "./product-image";
 
 export interface ProductPickerProps {
-  /** Customer whose price table resolves the list prices shown in the options. */
-  customerCode: number;
+  /** Customer whose price table resolves the list prices shown in the options; omitted outside an order. */
+  customerCode?: number;
   onSelect: (product: ProductRow) => void;
   disabled?: boolean;
   id?: string;

@@ -39,6 +39,7 @@ import { CustomerOrderSeal, SaleBadgeView, describeSaleValue } from "./sale-part
 import { formatDateTime } from "./sync-status";
 import { titleCase } from "../data/display-format";
 import { FIT_ONE_LINE } from "./fit-text";
+import { OrderCommissionBlock } from "./management-order-commission";
 
 export interface SaleDetailScreenProps {
   readonly localId: string;
@@ -550,6 +551,8 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
             </View>
           )}
         </View>
+
+        {draft.remoteId !== null && <OrderCommissionBlock orderId={draft.remoteId} stamp={updatedAt} offline={offline} />}
 
         <View style={styles.actions}>
           {actions.continue && (

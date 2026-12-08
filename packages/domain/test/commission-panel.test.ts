@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { commissionBaseTotal, commissionPanel, type CommissionItemBucket } from '../src/commission-panel.js';
+import {
+  commissionBaseTotal,
+  commissionPanel,
+  discountedValue,
+  forecastCommission,
+  type CommissionItemBucket,
+  type CommissionLine,
+} from '../src/commission-panel.js';
+import type { CommissionRule } from '../src/commission-rules.js';
 
 const row = (over: Partial<CommissionItemBucket>): CommissionItemBucket => ({
   sellerCode: 1,
@@ -13,13 +21,43 @@ const row = (over: Partial<CommissionItemBucket>): CommissionItemBucket => ({
   ...over,
 });
 
+const line = (over: Partial<CommissionLine>): CommissionLine => ({
+  sellerCode: 1,
+  productGroup: 0,
+  discountPercent: '0',
+  promo: false,
+  items: 1,
+  base: '0.00',
+  commission: '0.00',
+  ...over,
+});
+
+const percent = (rate: string, ceiling: string) => ({ rate, rateType: 'percent' as const, basis: 'discount' as const, ceiling });
+
+/** Synthetic rules in the shape of the mirrored ones. */
+const RULES: CommissionRule[] = [
+  { code: 1, name: 'Geral', kind: 'item', groups: [], sellers: [], bands: [percent('10.0000', '0.0000'), percent('7.0000', '5.1000')] },
+  { code: 2, name: 'Grupo', kind: 'item', groups: [500], sellers: [], bands: [percent('10.0000', '0.0000'), percent('7.0000', '10.1000')] },
+  {
+    code: 5,
+    name: 'Faturamento',
+    kind: 'billing',
+    groups: [],
+    sellers: [1],
+    bands: [
+      { rate: '0.3', rateType: 'percent', basis: 'value', ceiling: '5000' },
+      { rate: '0.5', rateType: 'percent', basis: 'value', ceiling: '10000' },
+    ],
+  },
+];
+
 describe('commissionPanel', () => {
-  it('sums conventional, promo and billing exactly, with bands from the highest rate', () => {
+  it('sums conventional, promo and billing exactly', () => {
     const { sellers, total } = commissionPanel({
       items: [
-        row({ ratePercent: '3.00', discountFrom: '10.10', discountTo: '12.00', base: '1000.00', discountWeight: '11000.0000', commission: '0.10' }),
-        row({ ratePercent: '10.00', discountTo: '5.00', base: '3000.00', discountWeight: '6000.0000', commission: '0.20' }),
-        row({ ratePercent: '3.00', promo: true, discountTo: '20.00', base: '500.00', discountWeight: '10000.0000', commission: '15.00' }),
+        row({ ratePercent: '3.00', base: '1000.00', discountWeight: '11000.0000', commission: '0.10' }),
+        row({ ratePercent: '10.00', base: '3000.00', discountWeight: '6000.0000', commission: '0.20' }),
+        row({ ratePercent: '3.00', promo: true, base: '500.00', discountWeight: '10000.0000', commission: '15.00' }),
       ],
       billing: [{ sellerCode: 1, commission: '100.00' }],
       invoiced: [
@@ -29,21 +67,56 @@ describe('commissionPanel', () => {
         { sellerCode: 9, invoiced: '777.00' },
       ],
     });
-    const amounts = { invoiced: '4500.30', conventional: '0.30', promo: '15.00', billing: '100.00', payable: '115.30' };
+    const amounts = { invoiced: '4500.30', conventional: '0.30', promo: '15.00', billing: '100.00', payable: '115.30', forecast: '115.30' };
     expect(total).toEqual(amounts);
-    expect(sellers).toEqual([
-      {
-        sellerCode: 1,
-        ...amounts,
-        // 27000 / 4500
-        averageDiscountPercent: '6.0',
-        bands: [
-          { ratePercent: '10.00', discountFrom: '0.00', discountTo: '5.00', base: '3000.00', value: '0.20' },
-          { ratePercent: '3.00', discountFrom: '10.10', discountTo: '12.00', base: '1000.00', value: '0.10' },
-        ],
-        promoBase: '500.00',
-      },
+    // 27000 / 4500
+    expect(sellers).toEqual([{ sellerCode: 1, ...amounts, averageDiscountPercent: '6.0', bands: [], promoBase: '500.00' }]);
+  });
+
+  it('groups the invoiced items by the registered band of the rule that covers each, general rule first', () => {
+    const { sellers } = commissionPanel({
+      items: [row({})],
+      billing: [],
+      invoiced: [],
+      rules: RULES,
+      groupNames: new Map([[500, 'Tintas']]),
+      lines: [
+        line({ discountPercent: '3', base: '100.00', commission: '7.00' }),
+        line({ discountPercent: '5.1', base: '200.00', commission: '14.00' }),
+        line({ discountPercent: '0', base: '50.00', commission: '5.00' }),
+        line({ discountPercent: '9', base: '10.00', commission: '0.00' }),
+        line({ productGroup: 500, discountPercent: '9', base: '40.00', commission: '2.80' }),
+        line({ discountPercent: '0', promo: true, base: '999.00', commission: '9.00' }),
+      ],
+    });
+    const general = { ruleCode: 1, ruleName: 'Geral', groups: [] };
+    expect(sellers[0]?.bands).toEqual([
+      { ...general, floorPercent: null, ceilingPercent: '0.00', ratePercent: '10.00', base: '50.00', value: '5.00' },
+      { ...general, floorPercent: '0.00', ceilingPercent: '5.10', ratePercent: '7.00', base: '300.00', value: '21.00' },
+      { ...general, floorPercent: '5.10', ceilingPercent: null, ratePercent: '0.00', base: '10.00', value: '0.00' },
+      { ruleCode: 2, ruleName: 'Grupo', groups: ['Tintas'], floorPercent: '0.00', ceilingPercent: '10.10', ratePercent: '7.00', base: '40.00', value: '2.80' },
     ]);
+  });
+
+  it('forecasts the open orders and recomputes the billing rule over invoiced plus open value', () => {
+    const { sellers, total } = commissionPanel({
+      items: [row({ sellerCode: 1, base: '4000.00', commission: '40.00' }), row({ sellerCode: 2, base: '4000.00', commission: '40.00' })],
+      billing: [{ sellerCode: 1, commission: '12.00' }],
+      invoiced: [],
+      rules: RULES,
+      open: [
+        { sellerCode: 1, base: '2000.00', commission: '200.00' },
+        { sellerCode: 2, base: '2000.00', commission: '200.00' },
+        { sellerCode: 3, base: '10.00', commission: '1.00' },
+      ],
+    });
+    // Seller 1: 40 + 200 + 0.5 % of 6000. Seller 2 has no billing rule. Seller 3 only has open orders.
+    expect(sellers.map((s) => [s.sellerCode, s.payable, s.forecast])).toEqual([
+      [1, '52.00', '270.00'],
+      [2, '40.00', '240.00'],
+      [3, '0.00', '1.00'],
+    ]);
+    expect(total).toMatchObject({ payable: '92.00', forecast: '511.00' });
   });
 
   it('keeps negative values from returns and lists a seller that has only a billing row', () => {
@@ -55,7 +128,7 @@ describe('commissionPanel', () => {
     expect(sellers.map((s) => s.sellerCode)).toEqual([2, 3]);
     expect(sellers[0]).toMatchObject({ invoiced: '0.00', conventional: '-5.00', payable: '-5.00', averageDiscountPercent: '5.0' });
     expect(sellers[1]).toMatchObject({ billing: '2.50', payable: '2.50', averageDiscountPercent: null, bands: [], promoBase: '0.00' });
-    expect(total).toEqual({ invoiced: '0.00', conventional: '-5.00', promo: '0.00', billing: '2.50', payable: '-2.50' });
+    expect(total).toEqual({ invoiced: '0.00', conventional: '-5.00', promo: '0.00', billing: '2.50', payable: '-2.50', forecast: '-2.50' });
   });
 
   it('has no average discount when the base nets to zero, and no negative zero', () => {
@@ -78,7 +151,32 @@ describe('commissionPanel', () => {
   it('is empty without rows', () => {
     expect(commissionPanel({ items: [], billing: [], invoiced: [{ sellerCode: 1, invoiced: '1.00' }] })).toEqual({
       sellers: [],
-      total: { invoiced: '0.00', conventional: '0.00', promo: '0.00', billing: '0.00', payable: '0.00' },
+      total: { invoiced: '0.00', conventional: '0.00', promo: '0.00', billing: '0.00', payable: '0.00', forecast: '0.00' },
     });
+  });
+});
+
+describe('forecast of lines the ERP has not computed', () => {
+  it('prices each line by its rule and gives the effective rate', () => {
+    const result = forecastCommission(RULES, 1, [
+      { groupCode: null, base: '100.00', discountPercent: '3' },
+      { groupCode: 500, base: '300.00', discountPercent: '0' },
+    ]);
+    expect(result).toEqual({
+      lines: [
+        { ratePercent: '7.00', commission: '7.00', ruleName: 'Geral' },
+        { ratePercent: '10.00', commission: '30.00', ruleName: 'Grupo' },
+      ],
+      base: '400.00',
+      commission: '37.00',
+      ratePercent: '9.25',
+    });
+    expect(forecastCommission(RULES, 1, []).ratePercent).toBeNull();
+  });
+
+  it('applies the discount in cents', () => {
+    expect(discountedValue('100.00', '5.1')).toBe('94.90');
+    expect(discountedValue('0.05', '50')).toBe('0.03');
+    expect(discountedValue('10', '100')).toBe('0.00');
   });
 });

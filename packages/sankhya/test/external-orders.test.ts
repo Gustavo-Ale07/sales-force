@@ -21,8 +21,8 @@ function setup() {
   return { gateway, mock };
 }
 
-const HEADER_COLUMNS = ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER'];
-const ITEM_COLUMNS = ['NUNOTA', 'SEQUENCIA', 'CODPROD', 'DESCRPROD', 'CODVOL', 'QTDNEG', 'VLRUNIT', 'PERCDESC', 'VLRLIQ'];
+const HEADER_COLUMNS = ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER', 'VLRFRETE', 'CIF_FOB', 'CODTRANSP', 'NOMETRANSP', 'OBSERVACAO'];
+const ITEM_COLUMNS = ['NUNOTA', 'SEQUENCIA', 'CODPROD', 'DESCRPROD', 'CODVOL', 'QTDNEG', 'VLRUNIT', 'PERCDESC', 'VLRLIQ', 'VLRIPI'];
 
 describe('external orders: generated SQL', () => {
   it('header: mobility orders, not cancelled, since the validated day, ordered by NUNOTA', async () => {
@@ -32,12 +32,14 @@ describe('external orders: generated SQL', () => {
     const [page, count] = mock.queries().map((q) => q.sql ?? '');
     expect(page).toBe(
       "SELECT C.NUNOTA AS NUNOTA, C.CODPARC AS CODPARC, NVL(C.CODVEND, 0) AS CODVEND, C.CODTIPOPER AS CODTIPOPER, TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DTNEG, " +
-        'NVL(C.VLRNOTA, 0) AS VLRNOTA, C.VLRIPI AS VLRIPI, C.CODTIPVENDA AS CODTIPVENDA, TO_CHAR(C.DTALTER, \'YYYY-MM-DD HH24:MI:SS\') AS DTALTER FROM TGFCAB C ' +
+        'NVL(C.VLRNOTA, 0) AS VLRNOTA, C.VLRIPI AS VLRIPI, C.CODTIPVENDA AS CODTIPVENDA, TO_CHAR(C.DTALTER, \'YYYY-MM-DD HH24:MI:SS\') AS DTALTER, C.VLRFRETE AS VLRFRETE, C.CIF_FOB AS CIF_FOB, T.CODPARC AS CODTRANSP, T.NOMEPARC AS NOMETRANSP, SUBSTR(C.OBSERVACAO, 1, 2000) AS OBSERVACAO ' +
+        'FROM TGFCAB C LEFT JOIN TGFPAR T ON T.CODPARC = C.CODPARCTRANSP AND C.CODPARCTRANSP > 0 ' +
         "WHERE C.TIPMOV = 'P' AND NVL(C.CANCELADO, 'N') <> 'S' AND C.CODPARC > 0 AND C.CODTIPOPER IN (SELECT T.CODTIPOPER FROM TGFTOP T WHERE T.AD_MOBILIDADE = 'S') " +
         "AND C.DTNEG >= TO_DATE('2026-11-01', 'YYYY-MM-DD') ORDER BY NUNOTA OFFSET 0 ROWS FETCH NEXT 500 ROWS ONLY",
     );
-    expect(count).toMatch(/^SELECT COUNT\(\*\) AS TOTAL FROM TGFCAB C WHERE /);
-    expect(page).not.toMatch(/CUSTO|MARGEM|COMIS|NOMEPARC|CGC_CPF|INSERT|UPDATE|DELETE/i);
+    expect(count).toMatch(/^SELECT COUNT\(\*\) AS TOTAL FROM TGFCAB C LEFT JOIN TGFPAR T .* WHERE /);
+    // The only partner name read is the carrier's.
+    expect(page).not.toMatch(/CUSTO|MARGEM|COMIS|CGC_CPF|INSERT|UPDATE|DELETE/i);
   });
 
   it('items: TGFITE joined to the order and the product, same filter on the order', async () => {
@@ -50,7 +52,7 @@ describe('external orders: generated SQL', () => {
     expect(page).toContain("AD_MOBILIDADE = 'S'");
     expect(page).toContain("C.DTNEG >= TO_DATE('2026-11-01', 'YYYY-MM-DD')");
     expect(page).toContain('NVL(I.CODVOL, P.CODVOL) AS CODVOL');
-    expect(page).toContain('NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0) AS VLRLIQ');
+    expect(page).toContain('I.VLRTOT - NVL(I.VLRDESC, 0) AS VLRLIQ');
     expect(page).toContain('ORDER BY I.NUNOTA, I.SEQUENCIA OFFSET 0');
   });
 
@@ -70,15 +72,15 @@ describe('external orders: mapping', () => {
     const { gateway, mock } = setup();
     mock.forced.push(
       ok(HEADER_COLUMNS, [
-        [100, 7, 0, 2309, '2026-11-03', 1250.5, null, null, null],
-        [101, 8, 12, 2309, '2026-11-04', '10.00', '1.50', 11, '2026-11-05 07:47:58'],
+        [100, 7, 0, 2309, '2026-11-03', 1250.5, null, null, null, null, null, null, null, null],
+        [101, 8, 12, 2309, '2026-11-04', '10.00', '1.50', 11, '2026-11-05 07:47:58', 15, 'F', 6129, 'Transportadora sintetica', 'entregar cedo'],
       ]),
       ok(['TOTAL'], [[2]]),
     );
     const rows = (await collect(gateway.readExternalOrders({ since: '2026-11-01' }))).rows;
     expect(rows).toEqual([
-      { erpNumber: 100, customerCode: 7, sellerCode: null, topCode: 2309, negotiatedAt: '2026-11-03', totalAmount: '1250.5', ipiAmount: null, negotiationTypeCode: null, changedAt: null },
-      { erpNumber: 101, customerCode: 8, sellerCode: 12, topCode: 2309, negotiatedAt: '2026-11-04', totalAmount: '10', ipiAmount: '1.5', negotiationTypeCode: 11, changedAt: '2026-11-05T07:47:58-03:00' },
+      { erpNumber: 100, customerCode: 7, sellerCode: null, topCode: 2309, negotiatedAt: '2026-11-03', totalAmount: '1250.5', ipiAmount: null, negotiationTypeCode: null, changedAt: null, freightAmount: null, freightType: null, carrierCode: null, carrierName: null, notes: null },
+      { erpNumber: 101, customerCode: 8, sellerCode: 12, topCode: 2309, negotiatedAt: '2026-11-04', totalAmount: '10', ipiAmount: '1.5', negotiationTypeCode: 11, changedAt: '2026-11-05T07:47:58-03:00', freightAmount: '15', freightType: 'FOB', carrierCode: 6129, carrierName: 'Transportadora sintetica', notes: 'entregar cedo' },
     ]);
   });
 
@@ -86,9 +88,9 @@ describe('external orders: mapping', () => {
     const { gateway, mock } = setup();
     mock.forced.push(
       ok(ITEM_COLUMNS, [
-        [100, 1, 55, 'Produto A', 'UN', 2, 10.25, null, 20.5],
-        [100, 2, 56, 'Produto B', null, 0, 5, 0, 0],
-        [100, 3, 57, 'Produto C', 'CX', 1, 7, 5, 6.65],
+        [100, 1, 55, 'Produto A', 'UN', 2, 10.25, null, 20.5, 1.5],
+        [100, 2, 56, 'Produto B', null, 0, 5, 0, 0, null],
+        [100, 3, 57, 'Produto C', 'CX', 1, 7, 5, 6.65, null],
       ]),
       ok(['TOTAL'], [[3]]),
     );
@@ -105,6 +107,7 @@ describe('external orders: mapping', () => {
       unitPrice: '10.25',
       discountPercent: null,
       lineTotal: '20.5',
+      ipiAmount: '1.5',
     });
     expect(rows[1]?.discountPercent).toBe('5');
     expect(warnings).toHaveLength(1);

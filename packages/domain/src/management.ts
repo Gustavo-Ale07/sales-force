@@ -77,6 +77,8 @@ export interface ManagementComparison {
 export interface ManagementSellerAnalysis {
   readonly figures: ManagementAmounts;
   readonly performance: { readonly level: 'high' | 'medium' | 'low' | null; readonly percent: string | null };
+  /** What `performance` compares with: the known months (up to six) before `month`, oldest first, and their average. */
+  readonly performanceBase: { readonly average: DecimalString | null; readonly months: { month: string; value: DecimalString }[] };
   readonly productCount: number;
   readonly productCountDelta: number | null;
   readonly evolution: {
@@ -261,13 +263,7 @@ export function managementSellerAnalysis(
   const percent = variation(current, average);
   const level = percent === null ? null : new Decimal(percent).gt(5) ? 'high' : new Decimal(percent).lt(-5) ? 'low' : 'medium';
 
-  const productsOf = (of: string) => {
-    const byProduct = new Map<number, Dec>();
-    for (const row of own(data.products)) {
-      if (row.month === of) byProduct.set(row.productCode, (byProduct.get(row.productCode) ?? ZERO).plus(row.value));
-    }
-    return [...byProduct].filter(([, value]) => value.gt(0));
-  };
+  const productsOf = (of: string) => soldProducts(data.products, sellerCode, of);
   const products = productsOf(month);
 
   const comparison = (from: string, to: string, againstFrom: string, againstTo: string): ManagementComparison => {
@@ -283,6 +279,10 @@ export function managementSellerAnalysis(
   return {
     figures: amountsOf(rawByMonth(scoped, month, weekStart, goals).get(sellerCode) ?? emptyRaw()),
     performance: { level, percent },
+    performanceBase: {
+      average: percent === null ? null : money(average),
+      months: earlier.map((of) => ({ month: of, value: money(monthSales(of)) })),
+    },
     productCount: products.length,
     productCountDelta: known(shiftMonth(month, -1)) ? products.length - productsOf(shiftMonth(month, -1)).length : null,
     evolution: {
@@ -305,11 +305,26 @@ export function managementSellerAnalysis(
       semester: comparison(shiftMonth(month, -5), month, shiftMonth(month, -11), shiftMonth(month, -6)),
       year: comparison(january, month, `${year - 1}-01`, shiftMonth(month, -12)),
     },
-    topProducts: products
-      .sort(([codeA, a], [codeB, b]) => b.comparedTo(a) || codeA - codeB)
-      .slice(0, 5)
-      .map(([productCode, value]) => ({ productCode, value: money(value) })),
+    topProducts: products.slice(0, 5),
   };
+}
+
+/** Products one seller sold in the month (positive value), largest first. Their number is "Produtos vendidos". */
+export function soldProducts(
+  buckets: readonly ManagementProductBucket[],
+  sellerCode: number,
+  month: string,
+): { productCode: number; value: DecimalString }[] {
+  const byProduct = new Map<number, Dec>();
+  for (const row of buckets) {
+    if (row.sellerCode === sellerCode && row.month === month) {
+      byProduct.set(row.productCode, (byProduct.get(row.productCode) ?? ZERO).plus(row.value));
+    }
+  }
+  return [...byProduct]
+    .filter(([, value]) => value.gt(0))
+    .sort(([codeA, a], [codeB, b]) => b.comparedTo(a) || codeA - codeB)
+    .map(([productCode, value]) => ({ productCode, value: money(value) }));
 }
 
 // ---- names ----------------------------------------------------------------------------------------

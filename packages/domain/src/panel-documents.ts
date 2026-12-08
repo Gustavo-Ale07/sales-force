@@ -50,6 +50,31 @@ export interface PanelCommissionNote {
   readonly commission: DecimalString;
 }
 
+/**
+ * Items of one note (invoiced) or one open order with the same parent product group, item discount, promo flag and effective
+ * rate, as the ERP function paid them. The note rows and the stored lines are both derived from these.
+ */
+export interface PanelCommissionLine {
+  readonly documentId: number;
+  readonly number: number;
+  readonly sellerCode: number;
+  readonly customerCode: number;
+  readonly date: string;
+  readonly month: string;
+  readonly promo: boolean;
+  /** Parent group of the products; 0 = unknown. */
+  readonly productGroup: number;
+  readonly discountPercent: DecimalString;
+  readonly ratePercent: DecimalString;
+  readonly items: number;
+  readonly base: DecimalString;
+  readonly discountWeight: DecimalString;
+  readonly commission: DecimalString;
+}
+
+/** A line without the effective-rate split. */
+export type MergedCommissionLine = Omit<PanelCommissionLine, 'ratePercent'>;
+
 export interface PanelCommissionBucket {
   readonly sellerCode: number;
   readonly month: string;
@@ -95,6 +120,46 @@ export function orderBalancesFromDocuments(documents: readonly PanelDocument[]):
   return groups(documents, (d) => `${code(d.sellerCode)}/${d.month}/${d.billedMonth ?? '9999-99'}`).map((group) => {
     const first = group[0] as PanelDocument;
     return { sellerCode: first.sellerCode, orderMonth: first.month, billedMonth: first.billedMonth, amount: neverNegative(total(group, (d) => d.amount)) };
+  });
+}
+
+export function commissionNotesFromLines(lines: readonly PanelCommissionLine[]): PanelCommissionNote[] {
+  const rate = (l: PanelCommissionLine): string => new Decimal(l.ratePercent).toFixed();
+  return groups(lines, (l) => `${code(l.documentId)}/${rate(l)}/${l.promo ? 1 : 0}`).map((group) => {
+    const first = group[0] as PanelCommissionLine;
+    const discounts = group.map((l) => new Decimal(l.discountPercent));
+    return {
+      documentId: first.documentId,
+      number: first.number,
+      sellerCode: first.sellerCode,
+      customerCode: first.customerCode,
+      date: first.date,
+      month: first.month,
+      ratePercent: rate(first),
+      promo: first.promo,
+      discountFrom: Decimal.min(...discounts).toDecimalPlaces(2).toFixed(),
+      discountTo: Decimal.max(...discounts).toDecimalPlaces(2).toFixed(),
+      base: total(group, (l) => l.base).toFixed(),
+      discountWeight: total(group, (l) => l.discountWeight).toFixed(),
+      commission: total(group, (l) => l.commission).toFixed(),
+    };
+  });
+}
+
+export function mergeCommissionLines(lines: readonly PanelCommissionLine[]): MergedCommissionLine[] {
+  const key = (l: PanelCommissionLine): string =>
+    `${code(l.documentId)}/${l.productGroup}/${new Decimal(l.discountPercent).toFixed()}/${l.promo ? 1 : 0}`;
+  return groups(lines, key).map((group) => {
+    // The applied rate only splits the note rows; a stored line has none.
+    const first: Omit<PanelCommissionLine, 'ratePercent'> & { ratePercent?: unknown } = { ...(group[0] as PanelCommissionLine) };
+    delete first.ratePercent;
+    return {
+      ...first,
+      items: group.reduce((sum, l) => sum + l.items, 0),
+      base: total(group, (l) => l.base).toFixed(),
+      discountWeight: total(group, (l) => l.discountWeight).toFixed(),
+      commission: total(group, (l) => l.commission).toFixed(),
+    };
   });
 }
 

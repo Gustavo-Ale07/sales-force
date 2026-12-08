@@ -206,8 +206,8 @@ export class RowReader {
   }
 
   /** A decimal that may be negative (signed aggregates). Null is rejected. */
-  signedDecimal(column: string): string {
-    const parsed = signedDecimalFromCell(this.#cell(column));
+  signedDecimal(column: string, maxScale?: number): string {
+    const parsed = signedDecimalFromCell(this.#cell(column), maxScale);
     if (!parsed.ok) return this.#fail(column, `is not a decimal within range (${parsed.problem})`);
     return parsed.value;
   }
@@ -1081,7 +1081,7 @@ function externalOrderWhere(since: string): string {
 export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
   return {
     entity: 'externalOrders',
-    table: 'TGFCAB C',
+    table: 'TGFCAB C LEFT JOIN TGFPAR T ON T.CODPARC = C.CODPARCTRANSP AND C.CODPARCTRANSP > 0',
     select: [
       'C.NUNOTA AS NUNOTA',
       'C.CODPARC AS CODPARC',
@@ -1092,8 +1092,13 @@ export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
       'C.VLRIPI AS VLRIPI',
       'C.CODTIPVENDA AS CODTIPVENDA',
       "TO_CHAR(C.DTALTER, 'YYYY-MM-DD HH24:MI:SS') AS DTALTER",
+      'C.VLRFRETE AS VLRFRETE',
+      'C.CIF_FOB AS CIF_FOB',
+      'T.CODPARC AS CODTRANSP',
+      'T.NOMEPARC AS NOMETRANSP',
+      'SUBSTR(C.OBSERVACAO, 1, 2000) AS OBSERVACAO',
     ],
-    columns: ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER'],
+    columns: ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER', 'VLRFRETE', 'CIF_FOB', 'CODTRANSP', 'NOMETRANSP', 'OBSERVACAO'],
     where: externalOrderWhere(since),
     orderBy: 'NUNOTA',
     map: (row) => {
@@ -1113,6 +1118,12 @@ export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
         ipiAmount: row.nullableDecimal('VLRIPI'),
         negotiationTypeCode: negotiation !== null && negotiation > 0 ? negotiation : null,
         changedAt: changed === null ? null : `${changed[1]}T${changed[2]}-03:00`,
+        freightAmount: row.nullableDecimal('VLRFRETE'),
+        // The same codes the Force writes: C, F, S.
+        freightType: ({ C: 'CIF', F: 'FOB', S: 'SEM_FRETE' } as const)[row.nullableText('CIF_FOB') as 'C' | 'F' | 'S'] ?? null,
+        carrierCode: row.nullableInt('CODTRANSP'),
+        carrierName: row.nullableText('NOMETRANSP'),
+        notes: row.nullableText('OBSERVACAO'),
       };
     },
     keyOf: (order) => [order.erpNumber],
@@ -1130,11 +1141,12 @@ export function externalOrderItemSpec(since: string): EntitySpec<ExternalOrderIt
       "NVL(P.DESCRPROD, '(sem descrição)') AS DESCRPROD",
       'NVL(I.CODVOL, P.CODVOL) AS CODVOL',
       'I.QTDNEG AS QTDNEG',
-      'NVL(I.VLRUNIT, 0) AS VLRUNIT',
+      'I.VLRUNIT AS VLRUNIT',
       'I.PERCDESC AS PERCDESC',
-      'NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0) AS VLRLIQ',
+      'I.VLRTOT - NVL(I.VLRDESC, 0) AS VLRLIQ',
+      'I.VLRIPI AS VLRIPI',
     ],
-    columns: ['NUNOTA', 'SEQUENCIA', 'CODPROD', 'DESCRPROD', 'CODVOL', 'QTDNEG', 'VLRUNIT', 'PERCDESC', 'VLRLIQ'],
+    columns: ['NUNOTA', 'SEQUENCIA', 'CODPROD', 'DESCRPROD', 'CODVOL', 'QTDNEG', 'VLRUNIT', 'PERCDESC', 'VLRLIQ', 'VLRIPI'],
     where: externalOrderWhere(since),
     orderBy: 'I.NUNOTA, I.SEQUENCIA',
     map: (row) => {
@@ -1147,9 +1159,10 @@ export function externalOrderItemSpec(since: string): EntitySpec<ExternalOrderIt
         description: row.nullableText('DESCRPROD') ?? '(sem descrição)',
         unit: row.nullableText('CODVOL'),
         quantity,
-        unitPrice: row.nullableDecimal('VLRUNIT') ?? '0',
+        unitPrice: row.nullableDecimal('VLRUNIT'),
         discountPercent: row.nullableDecimal('PERCDESC'),
-        lineTotal: row.nullableDecimal('VLRLIQ') ?? '0',
+        lineTotal: row.nullableDecimal('VLRLIQ'),
+        ipiAmount: row.nullableDecimal('VLRIPI'),
       };
     },
     keyOf: (item) => [item.erpNumber, item.lineNo],

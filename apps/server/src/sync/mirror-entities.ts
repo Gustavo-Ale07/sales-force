@@ -29,15 +29,31 @@ import {
   erpPanelCommissionBilling,
   erpPanelCommissionNote,
   erpPanelDocument,
+  erpPanelCommissionLine,
+  erpPanelItemSale,
+  erpCommissionRule,
+  erpCommissionBand,
+  erpCommissionRuleGroup,
+  erpCommissionRuleSeller,
+  erpCommissionCheck,
 } from '@salesforce/db';
-import { classifySalesHistoryTop, commissionBucketsFromNotes, invoicedWeeksFromDocuments, orderBalancesFromDocuments } from '@salesforce/domain';
-import type { PanelCommissionNote, PanelDocument } from '@salesforce/domain';
+import {
+  checkCommissionLines,
+  classifySalesHistoryTop,
+  commissionBucketsFromNotes,
+  commissionNotesFromLines,
+  invoicedWeeksFromDocuments,
+  mergeCommissionLines,
+  orderBalancesFromDocuments,
+} from '@salesforce/domain';
+import type { MergedCommissionLine, PanelCommissionLine, PanelDocument } from '@salesforce/domain';
 import { eq, type SQL } from 'drizzle-orm';
 import type { Carrier, City, Neighborhood, Street, PostalCodeEntry, Customer, OpenTitle, DirectoryUser, ListPrice, PriceTable, PriceTableVersion, Product, ProductGroup, Seller } from '@salesforce/domain';
 import { salesHistoryReadConfig, type SalesHistorySyncConfig } from './sales-history-config.js';
 import {
   SankhyaGatewayError,
   type GatewayDescription,
+  type ManagementCommissionRule,
   type ManagementSellerConfig,
   type ReadEntity,
   type ReadOptions,
@@ -91,6 +107,8 @@ export const MIRROR_ENTITIES = [
   'managementPurchases',
   'managementCustomerProducts',
   'managementCommission',
+  // Invoiced item value of the ABC curve (manager only), appended: never reorder.
+  'managementItemSales',
 ] as const satisfies readonly ReadEntity[];
 
 export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
@@ -99,7 +117,7 @@ export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
  * Entities mirrored as an ATOMIC SNAPSHOT REPLACEMENT instead of a hash-diff upsert (sales history): the whole window is read
  * into memory, then the table is emptied and refilled in ONE transaction. They have no content hash, soft delete or seen table.
  */
-export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers', 'managementPurchases', 'managementCustomerProducts', 'managementCommission'] as const satisfies readonly MirrorEntity[];
+export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers', 'managementPurchases', 'managementCustomerProducts', 'managementCommission', 'managementItemSales'] as const satisfies readonly MirrorEntity[];
 export type SnapshotReplaceEntity = (typeof SNAPSHOT_REPLACE_ENTITIES)[number];
 export type RowMirrorEntity = Exclude<MirrorEntity, SnapshotReplaceEntity>;
 
@@ -134,6 +152,8 @@ export interface PanelCommissionConfig {
   readonly commissionFunction: string;
   readonly billingFunction: string | null;
   readonly promoTopCodes: readonly number[];
+  /** Header table of the commission rules; `null` = no rule tables (no forecast). */
+  readonly ruleTable: string | null;
 }
 
 export interface MirrorReadContext {
@@ -585,11 +605,17 @@ export interface SnapshotReplaceSpec {
     rows(read: readonly Readonly<Record<string, unknown>>[]): readonly Readonly<Record<string, unknown>>[];
     summary(read: readonly Readonly<Record<string, unknown>>[]): readonly Readonly<Record<string, unknown>>[];
   };
-  /** A second table of the same entity, replaced in the same transaction. It may legitimately be empty. */
-  readonly secondary?: {
-    readonly table: PgTable;
-    read(context: MirrorReadContext): AsyncIterable<readonly Readonly<Record<string, unknown>>[]>;
-  };
+  /**
+   * Further tables of the same entity, built from the rows read and further reads, replaced in the same transaction. Any of
+   * them may legitimately be empty. Runs before the transaction (the gateway is never called inside one). `report` is logged
+   * with the run: counts and flags only.
+   */
+  related?(context: MirrorReadContext, read: readonly Readonly<Record<string, unknown>>[]): Promise<RelatedSnapshot>;
+}
+
+export interface RelatedSnapshot {
+  readonly targets: readonly { readonly table: PgTable; readonly rows: readonly Readonly<Record<string, unknown>>[] }[];
+  readonly report?: Readonly<Record<string, number | boolean>>;
 }
 
 function salesHistoryConfigOf(entity: MirrorEntity, context: MirrorReadContext): SalesHistorySyncConfig {
@@ -881,34 +907,113 @@ function panelCommissionOf(context: MirrorReadContext): PanelCommissionConfig {
   return config;
 }
 
+/** A validated commission line, still in the domain shape (notes, stored lines and the rule check derive from these). */
+function commissionLine(row: PanelCommissionLine): PanelCommissionLine {
+  const entity = 'managementCommission';
+  return {
+    documentId: keyColumn(entity, 'nunota', row.documentId),
+    number: nonNegativeCount(entity, 'number', row.number),
+    sellerCode: keyColumn(entity, 'sellerCode', row.sellerCode),
+    customerCode: keyColumn(entity, 'customerCode', row.customerCode),
+    date: dayColumn(entity, 'date', row.date),
+    month: monthStart(entity, row.month).slice(0, 7),
+    promo: row.promo,
+    productGroup: keyColumn(entity, 'productGroup', row.productGroup),
+    discountPercent: signedDecimalColumn(entity, 'discountPercent', row.discountPercent, 16, 8),
+    ratePercent: signedDecimalColumn(entity, 'ratePercent', row.ratePercent, 7, 2),
+    items: nonNegativeCount(entity, 'items', row.items),
+    base: signedDecimalColumn(entity, 'base', row.base, 16, 2),
+    discountWeight: signedDecimalColumn(entity, 'discountWeight', row.discountWeight, 22, 4),
+    commission: signedDecimalColumn(entity, 'commission', row.commission, 16, 2),
+  };
+}
+
+function commissionNoteRows(lines: readonly PanelCommissionLine[]) {
+  const entity = 'managementCommission';
+  return commissionNotesFromLines(lines).map((note) => ({
+    ...note,
+    discountFrom: signedDecimalColumn(entity, 'discountFrom', note.discountFrom, 7, 2),
+    discountTo: signedDecimalColumn(entity, 'discountTo', note.discountTo, 7, 2),
+    base: signedDecimalColumn(entity, 'base', note.base, 16, 2),
+    discountWeight: signedDecimalColumn(entity, 'discountWeight', note.discountWeight, 22, 4),
+    commission: signedDecimalColumn(entity, 'commission', note.commission, 16, 2),
+  }));
+}
+
+function storedLineRows(source: 'invoice' | 'open', lines: readonly MergedCommissionLine[]): Readonly<Record<string, unknown>>[] {
+  return lines.map(({ documentId, month, discountWeight: _weight, base, commission, ...rest }) => ({
+    ...rest,
+    source,
+    nunota: documentId,
+    month: `${month}-01`,
+    base: signedDecimalColumn('managementCommission', 'base', base, 16, 2),
+    commission: signedDecimalColumn('managementCommission', 'commission', commission, 16, 2),
+  }));
+}
+
+function commissionRuleTargets(rules: readonly ManagementCommissionRule[]): RelatedSnapshot['targets'] {
+  const entity = 'managementCommission';
+  const ruleCode = (rule: ManagementCommissionRule): number => keyColumn(entity, 'ruleCode', rule.code);
+  return [
+    { table: erpCommissionRule, rows: rules.map((rule) => ({ code: ruleCode(rule), name: rule.name, kind: rule.kind })) },
+    {
+      table: erpCommissionBand,
+      rows: rules.flatMap((rule) =>
+        rule.bands.map((band) => ({
+          ruleCode: ruleCode(rule),
+          id: keyColumn(entity, 'bandId', band.id),
+          rate: signedDecimalColumn(entity, 'rate', band.rate, 14, 4),
+          rateType: band.rateType,
+          basis: band.basis,
+          ceiling: signedDecimalColumn(entity, 'ceiling', band.ceiling, 16, 4),
+        })),
+      ),
+    },
+    {
+      table: erpCommissionRuleGroup,
+      rows: rules.flatMap((rule) => rule.groups.map((group) => ({ ruleCode: ruleCode(rule), groupCode: keyColumn(entity, 'groupCode', group) }))),
+    },
+    {
+      table: erpCommissionRuleSeller,
+      rows: rules.flatMap((rule) => rule.sellers.map((seller) => ({ ruleCode: ruleCode(rule), sellerCode: keyColumn(entity, 'sellerCode', seller) }))),
+    },
+  ];
+}
+
+async function drain<T>(context: MirrorReadContext, snapshot: Snapshot<T>): Promise<T[]> {
+  const rows: T[] = [];
+  for await (const batch of snapshot) {
+    context.signal?.throwIfAborted();
+    for (const row of batch) rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * Commission, all replaced in one transaction so a forecast never mixes versions: the invoiced lines (read), the note rows
+ * and month summary derived from them, the lines of the open orders, the invoicing commission, the active rules and the
+ * result of checking those rules against what the ERP function paid.
+ */
 const managementCommission: SnapshotReplaceSpec = {
   entity: 'managementCommission',
-  requires: ['managementCommission', 'managementCommissionBilling'],
+  requires: ['managementCommission', 'managementCommissionBilling', 'managementOpenCommission', 'managementCommissionRules'],
   table: erpPanelCommission,
   read: (context) => {
     const { commissionFunction, promoTopCodes } = panelCommissionOf(context);
     return mappedPlain(context.gateway.readManagementCommission({ ...readOptions(context), config: { commissionFunction, promoTopCodes } }), (row) => ({
-      documentId: keyColumn('managementCommission', 'nunota', row.documentId),
-      number: nonNegativeCount('managementCommission', 'number', row.number),
-      sellerCode: keyColumn('managementCommission', 'sellerCode', row.sellerCode),
-      customerCode: keyColumn('managementCommission', 'customerCode', row.customerCode),
-      date: dayColumn('managementCommission', 'date', row.date),
-      month: monthStart('managementCommission', row.month).slice(0, 7),
-      ratePercent: signedDecimalColumn('managementCommission', 'ratePercent', row.ratePercent, 7, 2),
-      promo: row.promo,
-      discountFrom: signedDecimalColumn('managementCommission', 'discountFrom', row.discountFrom, 7, 2),
-      discountTo: signedDecimalColumn('managementCommission', 'discountTo', row.discountTo, 7, 2),
-      base: signedDecimalColumn('managementCommission', 'base', row.base, 16, 2),
-      discountWeight: signedDecimalColumn('managementCommission', 'discountWeight', row.discountWeight, 22, 4),
-      commission: signedDecimalColumn('managementCommission', 'commission', row.commission, 16, 2),
+      ...commissionLine(row),
     }));
   },
   detail: {
     table: erpPanelCommissionNote,
     rows: (read) =>
-      (read as unknown as readonly PanelCommissionNote[]).map(({ documentId, month, ...rest }) => ({ ...rest, nunota: documentId, month: `${month}-01` })),
+      commissionNoteRows(read as unknown as readonly PanelCommissionLine[]).map(({ documentId, month, ...rest }) => ({
+        ...rest,
+        nunota: documentId,
+        month: `${month}-01`,
+      })),
     summary: (read) =>
-      commissionBucketsFromNotes(read as unknown as readonly PanelCommissionNote[]).map((bucket) => ({
+      commissionBucketsFromNotes(commissionNoteRows(read as unknown as readonly PanelCommissionLine[])).map((bucket) => ({
         ...bucket,
         month: `${bucket.month}-01`,
         base: signedDecimalColumn('managementCommission', 'base', bucket.base, 16, 2),
@@ -916,23 +1021,76 @@ const managementCommission: SnapshotReplaceSpec = {
         commission: signedDecimalColumn('managementCommission', 'commission', bucket.commission, 16, 2),
       })),
   },
-  secondary: {
-    table: erpPanelCommissionBilling,
-    read: (context) => {
-      const { billingFunction } = panelCommissionOf(context);
-      return mappedPlain(context.gateway.readManagementCommissionBilling({ ...readOptions(context), config: { billingFunction } }), (row) => ({
-        sellerCode: keyColumn('managementCommission', 'sellerCode', row.sellerCode),
-        month: monthStart('managementCommission', row.month),
-        commission: signedDecimalColumn('managementCommission', 'commission', row.commission, 16, 2),
-      }));
-    },
+  related: async (context, read) => {
+    const { commissionFunction, billingFunction, promoTopCodes, ruleTable } = panelCommissionOf(context);
+    const topCodes = context.saleOrderTops ?? [];
+    if (topCodes.length === 0) context.warn('no sales-order operations are configured: the commission of open orders is not mirrored');
+    const invoiced = mergeCommissionLines(read as unknown as readonly PanelCommissionLine[]);
+    const open = mergeCommissionLines(
+      (
+        await drain(
+          context,
+          context.gateway.readManagementOpenCommission({ ...readOptions(context), config: { commissionFunction, promoTopCodes, topCodes } }),
+        )
+      ).map(commissionLine),
+    );
+    const billing = await drain(context, context.gateway.readManagementCommissionBilling({ ...readOptions(context), config: { billingFunction } }));
+    const rules = await drain(context, context.gateway.readManagementCommissionRules({ ...readOptions(context), config: { ruleTable } }));
+    // Without rules there is nothing to compare: nothing is checked and the forecast stays unavailable.
+    const checked =
+      rules.length === 0
+        ? { checked: 0, mismatched: 0 }
+        : checkCommissionLines(
+            rules,
+            [...invoiced, ...open].map((line) => ({ ...line, groupCode: line.productGroup === 0 ? null : line.productGroup })),
+          );
+    const check = { ...checked, ok: checked.mismatched === 0 && checked.checked > 0 };
+    return {
+      targets: [
+        { table: erpPanelCommissionLine, rows: [...storedLineRows('invoice', invoiced), ...storedLineRows('open', open)] },
+        {
+          table: erpPanelCommissionBilling,
+          rows: billing.map((row) => ({
+            sellerCode: keyColumn('managementCommission', 'sellerCode', row.sellerCode),
+            month: monthStart('managementCommission', row.month),
+            commission: signedDecimalColumn('managementCommission', 'commission', row.commission, 16, 2),
+          })),
+        },
+        ...commissionRuleTargets(rules),
+        { table: erpCommissionCheck, rows: [{ id: 1, ...check }] },
+      ],
+      report: {
+        invoiceLines: invoiced.length,
+        openLines: open.length,
+        rules: rules.length,
+        checkedLines: check.checked,
+        mismatchedLines: check.mismatched,
+        forecastAvailable: check.ok,
+      },
+    };
   },
+};
+
+/** ABC curve: its own entity so that its rows are never held in memory together with another large read. */
+const managementItemSales: SnapshotReplaceSpec = {
+  entity: 'managementItemSales',
+  requires: ['managementItemSales'],
+  table: erpPanelItemSale,
+  read: (context) =>
+    mappedPlain(context.gateway.readManagementItemSales({ ...readOptions(context), config: {} }), (row) => ({
+      month: monthStart('managementItemSales', row.month),
+      sellerCode: keyColumn('managementItemSales', 'sellerCode', row.sellerCode),
+      customerCode: keyColumn('managementItemSales', 'customerCode', row.customerCode),
+      productCode: keyColumn('managementItemSales', 'productCode', row.productCode),
+      amount: requiredDecimal('managementItemSales', 'amount', row.amount, 16, 2),
+    })),
 };
 
 export const SNAPSHOT_REPLACE_SPECS: Readonly<Record<SnapshotReplaceEntity, SnapshotReplaceSpec>> = {
   managementPurchases,
   managementCustomerProducts,
   managementCommission,
+  managementItemSales,
   salesHistoryMonthly,
   salesHistoryCustomerProduct,
   sellerGoals,

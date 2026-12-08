@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { colors, control, radius, spacing } from "../theme";
 import { Icon } from "./icons";
@@ -20,8 +20,10 @@ export interface FilterSection {
   readonly mode?: "single" | "multi";
   /** Single mode: the option that counts as selected while nothing is chosen. */
   readonly defaultValue?: number;
-  /** Multi mode: a searchable multi-select field (no list of rows in the sheet); `title` is its label. */
+  /** A searchable field instead of a list of rows (multi-select, or one choice in "single" mode); `title` is its label. */
   readonly searchable?: boolean;
+  /** A caller's own control for the section; `options` is then ignored. */
+  readonly render?: (draft: FilterSelection, change: (next: FilterSelection) => void) => ReactNode;
 }
 
 /** Selected values per section key. */
@@ -62,7 +64,20 @@ function FilterBody({ selection, sections, onApply, normalize }: BodyProps) {
     <>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {sections(draft).map((section) =>
-          section.searchable === true ? (
+          section.render !== undefined ? (
+            <View key={section.key}>{section.render(draft, setDraft)}</View>
+          ) : section.searchable === true && section.mode === "single" ? (
+            <SearchSelectField
+              key={section.key}
+              emptyLabel={section.title}
+              searchLabel={`Pesquisar ${section.title.toLowerCase()}`}
+              optionPrefix={`${section.title}:`}
+              options={section.options.map((option) => ({ code: option.value, label: option.label }))}
+              selectedCode={draft[section.key]?.[0] ?? null}
+              onSelect={(code) => setDraft({ ...draft, [section.key]: [code] })}
+              plainUpTo={6}
+            />
+          ) : section.searchable === true ? (
             <SearchSelectField
               key={section.key}
               emptyLabel={section.title}

@@ -1,9 +1,14 @@
 import type {
+  CommissionSimulation,
+  CommissionSimulationRequest,
   ManagementCommission,
   ManagementCustomers,
   ManagementDetail,
   ManagementDetailQuery,
   ManagementMonth,
+  ManagementOrderCommission,
+  ManagementProducts,
+  ManagementProductsQuery,
   ManagementRegions,
   ManagementSellerDetail,
 } from "@salesforce/contracts";
@@ -24,7 +29,7 @@ export interface ManagementArea {
 }
 
 /**
- * The manager's "Gestão" panel (`GET /management/*`). Online only and held in memory by the screen alone: never written to the
+ * The manager's "Gestão" panel (`/management/*`). Online only and held in memory by the screen alone: never written to the
  * local database, secure store or any file, and never part of the sync (the server also refuses it to every other profile and
  * answers `no-store`; the app's tab is a convenience, not authorization).
  */
@@ -36,6 +41,12 @@ export interface ManagementPort {
   commission(filter: ManagementFilter): Promise<ManagementCommission>;
   /** What adds up to one number card. */
   detail(query: ManagementDetailQuery): Promise<ManagementDetail>;
+  /** ABC curve of the products. */
+  products(query: ManagementProductsQuery): Promise<ManagementProducts>;
+  /** Commission an order or quotation (server id) generates. */
+  orderCommission(orderId: string): Promise<ManagementOrderCommission>;
+  /** Commission scenarios; writes nothing. */
+  simulate(request: CommissionSimulationRequest): Promise<CommissionSimulation>;
 }
 
 export function createManagementPort(api: ApiClient): ManagementPort {
@@ -46,5 +57,8 @@ export function createManagementPort(api: ApiClient): ManagementPort {
     regions: (filter, area) => callApi(() => api.GET("/management/regions", { params: { query: { ...filter, ...area } } })),
     commission: (filter) => callApi(() => api.GET("/management/commission", { params: { query: { ...filter } } })),
     detail: (query) => callApi(() => api.GET("/management/detail", { params: { query: { ...query } } })),
+    products: (query) => callApi(() => api.GET("/management/products", { params: { query: { ...query } } })),
+    orderCommission: (id) => callApi(() => api.GET("/management/orders/{id}/commission", { params: { path: { id } } })),
+    simulate: (body) => callApi(() => api.POST("/management/commission/simulate", { body })),
   };
 }

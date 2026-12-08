@@ -4,8 +4,10 @@ import {
   MANAGEMENT_WINDOW_MONTHS,
   managementWindowStart,
   type ManagementCommissionBilling,
-  type ManagementCommissionNote,
+  type ManagementCommissionLine,
+  type ManagementCommissionRule,
   type ManagementCustomerProductMonth,
+  type ManagementItemSale,
   type ManagementPurchaseConfig,
   type ManagementPurchaseMonth,
   type ManagementDocument,
@@ -139,19 +141,44 @@ export function demoManagementCustomerProducts(
 
 /** Invented rates, only to exercise the screens: not any installation's commission rule. */
 const DEMO_COMMISSION_RATES = [
-  { ratePercent: '1', promo: false, discountFrom: '10', discountTo: '15', discount: 12, base: 4_000 },
-  { ratePercent: '2', promo: false, discountFrom: '0', discountTo: '5', discount: 3, base: 9_000 },
-  { ratePercent: '1.5', promo: true, discountFrom: '0', discountTo: '0', discount: 0, base: 2_000 },
+  { ratePercent: '1', promo: false, discount: 12, base: 4_000 },
+  { ratePercent: '1.5', promo: true, discount: 0, base: 2_000 },
+  { ratePercent: '2', promo: false, discount: 3, base: 9_000 },
 ] as const;
 
-/** One note per seller, month and rate. */
-export function demoManagementCommission(sellers: readonly DemoCode[], customers: readonly DemoCode[], config: ManagementWindowConfig, nowIso: string): ManagementCommissionNote[] {
+/** Invented rules that reproduce the demo commission lines; the invoicing rule covers only the first demo seller. */
+export function demoCommissionRules(sellers: readonly DemoCode[]): ManagementCommissionRule[] {
+  const band = (id: number, rate: string, ceiling: string, basis: 'discount' | 'value') => ({ id, rate, rateType: 'percent' as const, basis, ceiling });
+  return [
+    {
+      code: 1,
+      name: 'Regra de demonstração',
+      kind: 'item',
+      groups: [],
+      sellers: [],
+      bands: [band(1, '1.5', '0', 'discount'), band(2, '2', '5', 'discount'), band(3, '1', '15', 'discount')],
+    },
+    {
+      code: 2,
+      name: 'Faturamento de demonstração',
+      kind: 'billing',
+      groups: [],
+      sellers: bySellerCode(sellers).slice(0, 1),
+      bands: [band(1, '0.5', '1000000', 'value')],
+    },
+  ];
+}
+
+const variation = (sellerCode: number, month: string): number => (sellerCode * 37 + Number(month.slice(5)) * 113) % 900;
+const percentOf = (value: number, percent: number): string => (Math.round(value * percent + 1e-6) / 100).toFixed(2);
+
+/** One note with one line per seller, month and rate. */
+export function demoManagementCommission(sellers: readonly DemoCode[], customers: readonly DemoCode[], config: ManagementWindowConfig, nowIso: string): ManagementCommissionLine[] {
   const { months } = monthsOf(config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, nowIso);
-  const rates = [...DEMO_COMMISSION_RATES].sort((a, b) => Number(a.ratePercent) - Number(b.ratePercent));
   return months
-    .flatMap((month) => bySellerCode(sellers).flatMap((sellerCode) => rates.map((rate) => ({ month, sellerCode, ...rate }))))
-    .map(({ month, sellerCode, ratePercent, promo, discountFrom, discountTo, discount, base }, index) => {
-      const value = base + ((sellerCode * 37 + Number(month.slice(5)) * 113) % 900);
+    .flatMap((month) => bySellerCode(sellers).flatMap((sellerCode) => DEMO_COMMISSION_RATES.map((rate) => ({ month, sellerCode, ...rate }))))
+    .map(({ month, sellerCode, ratePercent, promo, discount, base }, index) => {
+      const value = base + variation(sellerCode, month);
       return {
         documentId: 4_000_000 + index,
         number: 20_000 + index,
@@ -159,23 +186,63 @@ export function demoManagementCommission(sellers: readonly DemoCode[], customers
         customerCode: customerAt(customers, index),
         date: `${month}-01`,
         month,
-        ratePercent,
         promo,
-        discountFrom,
-        discountTo,
+        productGroup: 0,
+        discountPercent: `${discount}`,
+        ratePercent,
+        items: 1,
         base: `${value}`,
         discountWeight: `${value * discount}`,
-        commission: (Math.round(value * Number(ratePercent)) / 100).toFixed(2),
+        commission: percentOf(value, Number(ratePercent)),
       };
     });
 }
 
-/** Only the first demo seller is covered by the invoicing rule. */
+/** The demo open orders (one per seller) as commission lines. */
+export function demoManagementOpenCommission(sellers: readonly DemoCode[], customers: readonly DemoCode[], nowIso: string): ManagementCommissionLine[] {
+  return demoManagementOrders(sellers, customers, {}, nowIso).map((order) => ({
+    documentId: order.documentId,
+    number: order.number,
+    sellerCode: order.sellerCode,
+    customerCode: order.customerCode,
+    date: order.date,
+    month: order.month,
+    promo: false,
+    productGroup: 0,
+    discountPercent: '3',
+    ratePercent: '2',
+    items: 1,
+    base: order.amount,
+    discountWeight: `${Number(order.amount) * 3}`,
+    commission: percentOf(Number(order.amount), 2),
+  }));
+}
+
 export function demoManagementCommissionBilling(sellers: readonly DemoCode[], config: ManagementWindowConfig, nowIso: string): ManagementCommissionBilling[] {
   const { months } = monthsOf(config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, nowIso);
   return bySellerCode(sellers)
     .slice(0, 1)
-    .flatMap((sellerCode) => months.map((month) => ({ sellerCode, month, commission: amount(sellerCode, month, 100) })));
+    .flatMap((sellerCode) =>
+      months.map((month) => {
+        const total = DEMO_COMMISSION_RATES.reduce((sum, rate) => sum + rate.base + variation(sellerCode, month), 0);
+        return { sellerCode, month, commission: percentOf(total, 0.5) };
+      }),
+    );
+}
+
+/** The demo customer x product values, each customer served by one demo seller. */
+export function demoManagementItemSales(
+  sellers: readonly DemoCode[],
+  customers: readonly DemoCode[],
+  products: readonly DemoCode[],
+  config: ManagementWindowConfig,
+  nowIso: string,
+): ManagementItemSale[] {
+  const codes = bySellerCode(sellers);
+  const sellerOf = (customerCode: number): number => codes[customerCode % Math.max(codes.length, 1)] ?? 0;
+  return demoManagementCustomerProducts(customers, products, config, nowIso)
+    .map((row) => ({ ...row, sellerCode: sellerOf(row.customerCode) }))
+    .sort((a, b) => a.month.localeCompare(b.month) || a.sellerCode - b.sellerCode || a.customerCode - b.customerCode || a.productCode - b.productCode);
 }
 
 export function demoManagementSellers(sellers: readonly (DemoCode & { readonly name: string })[]): ManagementSellerProfile[] {

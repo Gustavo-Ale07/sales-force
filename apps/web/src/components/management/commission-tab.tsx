@@ -14,27 +14,42 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  titleCase,
 } from "@salesforce/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { BadgeDollarSign, Percent, Receipt, Wallet } from "lucide-react";
-import { useState } from "react";
+import { BadgeDollarSign, Percent, Receipt, TrendingUp, Wallet } from "lucide-react";
+import { Fragment, useState } from "react";
 import { callApi } from "../../lib/api";
 import { useApi } from "../../lib/app-context";
-import { amountCell, isZeroAmount, money, NONE, percent, type ManagementMonthParams } from "../../lib/management";
+import { amountCell, isZeroAmount, money, NONE, percent, plainDecimal, ratePercent, type ManagementMonthParams } from "../../lib/management";
 import { QueryError } from "../query-error";
 import { useOpenDetail } from "./open-detail";
 import { CardHit, sellerName } from "./pieces";
 
 type Commission = ApiSchema<"ManagementCommission">;
 type Seller = Commission["sellers"][number];
+type Band = ApiSchema<"CommissionBand">;
 
 const VISIBLE_ROWS = 14;
 
-/** "10.00" -> "10", "10.10" -> "10,1". Trims text only. */
-const plain = (value: string): string => value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace(".", ",");
+/** Discount range of a registered band: "até X%", "X% a Y%" or "acima de X%". */
+function bandRange({ floorPercent, ceilingPercent }: Band): string {
+  if (ceilingPercent === null) return floorPercent === null ? NONE : `acima de ${plainDecimal(floorPercent)}%`;
+  if (floorPercent === null) return `até ${plainDecimal(ceilingPercent)}%`;
+  return `${plainDecimal(floorPercent)}% a ${plainDecimal(ceilingPercent)}%`;
+}
 
-/** Discounts found on the items of one rate: "0 a 5%", or one value when they are equal. */
-const discountRange = (from: string, to: string): string => (from === to ? `${plain(to)}%` : `${plain(from)} a ${plain(to)}%`);
+/** Bands under their rule, in the order the server sent the rules. */
+function byRule(bands: readonly Band[]): { key: string; name: string; groups: string[]; bands: Band[] }[] {
+  const rules = new Map<string, { key: string; name: string; groups: string[]; bands: Band[] }>();
+  for (const band of bands) {
+    const key = `${band.ruleCode}|${band.ruleName}`;
+    const rule = rules.get(key) ?? { key, name: band.ruleName, groups: band.groups, bands: [] };
+    rule.bands.push(band);
+    rules.set(key, rule);
+  }
+  return [...rules.values()];
+}
 
 const cell = "px-3 last:pr-5";
 const stickyCell = "sticky left-0 z-[1] border-b border-line py-2 pl-5 pr-3 text-left max-sm:max-w-[150px] max-sm:pl-4 [tr:last-child>&]:border-b-0";
@@ -51,14 +66,14 @@ function Amount({ value, strong }: { value: string; strong?: boolean }) {
 function SellersTable({ sellers, billing, selected, onSelect }: { sellers: Seller[]; billing: boolean; selected: number; onSelect: (code: number) => void }) {
   const [expanded, setExpanded] = useState(false);
   const all = expanded || sellers.findIndex((row) => row.sellerCode === selected) >= VISIBLE_ROWS;
-  const headers = ["Faturado", "Desconto médio", "Convencional", "Promo", ...(billing ? ["Faturamento"] : []), "A pagar"];
+  const headers = ["Faturado", "Desconto médio", "Convencional", "Promo", ...(billing ? ["Faturamento"] : []), "A pagar", "Previsto"];
   return (
     <Card className="min-w-0 flex-[1.6_1_620px] overflow-hidden">
       <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
         <h2 className="m-0 flex-1 text-[15px] font-semibold">Representantes</h2>
         <span className="text-sm text-fg-faint">Valores em R$</span>
       </div>
-      <Table label="Representantes" className="w-full min-w-[760px]">
+      <Table label="Representantes" className="w-full min-w-[860px]">
         <TableCaption>Representantes</TableCaption>
         <TableHeader>
           <TableRow className="hover:bg-surface">
@@ -89,6 +104,7 @@ function SellersTable({ sellers, billing, selected, onSelect }: { sellers: Selle
                 <Amount value={row.promo} />
                 {billing ? <Amount value={row.billing} /> : null}
                 <Amount value={row.payable} strong />
+                <Amount value={row.forecast} />
               </TableRow>
             );
           })}
@@ -141,15 +157,27 @@ function SellerPanel({ seller }: { seller: Seller }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {seller.bands.map((band) => (
-            <TableRow key={band.ratePercent}>
-              <th scope="row" className="border-b border-line py-2 pl-5 pr-3 text-left font-normal">
-                {discountRange(band.discountFrom, band.discountTo)}
-              </th>
-              <TableCell numeric className={cell}>{`${plain(band.ratePercent)}%`}</TableCell>
-              <Amount value={band.base} />
-              <Amount value={band.value} />
-            </TableRow>
+          {byRule(seller.bands).map((rule) => (
+            <Fragment key={rule.key}>
+              <TableRow className="hover:bg-surface">
+                <th scope="colgroup" colSpan={4} className="border-b border-line pb-1 pl-5 pr-5 pt-3 text-left">
+                  <span className="block text-sm font-semibold">{rule.name}</span>
+                  {rule.groups.length > 0 ? <span className="block text-xs font-normal text-fg-faint">{rule.groups.map((group) => titleCase(group)).join(" · ")}</span> : null}
+                </th>
+              </TableRow>
+              {rule.bands.map((band) => (
+                <TableRow key={`${band.floorPercent}-${band.ceilingPercent}-${band.ratePercent}`}>
+                  <th scope="row" className="border-b border-line py-2 pl-5 pr-3 text-left font-normal">
+                    {bandRange(band)}
+                  </th>
+                  <TableCell numeric className={cell}>
+                    {ratePercent(band.ratePercent)}
+                  </TableCell>
+                  <Amount value={band.base} />
+                  <Amount value={band.value} />
+                </TableRow>
+              ))}
+            </Fragment>
           ))}
           <TotalLine label="Convencional" base={commissionBaseTotal(seller.bands)} value={seller.conventional} />
           <TotalLine label="Promo" base={seller.promoBase} value={seller.promo} />
@@ -159,6 +187,10 @@ function SellerPanel({ seller }: { seller: Seller }) {
       <div className="flex items-baseline gap-3 border-t border-line px-5 py-4">
         <span className="flex-1 text-[15px] font-semibold">A pagar</span>
         <span className="whitespace-nowrap text-[26px] font-semibold leading-[34px] tracking-[-0.02em] tabular-nums">{money(seller.payable)}</span>
+      </div>
+      <div className="flex items-baseline gap-3 border-t border-line px-5 py-3">
+        <span className="flex-1 font-semibold">Previsto</span>
+        <span className="whitespace-nowrap text-lg font-semibold tabular-nums">{money(seller.forecast)}</span>
       </div>
     </Card>
   );
@@ -209,6 +241,7 @@ export function CommissionTab({ params }: { params: ManagementMonthParams }) {
         <StatTile label={tile("Promo", total.promo, "commissionPromo")} value={money(total.promo)} icon={<BadgeDollarSign size={15} aria-hidden="true" />} />
         {isZeroAmount(total.billing) ? null : <StatTile label={tile("Faturamento", total.billing, "commissionBilling")} value={money(total.billing)} icon={<Receipt size={15} aria-hidden="true" />} />}
         <StatTile label={tile("A pagar", total.payable, "commissionPayable")} value={money(total.payable)} tone="success" icon={<Wallet size={15} aria-hidden="true" />} />
+        <StatTile label="Previsto" value={money(total.forecast)} icon={<TrendingUp size={15} aria-hidden="true" />} />
       </div>
       <div className="flex flex-wrap items-start gap-4">
         <SellersTable sellers={data.sellers} billing={billing} selected={selected.sellerCode} onSelect={setChosen} />

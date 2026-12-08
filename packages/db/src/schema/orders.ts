@@ -96,6 +96,9 @@ export const salesOrder = pgTable(
     estimatedTotal: numeric('estimated_total', { precision: 14, scale: 2 }).notNull().default('0'),
     /** IPI Sankhya stored on the note (adopted after an ERP-priced write or on an IPI-free TOP, owner rule 2026-12-01); null = the Force estimate applies. */
     erpIpiAmount: numeric('erp_ipi_amount', { precision: 14, scale: 2 }),
+    /** Only on orders born in the ERP (read-only mirror): freight value and carrier name as the ERP has them. */
+    erpFreightAmount: numeric('erp_freight_amount', { precision: 14, scale: 2 }),
+    erpCarrierName: text('erp_carrier_name'),
     /** Discount authority routing computed by the server from the stored lines and the saving account's role (DISC-2). */
     discountAuthority: text('discount_authority').notNull().default('not_evaluated'),
     /** Optimistic concurrency counter. */
@@ -183,6 +186,8 @@ export const salesOrderItem = pgTable(
     /** Percentage discount on the list price (0 = none). Whether it needs approval is not stored here (P-10; R35/R36). */
     discountPercent: numeric('discount_percent', { precision: 5, scale: 2 }).notNull().default('0'),
     estimatedLineTotal: numeric('estimated_line_total', { precision: 14, scale: 2 }),
+    /** Only on lines of orders born in the ERP: the ERP's IPI of the line. */
+    erpIpiAmount: numeric('erp_ipi_amount', { precision: 14, scale: 2 }),
   },
   (t) => [
     check('sales_order_item_quantity_chk', sql`${t.quantity} > 0`),

@@ -5,12 +5,13 @@ import {
   erpPanelProductMonth,
   erpPanelSeller,
   erpProduct,
+  erpSeller,
   erpSellerGoal,
   syncState,
   type Database,
 } from '@salesforce/db';
 import type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket, SellerGoal } from '@salesforce/domain';
-import { and, eq, gt, inArray, isNull, lte, or, type AnyColumn } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lte, or, type AnyColumn } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 
 export type PanelSellerRecord = typeof erpPanelSeller.$inferSelect;
@@ -109,6 +110,15 @@ export class ManagementRepository {
   async sellers(): Promise<Map<number, PanelSellerRecord>> {
     const rows = await this.db.select().from(erpPanelSeller);
     return new Map(rows.map((row) => [row.sellerCode, row]));
+  }
+
+  /** Sellers no longer active in the ERP: kept out of the per-representative lists unless they have a value to show. */
+  async inactiveSellers(): Promise<Set<number>> {
+    const rows = await this.db
+      .select({ code: erpSeller.code })
+      .from(erpSeller)
+      .where(or(eq(erpSeller.active, false), isNotNull(erpSeller.deletedAt)));
+    return new Set(rows.map((row) => row.code));
   }
 
   async productNames(codes: readonly number[]): Promise<Map<number, string>> {

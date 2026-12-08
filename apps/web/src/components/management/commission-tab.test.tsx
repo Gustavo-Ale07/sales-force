@@ -28,10 +28,12 @@ const seller = (code: number, name: string, over: Partial<Seller> = {}): Seller 
   promo: "15.00",
   billing: "0.00",
   payable: "245.00",
+  forecast: "300.00",
   averageDiscountPercent: "6.0",
   bands: [
-    { ratePercent: "10.00", discountFrom: "0.00", discountTo: "5.00", base: "2000.00", value: "200.00" },
-    { ratePercent: "3.00", discountFrom: "10.10", discountTo: "10.10", base: "1000.00", value: "30.00" },
+    { ruleCode: 1, ruleName: "Escalonado", groups: [], floorPercent: null, ceilingPercent: "0.00", ratePercent: "10.00", base: "2000.00", value: "200.00" },
+    { ruleCode: 1, ruleName: "Escalonado", groups: [], floorPercent: "10.10", ceilingPercent: "11.10", ratePercent: "4.00", base: "600.00", value: "24.00" },
+    { ruleCode: 2, ruleName: "Linha especial", groups: ["FITAS", "COLAS"], floorPercent: "15.46", ceilingPercent: null, ratePercent: "0.00", base: "400.00", value: "6.00" },
   ],
   promoBase: "500.00",
   ...over,
@@ -48,10 +50,10 @@ const header = {
 
 const commission = (over: Partial<Commission> = {}): Commission => ({
   ...header,
-  total: { invoiced: "4500.30", conventional: "225.00", promo: "15.00", billing: "0.00", payable: "240.00" },
+  total: { invoiced: "4500.30", conventional: "225.00", promo: "15.00", billing: "0.00", payable: "240.00", forecast: "410.00" },
   sellers: [
     seller(1, "Adriana"),
-    seller(2, "Bruno", { invoiced: "0.00", conventional: "-5.00", promo: "0.00", payable: "-5.00", averageDiscountPercent: null, bands: [], promoBase: "0.00" }),
+    seller(2, "Bruno", { invoiced: "0.00", conventional: "-5.00", promo: "0.00", payable: "-5.00", forecast: "0.00", averageDiscountPercent: null, bands: [], promoBase: "0.00" }),
   ],
   ...over,
 });
@@ -104,17 +106,21 @@ describe("Gestão: Comissão", () => {
       "Convencional",
       "Promo",
       "A pagar",
+      "Previsto",
     ]);
-    expect(texts(rowOf(table, /Adriana/))).toEqual(["4.500,30", "6,0%", "230,00", "15,00", "245,00"]);
+    expect(texts(rowOf(table, /Adriana/))).toEqual(["4.500,30", "6,0%", "230,00", "15,00", "245,00", "300,00"]);
     expect(screen.getByText("R$ 240,00")).toBeInTheDocument();
+    expect(screen.getByText("R$ 410,00")).toBeInTheDocument();
     // Billing is zero: no card, no column.
     expect(screen.queryByText("Faturamento")).not.toBeInTheDocument();
     expect(screen.queryByText(/IR retido/)).not.toBeInTheDocument();
 
     const panel = within(screen.getByRole("table", { name: "Comissão de Adriana" }));
-    expect(panel.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Desconto", "Comissão", "Base", "Valor"]);
-    expect(texts(rowOf(panel, /^0 a 5%$/))).toEqual(["10%", "2.000,00", "200,00"]);
-    expect(texts(rowOf(panel, /^10,1%$/))).toEqual(["3%", "1.000,00", "30,00"]);
+    expect(panel.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(expect.arrayContaining(["Desconto", "Comissão", "Base", "Valor"]));
+    expect(texts(rowOf(panel, /^até 0%$/))).toEqual(["10%", "2.000,00", "200,00"]);
+    expect(texts(rowOf(panel, /^10,1% a 11,1%$/))).toEqual(["4%", "600,00", "24,00"]);
+    expect(texts(rowOf(panel, /^acima de 15,46%$/))).toEqual(["0%", "400,00", "6,00"]);
+    expect(panel.getByRole("columnheader", { name: /Linha especial/ })).toHaveTextContent("Fitas · Colas");
     expect(texts(rowOf(panel, /^Convencional$/))).toEqual(["", "3.000,00", "230,00"]);
     expect(texts(rowOf(panel, /^Promo$/))).toEqual(["", "500,00", "15,00"]);
 
@@ -131,7 +137,7 @@ describe("Gestão: Comissão", () => {
     render({
       "GET /management/commission": {
         body: commission({
-          total: { invoiced: "4500.30", conventional: "230.00", promo: "15.00", billing: "100.00", payable: "345.00" },
+          total: { invoiced: "4500.30", conventional: "230.00", promo: "15.00", billing: "100.00", payable: "345.00", forecast: "400.00" },
           sellers: [seller(1, "Adriana", { billing: "100.00", payable: "345.00" })],
         }),
       },

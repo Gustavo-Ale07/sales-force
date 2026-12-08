@@ -32,7 +32,9 @@ describe('management panel worker settings', () => {
 
   it('reads the commission functions, promo and history TOPs, refusing unsafe values', () => {
     const config = loadWorkerConfig({ ...base, SANKHYA_COMMISSION_FUNCTION: 'FN_ITEM', SANKHYA_PROMO_TOPS: '10, 20', SANKHYA_LEGACY_HISTORY_TOPS: '30' });
-    expect(config.panelCommission).toEqual({ commissionFunction: 'FN_ITEM', billingFunction: null, promoTopCodes: [10, 20] });
+    expect(config.panelCommission).toEqual({ commissionFunction: 'FN_ITEM', billingFunction: null, promoTopCodes: [10, 20], ruleTable: null });
+    expect(loadWorkerConfig({ ...base, SANKHYA_COMMISSION_FUNCTION: 'FN_ITEM', SANKHYA_COMMISSION_RULE_TABLE: 'AD_REGRA' }).panelCommission?.ruleTable).toBe('AD_REGRA');
+    for (const name of ['A.B', 'A'.repeat(28)]) expect(() => loadWorkerConfig({ ...base, SANKHYA_COMMISSION_RULE_TABLE: name })).toThrow(/SANKHYA_COMMISSION_RULE_TABLE/);
     expect(config.legacyHistoryTops).toEqual([30]);
     for (const name of ['fn', 'A.B', 'F(1)', "F'--"]) expect(() => loadWorkerConfig({ ...base, SANKHYA_COMMISSION_FUNCTION: name })).toThrow(/SANKHYA_COMMISSION_FUNCTION/);
     expect(() => loadWorkerConfig({ ...base, SANKHYA_PROMO_TOPS: '0' })).toThrow(/SANKHYA_PROMO_TOPS/);

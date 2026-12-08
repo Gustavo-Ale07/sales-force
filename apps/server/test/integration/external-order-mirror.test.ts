@@ -29,6 +29,11 @@ const header = (erpNumber: number, over: Partial<ExternalOrder> = {}): ExternalO
   ipiAmount: null,
   negotiationTypeCode: null,
   changedAt: null,
+  freightAmount: null,
+  freightType: null,
+  carrierCode: null,
+  carrierName: null,
+  notes: null,
   ...over,
 });
 const line = (erpNumber: number, lineNo: number, over: Partial<ExternalOrderItem> = {}): ExternalOrderItem => ({
@@ -41,6 +46,7 @@ const line = (erpNumber: number, lineNo: number, over: Partial<ExternalOrderItem
   unitPrice: '100.00',
   discountPercent: null,
   lineTotal: '200.00',
+  ipiAmount: null,
   ...over,
 });
 

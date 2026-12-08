@@ -367,6 +367,8 @@ export const OrderItemSchema = named(
     priceVersionId: codeInt().nullable(),
     /** Percentage discount on the list price (`"0"` when none). Whether it needs approval is `OrderDetail.discountAuthority` (DISC-2). */
     discountPercent: DecimalStringSchema,
+    /** Only on orders born in the ERP (`external`): the ERP's IPI of the line; null = not given. Additive. */
+    erpIpiAmount: DecimalStringSchema.nullable().optional(),
     /** Estimate from the list price with the line discount; `null` when the price state is `none`. */
     estimatedLineTotal: DecimalStringSchema.nullable(),
   }),
@@ -457,6 +459,15 @@ export const OrderDetailSchema = named(
     ...OrderListItemSchema.omit({ itemPreview: true }).shape,
     negotiationTypeCode: codeInt().nullable(),
     notes: z.string().nullable(),
+    /** Only on orders born in the ERP (`external`): the document as the ERP has it; null = not given. Additive. */
+    erpDocument: z
+      .object({
+        total: DecimalStringSchema,
+        ipiAmount: DecimalStringSchema.nullable(),
+        freightAmount: DecimalStringSchema.nullable(),
+        carrierName: z.string().nullable(),
+      })
+      .optional(),
     /** Quotation this order was duplicated from ("Duplicar como pedido"), or `null`. */
     sourceOrderId: UuidSchema.nullable(),
     discountAuthority: DiscountAuthorityStatusSchema,

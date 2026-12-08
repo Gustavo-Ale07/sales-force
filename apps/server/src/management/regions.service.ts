@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ManagementRegions, ManagementRegionsQuery } from '@salesforce/contracts';
-import { panelRegions, regionState, type RegionCustomer, type RegionInput } from '@salesforce/domain';
+import { inRegion, panelRegions, regionState, type RegionCustomer, type RegionInput } from '@salesforce/domain';
 import { AppError } from '../http/app-error.js';
 import { render, type Cell, type Table } from '../imports/tabular.js';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
@@ -33,6 +33,18 @@ export class RegionsService {
     assertPath(query);
     const syncedAt = await this.repository.syncedAt();
     const data = syncedAt === null ? { customers: [], cities: [], products: [] } : await this.read(opened.month, opened.selected);
+    const area =
+      query.uf === undefined
+        ? null
+        : {
+            uf: query.uf,
+            ...(query.city === undefined ? {} : { city: query.city }),
+            ...(query.neighborhood === undefined ? {} : { neighborhood: query.neighborhood }),
+          };
+    const soldHere = (sellerCode: number) =>
+      data.customers.some(
+        (customer) => customer.sellerCode === sellerCode && Number(customer.amount ?? 0) !== 0 && (area === null || inRegion(customer, area)),
+      );
     const view = panelRegions({
       ...data,
       ...(query.uf === undefined ? {} : { uf: query.uf }),
@@ -48,7 +60,7 @@ export class RegionsService {
       referenceDate: opened.referenceDate,
       groupOptions: opened.groupOptions,
       supervisorOptions: opened.supervisorOptions,
-      sellers: view.sellers.map((sellerCode) => {
+      sellers: view.sellers.filter((sellerCode) => opened.listed(sellerCode, soldHere(sellerCode))).map((sellerCode) => {
         const seller = opened.sellers.get(sellerCode);
         return { sellerCode, name: seller?.name ?? `Vendedor ${sellerCode}`, region: seller?.region ?? null };
       }),

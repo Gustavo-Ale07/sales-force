@@ -338,7 +338,12 @@ export function toOrderDetail(
     totals.estimatedTotal,
     ipiOverride,
   );
-  const dtoItems = baseItems.map((item, index) => ({ ...item, ipi: ipi.lines[index]! }));
+  const external = order.origin === 'erp';
+  const dtoItems = baseItems.map((item, index) => ({
+    ...item,
+    ipi: ipi.lines[index]!,
+    ...(external ? { erpIpiAmount: items[index]!.erpIpiAmount } : {}),
+  }));
   return {
     id: order.id,
     draftNumber: order.draftNumber,
@@ -368,6 +373,9 @@ export function toOrderDetail(
     ...(dryRun === null ? {} : { dryRun: { at: dryRun.at.toISOString(), payloadHash: dryRun.payloadHash } }),
     negotiationTypeCode: order.negotiationTypeCode,
     notes: order.notes,
+    ...(external
+      ? { erpDocument: { total: order.estimatedTotal, ipiAmount: order.erpIpiAmount, freightAmount: order.erpFreightAmount, carrierName: order.erpCarrierName } }
+      : {}),
     sourceOrderId: order.sourceOrderId,
     ...(convertedInto === null ? {} : { convertedInto }),
     discountAuthority: order.discountAuthority as DiscountAuthorityStatus,

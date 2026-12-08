@@ -1,8 +1,9 @@
 import { monthKey } from '../sales-history.js';
 import type {
   ManagementCommissionBilling,
-  ManagementCommissionNote,
+  ManagementCommissionLine,
   ManagementCustomerProductMonth,
+  ManagementItemSale,
   ManagementPurchaseMonth,
   ManagementDocument,
   ManagementProductBucket,
@@ -168,39 +169,47 @@ const COMMISSION_FROM = `${INVOICED_FROM} INNER JOIN TGFITE I ON I.NUNOTA = C.NU
 const COMMISSION_RULE = "C.TIPMOV IN ('V', 'D') AND C.STATUSNOTA = 'L' AND NVL(C.CANCELADO, 'N') <> 'S' AND T.ATUALCOM = 'C'";
 const COMMISSION_SIGN = "(CASE WHEN C.TIPMOV = 'D' THEN -1 ELSE 1 END)";
 
-/** One month `[from, to)`: the ERP function is applied per item, then summed by note, applied rate and promo flag. */
-export function managementCommissionSpec(
+/** Parent group of the item's product, 0 when there is none (-999999999 marks a root group). Outer joins: no item is lost. */
+const PARENT_GROUP_JOIN = ' LEFT JOIN TGFPRO PR ON PR.CODPROD = I.CODPROD LEFT JOIN TGFGRU GR ON GR.CODGRUPOPROD = PR.CODGRUPOPROD';
+const PARENT_GROUP = 'CASE WHEN GR.CODGRUPAI IS NULL OR GR.CODGRUPAI = -999999999 THEN 0 ELSE GR.CODGRUPAI END';
+
+/**
+ * The ERP function is applied per item of `from`/`where`, then summed by document, parent product group, item discount, promo
+ * flag and effective rate (the rate split keeps the note rows exactly as the function paid each item).
+ */
+function commissionLineSpec(
+  entity: 'managementCommission' | 'managementOpenCommission',
   commissionFunction: string,
   promoTopCodes: readonly number[],
+  sign: string,
   from: string,
-  to: string,
-): EntitySpec<ManagementCommissionNote> {
+  where: string,
+): EntitySpec<ManagementCommissionLine> {
   const promo = promoTopCodes.length === 0 ? '0' : `CASE WHEN C.CODTIPOPER IN (${promoTopCodes.join(', ')}) THEN 1 ELSE 0 END`;
   const items =
     `SELECT C.NUNOTA AS NUNOTA, NVL(C.NUMNOTA, 0) AS NUMNOTA, NVL(C.CODVEND, 0) AS CODVEND, NVL(C.CODPARC, 0) AS CODPARC,` +
-    ` TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DIA, TO_CHAR(C.DTNEG, 'YYYY-MM') AS MES, ${promo} AS PROMO, NVL(I.PERCDESC, 0) AS DESCONTO,` +
-    ` ${COMMISSION_SIGN} * (${ITEM_VALUE}) AS VALOR,` +
-    ` ${COMMISSION_SIGN} * NVL(${commissionFunction}(C.CODVEND, ${ITEM_VALUE}, I.PERCDESC, I.CODPROD), 0) AS COM` +
-    ` FROM ${COMMISSION_FROM} WHERE ${COMMISSION_RULE}` +
-    ` AND C.DTNEG >= TO_DATE('${from}', 'YYYY-MM-DD') AND C.DTNEG < TO_DATE('${to}', 'YYYY-MM-DD')`;
+    ` TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DIA, TO_CHAR(C.DTNEG, 'YYYY-MM') AS MES, ${promo} AS PROMO,` +
+    ` ${PARENT_GROUP} AS GRUPO, ROUND(NVL(I.PERCDESC, 0), 8) AS DESCONTO,` +
+    ` ${sign}(${ITEM_VALUE}) AS VALOR,` +
+    ` ${sign}NVL(${commissionFunction}(C.CODVEND, ${ITEM_VALUE}, I.PERCDESC, I.CODPROD), 0) AS COM` +
+    ` FROM ${from}${PARENT_GROUP_JOIN} WHERE ${where}`;
   const rated =
-    'SELECT NUNOTA, NUMNOTA, CODVEND, CODPARC, DIA, MES, PROMO, DESCONTO, VALOR, COM,' +
+    'SELECT NUNOTA, NUMNOTA, CODVEND, CODPARC, DIA, MES, PROMO, GRUPO, DESCONTO, VALOR, COM,' +
     ` CASE WHEN VALOR = 0 THEN 0 ELSE ROUND(COM / VALOR * 100, 1) END AS TAXA FROM (${items}) Y`;
-  const identity = ['NUNOTA', 'TAXA', 'PROMO', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES'];
+  const identity = ['NUNOTA', 'GRUPO', 'DESCONTO', 'PROMO', 'TAXA', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES'];
   return {
-    entity: 'managementCommission',
+    entity,
     table: `(${rated}) X`,
     select: [
       ...identity,
-      'ROUND(MIN(DESCONTO), 2) AS DESCDE',
-      'ROUND(MAX(DESCONTO), 2) AS DESCATE',
+      'COUNT(*) AS ITENS',
       'ROUND(SUM(VALOR), 2) AS BASE',
       'ROUND(SUM(DESCONTO * VALOR), 4) AS PESO',
       'ROUND(SUM(COM), 2) AS COMISSAO',
     ],
-    columns: [...identity, 'DESCDE', 'DESCATE', 'BASE', 'PESO', 'COMISSAO'],
+    columns: [...identity, 'ITENS', 'BASE', 'PESO', 'COMISSAO'],
     groupBy: identity.join(', '),
-    orderBy: 'NUNOTA, TAXA, PROMO',
+    orderBy: 'NUNOTA, GRUPO, DESCONTO, PROMO, TAXA',
     map: (row) => ({
       documentId: row.int('NUNOTA'),
       number: row.int('NUMNOTA'),
@@ -208,15 +217,154 @@ export function managementCommissionSpec(
       customerCode: row.int('CODPARC'),
       date: day(row, 'DIA'),
       month: month(row, 'MES'),
-      ratePercent: row.signedDecimal('TAXA'),
       promo: row.int('PROMO') === 1,
-      discountFrom: row.signedDecimal('DESCDE'),
-      discountTo: row.signedDecimal('DESCATE'),
+      productGroup: row.int('GRUPO'),
+      discountPercent: row.signedDecimal('DESCONTO', 8),
+      ratePercent: row.signedDecimal('TAXA'),
+      items: row.int('ITENS'),
       base: row.signedDecimal('BASE'),
       discountWeight: row.signedDecimal('PESO'),
       commission: row.signedDecimal('COMISSAO'),
     }),
-    keyOf: (r) => [r.documentId, Number(r.ratePercent), r.promo ? 1 : 0],
+    keyOf: (r) => [r.documentId, r.productGroup, Number(r.discountPercent), r.promo ? 1 : 0, Number(r.ratePercent)],
+  };
+}
+
+/** One month `[from, to)` of invoiced sales and returns. */
+export function managementCommissionSpec(
+  commissionFunction: string,
+  promoTopCodes: readonly number[],
+  from: string,
+  to: string,
+): EntitySpec<ManagementCommissionLine> {
+  return commissionLineSpec(
+    'managementCommission',
+    commissionFunction,
+    promoTopCodes,
+    `${COMMISSION_SIGN} * `,
+    COMMISSION_FROM,
+    `${COMMISSION_RULE} AND C.DTNEG >= TO_DATE('${from}', 'YYYY-MM-DD') AND C.DTNEG < TO_DATE('${to}', 'YYYY-MM-DD')`,
+  );
+}
+
+/** Items of the orders still in the company (the open ones of `managementOrderSpec`), whatever their age. */
+export function managementOpenCommissionSpec(
+  commissionFunction: string,
+  promoTopCodes: readonly number[],
+  topCodes: readonly number[],
+): EntitySpec<ManagementCommissionLine> {
+  return commissionLineSpec(
+    'managementOpenCommission',
+    commissionFunction,
+    promoTopCodes,
+    '',
+    'TGFCAB C INNER JOIN TGFITE I ON I.NUNOTA = C.NUNOTA',
+    `C.TIPMOV = 'P' AND NVL(C.CANCELADO, 'N') <> 'S' AND NVL(C.PENDENTE, 'N') = 'S' AND C.CODTIPOPER IN (${topCodes.join(', ')})` +
+      ' AND NOT EXISTS (SELECT 1 FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA' +
+      " WHERE R.NUNOTAORIG = C.NUNOTA AND N.TIPMOV = 'V' AND NVL(N.CANCELADO, 'N') <> 'S')",
+  );
+}
+
+/** Active rules of both kinds (`I` per item, `F` over the month's invoicing); children are filtered by their header. */
+const ACTIVE_RULE = "R.ATIVO = 'S' AND R.TIPCOM IN ('I', 'F')";
+
+export interface CommissionRuleHeaderRow {
+  readonly code: number;
+  readonly name: string;
+  readonly kind: 'item' | 'billing';
+}
+export interface CommissionRuleBandRow {
+  readonly ruleCode: number;
+  readonly id: number;
+  readonly rate: string;
+  readonly rateType: 'percent' | 'fixed';
+  readonly basis: 'discount' | 'value';
+  readonly ceiling: string;
+}
+export interface CommissionRuleMemberRow {
+  readonly ruleCode: number;
+  readonly code: number;
+}
+
+export function commissionRuleHeaderSpec(ruleTable: string): EntitySpec<CommissionRuleHeaderRow> {
+  return {
+    entity: 'managementCommissionRules',
+    table: `${ruleTable} R`,
+    select: ['R.CODREG AS CODREG', 'R.DESCRICAO AS DESCRICAO', 'R.TIPCOM AS TIPCOM'],
+    columns: ['CODREG', 'DESCRICAO', 'TIPCOM'],
+    where: ACTIVE_RULE,
+    orderBy: 'CODREG',
+    map: (row) => {
+      const code = row.int('CODREG');
+      return { code, name: row.nullableText('DESCRICAO') ?? String(code), kind: row.text('TIPCOM') === 'I' ? 'item' : 'billing' };
+    },
+    keyOf: (r) => [r.code],
+  };
+}
+
+/** A band without a ceiling never matches in the function's comparison, so it is not read. */
+export function commissionRuleBandSpec(ruleTable: string): EntitySpec<CommissionRuleBandRow> {
+  return {
+    entity: 'managementCommissionRules',
+    table: `${ruleTable}FAI F INNER JOIN ${ruleTable} R ON R.CODREG = F.CODREG`,
+    select: [
+      'F.CODREG AS CODREG',
+      'F.ID AS ID',
+      'ROUND(NVL(F.COMISSAO, 0), 4) AS COMISSAO',
+      'F.TIPCOMI AS TIPCOMI',
+      'F.TIPFAT AS TIPFAT',
+      'ROUND(F.VLRFAI, 4) AS VLRFAI',
+    ],
+    columns: ['CODREG', 'ID', 'COMISSAO', 'TIPCOMI', 'TIPFAT', 'VLRFAI'],
+    where: `${ACTIVE_RULE} AND F.VLRFAI IS NOT NULL`,
+    orderBy: 'CODREG, ID',
+    map: (row) => ({
+      ruleCode: row.int('CODREG'),
+      id: row.int('ID'),
+      rate: row.signedDecimal('COMISSAO'),
+      rateType: row.nullableText('TIPCOMI') === 'P' ? 'percent' : 'fixed',
+      basis: row.nullableText('TIPFAT') === 'D' ? 'discount' : 'value',
+      ceiling: row.signedDecimal('VLRFAI'),
+    }),
+    keyOf: (r) => [r.ruleCode, r.id],
+  };
+}
+
+function commissionRuleMemberSpec(ruleTable: string, suffix: 'GRP' | 'VEN', column: 'CODGRUPOPROD' | 'CODVEND'): EntitySpec<CommissionRuleMemberRow> {
+  return {
+    entity: 'managementCommissionRules',
+    table: `${ruleTable}${suffix} M INNER JOIN ${ruleTable} R ON R.CODREG = M.CODREG`,
+    select: ['M.CODREG AS CODREG', `M.${column} AS ${column}`],
+    columns: ['CODREG', column],
+    where: `${ACTIVE_RULE} AND M.${column} IS NOT NULL`,
+    groupBy: `M.CODREG, M.${column}`,
+    orderBy: `CODREG, ${column}`,
+    map: (row) => ({ ruleCode: row.int('CODREG'), code: row.int(column) }),
+    keyOf: (r) => [r.ruleCode, r.code],
+  };
+}
+export const commissionRuleGroupSpec = (ruleTable: string) => commissionRuleMemberSpec(ruleTable, 'GRP', 'CODGRUPOPROD');
+export const commissionRuleSellerSpec = (ruleTable: string) => commissionRuleMemberSpec(ruleTable, 'VEN', 'CODVEND');
+
+/** One month `[from, to)` of invoiced item value per seller of the note, customer and product (ABC curve). */
+export function managementItemSaleSpec(from: string, to: string): EntitySpec<ManagementItemSale> {
+  const monthExpression = "TO_CHAR(C.DTNEG, 'YYYY-MM')";
+  return {
+    entity: 'managementItemSales',
+    table: `${INVOICED_FROM} INNER JOIN TGFITE I ON I.NUNOTA = C.NUNOTA`,
+    select: [`${monthExpression} AS MES`, 'NVL(C.CODVEND, 0) AS CODVEND', 'C.CODPARC AS CODPARC', 'I.CODPROD AS CODPROD', `${cents(ITEM_VALUE)} AS VLR`],
+    columns: ['MES', 'CODVEND', 'CODPARC', 'CODPROD', 'VLR'],
+    where: `${invoicedWhere(from)} AND C.CODPARC > 0 AND C.DTNEG < TO_DATE('${to}', 'YYYY-MM-DD')`,
+    groupBy: `${monthExpression}, NVL(C.CODVEND, 0), C.CODPARC, I.CODPROD`,
+    orderBy: 'MES, CODVEND, CODPARC, CODPROD',
+    map: (row) => ({
+      month: month(row, 'MES'),
+      sellerCode: row.int('CODVEND'),
+      customerCode: row.int('CODPARC'),
+      productCode: row.int('CODPROD'),
+      amount: row.decimal('VLR'),
+    }),
+    keyOf: (r) => [monthKey(r.month), r.sellerCode, r.customerCode, r.productCode],
   };
 }
 

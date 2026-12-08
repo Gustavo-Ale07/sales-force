@@ -247,6 +247,9 @@ describe("Gestão: Representantes", () => {
     expect(served).toHaveTextContent("alta de5contra outubro");
     expect(screen.getByRole("img", { name: "Carteira de Bruno: 81 ativos, 12 em risco, 19 parados" })).toBeInTheDocument();
     expect(screen.getByText("Reativados").parentElement).toHaveTextContent("4");
+    for (const name of [/^Detalhar Performance: Alta$/, /^Detalhar Clientes atendidos: 48$/, /^Detalhar Produtos vendidos: 86$/]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-haspopup", "dialog");
+    }
   });
 });
 

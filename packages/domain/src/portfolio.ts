@@ -6,14 +6,15 @@ import type { DecimalString } from './money.js';
  * last purchase up to it (0 = bought in the reference month),
  *  - active:  gap 0 to 2 ("less than 3 months");
  *  - at risk: gap 3 to 6;
- *  - stopped: gap 7 or more ("more than 6 months").
- * A customer passes into stopped in exactly one month (gap 7). Reactivated = was stopped at the end of the previous month and bought
- * in the month (previous purchase 8 or more months before, i.e. more than 6 full months without one), so that stopped now =
- * stopped before + passed into stopped - reactivated. New = the first purchase ever is in the month. A customer that never bought up
- * to the reference month has no situation at all.
+ *  - stopped: gap 7 to 24.
+ * More than 24 months without buying (owner rule 2026-12-08) leaves the portfolio: no situation, in no number.
+ * A customer passes into stopped in exactly one month (gap 7). Reactivated = bought in the month after more than 6 full months
+ * without a purchase (previous purchase 8 or more months before, even one that had already left the portfolio). New = the first
+ * purchase ever is in the month. A customer that never bought up to the reference month has no situation at all.
  */
 const AT_RISK_FROM = 3;
 const STOPPED_FROM = 7;
+const STOPPED_UNTIL = 24;
 /** Months of the "used to buy per month" average, ending at the last purchase. */
 const USUAL_WINDOW = 6;
 
@@ -76,6 +77,7 @@ export function portfolioSituation(history: PortfolioHistory, month: string): Po
   const last = history[at];
   if (last === undefined) return null;
   const gap = reference - last.index;
+  if (gap > STOPPED_UNTIL) return null;
   const before = history[at - 1];
   const boughtNow = gap === 0;
   // Gap of the previous purchase as it was at the end of the previous month.

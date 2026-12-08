@@ -1,15 +1,34 @@
 import { useCallback, useState } from "react";
-import { View } from "react-native";
-import type { ManagementCommission } from "@salesforce/contracts";
+import { Text, View } from "react-native";
+import type { CommissionBand, ManagementCommission } from "@salesforce/contracts";
 import type { ManagementFilter, ManagementPort } from "../data/management";
 import { BackLink } from "./back-link";
 import { moneyText, percentText } from "./goals-screen";
-import { EmptyData, Kpi, KpiRow, ListCard, RemoteView, Row, parts, signedMoneyText, useBackStep } from "./management-parts";
+import { EmptyData, Kpi, KpiRow, ListCard, RemoteView, Row, parts, plainDecimalText, rateText, signedMoneyText, useBackStep } from "./management-parts";
 import { useRemote } from "./use-remote";
 
 type Seller = ManagementCommission["sellers"][number];
 
 const isZero = (value: string): boolean => Number(value) === 0;
+
+/** Discount range of one registered band: the ceiling is inclusive and the floor is the previous ceiling. */
+function bandTitle(band: CommissionBand): string {
+  if (band.floorPercent === null) return band.ceilingPercent === null ? "—" : `Até ${rateText(band.ceilingPercent)}`;
+  if (band.ceilingPercent === null) return `Acima de ${rateText(band.floorPercent)}`;
+  return `${plainDecimalText(band.floorPercent)} a ${rateText(band.ceilingPercent)}`;
+}
+
+/** The bands of each rule together, in the server's order (general rule first). */
+function byRule(bands: readonly CommissionBand[]) {
+  const rules = new Map<string, { name: string; groups: string; bands: CommissionBand[] }>();
+  for (const band of bands) {
+    const key = `${band.ruleCode}:${band.ruleName}`;
+    const rule = rules.get(key) ?? { name: band.ruleName, groups: band.groups.join(", "), bands: [] };
+    rule.bands.push(band);
+    rules.set(key, rule);
+  }
+  return [...rules.entries()];
+}
 
 function SellerDetail({ seller }: { seller: Seller }) {
   return (
@@ -19,24 +38,26 @@ function SellerDetail({ seller }: { seller: Seller }) {
         <Row title="Faturado" value={moneyText(seller.invoiced)} />
         <Row title="Desconto médio" value={percentText(seller.averageDiscountPercent)} />
       </ListCard>
-      {seller.bands.length > 0 && (
-        <ListCard title="Desconto" aside="Comissão">
-          {seller.bands.map((band) => (
+      {byRule(seller.bands).map(([key, rule]) => (
+        <ListCard key={key} title={rule.name} aside="Comissão">
+          {rule.groups !== "" && <Text style={parts.none}>{rule.groups}</Text>}
+          {rule.bands.map((band, index) => (
             <Row
-              key={band.ratePercent}
-              title={`${band.discountFrom.replace(".", ",")} a ${percentText(band.discountTo)}`}
+              key={index}
+              title={bandTitle(band)}
               subtitle={`Base ${signedMoneyText(band.base)}`}
               value={signedMoneyText(band.value)}
-              detail={percentText(band.ratePercent)}
+              detail={rateText(band.ratePercent)}
             />
           ))}
         </ListCard>
-      )}
+      ))}
       <ListCard>
         <Row title="Convencional" value={signedMoneyText(seller.conventional)} />
         <Row title="Promo" subtitle={`Base ${signedMoneyText(seller.promoBase)}`} value={signedMoneyText(seller.promo)} />
         {!isZero(seller.billing) && <Row title="Faturamento" value={signedMoneyText(seller.billing)} />}
         <Row title="A pagar" value={signedMoneyText(seller.payable)} />
+        <Row title="Previsto" value={signedMoneyText(seller.forecast)} />
       </ListCard>
     </View>
   );
@@ -61,9 +82,14 @@ function Content({ data }: { data: ManagementCommission }) {
         <Kpi target={{ card: "commissionConventional" }} label="Convencional" value={signedMoneyText(total.conventional)} />
         <Kpi target={{ card: "commissionPromo" }} label="Promo" value={signedMoneyText(total.promo)} />
       </KpiRow>
+      {!isZero(total.billing) && (
+        <KpiRow>
+          <Kpi target={{ card: "commissionBilling" }} label="Faturamento" value={signedMoneyText(total.billing)} />
+        </KpiRow>
+      )}
       <KpiRow>
-        {!isZero(total.billing) && <Kpi target={{ card: "commissionBilling" }} label="Faturamento" value={signedMoneyText(total.billing)} />}
         <Kpi target={{ card: "commissionPayable" }} label="A pagar" value={signedMoneyText(total.payable)} />
+        <Kpi label="Previsto" value={signedMoneyText(total.forecast)} />
       </KpiRow>
       <ListCard title="Representantes" aside="A pagar">
         {data.sellers.map((item) => (
@@ -72,6 +98,7 @@ function Content({ data }: { data: ManagementCommission }) {
             title={item.name}
             {...(item.region === null ? {} : { subtitle: item.region })}
             value={signedMoneyText(item.payable)}
+            detail={`Previsto ${signedMoneyText(item.forecast)}`}
             onPress={() => setSelected(item.sellerCode)}
             accessibilityLabel={`Abrir comissão de ${item.name}`}
           />

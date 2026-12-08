@@ -50,6 +50,13 @@ export function variationText(percent: string | null): string {
   return `${percent.startsWith("-") || Number(percent) === 0 ? "" : "+"}${percentText(percent)}`;
 }
 
+/** A server decimal without trailing zeros, pt-BR comma: "7.1000" -> "7,1". */
+export function plainDecimalText(value: string): string {
+  return (value.includes(".") ? value.replace(/\.?0+$/, "") : value).replace(".", ",");
+}
+
+export const rateText = (value: string | null): string => (value === null ? "—" : `${plainDecimalText(value)}%`);
+
 /** Android Back goes up one drill-down level before the shell sees it (the latest listener is asked first). */
 export function useBackStep(onBack: (() => void) | null): void {
   const step = useRef(onBack);
@@ -98,6 +105,11 @@ export interface CardTarget {
   readonly uf?: string;
   readonly city?: string;
   readonly neighborhood?: string;
+  /** Filters of "Produtos" (cards abcA/B/C). */
+  readonly period?: "month" | "quarter" | "semester" | "year";
+  readonly productGroup?: number;
+  readonly productSubgroup?: number;
+  readonly customer?: number;
 }
 
 export const OpenCardContext = createContext<(target: CardTarget & { readonly title: string }) => void>(() => undefined);

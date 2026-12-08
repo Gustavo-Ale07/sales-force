@@ -2889,7 +2889,13 @@
                 "commissionConventional",
                 "commissionPromo",
                 "commissionBilling",
-                "commissionPayable"
+                "commissionPayable",
+                "servedCustomers",
+                "productsSold",
+                "performance",
+                "abcA",
+                "abcB",
+                "abcC"
               ]
             }
           },
@@ -2941,6 +2947,47 @@
             }
           },
           {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "month",
+                "quarter",
+                "semester",
+                "year"
+              ]
+            }
+          },
+          {
+            "name": "productGroup",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "productSubgroup",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "customer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
             "name": "uf",
             "in": "query",
             "required": false,
@@ -2977,6 +3024,379 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ManagementDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/products": {
+      "get": {
+        "operationId": "getManagementProducts",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: ABC curve of products (manager only)",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "month",
+                "quarter",
+                "semester",
+                "year"
+              ]
+            }
+          },
+          {
+            "name": "productGroup",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "productSubgroup",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "seller",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "customer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementProducts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/products.xlsx": {
+      "get": {
+        "operationId": "exportManagementProducts",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: ABC curve as XLSX (manager only, audited)",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "month",
+                "quarter",
+                "semester",
+                "year"
+              ]
+            }
+          },
+          {
+            "name": "productGroup",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "productSubgroup",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "seller",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "customer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Planilha",
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/orders/{id}/commission": {
+      "get": {
+        "operationId": "getManagementOrderCommission",
+        "tags": [
+          "management"
+        ],
+        "summary": "Commission an order or quotation generates (manager only)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementOrderCommission"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/commission/simulate": {
+      "post": {
+        "operationId": "simulateManagementCommission",
+        "tags": [
+          "management"
+        ],
+        "summary": "Commission scenarios by the registered rules (manager only; writes nothing)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommissionSimulationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionSimulation"
                 }
               }
             }
@@ -9388,6 +9808,180 @@
         ],
         "additionalProperties": false
       },
+      "CommissionBand": {
+        "type": "object",
+        "properties": {
+          "ruleCode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "floorPercent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ceilingPercent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ratePercent": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ruleCode",
+          "ruleName",
+          "groups",
+          "floorPercent",
+          "ceilingPercent",
+          "ratePercent",
+          "base",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "CommissionSimulation": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "discountPercent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "base": {
+                  "$ref": "#/components/schemas/DecimalString"
+                },
+                "commission": {
+                  "type": "string"
+                },
+                "ratePercent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "discountPercent",
+                "base",
+                "commission",
+                "ratePercent"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "available",
+          "scenarios"
+        ],
+        "additionalProperties": false
+      },
+      "CommissionSimulationRequest": {
+        "type": "object",
+        "properties": {
+          "sellerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lines": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productCode": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "gross": {
+                  "$ref": "#/components/schemas/DecimalString"
+                },
+                "discountPercent": {
+                  "$ref": "#/components/schemas/DecimalString"
+                }
+              },
+              "required": [
+                "productCode",
+                "gross",
+                "discountPercent"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "scenarios": {
+            "minItems": 1,
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "discountPercent": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DecimalString"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "discountPercent"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "sellerCode",
+          "lines",
+          "scenarios"
+        ],
+        "additionalProperties": false
+      },
       "CompleteTaskRequest": {
         "type": "object",
         "properties": {
@@ -13006,6 +13600,9 @@
               },
               "payable": {
                 "type": "string"
+              },
+              "forecast": {
+                "type": "string"
               }
             },
             "required": [
@@ -13013,7 +13610,8 @@
               "conventional",
               "promo",
               "billing",
-              "payable"
+              "payable",
+              "forecast"
             ],
             "additionalProperties": false
           },
@@ -13050,6 +13648,9 @@
                 "payable": {
                   "type": "string"
                 },
+                "forecast": {
+                  "type": "string"
+                },
                 "averageDiscountPercent": {
                   "type": [
                     "string",
@@ -13059,32 +13660,7 @@
                 "bands": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "ratePercent": {
-                        "type": "string"
-                      },
-                      "discountFrom": {
-                        "type": "string"
-                      },
-                      "discountTo": {
-                        "type": "string"
-                      },
-                      "base": {
-                        "type": "string"
-                      },
-                      "value": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "ratePercent",
-                      "discountFrom",
-                      "discountTo",
-                      "base",
-                      "value"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/CommissionBand"
                   }
                 },
                 "promoBase": {
@@ -13100,6 +13676,7 @@
                 "promo",
                 "billing",
                 "payable",
+                "forecast",
                 "averageDiscountPercent",
                 "bands",
                 "promoBase"
@@ -13446,7 +14023,13 @@
               "commissionConventional",
               "commissionPromo",
               "commissionBilling",
-              "commissionPayable"
+              "commissionPayable",
+              "servedCustomers",
+              "productsSold",
+              "performance",
+              "abcA",
+              "abcB",
+              "abcC"
             ]
           },
           "month": {
@@ -13457,7 +14040,14 @@
             "type": "string",
             "enum": [
               "money",
-              "count"
+              "count",
+              "percent"
+            ]
+          },
+          "average": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "total": {
@@ -13514,7 +14104,13 @@
                     "commissionConventional",
                     "commissionPromo",
                     "commissionBilling",
-                    "commissionPayable"
+                    "commissionPayable",
+                    "servedCustomers",
+                    "productsSold",
+                    "performance",
+                    "abcA",
+                    "abcB",
+                    "abcC"
                   ]
                 },
                 "value": {
@@ -13570,7 +14166,15 @@
             "enum": [
               "document",
               "customer",
-              "billing"
+              "billing",
+              "product",
+              "month"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "number": {
@@ -13817,6 +14421,275 @@
           "groupOptions",
           "supervisorOptions",
           "sellers"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementOrderCommission": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "sellerCode": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sellerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "commission": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productCode": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "productName": {
+                  "type": "string"
+                },
+                "gross": {
+                  "$ref": "#/components/schemas/DecimalString"
+                },
+                "discountPercent": {
+                  "type": "string"
+                },
+                "base": {
+                  "$ref": "#/components/schemas/DecimalString"
+                },
+                "ratePercent": {
+                  "type": "string"
+                },
+                "commission": {
+                  "type": "string"
+                },
+                "ruleName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "productCode",
+                "productName",
+                "gross",
+                "discountPercent",
+                "base",
+                "ratePercent",
+                "commission",
+                "ruleName"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "available",
+          "sellerCode",
+          "sellerName",
+          "base",
+          "commission",
+          "lines"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementProducts": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "availableMonths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          "syncedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IsoTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "month",
+              "quarter",
+              "semester",
+              "year"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "total": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "abc": {
+                  "type": "string",
+                  "enum": [
+                    "A",
+                    "B",
+                    "C"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "value": {
+                  "$ref": "#/components/schemas/DecimalString"
+                },
+                "share": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "abc",
+                "count",
+                "value",
+                "share"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productCode": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/components/schemas/DecimalString"
+                },
+                "share": {
+                  "type": "string"
+                },
+                "cumulative": {
+                  "type": "string"
+                },
+                "abc": {
+                  "type": "string",
+                  "enum": [
+                    "A",
+                    "B",
+                    "C"
+                  ]
+                }
+              },
+              "required": [
+                "productCode",
+                "name",
+                "value",
+                "share",
+                "cumulative",
+                "abc"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "productGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementRef"
+            }
+          },
+          "productSubgroups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "groupCode": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "code",
+                "name",
+                "groupCode"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sellers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementRef"
+            }
+          },
+          "customerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "availableMonths",
+          "syncedAt",
+          "period",
+          "from",
+          "to",
+          "total",
+          "classes",
+          "items",
+          "productGroups",
+          "productSubgroups",
+          "sellers",
+          "customerName"
         ],
         "additionalProperties": false
       },
@@ -15508,6 +16381,47 @@
               "null"
             ]
           },
+          "erpDocument": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "$ref": "#/components/schemas/DecimalString"
+              },
+              "ipiAmount": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "freightAmount": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "carrierName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "total",
+              "ipiAmount",
+              "freightAmount",
+              "carrierName"
+            ],
+            "additionalProperties": false
+          },
           "sourceOrderId": {
             "anyOf": [
               {
@@ -16051,6 +16965,16 @@
           },
           "discountPercent": {
             "$ref": "#/components/schemas/DecimalString"
+          },
+          "erpIpiAmount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "estimatedLineTotal": {
             "anyOf": [

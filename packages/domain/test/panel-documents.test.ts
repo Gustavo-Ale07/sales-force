@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   commissionBucketsFromNotes,
+  commissionNotesFromLines,
   invoicedWeeksFromDocuments,
+  mergeCommissionLines,
   orderBalancesFromDocuments,
+  type PanelCommissionLine,
   type PanelCommissionNote,
   type PanelDocument,
 } from '../src/index.js';
@@ -75,6 +78,52 @@ describe('order balances from documents', () => {
       { sellerCode: 7, orderMonth: '2026-11', billedMonth: null, amount: '4.5' },
       { sellerCode: 8, orderMonth: '2026-11', billedMonth: null, amount: '0' },
     ]);
+  });
+});
+
+const line = (over: Partial<PanelCommissionLine> = {}): PanelCommissionLine => ({
+  documentId: 1,
+  number: 1,
+  sellerCode: 7,
+  customerCode: 10,
+  date: '2026-11-03',
+  month: '2026-11',
+  promo: false,
+  productGroup: 0,
+  discountPercent: '0',
+  ratePercent: '2',
+  items: 1,
+  base: '0',
+  discountWeight: '0',
+  commission: '0',
+  ...over,
+});
+
+describe('commission lines', () => {
+  const read = [
+    line({ productGroup: 10, discountPercent: '5.00500001', ratePercent: '2', items: 2, base: '0.10', discountWeight: '0.5005', commission: '0.01' }),
+    // Same group and discount, another effective rate (per-item rounding): one stored line, two note rows.
+    line({ productGroup: 10, discountPercent: '5.00500001', ratePercent: '1.9', base: '0.20', discountWeight: '1.001', commission: '0.02' }),
+    line({ productGroup: 11, discountPercent: '1', ratePercent: '2.0', base: '100', discountWeight: '100', commission: '2' }),
+    line({ documentId: 2, promo: true, base: '-5', commission: '-0.10' }),
+  ];
+
+  it('derives the note rows by note, rate and promo, with the discount range in two decimals', () => {
+    expect(commissionNotesFromLines(read)).toEqual([
+      note({ ratePercent: '1.9', discountFrom: '5.01', discountTo: '5.01', base: '0.2', discountWeight: '1.001', commission: '0.02' }),
+      note({ ratePercent: '2', discountFrom: '1', discountTo: '5.01', base: '100.1', discountWeight: '100.5005', commission: '2.01' }),
+      note({ documentId: 2, promo: true, base: '-5', commission: '-0.1' }),
+    ]);
+  });
+
+  it('merges the rate split into one line per note, group, discount and promo, adding up with the notes', () => {
+    const merged = mergeCommissionLines(read);
+    expect(merged).toHaveLength(3);
+    expect(merged[0]).toMatchObject({ productGroup: 10, items: 3, base: '0.3', discountWeight: '1.5015', commission: '0.03' });
+    expect(merged[0]).not.toHaveProperty('ratePercent');
+    const sum = (values: readonly string[]) => values.reduce((a, b) => a + Math.round(Number(b) * 100), 0);
+    expect(sum(merged.map((l) => l.commission))).toBe(sum(commissionNotesFromLines(read).map((n) => n.commission)));
+    expect(mergeCommissionLines([])).toEqual([]);
   });
 });
 

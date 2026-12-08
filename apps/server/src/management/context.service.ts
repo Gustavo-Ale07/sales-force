@@ -55,7 +55,7 @@ export class ManagementContext {
     if (!calendar.availableMonths.includes(month)) {
       throw new AppError('validation_failed', { details: { issues: [{ path: 'month', code: 'month_unavailable', message: 'Mês fora do período disponível.' }] } });
     }
-    const records = await this.repository.sellers();
+    const [records, inactive] = await Promise.all([this.repository.sellers(), this.repository.inactiveSellers()]);
     const sellers = new Map<number, PanelSellerIdentity>(
       [...records.entries()].map(([sellerCode, record]) => {
         const ref = (code: number | null, name: string | null) => (code === null || name === null ? null : { code, name: displayName(name) });
@@ -85,7 +85,12 @@ export class ManagementContext {
       availableMonths: calendar.availableMonths,
       referenceDate: calendar.referenceDate,
       groupOptions: options([...sellers.values()].map((s) => s.group)),
-      supervisorOptions: options([...sellers.values()].map((s) => s.supervisor)),
+      supervisorOptions: options([...sellers.values()].filter((s) => !inactive.has(s.sellerCode)).map((s) => s.supervisor)),
+      /**
+       * Whether a seller has a row in a per-representative table: the active ones, and an inactive one only when it has
+       * something to show in the selected month (so the rows still add up). Totals always keep everyone.
+       */
+      listed: (sellerCode: number, hasValue: boolean): boolean => hasValue || !inactive.has(sellerCode),
       /** Every seller of the ERP register, by code. */
       sellers,
       /** Seller codes the filter keeps; null = no filter. */

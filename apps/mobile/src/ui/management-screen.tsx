@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { ManagementFigures, ManagementMonth, ManagementSellerRow } from "@salesforce/contracts";
 import type { ManagementArea, ManagementFilter, ManagementPort } from "../data/management";
@@ -10,6 +10,9 @@ import { Icon } from "./icons";
 import { ManagementCommissionTab } from "./management-commission-tab";
 import { ManagementCustomersTab } from "./management-customers-tab";
 import { ManagementDetailScreen, type HeldOrders, type ManagementDetailRequest, type OpenedOrder } from "./management-detail-screen";
+import type { ManagementLookup } from "./management-lookup-field";
+import { ManagementProductsTab, type ProductsChoice } from "./management-products-tab";
+import { ManagementSimulatorTab } from "./management-simulator-tab";
 import { EmptyData, Kpi, KpiRow, OpenCardContext, RemoteView, barWidth, monthName, monthOptionLabel, parts, previousMonth, signedMoneyText, useBackStep, type CardTarget } from "./management-parts";
 import { ManagementRegionsTab } from "./management-regions-tab";
 import { attainedColor } from "./management-screen-colors";
@@ -27,6 +30,11 @@ export interface ManagementScreenProps {
   /** Device copies of the orders; with `renderOrder`, a held order opens with the app's own order detail. */
   readonly localOrders?: HeldOrders;
   readonly renderOrder?: (localId: string, onBack: () => void) => ReactNode;
+  /** Customer and product search of "Produtos" and "Simulador". */
+  readonly lookup?: ManagementLookup;
+  /** Server id of an order to open the simulator with (asked from the order's commission block). */
+  readonly simulateOrderId?: string | null;
+  readonly onSimulateConsumed?: () => void;
 }
 
 /** "2026-11-30" -> "30/11" (string slicing: a calendar date never goes through a time zone). */
@@ -40,6 +48,8 @@ const TABS = [
   ["sellers", "Representantes"],
   ["regions", "Regiões"],
   ["commission", "Comissão"],
+  ["products", "Produtos"],
+  ["simulator", "Simulador"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -148,11 +158,18 @@ function MonthTab({ data }: { data: ManagementMonth }) {
 /**
  * "Gestão" (manager only): the month and summaries of the site's other tabs. Online only; what was read lives in component
  * state and is gone when the tab is left. The shell mounts it only while the tab is on screen and only for an account with
- * the panel. The month read feeds the selectors, "Mês" and "Representantes"; the other tabs read when opened.
+ * the panel. The month read feeds the selectors, "Mês", "Representantes" and the simulator's representatives; the other tabs
+ * read when opened.
  */
-export function ManagementScreen({ management, onUnauthenticated, orders, localOrders, renderOrder }: ManagementScreenProps) {
+export function ManagementScreen({ management, onUnauthenticated, orders, localOrders, renderOrder, lookup, simulateOrderId, onSimulateConsumed }: ManagementScreenProps) {
   const [filter, setFilter] = useState<ManagementFilter>({});
-  const [tab, setTab] = useState<Tab>("month");
+  const [seed, setSeed] = useState<string | undefined>(simulateOrderId ?? undefined);
+  const [tab, setTab] = useState<Tab>(seed === undefined ? "month" : "simulator");
+  const [productsChoice, setProductsChoice] = useState<ProductsChoice>({ period: "month" });
+  // The request is taken once: the next visit to the panel starts on "Mês".
+  useEffect(() => {
+    if (simulateOrderId != null) onSimulateConsumed?.();
+  }, [simulateOrderId, onSimulateConsumed]);
   const [area, setArea] = useState<ManagementArea>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const load = useCallback(() => management.month(filter), [management, filter]);
@@ -169,7 +186,8 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
   const shownMonth = filter.month ?? remote.last?.month;
   const openCard = useCallback(
     ({ title, ...target }: CardTarget & { readonly title: string }) =>
-      openDetail({ title, query: { ...filter, ...(shownMonth === undefined ? {} : { month: shownMonth }), ...target } }),
+      // "Produtos" has its own filters: group and supervisor of the other tabs do not apply to its cards.
+      openDetail({ title, query: { ...(target.card.startsWith("abc") ? {} : filter), ...(shownMonth === undefined ? {} : { month: shownMonth }), ...target } }),
     [filter, shownMonth, openDetail],
   );
 
@@ -191,7 +209,7 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
     <Underlay covered={details.length > 0}>
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.title} accessibilityRole="header">Gestão</Text>
-      {selected !== undefined && (
+      {selected !== undefined && tab !== "simulator" && (
         <View style={styles.selectors}>
           <View style={styles.month}>
             <SearchSelectField
@@ -207,7 +225,7 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
               }}
             />
           </View>
-          {sections.length > 0 && <FilterButton count={Object.keys(selection).length} onPress={() => setFiltersOpen(true)} />}
+          {tab !== "products" && sections.length > 0 && <FilterButton count={Object.keys(selection).length} onPress={() => setFiltersOpen(true)} />}
         </View>
       )}
       <MultiFilterSheet
@@ -237,6 +255,7 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
                 onPress={() => {
                   setTab(key);
                   setArea({});
+                  setSeed(undefined);
                 }}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
@@ -260,6 +279,23 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
             <ManagementCustomersTab management={management} filter={filter} onUnauthenticated={onUnauthenticated} />
           ) : tab === "regions" ? (
             <ManagementRegionsTab management={management} filter={filter} area={area} onArea={setArea} onUnauthenticated={onUnauthenticated} />
+          ) : tab === "products" ? (
+            <ManagementProductsTab
+              management={management}
+              month={filter.month ?? data.month}
+              choice={productsChoice}
+              onChoice={setProductsChoice}
+              {...(lookup === undefined ? {} : { customers: lookup.customers })}
+              onUnauthenticated={onUnauthenticated}
+            />
+          ) : tab === "simulator" ? (
+            <ManagementSimulatorTab
+              management={management}
+              sellers={data.sellers}
+              {...(lookup === undefined ? {} : { products: lookup.products })}
+              {...(seed === undefined ? {} : { orderId: seed })}
+              onUnauthenticated={onUnauthenticated}
+            />
           ) : (
             <ManagementCommissionTab management={management} filter={filter} onUnauthenticated={onUnauthenticated} />
           )

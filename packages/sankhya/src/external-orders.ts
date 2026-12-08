@@ -26,6 +26,12 @@ export interface ExternalOrder {
   readonly negotiationTypeCode: number | null;
   /** Last change of the order in the ERP, ISO 8601 with offset; `null` when absent. */
   readonly changedAt: string | null;
+  readonly freightAmount: DecimalString | null;
+  /** Who pays the freight, or none; `null` when the ERP has no known value. */
+  readonly freightType: 'CIF' | 'FOB' | 'SEM_FRETE' | null;
+  readonly carrierCode: number | null;
+  readonly carrierName: string | null;
+  readonly notes: string | null;
 }
 
 export interface ExternalOrderItem {
@@ -35,10 +41,11 @@ export interface ExternalOrderItem {
   readonly description: string;
   readonly unit: string | null;
   readonly quantity: DecimalString;
-  readonly unitPrice: DecimalString;
+  readonly unitPrice: DecimalString | null;
   readonly discountPercent: DecimalString | null;
   /** Net line value (gross minus discount). */
-  readonly lineTotal: DecimalString;
+  readonly lineTotal: DecimalString | null;
+  readonly ipiAmount: DecimalString | null;
 }
 
 function validDay(value: string): boolean {

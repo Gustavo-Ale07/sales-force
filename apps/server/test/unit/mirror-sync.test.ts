@@ -42,7 +42,7 @@ async function collect(entity: keyof typeof MIRROR_SPECS, gateway: MirrorGateway
 async function countAny(entity: (typeof MIRROR_ENTITIES)[number], gateway: MirrorGateway): Promise<number> {
   if (!isSnapshotReplaceEntity(entity)) return (await collect(entity, gateway)).length;
   let n = 0;
-  const context = { gateway, description: gateway.describe(), warn: () => undefined, salesHistory: SALES_HISTORY, saleOrderTops: [DEMO_SALE_TOP], panelCommission: { commissionFunction: 'FN_TESTE', billingFunction: null, promoTopCodes: [] } };
+  const context = { gateway, description: gateway.describe(), warn: () => undefined, salesHistory: SALES_HISTORY, saleOrderTops: [DEMO_SALE_TOP], panelCommission: { commissionFunction: 'FN_TESTE', billingFunction: null, promoTopCodes: [], ruleTable: null } };
   for await (const batch of SNAPSHOT_REPLACE_SPECS[entity].read(context)) n += batch.length;
   return n;
 }
@@ -249,6 +249,9 @@ describe('mapping', () => {
       readManagementCustomerProducts: (o) => gateway.readManagementCustomerProducts(o),
       readManagementCommission: (o) => gateway.readManagementCommission(o),
       readManagementCommissionBilling: (o) => gateway.readManagementCommissionBilling(o),
+      readManagementOpenCommission: (o) => gateway.readManagementOpenCommission(o),
+      readManagementCommissionRules: (o) => gateway.readManagementCommissionRules(o),
+      readManagementItemSales: (o) => gateway.readManagementItemSales(o),
       readExternalOrders: (o) => gateway.readExternalOrders(o),
       readExternalOrderItems: (o) => gateway.readExternalOrderItems(o),
       readIpiRates: (o) => gateway.readIpiRates(o),
@@ -364,6 +367,7 @@ describe('schedules, queues and locks', () => {
       managementPurchases: '7 * * * *',
       managementCustomerProducts: '23 8,15,23 * * *',
       managementCommission: '52 9,14,19 * * *',
+      managementItemSales: '38 8,15,23 * * *',
     });
     expect(Object.values(mirrorSchedulesFromSettings({ ...settings, SYNC_MIRROR_ENABLED: false })).every((cron) => cron === null)).toBe(
       true,

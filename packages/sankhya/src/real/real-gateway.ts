@@ -204,8 +204,13 @@ import {
   validateOptionalManagementTops,
   type ManagementCommissionBilling,
   type ManagementCommissionBillingReadOptions,
-  type ManagementCommissionNote,
+  type ManagementCommissionLine,
   type ManagementCommissionReadOptions,
+  type ManagementCommissionRule,
+  type ManagementCommissionRuleReadOptions,
+  type ManagementItemSale,
+  type ManagementOpenCommissionReadOptions,
+  validateManagementRuleTable,
   type ManagementCustomerProductMonth,
   type ManagementPurchaseMonth,
   type ManagementPurchaseReadOptions,
@@ -220,7 +225,13 @@ import {
 } from '../management.js';
 import {
   managementCommissionBillingSpec,
+  commissionRuleBandSpec,
+  commissionRuleGroupSpec,
+  commissionRuleHeaderSpec,
+  commissionRuleSellerSpec,
   managementCommissionSpec,
+  managementItemSaleSpec,
+  managementOpenCommissionSpec,
   managementCustomerProductSpec,
   managementInvoicedSpec,
   managementOrderSpec,
@@ -555,7 +566,46 @@ export class RealSankhyaGateway implements SankhyaGateway {
     const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());
     return this.#sequence(months.map((m) => managementCustomerProductSpec(m.from, m.to)), options);
   }
-  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionNote> {
+  readManagementItemSales(options: ManagementWindowReadOptions): Snapshot<ManagementItemSale> {
+    const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());
+    return this.#sequence(months.map((m) => managementItemSaleSpec(m.from, m.to)), options);
+  }
+  readManagementOpenCommission(options: ManagementOpenCommissionReadOptions): Snapshot<ManagementCommissionLine> {
+    const commissionFunction = validateManagementFunction(options.config.commissionFunction);
+    const promoTops = validateOptionalManagementTops(options.config.promoTopCodes);
+    const tops = validateOptionalManagementTops(options.config.topCodes);
+    const specs = tops.length === 0 ? [] : [managementOpenCommissionSpec(commissionFunction, promoTops, tops)];
+    return this.#sequence(specs, options);
+  }
+  /** The four rule tables are read in full and assembled; delivered as one batch, never partially. */
+  readManagementCommissionRules(options: ManagementCommissionRuleReadOptions): Snapshot<ManagementCommissionRule> {
+    const { ruleTable } = options.config;
+    if (ruleTable === null) return this.#sequence<ManagementCommissionRule>([], options);
+    const table = validateManagementRuleTable(ruleTable);
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const gateway = this;
+    return {
+      async *[Symbol.asyncIterator]() {
+        const all = async <T>(spec: EntitySpec<T>): Promise<T[]> => {
+          const rows: T[] = [];
+          for await (const batch of gateway.#paged(spec, options)) rows.push(...batch);
+          return rows;
+        };
+        const headers = await all(commissionRuleHeaderSpec(table));
+        const bands = await all(commissionRuleBandSpec(table));
+        const groups = await all(commissionRuleGroupSpec(table));
+        const sellers = await all(commissionRuleSellerSpec(table));
+        if (headers.length === 0) return;
+        yield headers.map((rule) => ({
+          ...rule,
+          bands: bands.filter((b) => b.ruleCode === rule.code).map(({ ruleCode: _rule, ...band }) => band),
+          groups: groups.filter((g) => g.ruleCode === rule.code).map((g) => g.code),
+          sellers: sellers.filter((s) => s.ruleCode === rule.code).map((s) => s.code),
+        }));
+      },
+    };
+  }
+  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionLine> {
     const commissionFunction = validateManagementFunction(options.config.commissionFunction);
     const promoTops = validateOptionalManagementTops(options.config.promoTopCodes);
     const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());

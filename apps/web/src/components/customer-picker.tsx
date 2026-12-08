@@ -34,8 +34,8 @@ function CardField({ label, children }: { label: string; children: ReactNode }) 
 }
 
 /** One result: code + legal name as the title, avatar with initials, label/value pairs (Vidya "seletor de cliente"). */
-function CustomerCard({ customer, onPick }: { customer: ApiSchema<"CustomerListItem">; onPick: () => void }) {
-  const noSeller = customer.sellerCode === null;
+function CustomerCard({ customer, onPick, anySeller }: { customer: ApiSchema<"CustomerListItem">; onPick: () => void; anySeller?: boolean }) {
+  const noSeller = customer.sellerCode === null && !anySeller;
   const reasonId = `customer-${customer.code}-no-seller`;
   return (
     <button
@@ -75,7 +75,9 @@ function CustomerCard({ customer, onPick }: { customer: ApiSchema<"CustomerListI
 function CustomerSearchResults({
   onPick,
   inputRef,
+  anySeller,
 }: {
+  anySeller?: boolean;
   onPick: (customer: ApiSchema<"CustomerListItem">) => void;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
@@ -114,7 +116,7 @@ function CustomerSearchResults({
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {items.map((customer) => (
                 <li key={customer.code}>
-                  <CustomerCard customer={customer} onPick={() => onPick(customer)} />
+                  <CustomerCard customer={customer} anySeller={anySeller} onPick={() => onPick(customer)} />
                 </li>
               ))}
             </ul>
@@ -136,6 +138,8 @@ export interface CustomerPickerProps {
   disabled?: boolean;
   /** Same height as the small inputs of a filter bar (default matches the form fields). */
   compact?: boolean;
+  /** For filters: a customer without a seller can be chosen too (it cannot start an order). */
+  anySeller?: boolean;
   id?: string;
   "aria-describedby"?: string;
   "aria-labelledby"?: string;
@@ -148,7 +152,7 @@ export interface CustomerPickerProps {
  * over `GET /customers` (scoped by the server), never a text dropdown. The selected customer can be removed
  * with the "×" beside the field.
  */
-export function CustomerPicker({ selected, onSelect, disabled, compact, ...aria }: CustomerPickerProps) {
+export function CustomerPicker({ selected, onSelect, disabled, compact, anySeller, ...aria }: CustomerPickerProps) {
   const [open, setOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   return (
@@ -184,6 +188,7 @@ export function CustomerPicker({ selected, onSelect, disabled, compact, ...aria 
           }}
         >
           <CustomerSearchResults
+            anySeller={anySeller}
             inputRef={searchRef}
             onPick={(customer) => {
               setOpen(false);

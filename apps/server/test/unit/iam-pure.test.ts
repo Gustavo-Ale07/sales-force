@@ -181,10 +181,13 @@ describe('central policy', () => {
       'exportManagementCommission',
       'exportManagementCustomers',
       'exportManagementMonth',
+      'exportManagementProducts',
       'exportManagementRegions',
       'exportOrders',
       'exportProducts',
       'getManagementCommission',
+      'getManagementOrderCommission',
+      'simulateManagementCommission',
     ]);
     for (const operationId of sensitive) {
       const expected = /Management/.test(operationId) ? ['manager'] : ['admin', 'manager'];

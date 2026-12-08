@@ -13,9 +13,22 @@ describe('situation at the reference month', () => {
     ['2026-08', 'atRisk', 3],
     ['2026-05', 'atRisk', 6],
     ['2026-04', 'stopped', 7],
-    ['2024-01', 'stopped', 34],
+    ['2024-11', 'stopped', 24],
   ])('last purchase in %s is %s (%i months)', (last, status, months) => {
     expect(at([last])).toMatchObject({ status, monthsSince: months });
+  });
+
+  it('leaves the portfolio after more than 24 months without buying', () => {
+    expect(at(['2024-10'])).toBeNull();
+    expect(at(['2018-01'])).toBeNull();
+    expect(portfolioTally([history(['2024-10', '1.00']), history(['2024-11', '1.00'])], '2026-11').counts).toEqual({
+      active: 0,
+      atRisk: 0,
+      stopped: 1,
+      total: 1,
+    });
+    // Coming back is a reactivation, never a new customer.
+    expect(at(['2020-01', '2026-11'])).toMatchObject({ status: 'active', isNew: false, reactivatedAfter: 81 });
   });
 
   it('is nothing for a customer that never bought, or only bought after the reference month', () => {

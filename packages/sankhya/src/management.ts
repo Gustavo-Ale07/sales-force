@@ -1,4 +1,4 @@
-import type { ManagementProductBucket, PanelCommissionNote, PanelDocument } from '@salesforce/domain';
+import type { CommissionRule, CommissionRuleBand, ManagementProductBucket, PanelCommissionLine, PanelDocument } from '@salesforce/domain';
 import { SankhyaGatewayError } from './errors.js';
 import type { ReadOptions } from './gateway.js';
 
@@ -29,7 +29,21 @@ export interface ManagementCommissionBilling {
   readonly commission: string;
 }
 
-export type { ManagementProductBucket, PanelDocument as ManagementDocument, PanelCommissionNote as ManagementCommissionNote };
+/** Invoiced item value per month, seller of the note, customer and product. */
+export interface ManagementItemSale {
+  readonly month: string;
+  readonly sellerCode: number;
+  readonly customerCode: number;
+  readonly productCode: number;
+  readonly amount: string;
+}
+
+/** An active commission rule with the ERP id of each band. */
+export interface ManagementCommissionRule extends CommissionRule {
+  readonly bands: readonly (CommissionRuleBand & { readonly id: number })[];
+}
+
+export type { ManagementProductBucket, PanelDocument as ManagementDocument, PanelCommissionLine as ManagementCommissionLine };
 
 export const MANAGEMENT_WINDOW_MONTHS = 36;
 export const MANAGEMENT_PRODUCT_WINDOW_MONTHS = 13;
@@ -84,6 +98,28 @@ export interface ManagementCommissionBillingConfig extends ManagementWindowConfi
   readonly billingFunction: string | null;
 }
 
+export interface ManagementOpenCommissionConfig {
+  readonly commissionFunction: string;
+  readonly promoTopCodes: readonly number[];
+  /** Sales-order TOPs; empty = no open orders are read. */
+  readonly topCodes: readonly number[];
+}
+
+export interface ManagementCommissionRuleConfig {
+  /**
+   * Header table of the installation's commission rules; its bands, product groups and sellers are the same name with the
+   * suffixes FAI, GRP and VEN. `null` = the installation configures no rule tables.
+   */
+  readonly ruleTable: string | null;
+}
+
+export interface ManagementOpenCommissionReadOptions extends ReadOptions {
+  readonly config: ManagementOpenCommissionConfig;
+}
+export interface ManagementCommissionRuleReadOptions extends ReadOptions {
+  readonly config: ManagementCommissionRuleConfig;
+}
+
 export interface ManagementPurchaseReadOptions extends ReadOptions {
   readonly config: ManagementPurchaseConfig;
 }
@@ -136,6 +172,16 @@ export function validateOptionalManagementTops(topCodes: readonly number[]): rea
 /** A function name that may be interpolated in SQL text. */
 export function validateManagementFunction(name: string): string {
   if (!ERP_IDENTIFIER_PATTERN.test(name)) throw invalid('the commission function names must be plain identifiers');
+  return name;
+}
+
+/** Longest rule header table name: the three-letter suffix of the child tables must still fit an identifier. */
+export const MANAGEMENT_RULE_TABLE_MAX_LENGTH = 27;
+
+export function validateManagementRuleTable(name: string): string {
+  if (!ERP_IDENTIFIER_PATTERN.test(name) || name.length > MANAGEMENT_RULE_TABLE_MAX_LENGTH) {
+    throw invalid('the commission rule table must be a plain identifier of up to 27 characters');
+  }
   return name;
 }
 

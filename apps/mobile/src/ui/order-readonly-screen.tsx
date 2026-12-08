@@ -9,6 +9,7 @@ import { orderIdentity } from "../offline/order-number";
 import { BackLink } from "./back-link";
 import { ErpStageCard } from "./erp-stage-card";
 import { FIT_ONE_LINE } from "./fit-text";
+import { OrderCommissionBlock } from "./management-order-commission";
 import { RemoteView } from "./management-parts";
 import { saleDetailStyles as styles } from "./sale-detail-screen";
 import { formatDateTime } from "./sync-status";
@@ -111,6 +112,7 @@ export function OrderReadonlyScreen({
                   )}
                   {order.totals.isPartial && <Text style={styles.meta}>Valor parcial</Text>}
                 </View>
+                <OrderCommissionBlock orderId={orderId} />
               </>
             );
           }}

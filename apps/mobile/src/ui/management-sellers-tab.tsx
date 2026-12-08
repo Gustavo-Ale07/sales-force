@@ -39,6 +39,7 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
           detail={figures.attainedPercent === null ? "—" : `${percentText(figures.attainedPercent)} do objetivo`}
         />
         <Kpi
+          target={{ card: "performance", seller: sellerCode }}
           label="Performance"
           value={performance.level === null ? "—" : PERFORMANCE[performance.level]}
           {...(performance.percent === null ? {} : { detail: `${variationText(performance.percent)} média de 6 meses` })}
@@ -47,12 +48,14 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
       <KpiRow>
         {portfolio != null && (
           <Kpi
+            target={{ card: "servedCustomers", seller: sellerCode }}
             label="Clientes atendidos"
             value={`${formatCount(portfolio.served)} / ${formatCount(portfolio.counts.total)}`}
             {...(portfolio.servedDelta === null ? {} : { detail: `${deltaText(portfolio.servedDelta)} ${against}` })}
           />
         )}
         <Kpi
+          target={{ card: "productsSold", seller: sellerCode }}
           label="Produtos vendidos"
           value={formatCount(detail.productCount)}
           {...(detail.productCountDelta === null ? {} : { detail: `${deltaText(detail.productCountDelta)} ${against}` })}

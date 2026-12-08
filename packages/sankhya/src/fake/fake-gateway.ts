@@ -5,6 +5,9 @@ import {
   validateOptionalManagementTops,
   type ManagementCommissionBillingReadOptions,
   type ManagementCommissionReadOptions,
+  type ManagementCommissionRuleReadOptions,
+  type ManagementOpenCommissionReadOptions,
+  validateManagementRuleTable,
   type ManagementOrderReadOptions,
   type ManagementPurchaseReadOptions,
   type ManagementSellerReadOptions,
@@ -13,6 +16,9 @@ import {
 import {
   demoManagementCommission,
   demoManagementCommissionBilling,
+  demoCommissionRules,
+  demoManagementItemSales,
+  demoManagementOpenCommission,
   demoManagementCustomerProducts,
   demoManagementInvoiced,
   demoManagementOrders,
@@ -261,6 +267,24 @@ export class FakeGateway implements SankhyaGateway {
     validateOptionalManagementTops(options.config.promoTopCodes);
     return this.#snapshot('managementCommission', demoManagementCommission(this.#dataset.sellers, this.#dataset.customers, options.config, new Date().toISOString()), options);
   }
+  readManagementOpenCommission(options: ManagementOpenCommissionReadOptions) {
+    validateManagementFunction(options.config.commissionFunction);
+    validateOptionalManagementTops(options.config.promoTopCodes);
+    const tops = validateOptionalManagementTops(options.config.topCodes);
+    const rows = tops.length === 0 ? [] : demoManagementOpenCommission(this.#dataset.sellers, this.#dataset.customers, new Date().toISOString());
+    return this.#snapshot('managementOpenCommission', rows, options);
+  }
+
+  readManagementCommissionRules(options: ManagementCommissionRuleReadOptions) {
+    const { ruleTable } = options.config;
+    if (ruleTable !== null) validateManagementRuleTable(ruleTable);
+    return this.#snapshot('managementCommissionRules', ruleTable === null ? [] : demoCommissionRules(this.#dataset.sellers), options);
+  }
+
+  readManagementItemSales(options: ManagementWindowReadOptions) {
+    return this.#snapshot('managementItemSales', demoManagementItemSales(this.#dataset.sellers, this.#dataset.customers, this.#dataset.products, options.config, new Date().toISOString()), options);
+  }
+
   readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions) {
     const { billingFunction } = options.config;
     if (billingFunction !== null) validateManagementFunction(billingFunction);

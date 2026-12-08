@@ -1335,3 +1335,22 @@ Prova contra a planilha de novembro/2026 do dono (somente agregados e cadastro d
 - IR retido sobre comissão não está registrado no Sankhya (títulos de comissão sem IRF).
 - NEEDS VALIDATION: se o valor sobre faturamento usado no pagamento é o da mesma base de itens usada aqui.
 - Leituras por documento do painel (VALIDATED em produção, SELECT, 2026-12-08): faturado (2.488 notas desde julho) e pedidos (495) uma linha por `NUNOTA`, sem repetição; comissão de novembro por nota x taxa x promo (878 linhas) soma R$ 144.933,71, igual à soma anterior. Nenhuma nota ou pedido com valor negativo no período.
+
+### 9.79 Painel Gestão: regras de comissão, previsão e curva ABC
+
+**VALIDATED em produção (somente leitura, 2026-12-08):**
+
+- `FN_CALC_COMISSAO(CODVEND, valor do item, PERCDESC, CODPROD)`: o grupo usado é o grupo pai (`TGFGRU.CODGRUPAI`) do grupo do produto. `FN_CALC_COMISSAO_FAT(CODVEND, total)`: regra sobre o faturamento do mês. As duas funções são reproduzidas em `packages/domain/src/commission-rules.ts`.
+- Tabelas: `AD_REGCOM` (`CODREG`, `DESCRICAO`, `ATIVO` 'S', `TIPCOM` 'I' item / 'F' faturamento), `AD_REGCOMFAI` (`CODREG`, `ID`, `COMISSAO`, `TIPCOMI` 'P' percentual, senão valor fixo, `TIPFAT` 'D' desconto, senão valor, `VLRFAI` teto inclusivo), `AD_REGCOMGRP` (`CODREG`, `CODGRUPOPROD`), `AD_REGCOMVEN` (`CODREG`, `CODVEND`).
+- Cadastro na data: regra 1 geral por item (0 → 10%, até 5,1 → 7, até 7,1 → 6, até 10,1 → 5, até 11,1 → 4, até 12,1 → 3, acima 0); 2, grupos 5800000, 5900000 e 6100000 (0 → 10, até 10,1 → 7, até 13,7 → 5, até 15,46 → 3); 3 inativa; 4, grupo 6700000 e vendedor 32 (0 → 10, até 29,37 → 7); 5, faturamento do vendedor 6 (até 50.000 → 0,3; até 100.000 → 0,5; até 150.000 → 0,7).
+
+**VALIDATED em produção (SELECT, 2026-12-08), novembro:**
+
+- Regras ativas: 4 cabeçalhos, 15 faixas, 4 grupos, 2 vendedores.
+- Linhas faturadas: 5.322 linhas, 561 notas, base R$ 2.382.303,90, comissão R$ 144.933,71 (igual a 9.78).
+- Linhas de pedidos em aberto: 40 pedidos, base R$ 223.058,63, comissão R$ 17.836,86; nenhuma promo (a TOP promocional não é de pedido).
+- Valor por mês x vendedor x cliente x produto: 24.423 linhas, R$ 2.387.635,56 (valor dos itens; o faturado do painel usa o total da nota sem IPI, R$ 2.383.339,29).
+- Caso real das faixas sobrepostas: nota 22081 (desconto 10,03%, grupo 5800000) pagou 7%; nota 26019 (10,01%, grupo 4900000) pagou 5%.
+- Pedido nascido no Sankhya (27081): cabeçalho com `VLRFRETE`, `CIF_FOB`, `CODPARCTRANSP` (nome em `TGFPAR`), `OBSERVACAO`; itens com `VLRIPI`. Em 1.072 pedidos de 60 dias, `VLRNOTA` = itens líquidos + IPI + frete em 1.062.
+
+- A cada sincronização as regras espelhadas são comparadas com o resultado da função (`erp_commission_check`); com qualquer divergência a previsão não é mostrada.

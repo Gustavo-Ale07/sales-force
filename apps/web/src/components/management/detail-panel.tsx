@@ -9,7 +9,11 @@ import { useApi } from "../../lib/app-context";
 import {
   money,
   monthName,
+  monthOptionLabel,
+  percent,
   previousMonthName,
+  productsParams,
+  type ProductsPeriod,
   type ManagementDetail,
   type ManagementDetailCard,
   type ManagementDetailItem,
@@ -20,7 +24,7 @@ import {
 import { compact } from "../../lib/search-params";
 import { QueryError } from "../query-error";
 import { useCloseDetail, useOpenDetail } from "./open-detail";
-import { RankBar } from "./pieces";
+import { PercentDelta, RankBar } from "./pieces";
 import { count } from "./portfolio-pieces";
 import { areaQuery, shortMoney } from "./regions-tab";
 
@@ -41,12 +45,19 @@ const cardName = (card: ManagementDetailCard, month: string): string =>
     commissionPromo: "Promo",
     commissionBilling: "Faturamento",
     commissionPayable: "A pagar",
+    servedCustomers: "Clientes atendidos",
+    productsSold: "Produtos vendidos",
+    performance: "Performance",
+    abcA: "Classe A",
+    abcB: "Classe B",
+    abcC: "Classe C",
   })[card];
 
 const PART_NAMES: Partial<Record<ManagementDetailCard, string>> = { invoiced: "Faturado", openOrders: "Na empresa", previousBalance: "Saldo" };
 
-/** Server text shown as received: money in BRL, counts as integers. */
-const amount = (unit: ManagementDetail["unit"], value: string): string => (unit === "count" ? count(Number(value)) : money(value));
+/** Server text shown as received: money in BRL, counts as integers, percent signed. */
+const amount = (unit: ManagementDetail["unit"], value: string): string =>
+  unit === "count" ? count(Number(value)) : unit === "percent" ? percent(value) : money(value);
 
 /** `YYYY-MM-DD` of a document, `YYYY-MM` of a last purchase. */
 const itemDate = (date: string): string => (date.length === 7 ? `${date.slice(5, 7)}/${date.slice(0, 4)}` : formatDate(date));
@@ -92,13 +103,15 @@ function Parts({ parts }: { parts: ManagementDetail["parts"] }) {
 
 function ItemRow({ item }: { item: ManagementDetailItem }) {
   const customer = item.customerName === null ? null : titleCase(item.customerName);
-  const title = [item.number === null ? null : String(item.number), customer].filter(Boolean).join(" · ");
-  const sub = [item.sellerName, item.date === null ? null : itemDate(item.date)].filter(Boolean).join(" · ");
+  const month = item.kind === "month" && item.date !== null ? monthOptionLabel(item.date) : null;
+  const product = item.kind === "product" && item.label ? titleCase(item.label) : null;
+  const title = month ?? product ?? [item.number === null ? null : String(item.number), customer].filter(Boolean).join(" · ");
+  const sub = month ? "" : [item.sellerName, item.date === null ? null : itemDate(item.date)].filter(Boolean).join(" · ");
   const content: ReactNode = (
     <>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{title || sub}</span>
-        {title ? <span className="block truncate text-sm text-fg-faint">{sub}</span> : null}
+        {title && sub ? <span className="block truncate text-sm text-fg-faint">{sub}</span> : null}
       </span>
       <span className="whitespace-nowrap font-semibold tabular-nums">{money(item.value)}</span>
     </>
@@ -127,19 +140,23 @@ function Items({ items }: { items: readonly ManagementDetailItem[] }) {
   const [visible, setVisible] = useState(PAGE);
   const wanted = normalizeSearch(text);
   const found = wanted
-    ? items.filter((item) => normalizeSearch([item.number, item.customerName, item.sellerName].filter((part) => part !== null).join(" ")).includes(wanted))
+    ? items.filter((item) => normalizeSearch([item.number, item.label, item.customerName, item.sellerName].filter(Boolean).join(" ")).includes(wanted))
     : items;
+  const kind = items[0]?.kind;
   return (
     <div className="flex flex-col gap-2">
-      <SearchInput
-        aria-label="Buscar número, cliente ou representante"
-        placeholder="Buscar"
-        value={text}
-        onValueChange={(value) => {
-          setText(value);
-          setVisible(PAGE);
-        }}
-      />
+      {/* The six months of "Performance" need no search. */}
+      {kind === "month" ? null : (
+        <SearchInput
+          aria-label={kind === "product" ? "Buscar produto" : "Buscar número, cliente ou representante"}
+          placeholder="Buscar"
+          value={text}
+          onValueChange={(value) => {
+            setText(value);
+            setVisible(PAGE);
+          }}
+        />
+      )}
       {found.length === 0 ? (
         <EmptyState compact title="Nada encontrado" />
       ) : (
@@ -162,7 +179,20 @@ function Items({ items }: { items: readonly ManagementDetailItem[] }) {
   );
 }
 
-type DetailQuery = ManagementMonthParams & { card: ManagementDetailCard; scope?: "region"; seller?: number; uf?: string; city?: string; neighborhood?: string };
+type DetailQuery = ManagementMonthParams & {
+  card: ManagementDetailCard;
+  scope?: "region";
+  seller?: number;
+  uf?: string;
+  city?: string;
+  neighborhood?: string;
+  period?: ProductsPeriod;
+  productGroup?: number;
+  productSubgroup?: number;
+  customer?: number;
+};
+
+const isAbc = (card: ManagementDetailCard): boolean => card === "abcA" || card === "abcB" || card === "abcC";
 
 function Body({ query: params, area }: { query: DetailQuery; area: boolean }) {
   const api = useApi();
@@ -172,15 +202,21 @@ function Body({ query: params, area }: { query: DetailQuery; area: boolean }) {
   });
   if (query.isPending) return <LoadingPanel title="Carregando…" lines={6} />;
   if (query.isError) return <QueryError error={query.error} onRetry={() => void query.refetch()} retrying={query.isRefetching} />;
-  const { unit, total, bySeller, parts, items } = query.data;
+  const { unit, total, average, bySeller, parts, items } = query.data;
   // The area cards of "Regiões" show the short form; the panel repeats it.
   const shown = area && Number(total) > 0 ? shortMoney(total) : amount(unit, total);
   const sum = params.card === "monthSales";
   return (
     <div className="flex flex-col gap-5">
       <span data-testid="detail-total" className="text-[28px] font-semibold leading-9 tracking-[-0.02em] tabular-nums">
-        {shown}
+        {unit === "percent" ? <PercentDelta value={total === "" ? null : total} /> : shown}
       </span>
+      {average === null || average === undefined ? null : (
+        <div className="flex items-baseline gap-3 border-y border-line py-2.5">
+          <span className="flex-1 font-medium">Média de 6 meses</span>
+          <span className="whitespace-nowrap font-semibold tabular-nums">{money(average)}</span>
+        </div>
+      )}
       {sum ? <Parts parts={parts} /> : null}
       {bySeller.length > 0 ? <SellerBars unit={unit} rows={bySeller} /> : null}
       {sum ? null : items.length === 0 ? <EmptyState compact title="Nada no período" /> : <Items items={items} />}
@@ -200,14 +236,17 @@ export function DetailPanel({ data, search, params }: { data: ManagementMonth; s
     const group = data.groups.find((item) => item.code === search.detalheGrupo);
     const place = area ? (area.neighborhood ?? area.city ?? (area.uf ? regionState(area.uf)?.name : "Brasil")) : undefined;
     const title = [cardName(card, month), group ? titleCase(group.name) : place].filter(Boolean).join(" · ");
-    const query: DetailQuery = {
-      card,
-      ...params,
-      month,
-      ...compact({ group: search.detalheGrupo ?? params.group, seller: search.detalheVendedor }),
-      ...area,
-      ...(area ? { scope: "region" as const } : {}),
-    };
+    // The class cards of "Produtos" follow that tab's own filters, not the sales group and supervisor.
+    const query: DetailQuery = isAbc(card)
+      ? { card, ...productsParams(search, month) }
+      : {
+          card,
+          ...params,
+          month,
+          ...compact({ group: search.detalheGrupo ?? params.group, seller: search.detalheVendedor }),
+          ...area,
+          ...(area ? { scope: "region" as const } : {}),
+        };
     content = (
       <DrawerContent
         title={title}

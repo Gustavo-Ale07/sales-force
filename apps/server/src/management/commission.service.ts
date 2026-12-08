@@ -7,6 +7,7 @@ import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { render, type Cell, type Table } from '../imports/tabular.js';
 import { DATABASE } from '../platform/tokens.js';
+import { CommissionRulesRepository } from './commission-rules.repository.js';
 import { ManagementContext } from './context.service.js';
 import { ManagementRepository } from './management.repository.js';
 
@@ -21,6 +22,7 @@ export class CommissionService {
     @Inject(ManagementRepository) private readonly repository: ManagementRepository,
     @Inject(DATABASE) private readonly db: Database,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(CommissionRulesRepository) private readonly commissionRules: CommissionRulesRepository,
   ) {}
 
   async commission(user: CurrentUser, query: ManagementMonthQuery): Promise<ManagementCommission> {
@@ -29,17 +31,29 @@ export class CommissionService {
     const syncedAt = state?.at ?? null;
 
     const first = `${panel.month}-01`;
-    const [items, billing, invoiced] =
+    const [items, billing, invoiced, lines, open, mirrored, groupNames] =
       syncedAt === null
-        ? [[], [], []]
+        ? [[], [], [], [], [], { rules: [] }, new Map<number, string>()]
         : await Promise.all([
             this.db.select().from(erpPanelCommission).where(eq(erpPanelCommission.month, first)),
             this.db.select().from(erpPanelCommissionBilling).where(eq(erpPanelCommissionBilling.month, first)),
             this.repository.sales({ month: panel.month }),
+            this.commissionRules.lines('invoice', panel.month),
+            this.commissionRules.lines('open', panel.month),
+            this.commissionRules.load(),
+            this.commissionRules.groupNames(),
           ]);
     const kept = <T extends { sellerCode: number }>(rows: readonly T[]): T[] =>
       rows.filter((row) => panel.selected === null || panel.selected.has(row.sellerCode));
-    const figures = commissionPanel({ items: kept(items), billing: kept(billing), invoiced });
+    const figures = commissionPanel({
+      items: kept(items),
+      billing: kept(billing),
+      invoiced,
+      lines: kept(lines),
+      open: kept(open),
+      rules: mirrored.rules,
+      groupNames,
+    });
 
     return {
       month: panel.month,
@@ -50,6 +64,12 @@ export class CommissionService {
       supervisorOptions: panel.supervisorOptions,
       total: figures.total,
       sellers: figures.sellers
+        .filter((row) =>
+          panel.listed(
+            row.sellerCode,
+            [row.invoiced, row.conventional, row.promo, row.billing, row.forecast].some((value) => Number(value) !== 0),
+          ),
+        )
         .map(({ sellerCode, ...amounts }) => {
           const identity = panel.sellers.get(sellerCode);
           return {
@@ -78,15 +98,16 @@ export class CommissionService {
       cell(amounts.promo),
       ...(billing ? [cell(amounts.billing)] : []),
       cell(amounts.payable),
+      cell(amounts.forecast),
     ];
     const table: Table = {
       sheet: 'Comissão',
-      headers: ['Representante', 'Região', 'Faturado', 'Desconto médio', 'Convencional', 'Promo', ...(billing ? ['Faturamento'] : []), 'A pagar'],
+      headers: ['Representante', 'Região', 'Faturado', 'Desconto médio', 'Convencional', 'Promo', ...(billing ? ['Faturamento'] : []), 'A pagar', 'Previsto'],
       rows: [
         line('Geral', null, panel.total, null),
         ...panel.sellers.map((seller) => line(seller.name, seller.region, seller, seller.averageDiscountPercent)),
       ],
-      widths: [32, 18, 14, 16, 14, 14, ...(billing ? [14] : []), 14],
+      widths: [32, 18, 14, 16, 14, 14, ...(billing ? [14] : []), 14, 14],
     };
     const body = await render(table, 'xlsx');
     await this.audit.record({

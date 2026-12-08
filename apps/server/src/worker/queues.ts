@@ -124,7 +124,7 @@ export const QUEUE_REGISTRY: readonly QueueSpec[] = [
   // The customer x product and commission reads run many ERP queries, so one run may take longer.
   ...MIRROR_ENTITIES.map((entity): QueueSpec => ({
     name: mirrorQueueName(entity),
-    options: entity === 'managementCustomerProducts' || entity === 'managementCommission' ? { ...MIRROR_QUEUE_OPTIONS, expireInSeconds: 7200 } : MIRROR_QUEUE_OPTIONS,
+    options: entity === 'managementCustomerProducts' || entity === 'managementCommission' || entity === 'managementItemSales' ? { ...MIRROR_QUEUE_OPTIONS, expireInSeconds: 7200 } : MIRROR_QUEUE_OPTIONS,
   })),
   // Product photos: a first full run can take long, hence the larger `expireInSeconds` (2 h).
   { name: QUEUE_NAMES.mediaProducts, options: { ...MIRROR_QUEUE_OPTIONS, expireInSeconds: 7200 } },

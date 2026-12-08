@@ -682,6 +682,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/management/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: ABC curve of products (manager only) */
+        get: operations["getManagementProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/products.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: ABC curve as XLSX (manager only, audited) */
+        get: operations["exportManagementProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/orders/{id}/commission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Commission an order or quotation generates (manager only) */
+        get: operations["getManagementOrderCommission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/commission/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commission scenarios by the registered rules (manager only; writes nothing) */
+        post: operations["simulateManagementCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portfolio/mine": {
         parameters: {
             query?: never;
@@ -2005,6 +2073,36 @@ export interface components {
             email: string | null;
             source: ("brasilapi" | "cnpjws") | null;
         };
+        CommissionBand: {
+            ruleCode: number | null;
+            ruleName: string;
+            groups: string[];
+            floorPercent: string | null;
+            ceilingPercent: string | null;
+            ratePercent: string;
+            base: string;
+            value: string;
+        };
+        CommissionSimulation: {
+            available: boolean;
+            scenarios: {
+                discountPercent: string | null;
+                base: components["schemas"]["DecimalString"];
+                commission: string;
+                ratePercent: string | null;
+            }[];
+        };
+        CommissionSimulationRequest: {
+            sellerCode: number;
+            lines: {
+                productCode: number | null;
+                gross: components["schemas"]["DecimalString"];
+                discountPercent: components["schemas"]["DecimalString"];
+            }[];
+            scenarios: {
+                discountPercent: components["schemas"]["DecimalString"] | null;
+            }[];
+        };
         CompleteTaskRequest: {
             completedAt?: components["schemas"]["IsoTimestamp"];
         };
@@ -2704,6 +2802,7 @@ export interface components {
                 promo: string;
                 billing: string;
                 payable: string;
+                forecast: string;
             };
             sellers: {
                 sellerCode: number;
@@ -2714,14 +2813,9 @@ export interface components {
                 promo: string;
                 billing: string;
                 payable: string;
+                forecast: string;
                 averageDiscountPercent: string | null;
-                bands: {
-                    ratePercent: string;
-                    discountFrom: string;
-                    discountTo: string;
-                    base: string;
-                    value: string;
-                }[];
+                bands: components["schemas"]["CommissionBand"][];
                 promoBase: string;
             }[];
         };
@@ -2781,10 +2875,11 @@ export interface components {
         };
         ManagementDetail: {
             /** @enum {string} */
-            card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable";
+            card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable" | "servedCustomers" | "productsSold" | "performance" | "abcA" | "abcB" | "abcC";
             month: string;
             /** @enum {string} */
-            unit: "money" | "count";
+            unit: "money" | "count" | "percent";
+            average?: string | null;
             total: string;
             bySeller: {
                 sellerCode: number | null;
@@ -2793,7 +2888,7 @@ export interface components {
             }[];
             parts: {
                 /** @enum {string} */
-                card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable";
+                card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable" | "servedCustomers" | "productsSold" | "performance" | "abcA" | "abcB" | "abcC";
                 value: string;
                 sign: 1 | -1;
             }[];
@@ -2802,7 +2897,8 @@ export interface components {
         ManagementDetailItem: {
             key: string;
             /** @enum {string} */
-            kind: "document" | "customer" | "billing";
+            kind: "document" | "customer" | "billing" | "product" | "month";
+            label?: string | null;
             number: number | null;
             customerCode: number | null;
             customerName: string | null;
@@ -2841,6 +2937,57 @@ export interface components {
             groupOptions: components["schemas"]["ManagementRef"][];
             supervisorOptions: components["schemas"]["ManagementRef"][];
             sellers: components["schemas"]["ManagementSellerRow"][];
+        };
+        ManagementOrderCommission: {
+            available: boolean;
+            sellerCode: number | null;
+            sellerName: string | null;
+            base: components["schemas"]["DecimalString"];
+            commission: string;
+            lines: {
+                productCode: number;
+                productName: string;
+                gross: components["schemas"]["DecimalString"];
+                discountPercent: string;
+                base: components["schemas"]["DecimalString"];
+                ratePercent: string;
+                commission: string;
+                ruleName: string | null;
+            }[];
+        };
+        ManagementProducts: {
+            month: string;
+            availableMonths: string[];
+            syncedAt: components["schemas"]["IsoTimestamp"] | null;
+            /** @enum {string} */
+            period: "month" | "quarter" | "semester" | "year";
+            from: string;
+            to: string;
+            total: components["schemas"]["DecimalString"];
+            classes: {
+                /** @enum {string} */
+                abc: "A" | "B" | "C";
+                count: number;
+                value: components["schemas"]["DecimalString"];
+                share: string | null;
+            }[];
+            items: {
+                productCode: number;
+                name: string;
+                value: components["schemas"]["DecimalString"];
+                share: string;
+                cumulative: string;
+                /** @enum {string} */
+                abc: "A" | "B" | "C";
+            }[];
+            productGroups: components["schemas"]["ManagementRef"][];
+            productSubgroups: {
+                code: number;
+                name: string;
+                groupCode: number;
+            }[];
+            sellers: components["schemas"]["ManagementRef"][];
+            customerName: string | null;
         };
         ManagementRef: {
             code: number;
@@ -3148,6 +3295,12 @@ export interface components {
             updatedAt: components["schemas"]["IsoTimestamp"];
             negotiationTypeCode: number | null;
             notes: string | null;
+            erpDocument?: {
+                total: components["schemas"]["DecimalString"];
+                ipiAmount: components["schemas"]["DecimalString"] | null;
+                freightAmount: components["schemas"]["DecimalString"] | null;
+                carrierName: string | null;
+            };
             sourceOrderId: string | null;
             discountAuthority: components["schemas"]["DiscountAuthorityStatus"];
             expedicao?: boolean;
@@ -3242,6 +3395,7 @@ export interface components {
             priceTableCode: number | null;
             priceVersionId: number | null;
             discountPercent: components["schemas"]["DecimalString"];
+            erpIpiAmount?: components["schemas"]["DecimalString"] | null;
             estimatedLineTotal: components["schemas"]["DecimalString"] | null;
             ipi?: components["schemas"]["ItemIpi"];
             image?: components["schemas"]["ProductImage"] | null;
@@ -6094,12 +6248,16 @@ export interface operations {
     getManagementDetail: {
         parameters: {
             query: {
-                card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable";
+                card: "invoiced" | "invoicedWeek" | "openOrders" | "previousBalance" | "monthSales" | "newCustomers" | "reactivated" | "atRisk" | "stopped" | "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable" | "servedCustomers" | "productsSold" | "performance" | "abcA" | "abcB" | "abcC";
                 month?: string;
                 group?: number;
                 supervisor?: number;
                 seller?: number;
                 scope?: "region";
+                period?: "month" | "quarter" | "semester" | "year";
+                productGroup?: number;
+                productSubgroup?: number;
+                customer?: number;
                 uf?: string;
                 city?: string;
                 neighborhood?: string;
@@ -6117,6 +6275,227 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagementDetail"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementProducts: {
+        parameters: {
+            query?: {
+                month?: string;
+                period?: "month" | "quarter" | "semester" | "year";
+                productGroup?: number;
+                productSubgroup?: number;
+                seller?: number;
+                customer?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementProducts"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportManagementProducts: {
+        parameters: {
+            query?: {
+                month?: string;
+                period?: "month" | "quarter" | "semester" | "year";
+                productGroup?: number;
+                productSubgroup?: number;
+                seller?: number;
+                customer?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha */
+            200: {
+                headers: {
+                    /** @description attachment */
+                    "Content-Disposition"?: string;
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementOrderCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementOrderCommission"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    simulateManagementCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionSimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionSimulation"];
                 };
             };
             /** @description Requisição inválida (validation_failed) */

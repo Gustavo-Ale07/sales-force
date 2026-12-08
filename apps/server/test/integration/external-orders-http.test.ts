@@ -36,6 +36,13 @@ beforeAll(async () => {
     ipiAmount: null,
     negotiationTypeCode: null,
     changedAt: null,
+    freightAmount: null,
+    freightType: null,
+    carrierCode: null,
+    carrierName: null,
+    notes: null,
+    // a2 carries the whole document, as the ERP gives it
+    ...(erpNumber === NUMBERS.a2 ? { totalAmount: '234.50', ipiAmount: '19.50', freightAmount: '15.00', freightType: 'FOB' as const, carrierCode: 6129, carrierName: 'Transportadora sintetica', notes: 'entregar cedo' } : {}),
   });
   const l = (erpNumber: number): ExternalOrderItem => ({
     erpNumber,
@@ -47,6 +54,7 @@ beforeAll(async () => {
     unitPrice: '100.00',
     discountPercent: null,
     lineTotal: '200.00',
+    ipiAmount: erpNumber === NUMBERS.a2 ? '19.50' : null,
   });
   const headers = [h(NUMBERS.a1, c103, 103), h(NUMBERS.a2, c103, 103), h(NUMBERS.b1, c107, 107)];
   const mirror = new ExternalOrderMirrorService({
@@ -141,6 +149,30 @@ describe('orders born in Sankhya: listing and scope', () => {
     expect(detail.canConvert).not.toBe(true);
     expect(detail.erpNumber).toBe(NUMBERS.a1);
     expect(detail.items).toHaveLength(1);
+  });
+});
+
+describe('orders born in Sankhya: the document as the ERP has it', () => {
+  it('the total is the ERP total, with the items, IPI, freight, carrier and notes read from the ERP', async () => {
+    const detail = (await ctx.call('manager', 'GET', `/orders/${erpIds.a2}`)).body;
+    expect(detail.erpDocument).toEqual({ total: '234.50', ipiAmount: '19.50', freightAmount: '15.00', carrierName: 'Transportadora sintetica' });
+    expect(detail.estimatedTotal).toBe('234.50');
+    expect(detail.freightType).toBe('FOB');
+    expect(detail.notes).toBe('entregar cedo');
+    expect(detail.items[0]).toMatchObject({ quantity: '2', unitListPrice: '100', estimatedLineTotal: '200.00', erpIpiAmount: '19.50' });
+    // items + IPI + freight add up to the ERP total
+    const sum = Number(detail.items[0].estimatedLineTotal) + Number(detail.erpDocument.ipiAmount) + Number(detail.erpDocument.freightAmount);
+    expect(sum.toFixed(2)).toBe(detail.erpDocument.total);
+  });
+
+  it('what the ERP did not give stays null, never a default; a Force order has no ERP document', async () => {
+    const detail = (await ctx.call('manager', 'GET', `/orders/${erpIds.a1}`)).body;
+    expect(detail.erpDocument).toEqual({ total: '200.00', ipiAmount: null, freightAmount: null, carrierName: null });
+    expect(detail.freightType).toBeNull();
+    expect(detail.items[0].erpIpiAmount).toBeNull();
+    const force = (await ctx.call('manager', 'GET', `/orders/${forceId}`)).body;
+    expect(force.erpDocument).toBeUndefined();
+    expect(force.items[0].erpIpiAmount).toBeUndefined();
   });
 });
 

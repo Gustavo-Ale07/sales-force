@@ -692,3 +692,96 @@ export const erpPanelCommissionNote = pgTable(
     index('erp_panel_commission_note_month_idx').on(t.month),
   ],
 );
+
+/** Active commission rules as registered in the ERP: `item` per sold item, `billing` over the month's invoicing. */
+export const erpCommissionRule = pgTable('erp_commission_rule', {
+  code: integer('code').primaryKey(),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+});
+
+export const erpCommissionBand = pgTable(
+  'erp_commission_band',
+  {
+    ruleCode: integer('rule_code').notNull(),
+    id: integer('id').notNull(),
+    rate: numeric('rate', { precision: 14, scale: 4 }).notNull(),
+    /** percent or fixed */
+    rateType: text('rate_type').notNull(),
+    /** What the ceiling compares: discount or value. */
+    basis: text('basis').notNull(),
+    ceiling: numeric('ceiling', { precision: 16, scale: 4 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ name: 'erp_commission_band_pk', columns: [t.ruleCode, t.id] })],
+);
+
+/** Product (parent) groups a rule is restricted to. */
+export const erpCommissionRuleGroup = pgTable(
+  'erp_commission_rule_group',
+  { ruleCode: integer('rule_code').notNull(), groupCode: integer('group_code').notNull(), syncedAt: timestamp('synced_at', { withTimezone: true }).notNull() },
+  (t) => [primaryKey({ name: 'erp_commission_rule_group_pk', columns: [t.ruleCode, t.groupCode] })],
+);
+
+export const erpCommissionRuleSeller = pgTable(
+  'erp_commission_rule_seller',
+  { ruleCode: integer('rule_code').notNull(), sellerCode: integer('seller_code').notNull(), syncedAt: timestamp('synced_at', { withTimezone: true }).notNull() },
+  (t) => [primaryKey({ name: 'erp_commission_rule_seller_pk', columns: [t.ruleCode, t.sellerCode] })],
+);
+
+/** One row: whether the mirrored rules reproduce the ERP function on the items of the last read. */
+export const erpCommissionCheck = pgTable('erp_commission_check', {
+  id: integer('id').primaryKey(),
+  ok: boolean('ok').notNull(),
+  checked: integer('checked').notNull(),
+  mismatched: integer('mismatched').notNull(),
+  syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+});
+
+/**
+ * Commission by the ERP function per note, product parent group, item discount and promo flag. `invoice` = invoiced sales
+ * and returns; `open` = orders still in the company (forecast).
+ */
+export const erpPanelCommissionLine = pgTable(
+  'erp_panel_commission_line',
+  {
+    source: text('source').notNull(),
+    nunota: integer('nunota').notNull(),
+    number: integer('number').notNull(),
+    sellerCode: integer('seller_code').notNull(),
+    customerCode: integer('customer_code').notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    promo: boolean('promo').notNull(),
+    /** Parent group of the products; 0 = unknown. */
+    productGroup: integer('product_group').notNull(),
+    discountPercent: numeric('discount_percent', { precision: 16, scale: 8 }).notNull(),
+    items: integer('items').notNull(),
+    base: numeric('base', { precision: 16, scale: 2 }).notNull(),
+    commission: numeric('commission', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_commission_line_pk', columns: [t.source, t.nunota, t.productGroup, t.discountPercent, t.promo] }),
+    check('erp_panel_commission_line_chk', sql`${t.source} in ('invoice', 'open') and extract(day from ${t.month}) = 1`),
+    index('erp_panel_commission_line_month_idx').on(t.source, t.month),
+  ],
+);
+
+/** Invoiced item value per month, representative of the note, customer and product (ABC curve). */
+export const erpPanelItemSale = pgTable(
+  'erp_panel_item_sale',
+  {
+    month: date('month', { mode: 'string' }).notNull(),
+    sellerCode: integer('seller_code').notNull(),
+    customerCode: integer('customer_code').notNull(),
+    productCode: integer('product_code').notNull(),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_item_sale_pk', columns: [t.month, t.sellerCode, t.customerCode, t.productCode] }),
+    check('erp_panel_item_sale_chk', sql`${t.amount} >= 0 and extract(day from ${t.month}) = 1`),
+  ],
+);

@@ -189,4 +189,29 @@ describe("Gestão: card detail panel", () => {
     const dialog = await screen.findByRole("dialog", undefined, wait);
     expect(await within(dialog).findByRole("button", { name: /Tentar/ }, wait)).toBeInTheDocument();
   }, 30_000);
+
+  it("lists the products of Produtos vendidos with their own search", async () => {
+    const product = item(1, { key: "p-1", kind: "product", label: "FITA AZUL", number: null, customerCode: null, customerName: null, sellerName: null, date: null });
+    const { calls } = render("/gestao?detalhe=productsSold&detalheVendedor=1", {
+      "GET /management/detail": { body: detail("productsSold", { unit: "count", total: "1", bySeller: [], items: [product] }) },
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Produtos vendidos" }, wait);
+    expect(await within(dialog).findByRole("list", { name: "Itens" }, wait)).toHaveTextContent("Fita AzulR$ 100,00");
+    expect(within(dialog).getByRole("searchbox", { name: "Buscar produto" })).toBeInTheDocument();
+    expect(callsTo(calls, "GET", "/management/detail")[0]?.search.get("seller")).toBe("1");
+  }, 30_000);
+
+  it("shows Performance as a percent with the average and the months", async () => {
+    const months = ["2026-05", "2026-06"].map((date, index) =>
+      item(index, { key: date, kind: "month", number: null, customerCode: null, customerName: null, sellerName: null, date }),
+    );
+    render("/gestao?detalhe=performance&detalheVendedor=1", {
+      "GET /management/detail": { body: detail("performance", { unit: "percent", total: "-3.3", average: "200.00", bySeller: [], items: months }) },
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Performance" }, wait);
+    expect(await within(dialog).findByTestId("detail-total", undefined, wait)).toHaveTextContent("queda de3,3%");
+    expect(dialog).toHaveTextContent("Média de 6 mesesR$ 200,00");
+    expect(within(dialog).getByRole("list", { name: "Itens" })).toHaveTextContent("Maio de 2026R$ 100,00");
+    expect(within(dialog).queryByRole("searchbox")).not.toBeInTheDocument();
+  }, 30_000);
 });

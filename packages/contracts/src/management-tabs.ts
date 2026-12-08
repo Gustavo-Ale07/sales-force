@@ -7,7 +7,7 @@ import { DecimalStringSchema, IsoTimestampSchema, codeInt, named } from './primi
  * seller's own portfolio ("Carteira"), which is a different surface: only the caller's customers, never panel data.
  *
  * A customer's situation is read at the reference date from the last purchase: active (less than 3 months), at risk
- * (3 to 6 months), stopped (more than 6 months). New = first purchase in the month; reactivated = bought in the month
+ * (3 to 6 months), stopped (7 to 24 months; later the customer leaves the wallet). New = first purchase in the month; reactivated = bought in the month
  * after more than 6 months without buying. A customer that never bought is in none of them.
  */
 const Header = {
@@ -128,7 +128,27 @@ const CommissionAmounts = {
   billing: z.string(),
   /** conventional + promo + billing */
   payable: z.string(),
+  /** What is invoiced plus the orders still in the company, by the same ERP functions. */
+  forecast: z.string(),
 };
+
+export const CommissionBandSchema = named(
+  'CommissionBand',
+  z.object({
+    ruleCode: z.number().int().nullable(),
+    ruleName: z.string(),
+    /** Product groups the rule is restricted to; empty = general rule. */
+    groups: z.array(z.string()),
+    /** Discount above this (the previous ceiling); null = first band. */
+    floorPercent: z.string().nullable(),
+    /** Discount up to this, inclusive; null = above the last band. */
+    ceilingPercent: z.string().nullable(),
+    ratePercent: z.string(),
+    base: z.string(),
+    value: z.string(),
+  }),
+);
+export type CommissionBand = z.infer<typeof CommissionBandSchema>;
 
 export const ManagementCommissionSchema = named(
   'ManagementCommission',
@@ -143,10 +163,8 @@ export const ManagementCommissionSchema = named(
         region: z.string().nullable(),
         ...CommissionAmounts,
         averageDiscountPercent: z.string().nullable(),
-        /** Conventional commission by applied rate, highest rate first. Discounts are the ones found on those items. */
-        bands: z.array(
-          z.object({ ratePercent: z.string(), discountFrom: z.string(), discountTo: z.string(), base: z.string(), value: z.string() }),
-        ),
+        /** Conventional commission by the band of the rule registered in the ERP, general rule first, then by ceiling. */
+        bands: z.array(CommissionBandSchema),
         promoBase: z.string(),
       }),
     ),
@@ -187,6 +205,12 @@ export const MANAGEMENT_DETAIL_CARDS = [
   'commissionPromo',
   'commissionBilling',
   'commissionPayable',
+  'servedCustomers',
+  'productsSold',
+  'performance',
+  'abcA',
+  'abcB',
+  'abcC',
 ] as const;
 export const ManagementDetailCardSchema = z.enum(MANAGEMENT_DETAIL_CARDS);
 export type ManagementDetailCard = z.infer<typeof ManagementDetailCardSchema>;
@@ -200,6 +224,11 @@ export const ManagementDetailQuerySchema = z.strictObject({
   seller: z.coerce.number().int().min(0).optional(),
   /** `region` = asked from the "Regiões" tab: its rule (the filter follows the customer's portfolio seller). Only with card=invoiced. */
   scope: z.enum(['region']).optional(),
+  /** Filters of the "Produtos" tab (cards abcA/B/C). */
+  period: z.enum(['month', 'quarter', 'semester', 'year']).optional(),
+  productGroup: z.coerce.number().int().min(0).optional(),
+  productSubgroup: z.coerce.number().int().min(0).optional(),
+  customer: z.coerce.number().int().min(0).optional(),
   /** Area of the "Regiões" tab; only with card=invoiced. */
   uf: z.string().regex(/^[A-Z]{2}$/).optional(),
   city: z.string().min(1).max(120).optional(),
@@ -212,7 +241,9 @@ export const ManagementDetailItemSchema = named(
   z.object({
     key: z.string(),
     /** document: an invoice or order. customer: a portfolio card. billing: commission over invoicing, no document. */
-    kind: z.enum(['document', 'customer', 'billing']),
+    kind: z.enum(['document', 'customer', 'billing', 'product', 'month']),
+    /** Product name for kind product. */
+    label: z.string().nullable().optional(),
     /** Note or order number. */
     number: z.number().int().nullable(),
     customerCode: codeInt().nullable(),
@@ -234,7 +265,10 @@ export const ManagementDetailSchema = named(
     card: ManagementDetailCardSchema,
     month: ManagementMonthKeySchema,
     /** money: `total` and `bySeller` are BRL. count: they are numbers of customers. */
-    unit: z.enum(['money', 'count']),
+    /** percent: only card=performance; `total` is the card's percent and the items (kind month) hold money. */
+    unit: z.enum(['money', 'count', 'percent']),
+    /** card=performance: the average of the six months. */
+    average: z.string().nullable().optional(),
     total: z.string(),
     /** Largest first; sums to `total`. */
     bySeller: z.array(z.object({ sellerCode: codeInt().nullable(), name: z.string(), value: z.string() })),
@@ -245,3 +279,99 @@ export const ManagementDetailSchema = named(
   }),
 );
 export type ManagementDetail = z.infer<typeof ManagementDetailSchema>;
+
+// --- "Produtos": ABC curve by invoiced item value ---
+
+export const AbcClassSchema = z.enum(['A', 'B', 'C']);
+export type AbcClass = z.infer<typeof AbcClassSchema>;
+
+export const ManagementProductsQuerySchema = z.strictObject({
+  month: ManagementMonthKeySchema.optional(),
+  /** Ending at `month`: quarter and semester are rolling, year is the year to date. Default month. */
+  period: z.enum(['month', 'quarter', 'semester', 'year']).optional(),
+  productGroup: z.coerce.number().int().min(0).optional(),
+  productSubgroup: z.coerce.number().int().min(0).optional(),
+  seller: z.coerce.number().int().min(0).optional(),
+  customer: z.coerce.number().int().min(0).optional(),
+});
+export type ManagementProductsQuery = z.infer<typeof ManagementProductsQuerySchema>;
+
+export const ManagementProductsSchema = named(
+  'ManagementProducts',
+  z.object({
+    month: ManagementMonthKeySchema,
+    availableMonths: z.array(ManagementMonthKeySchema),
+    syncedAt: IsoTimestampSchema.nullable(),
+    period: z.enum(['month', 'quarter', 'semester', 'year']),
+    /** First and last month actually covered (the ERP may not have the whole period). */
+    from: ManagementMonthKeySchema,
+    to: ManagementMonthKeySchema,
+    total: DecimalStringSchema,
+    classes: z.array(z.object({ abc: AbcClassSchema, count: z.number().int().min(0), value: DecimalStringSchema, share: z.string().nullable() })),
+    /** Largest value first. */
+    items: z.array(
+      z.object({ productCode: codeInt(), name: z.string(), value: DecimalStringSchema, share: z.string(), cumulative: z.string(), abc: AbcClassSchema }),
+    ),
+    /** Filter options. A group is the parent of subgroups. */
+    productGroups: z.array(ManagementRefSchema),
+    productSubgroups: z.array(z.object({ code: codeInt(), name: z.string(), groupCode: codeInt() })),
+    sellers: z.array(ManagementRefSchema),
+    /** Name of the filtered customer. */
+    customerName: z.string().nullable(),
+  }),
+);
+export type ManagementProducts = z.infer<typeof ManagementProductsSchema>;
+
+// --- Commission forecast (manager only) ---
+
+const CommissionLineSchema = z.object({
+  productCode: codeInt(),
+  productName: z.string(),
+  /** Before discount. */
+  gross: DecimalStringSchema,
+  discountPercent: z.string(),
+  base: DecimalStringSchema,
+  ratePercent: z.string(),
+  commission: z.string(),
+  ruleName: z.string().nullable(),
+});
+
+export const ManagementOrderCommissionSchema = named(
+  'ManagementOrderCommission',
+  z.object({
+    /** False while the rules were never read, or when the rules read do not reproduce the ERP function: show nothing. */
+    available: z.boolean(),
+    sellerCode: codeInt().nullable(),
+    sellerName: z.string().nullable(),
+    base: DecimalStringSchema,
+    commission: z.string(),
+    /** Also the starting point of the simulator. */
+    lines: z.array(CommissionLineSchema),
+  }),
+);
+export type ManagementOrderCommission = z.infer<typeof ManagementOrderCommissionSchema>;
+
+export const CommissionSimulationRequestSchema = named(
+  'CommissionSimulationRequest',
+  z.strictObject({
+    sellerCode: z.number().int().min(0),
+    lines: z
+      .array(z.strictObject({ productCode: z.number().int().min(0).nullable(), gross: DecimalStringSchema, discountPercent: DecimalStringSchema }))
+      .min(1)
+      .max(500),
+    /** null = each line keeps its own discount; otherwise that discount on every line. */
+    scenarios: z.array(z.strictObject({ discountPercent: DecimalStringSchema.nullable() })).min(1).max(6),
+  }),
+);
+export type CommissionSimulationRequest = z.infer<typeof CommissionSimulationRequestSchema>;
+
+export const CommissionSimulationSchema = named(
+  'CommissionSimulation',
+  z.object({
+    available: z.boolean(),
+    scenarios: z.array(
+      z.object({ discountPercent: z.string().nullable(), base: DecimalStringSchema, commission: z.string(), ratePercent: z.string().nullable() }),
+    ),
+  }),
+);
+export type CommissionSimulation = z.infer<typeof CommissionSimulationSchema>;

@@ -187,7 +187,19 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
           icon={<TrendingUp size={15} aria-hidden="true" />}
         />
         <StatTile
-          label="Performance"
+          label={
+            <>
+              Performance
+              {/* Without a percent there is nothing behind the card. */}
+              {performance.percent === null ? null : (
+                <CardHit
+                  label="Performance"
+                  value={performance.level === null ? NONE : LEVELS[performance.level]}
+                  onOpen={() => open({ detalhe: "performance", detalheVendedor: sellerCode })}
+                />
+              )}
+            </>
+          }
           value={performance.level === null ? NONE : LEVELS[performance.level]}
           hint={
             <span className="flex items-center gap-1.5">
@@ -202,7 +214,12 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
           <StatTile
             role="group"
             aria-label="Clientes atendidos"
-            label="Clientes atendidos"
+            label={
+              <>
+                Clientes atendidos
+                <CardHit label="Clientes atendidos" value={count(portfolio.served)} onOpen={() => open({ detalhe: "servedCustomers", detalheVendedor: sellerCode })} />
+              </>
+            }
             value={
               <>
                 {count(portfolio.served)}
@@ -219,7 +236,12 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
           />
         ) : null}
         <StatTile
-          label="Produtos vendidos"
+          label={
+            <>
+              Produtos vendidos
+              <CardHit label="Produtos vendidos" value={productCount.toLocaleString("pt-BR")} onOpen={() => open({ detalhe: "productsSold", detalheVendedor: sellerCode })} />
+            </>
+          }
           value={productCount.toLocaleString("pt-BR")}
           hint={
             <span className="flex items-center gap-1.5">

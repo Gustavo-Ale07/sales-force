@@ -40,6 +40,7 @@ import { SellerChangeScreen } from "./seller-change-screen";
 import { Avatar, useProfilePhotoUri } from "./avatar";
 import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
+import { OrderCommissionContext } from "./management-order-commission";
 import { ManagementScreen } from "./management-screen";
 import { SaleDetailScreen } from "./sale-detail-screen";
 import { PortfolioScreen } from "./portfolio-screen";
@@ -437,6 +438,24 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   }, [push]);
   // Fixing actions every error popup can offer: the sync panel lives in Perfil; an expired session goes back to sign-in.
   const errorActions = useMemo(() => ({ go_sync: () => selectTab("profile"), sign_in: expire }), [selectTab, expire]);
+  // Commission of an open order: exists only with the management panel, so a seller's order screens have nothing to ask with.
+  const [simulateOrderId, setSimulateOrderId] = useState<string | null>(null);
+  const clearSimulate = useCallback(() => setSimulateOrderId(null), []);
+  const orderCommission = useMemo(
+    () =>
+      managementPort === undefined
+        ? null
+        : {
+            load: managementPort.orderCommission,
+            offline: connectivityState === "offline",
+            simulate: (orderId: string) => {
+              setSimulateOrderId(orderId);
+              selectTab("management");
+            },
+            onUnauthenticated: expire,
+          },
+    [managementPort, connectivityState, selectTab, expire],
+  );
 
   /**
    * Explicit sign-out. A failed server logout is never swallowed: the session may still be valid on the server, so the
@@ -577,6 +596,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
       <ErrorActionsContext.Provider value={errorActions}>
       <SyncProgressOverlay status={syncStatus} onRetry={syncNow} {...(services?.sync.cancel === undefined ? {} : { onCancel: cancelSync })} />
       <ProductImageProvider store={services?.productImages ?? null} online={connectivityState !== "offline"}>
+      <OrderCommissionContext.Provider value={orderCommission}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <View style={styles.flex}>
           <Underlay covered={bodyCovered} testID="shell-body">
@@ -830,6 +850,14 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               <ManagementScreen key={`${session.account.id}:${epochs.management}`} management={managementPort}
                 onUnauthenticated={expire}
                 orders={repositories.orders}
+                lookup={{
+                  customers: async (search) =>
+                    (await repositories.customers.list({ search, page: 1, pageSize: 30 })).items.map((item) => ({ code: item.code, label: item.name })),
+                  products: async (search) =>
+                    (await repositories.products.list({ search, page: 1, pageSize: 30 })).items.map((item) => ({ code: item.code, label: item.description })),
+                }}
+                simulateOrderId={simulateOrderId}
+                onSimulateConsumed={clearSimulate}
                 {...(services === null
                   ? {}
                   : {
@@ -901,6 +929,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
         {exitHint && <ExitHint bottom={(keyboardVisible ? 0 : 56 + insets.bottom) + spacing.md} />}
         {!keyboardVisible && <BottomNav active={tab} onSelect={selectTab} badges={{ sales: syncStatus.awaitingOrders ?? 0 }} management={managementPort !== undefined} />}
       </KeyboardAvoidingView>
+      </OrderCommissionContext.Provider>
       </ProductImageProvider>
       </ErrorActionsContext.Provider>
     </View>

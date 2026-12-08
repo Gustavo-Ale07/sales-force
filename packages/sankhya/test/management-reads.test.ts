@@ -1,4 +1,4 @@
-import { invoicedWeeksFromDocuments, orderBalancesFromDocuments } from '@salesforce/domain';
+import { checkCommissionLines, invoicedWeeksFromDocuments, orderBalancesFromDocuments } from '@salesforce/domain';
 import { describe, expect, it } from 'vitest';
 import { FakeGateway, RealSankhyaGateway, SankhyaGatewayError, Secret } from '../src/index.js';
 import { collect } from './support/gateway-contract.js';
@@ -203,21 +203,29 @@ describe('customer x product, one month per query', () => {
   });
 });
 
+const LINE_COLUMNS = ['NUNOTA', 'GRUPO', 'DESCONTO', 'PROMO', 'TAXA', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES', 'ITENS', 'BASE', 'PESO', 'COMISSAO'];
+
 describe('commission', () => {
-  const columns = ['NUNOTA', 'TAXA', 'PROMO', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES', 'DESCDE', 'DESCATE', 'BASE', 'PESO', 'COMISSAO'];
+  const columns = LINE_COLUMNS;
   const config = { windowMonths: 1, commissionFunction: 'FN_TESTE', promoTopCodes: [1951] };
 
   it('calls the configured function per item, negates returns and maps negative sums', async () => {
     const { gateway, sql } = scripted([
-      [columns, [[31, 2.5, 0, 601, 7, 10, '2026-11-03', '2026-11', 0, 10, -100.5, -1005, -2.51], [31, 3, 1, 601, 7, 10, '2026-11-03', '2026-11', 5, 5, 200, 1000, 6]]],
+      [
+        columns,
+        [
+          [31, 0, 5.10000001, 0, 2.5, 601, 7, 10, '2026-11-03', '2026-11', 2, -100.5, -512.55, -2.51],
+          [31, 5800000, 5, 1, 3, 601, 7, 10, '2026-11-03', '2026-11', 1, 200, 1000, 6],
+        ],
+      ],
       [columns, []],
       [['TOTAL'], [[2]]],
     ]);
     const rows = await read(gateway.readManagementCommission({ config }));
     const note = { documentId: 31, number: 601, sellerCode: 7, customerCode: 10, date: '2026-11-03', month: '2026-11' };
     expect(rows).toEqual([
-      { ...note, ratePercent: '2.5', promo: false, discountFrom: '0', discountTo: '10', base: '-100.5', discountWeight: '-1005', commission: '-2.51' },
-      { ...note, ratePercent: '3', promo: true, discountFrom: '5', discountTo: '5', base: '200', discountWeight: '1000', commission: '6' },
+      { ...note, productGroup: 0, discountPercent: '5.10000001', ratePercent: '2.5', promo: false, items: 2, base: '-100.5', discountWeight: '-512.55', commission: '-2.51' },
+      { ...note, productGroup: 5800000, discountPercent: '5', ratePercent: '3', promo: true, items: 1, base: '200', discountWeight: '1000', commission: '6' },
     ]);
     const [page] = sql();
     expect(page).toContain('FN_TESTE(C.CODVEND, NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0), I.PERCDESC, I.CODPROD)');
@@ -225,9 +233,82 @@ describe('commission', () => {
     expect(page).toContain('T.CODTIPOPER = C.CODTIPOPER AND T.DHALTER = C.DHTIPOPER');
     expect(page).toContain("CASE WHEN C.TIPMOV = 'D' THEN -1 ELSE 1 END");
     expect(page).toContain('C.CODTIPOPER IN (1951)');
+    expect(page).toContain('LEFT JOIN TGFPRO PR ON PR.CODPROD = I.CODPROD LEFT JOIN TGFGRU GR ON GR.CODGRUPOPROD = PR.CODGRUPOPROD');
+    expect(page).toContain('ROUND(NVL(I.PERCDESC, 0), 8) AS DESCONTO');
     expect(page).toContain('CASE WHEN VALOR = 0 THEN 0 ELSE ROUND(COM / VALOR * 100, 1) END');
-    expect(page).toContain('GROUP BY NUNOTA, TAXA, PROMO, NUMNOTA, CODVEND, CODPARC, DIA, MES');
-    expect(page).toContain('ORDER BY NUNOTA, TAXA, PROMO');
+    expect(page).toContain('COUNT(*) AS ITENS');
+    expect(page).toContain('GROUP BY NUNOTA, GRUPO, DESCONTO, PROMO, TAXA, NUMNOTA, CODVEND, CODPARC, DIA, MES');
+    expect(page).toContain('ORDER BY NUNOTA, GRUPO, DESCONTO, PROMO, TAXA');
+  });
+
+  it('reads the items of the open orders with a positive sign, promo by the order operation', async () => {
+    const { gateway, sql } = scripted([
+      [columns, [[41, 0, 0, 0, 10, 7, 7, 10, '2019-01-03', '2019-01', 1, 100, 0, 10]]],
+      [['TOTAL'], [[1]]],
+    ]);
+    const rows = await read(gateway.readManagementOpenCommission({ config: { ...config, topCodes: [2309, 2209] } }));
+    expect(rows).toMatchObject([{ documentId: 41, month: '2019-01', base: '100', commission: '10' }]);
+    const [page] = sql();
+    expect(page).toContain("C.TIPMOV = 'P' AND NVL(C.CANCELADO, 'N') <> 'S' AND NVL(C.PENDENTE, 'N') = 'S' AND C.CODTIPOPER IN (2209, 2309)");
+    expect(page).toContain("NOT EXISTS (SELECT 1 FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA WHERE R.NUNOTAORIG = C.NUNOTA AND N.TIPMOV = 'V'");
+    expect(page).toContain('CASE WHEN C.CODTIPOPER IN (1951) THEN 1 ELSE 0 END AS PROMO');
+    expect(page).toContain('NVL(FN_TESTE(C.CODVEND,');
+    expect(page).not.toContain('THEN -1');
+    expect(page).not.toContain('TO_DATE');
+    expect(page).not.toContain('TGFTOP');
+  });
+
+  it('reads no open orders without order operations', async () => {
+    const { gateway, sql } = scripted([]);
+    expect(await read(gateway.readManagementOpenCommission({ config: { ...config, topCodes: [] } }))).toEqual([]);
+    expect(sql()).toEqual([]);
+  });
+
+  it('assembles the active rules from the header table and its three children', async () => {
+    const { gateway, sql } = scripted([
+      [['CODREG', 'DESCRICAO', 'TIPCOM'], [[1, 'GERAL', 'I'], [5, null, 'F']]],
+      [['CODREG', 'DESCRICAO', 'TIPCOM'], []],
+      [['TOTAL'], [[2]]],
+      [['CODREG', 'ID', 'COMISSAO', 'TIPCOMI', 'TIPFAT', 'VLRFAI'], [[1, 1, 10, 'P', 'D', 0], [5, 1, 0.3, 'V', null, 50000]]],
+      [['CODREG', 'ID', 'COMISSAO', 'TIPCOMI', 'TIPFAT', 'VLRFAI'], []],
+      [['TOTAL'], [[2]]],
+      [['CODREG', 'CODGRUPOPROD'], [[1, 5800000]]],
+      [['TOTAL'], [[1]]],
+      [['CODREG', 'CODVEND'], [[5, 6]]],
+      [['TOTAL'], [[1]]],
+    ]);
+    const rules = await read(gateway.readManagementCommissionRules({ config: { ruleTable: 'AD_REGRA' } }));
+    expect(rules).toEqual([
+      { code: 1, name: 'GERAL', kind: 'item', groups: [5800000], sellers: [], bands: [{ id: 1, rate: '10', rateType: 'percent', basis: 'discount', ceiling: '0' }] },
+      { code: 5, name: '5', kind: 'billing', groups: [], sellers: [6], bands: [{ id: 1, rate: '0.3', rateType: 'fixed', basis: 'value', ceiling: '50000' }] },
+    ]);
+    const text = sql().join('\n');
+    for (const table of ['AD_REGRA R', 'AD_REGRAFAI F', 'AD_REGRAGRP M', 'AD_REGRAVEN M']) expect(text).toContain(table);
+    expect(sql()[0]).toContain("R.ATIVO = 'S' AND R.TIPCOM IN ('I', 'F')");
+  });
+
+  it('reads no rules without a rule table and refuses an unsafe name before any request', async () => {
+    const { gateway, sql } = scripted([]);
+    expect(await read(gateway.readManagementCommissionRules({ config: { ruleTable: null } }))).toEqual([]);
+    for (const name of ['AD X', "X'--", 'A.B', 'x', 'A'.repeat(28), '']) {
+      expect(() => gateway.readManagementCommissionRules({ config: { ruleTable: name } })).toThrow(SankhyaGatewayError);
+    }
+    expect(sql()).toEqual([]);
+  });
+
+  it('reads the item sales per seller, customer and product, one month per query', async () => {
+    const itemColumns = ['MES', 'CODVEND', 'CODPARC', 'CODPROD', 'VLR'];
+    const { gateway, sql } = scripted([
+      [itemColumns, [['2026-11', 7, 10, 5, 7.25]]],
+      [['TOTAL'], [[1]]],
+    ]);
+    const rows = await read(gateway.readManagementItemSales({ config: { windowMonths: 1 } }));
+    expect(rows).toEqual([{ month: '2026-11', sellerCode: 7, customerCode: 10, productCode: 5, amount: '7.25' }]);
+    const [page] = sql();
+    expect(page).toContain('GREATEST(ROUND(SUM(NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0)), 2), 0) AS VLR');
+    expect(page).toContain('T.ATUALFIN = 1');
+    expect(page).toContain('ORDER BY MES, CODVEND, CODPARC, CODPROD');
+    for (const text of sql()) expect(text).not.toMatch(FORBIDDEN);
   });
 
   it('calls the billing function over the month total and keeps only non-zero results', async () => {
@@ -262,6 +343,12 @@ describe('fake gateway', () => {
     expect((await read(gateway.readManagementCustomerProducts({ config: { asOf } }))).length).toBeGreaterThan(0);
     const commission = await read(gateway.readManagementCommission({ config: { asOf, commissionFunction: 'FN_TESTE', promoTopCodes: [] } }));
     expect(new Set(commission.map((r) => `${r.documentId}/${r.ratePercent}/${r.promo}`)).size).toBe(commission.length);
+    // The synthetic rules reproduce the synthetic lines, so a demo installation shows the forecast.
+    const rules = await read(gateway.readManagementCommissionRules({ config: { ruleTable: 'AD_REGRA' } }));
+    const open = await read(gateway.readManagementOpenCommission({ config: { commissionFunction: 'FN_TESTE', promoTopCodes: [], topCodes: [1] } }));
+    const check = checkCommissionLines(rules, [...commission, ...open].map((l) => ({ ...l, groupCode: l.productGroup === 0 ? null : l.productGroup })));
+    expect(check).toEqual({ checked: commission.length + open.length, mismatched: 0 });
+    expect((await read(gateway.readManagementItemSales({ config: { asOf } }))).length).toBeGreaterThan(0);
     expect((await read(gateway.readManagementCommissionBilling({ config: { asOf, billingFunction: 'FN_TESTE_FAT' } }))).length).toBeGreaterThan(0);
   });
 

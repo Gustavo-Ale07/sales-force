@@ -49,6 +49,7 @@ const TABLES: Record<MirrorEntity, string> = {
   managementPurchases: 'erp_panel_purchase_month',
   managementCustomerProducts: 'erp_panel_customer_product_month',
   managementCommission: 'erp_panel_commission',
+  managementItemSales: 'erp_panel_item_sale',
   ipiRates: 'erp_ipi_rate',
   openTitles: 'erp_open_title',
   salesHistoryMonthly: 'erp_sales_history_monthly',
@@ -103,7 +104,7 @@ function serviceFor(
     db: database.handle,
     gateway,
     saleOrderTops: [DEMO_SALE_TOP],
-    panelCommission: { commissionFunction: 'FN_TESTE', billingFunction: 'FN_TESTE_FAT', promoTopCodes: [] },
+    panelCommission: { commissionFunction: 'FN_TESTE', billingFunction: 'FN_TESTE_FAT', promoTopCodes: [], ruleTable: 'AD_REGRA' },
     logger: createLogger({ level: 'silent', service: 'worker' }),
     now,
     salesHistory,
@@ -234,7 +235,30 @@ describe('mirror sync (RF-SNK-1/2/8 subset, WP 0.8)', () => {
           from erp_panel_commission_note group by 1, 2, 3, 4) d using (seller_code, month, rate_percent, promo)
         where c.base is distinct from d.base or c.commission is distinct from d.commission`),
     ).toEqual([]);
-    const kinds = () => mismatches('select kind, count(*)::int as n from erp_panel_document group by 1 order by 1');
+    // The stored lines add up to the notes, and the open orders are kept apart from them.
+    expect(
+      await mismatches(`select 1 from (select nunota, sum(base) as base, sum(commission) as commission from erp_panel_commission_note group by 1) n
+        full join (select nunota, sum(base) as base, sum(commission) as commission from erp_panel_commission_line where source = 'invoice' group by 1) l using (nunota)
+        where n.base is distinct from l.base or n.commission is distinct from l.commission`),
+    ).toEqual([]);
+    expect(await count(database, 'erp_panel_commission_line', "source = 'open'")).toBeGreaterThan(0);
+    for (const table of ['erp_commission_rule', 'erp_commission_band', 'erp_commission_rule_seller']) expect(await count(database, table)).toBeGreaterThan(0);
+    expect(await mismatches('select id, ok, mismatched, checked > 0 as checked from erp_commission_check')).toEqual([{ id: 1, ok: true, mismatched: 0, checked: true }]);
+
+    // A failed read of any part of the commission leaves every one of its tables as it was.
+    const versions = () =>
+      mismatches(`select (select max(synced_at) from erp_panel_commission) as summary, (select max(synced_at) from erp_panel_commission_line) as line,
+        (select max(synced_at) from erp_commission_rule) as rule, (select max(synced_at) from erp_commission_check) as checked`);
+    const replaced = await versions();
+    class RulesUnavailable extends FakeGateway {
+      override readManagementCommissionRules(): never {
+        throw new SankhyaGatewayError('unavailable', { code: 'test_unavailable', message: 'synthetic failure' });
+      }
+    }
+    await expect(serviceFor(database, new RulesUnavailable(), () => new Date(Date.now() + 60_000)).run('managementCommission')).rejects.toThrow();
+    expect(await versions()).toEqual(replaced);
+
+    const kinds =() => mismatches('select kind, count(*)::int as n from erp_panel_document group by 1 order by 1');
     const before = await kinds();
     expect(before).toHaveLength(2);
     await serviceFor(database, new FakeGateway()).run('managementInvoiced');
@@ -558,6 +582,8 @@ describe('mirror jobs through pg-boss (retry / dead-letter)', () => {
               ? DEFAULT_MIRROR_CRONS.panelPurchases
               : entity === 'managementCustomerProducts'
               ? DEFAULT_MIRROR_CRONS.panelCustomerProducts
+              : entity === 'managementItemSales'
+              ? DEFAULT_MIRROR_CRONS.panelItemSales
               : entity === 'managementCommission'
               ? DEFAULT_MIRROR_CRONS.panelCommission
               : entity === 'managementProducts' || entity === 'managementSellers'

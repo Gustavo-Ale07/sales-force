@@ -1,4 +1,4 @@
-import { ERP_IDENTIFIER_PATTERN, type ManagementSellerConfig } from '@salesforce/sankhya';
+import { ERP_IDENTIFIER_PATTERN, MANAGEMENT_RULE_TABLE_MAX_LENGTH, type ManagementSellerConfig } from '@salesforce/sankhya';
 import { externalLoginFields } from './external-login-env.js';
 import {
   createGateway,
@@ -134,6 +134,13 @@ export const WorkerEnvSchema = z.object({
   SANKHYA_COMMISSION_BILLING_FUNCTION: erpIdentifierField,
   /** Management panel, optional: sale TOPs flagged as promotional in the commission. */
   SANKHYA_PROMO_TOPS: topListField,
+  /**
+   * Management panel, optional: header table of the commission rules (bands, groups and sellers are the same name with the
+   * suffixes FAI, GRP and VEN). Empty = rules are not mirrored and no commission forecast is shown.
+   */
+  SANKHYA_COMMISSION_RULE_TABLE: erpIdentifierField.refine((value) => value === undefined || value.length <= MANAGEMENT_RULE_TABLE_MAX_LENGTH, {
+    error: 'must have at most 27 characters (the child tables add a three-letter suffix).',
+  }),
   /** `STATUSNOTA` letters of a valid note (comma-separated). Default `L` is the simplest reading, to confirm with the ERP owner. */
   SALES_HISTORY_STATUS_CODES: z
     .string()
@@ -258,6 +265,7 @@ function panelCommissionOf(env: WorkerEnv): PanelCommissionConfig | null {
     commissionFunction: env.SANKHYA_COMMISSION_FUNCTION,
     billingFunction: env.SANKHYA_COMMISSION_BILLING_FUNCTION ?? null,
     promoTopCodes: env.SANKHYA_PROMO_TOPS,
+    ruleTable: env.SANKHYA_COMMISSION_RULE_TABLE ?? null,
   };
 }
 

@@ -12,6 +12,8 @@ const MOVEMENT_MONTHS = 12;
 
 interface CustomerLists {
   readonly newCustomers: PortfolioCustomer[];
+  /** Bought in the month. */
+  readonly served: PortfolioCustomer[];
   readonly reactivations: PortfolioCustomer[];
   readonly atRisk: PortfolioCustomer[];
   readonly stopped: PortfolioCustomer[];
@@ -27,7 +29,7 @@ const listOf = (items: readonly PortfolioCustomer[]) => ({
 });
 
 function listsOf(customers: readonly PortfolioCustomerRecord[], month: string, sellerName: (code: number | null) => string | null): CustomerLists {
-  const lists: CustomerLists = { newCustomers: [], reactivations: [], atRisk: [], stopped: [] };
+  const lists: CustomerLists = { newCustomers: [], served: [], reactivations: [], atRisk: [], stopped: [] };
   for (const customer of customers) {
     const situation = portfolioSituation(customer.history, month);
     if (situation === null) continue;
@@ -39,11 +41,13 @@ function listsOf(customers: readonly PortfolioCustomerRecord[], month: string, s
       months,
       value,
     });
+    if (situation.purchased !== null) lists.served.push(row(0, situation.purchased));
     if (situation.isNew) lists.newCustomers.push(row(0, situation.purchased ?? '0.00'));
     if (situation.reactivatedAfter !== null) lists.reactivations.push(row(situation.reactivatedAfter, situation.purchased ?? '0.00'));
     if (situation.status !== 'active') lists[situation.status].push(row(situation.monthsSince, usualMonthlyPurchase(customer.history, month)));
   }
   lists.newCustomers.sort(largestFirst);
+  lists.served.sort(largestFirst);
   lists.reactivations.sort(largestFirst);
   lists.atRisk.sort(largestFirst);
   lists.stopped.sort(largestFirst);
@@ -91,8 +95,8 @@ export class CustomersService {
     }
     const bySeller = [...bySellerCode.entries()]
       .flatMap(([sellerCode, list]) => {
-        const { counts } = portfolioTally(list, month);
-        if (counts.total === 0) return [];
+        const { counts, served } = portfolioTally(list, month);
+        if (counts.total === 0 || !panel.listed(sellerCode, served > 0)) return [];
         const share = (counts.active * 100) / counts.total;
         return [
           {

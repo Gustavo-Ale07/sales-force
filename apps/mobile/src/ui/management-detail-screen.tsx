@@ -7,7 +7,7 @@ import { foldText } from "../data/seller-search";
 import { colors, dataColors, fontSize, spacing } from "../theme";
 import { BackLink } from "./back-link";
 import { FIT_ONE_LINE } from "./fit-text";
-import { ListCard, RemoteView, Row, monthName, parts, previousMonth, signedMoneyText } from "./management-parts";
+import { ListCard, RemoteView, Row, monthName, monthOptionLabel, parts, previousMonth, signedMoneyText, variationText } from "./management-parts";
 import { SearchBox } from "./search-field";
 import { useRemote } from "./use-remote";
 
@@ -41,15 +41,24 @@ function dateText(date: string): string {
   return day === undefined ? `${month}/${year}` : `${day}/${month}/${year}`;
 }
 
+function itemTitle(item: ManagementDetailItem): string {
+  if (item.kind === "product") return item.label ?? "—";
+  if (item.kind === "month") return item.date === null ? "—" : monthOptionLabel(item.date.slice(0, 7));
+  return item.customerName !== null ? titleCase(item.customerName) : (item.sellerName ?? "—");
+}
+
 function describeItem(item: ManagementDetailItem) {
-  const title = item.customerName !== null ? titleCase(item.customerName) : (item.sellerName ?? "—");
-  const subtitle = [
-    item.number === null ? null : `Nº ${item.number}`,
-    item.date === null ? null : dateText(item.date),
-    item.customerName === null ? null : item.sellerName,
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
+  const title = itemTitle(item);
+  const subtitle =
+    item.kind === "month"
+      ? ""
+      : [
+          item.number === null ? null : `Nº ${item.number}`,
+          item.date === null ? null : dateText(item.date),
+          item.customerName === null ? null : item.sellerName,
+        ]
+          .filter((part) => part !== null)
+          .join(" · ");
   const value = signedMoneyText(item.value);
   return { item, title, subtitle, value, text: foldText(`${title} ${subtitle} ${value} ${item.customerCode ?? ""} ${item.sellerName ?? ""}`) };
 }
@@ -90,13 +99,20 @@ function Content({ detail, localOrders, onPart, onOrder, online, title }: Conten
   // Number only draws the bars; values are shown from the server's strings.
   const max = Math.max(0, ...detail.bySeller.map((seller) => Number(seller.value)));
   const monthSales = detail.card === "monthSales";
+  // "Performance": the total is a percent, the items are the six months (money) behind the average.
+  const percent = detail.unit === "percent";
 
   const header = (
     <View style={styles.header}>
       <View style={[parts.card, styles.total]}>
         <Text style={parts.label} accessibilityRole="header">{title}</Text>
-        <Text style={styles.totalValue} testID="management-detail-total" {...FIT_ONE_LINE}>{amount(detail.total)}</Text>
+        <Text style={styles.totalValue} testID="management-detail-total" {...FIT_ONE_LINE}>{percent ? variationText(detail.total) : amount(detail.total)}</Text>
       </View>
+      {detail.average != null && (
+        <ListCard>
+          <Row title="Média de 6 meses" value={signedMoneyText(detail.average)} />
+        </ListCard>
+      )}
       {detail.parts.length > 0 && (
         <ListCard>
           {detail.parts.map((part) => {
@@ -113,7 +129,7 @@ function Content({ detail, localOrders, onPart, onOrder, online, title }: Conten
           })}
         </ListCard>
       )}
-      {detail.bySeller.length > 0 && (
+      {!percent && detail.bySeller.length > 0 && (
         <ListCard title="Representantes">
           {detail.bySeller.map((seller) => (
             <Row
@@ -125,7 +141,7 @@ function Content({ detail, localOrders, onPart, onOrder, online, title }: Conten
           ))}
         </ListCard>
       )}
-      {!monthSales && detail.items.length > 0 && <SearchBox value={search} onChange={setSearch} label="Pesquisar" />}
+      {!monthSales && !percent && detail.items.length > 0 && <SearchBox value={search} onChange={setSearch} label="Pesquisar" />}
     </View>
   );
 

@@ -109,12 +109,11 @@ describe('management commission', () => {
       payable: '1345397.11',
       averageDiscountPercent: '6.0',
       promoBase: '500.00',
-      bands: [
-        { ratePercent: '10.00', discountFrom: '0.00', discountTo: '5.00', base: '3000.00', value: '731973.11' },
-        { ratePercent: '3.00', discountFrom: '10.10', discountTo: '12.00', base: '1000.00', value: '30.00' },
-      ],
+      // No mirrored rule here: there is no registered band to name, and nothing open to forecast.
+      bands: [],
+      forecast: '1345397.11',
     });
-    expect(body.total).toEqual({ invoiced: '4500.30', conventional: '731998.11', promo: '15.00', billing: '613379.00', payable: '1345392.11' });
+    expect(body.total).toEqual({ invoiced: '4500.30', conventional: '731998.11', promo: '15.00', billing: '613379.00', payable: '1345392.11', forecast: '1345392.11' });
   });
 
   it('filters by group and refuses an unavailable month', async () => {
@@ -131,7 +130,7 @@ describe('management commission', () => {
     expect(response.headers['content-disposition']).toBe('attachment; filename="gestao-comissao-2026-09.xlsx"');
     expect(response.headers['cache-control']).toBe('no-store');
     const [sheet] = (await readXlsxFile(response.rawPayload)) as { data: unknown[][] }[];
-    expect(sheet?.data[0]).toEqual(['Representante', 'Região', 'Faturado', 'Desconto médio', 'Convencional', 'Promo', 'Faturamento', 'A pagar']);
+    expect(sheet?.data[0]).toEqual(['Representante', 'Região', 'Faturado', 'Desconto médio', 'Convencional', 'Promo', 'Faturamento', 'A pagar', 'Previsto']);
     expect(sheet?.data.slice(1).map((row) => row[0])).toEqual(['Geral', 'Antonio', 'Zulmira']);
     expect(sheet?.data[3]?.[7]).toBe(1345397.11);
     const rows = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'data.exported'));

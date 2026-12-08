@@ -342,14 +342,7 @@ export class MirrorSyncService {
       payloadBytes += approximateBytes(batch);
       for (const row of batch) rows.push(row);
     }
-    const secondaryRows: Readonly<Record<string, unknown>>[] = [];
-    if (spec.secondary !== undefined) {
-      for await (const batch of spec.secondary.read(context)) {
-        signal?.throwIfAborted();
-        payloadBytes += approximateBytes(batch);
-        for (const row of batch) secondaryRows.push(row);
-      }
-    }
+    const related = await spec.related?.(context, rows);
 
     const finishedAt = this.deps.now();
     // What `table` receives: the rows read, or the summary derived from them. It is the recorded row count of the entity.
@@ -369,7 +362,7 @@ export class MirrorSyncService {
               { table: spec.detail.table, rows: spec.detail.rows(rows), where: spec.detail.where },
               { table: spec.table, rows: summaryRows },
             ]),
-        ...(spec.secondary === undefined ? [] : [{ table: spec.secondary.table, rows: secondaryRows }]),
+        ...(related?.targets ?? []),
       ];
       for (const target of targets) {
         await tx.delete(target.table).where(target.where);
@@ -382,7 +375,7 @@ export class MirrorSyncService {
       await markSucceeded(tx, entity, { startedAt, finishedAt, stats, rowCount: summaryRows.length });
     });
 
-    logger.info({ entity, rows: rows.length, durationMs: Date.now() - readStartedAt, payloadBytes }, 'mirror sync completed (snapshot replaced)');
+    logger.info({ entity, rows: rows.length, ...related?.report, durationMs: Date.now() - readStartedAt, payloadBytes }, 'mirror sync completed (snapshot replaced)');
     return { entity, outcome: 'completed', stats: { read: rows.length, created: rows.length, updated: 0, reactivated: 0, unchanged: 0, deactivated: 0 } };
   }
 }
