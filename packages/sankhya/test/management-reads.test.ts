@@ -26,7 +26,7 @@ function setup(columns: readonly string[], pages: readonly (readonly unknown[])[
     pageSize: 2,
   });
   const sql = (): string[] => mock.queries().map((q) => q.sql ?? '');
-  return { gateway, sql };
+  return { gateway, sql, mock };
 }
 
 const read = async <T>(snapshot: AsyncIterable<readonly T[]>): Promise<T[]> => (await collect(snapshot)).rows;
@@ -130,7 +130,118 @@ describe('seller identity', () => {
   });
 });
 
+describe('purchases per customer and month', () => {
+  const columns = ['CODPARC', 'MES', 'VLR', 'QTD'];
+
+  it('unites the invoiced notes with the configured imported history, over the whole history', async () => {
+    const { gateway, sql } = setup(columns, [[[10, '2018-03', 50.5, 2], [10, '2026-11', 100, 1]]]);
+    const rows = await read(gateway.readManagementPurchases({ config: { legacyTopCodes: [1699] } }));
+    expect(rows[0]).toEqual({ customerCode: 10, month: '2018-03', amount: '50.5', documents: 2 });
+    const [page] = sql();
+    expect(page).toContain("C.TIPMOV = 'V' AND T.ATUALFIN = 1 AND C.STATUSNOTA = 'L' AND NVL(C.CANCELADO, 'N') <> 'S' AND C.CODPARC > 0");
+    expect(page).toContain('NVL(C.VLRNOTA, 0) - NVL(C.VLRIPI, 0)');
+    expect(page).toContain('UNION ALL');
+    expect(page).toContain('F.RECDESP = 1 AND F.CODTIPOPER IN (1699) AND F.CODPARC > 0');
+    expect(page).not.toContain('TO_DATE');
+  });
+
+  it('reads only notes without legacy TOPs and refuses an invalid code', async () => {
+    const { gateway, sql } = setup(columns, [[]]);
+    await read(gateway.readManagementPurchases({ config: { legacyTopCodes: [] } }));
+    expect(sql()[0]).not.toContain('TGFFIN');
+    expect(sql()[0]).not.toContain('UNION');
+    expect(() => gateway.readManagementPurchases({ config: { legacyTopCodes: [1.5] } })).toThrow(SankhyaGatewayError);
+  });
+});
+
+/** One canned answer per request, in order. */
+function scripted(answers: readonly (readonly [readonly string[], readonly (readonly unknown[])[]])[]) {
+  const built = setup([], []);
+  built.mock.forced.length = 0;
+  for (const [columns, rows] of answers) built.mock.forced.push(ok(columns, rows));
+  return built;
+}
+
+describe('customer x product, one month per query', () => {
+  const columns = ['MES', 'CODPARC', 'CODPROD', 'VLR'];
+
+  it('queries each month of the window separately and in order', async () => {
+    const { gateway, sql } = scripted([
+      [columns, [['2026-10', 10, 5, 7.25]]],
+      [['TOTAL'], [[1]]],
+      [columns, [['2026-11', 9, 5, 1]]],
+      [['TOTAL'], [[1]]],
+    ]);
+    const rows = await read(gateway.readManagementCustomerProducts({ config: { windowMonths: 2 } }));
+    expect(rows).toEqual([
+      { month: '2026-10', customerCode: 10, productCode: 5, amount: '7.25' },
+      { month: '2026-11', customerCode: 9, productCode: 5, amount: '1' },
+    ]);
+    expect(sql()[0]).toContain("C.DTNEG >= TO_DATE('2026-10-01', 'YYYY-MM-DD') AND C.CODPARC > 0 AND C.DTNEG < TO_DATE('2026-11-01', 'YYYY-MM-DD')");
+    expect(sql()[2]).toContain("TO_DATE('2026-12-01', 'YYYY-MM-DD')");
+    expect(sql()[0]).toContain('NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0)');
+  });
+});
+
+describe('commission', () => {
+  const columns = ['CODVEND', 'MES', 'TAXA', 'PROMO', 'DESCDE', 'DESCATE', 'BASE', 'PESO', 'COMISSAO'];
+  const config = { windowMonths: 1, commissionFunction: 'FN_TESTE', promoTopCodes: [1951] };
+
+  it('calls the configured function per item, negates returns and maps negative sums', async () => {
+    const { gateway, sql } = scripted([
+      [columns, [[7, '2026-11', 2.5, 0, 0, 10, -100.5, -1005, -2.51], [7, '2026-11', 3, 1, 5, 5, 200, 1000, 6]]],
+      [columns, []],
+      [['TOTAL'], [[2]]],
+    ]);
+    const rows = await read(gateway.readManagementCommission({ config }));
+    expect(rows).toEqual([
+      { sellerCode: 7, month: '2026-11', ratePercent: '2.5', promo: false, discountFrom: '0', discountTo: '10', base: '-100.5', discountWeight: '-1005', commission: '-2.51' },
+      { sellerCode: 7, month: '2026-11', ratePercent: '3', promo: true, discountFrom: '5', discountTo: '5', base: '200', discountWeight: '1000', commission: '6' },
+    ]);
+    const [page] = sql();
+    expect(page).toContain('FN_TESTE(C.CODVEND, NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0), I.PERCDESC, I.CODPROD)');
+    expect(page).toContain("C.TIPMOV IN ('V', 'D') AND C.STATUSNOTA = 'L' AND NVL(C.CANCELADO, 'N') <> 'S' AND T.ATUALCOM = 'C'");
+    expect(page).toContain('T.CODTIPOPER = C.CODTIPOPER AND T.DHALTER = C.DHTIPOPER');
+    expect(page).toContain("CASE WHEN C.TIPMOV = 'D' THEN -1 ELSE 1 END");
+    expect(page).toContain('C.CODTIPOPER IN (1951)');
+    expect(page).toContain('CASE WHEN VALOR = 0 THEN 0 ELSE ROUND(COM / VALOR * 100, 1) END');
+  });
+
+  it('calls the billing function over the month total and keeps only non-zero results', async () => {
+    const { gateway, sql } = scripted([
+      [['CODVEND', 'MES', 'COMISSAO'], [[7, '2026-11', 12.3]]],
+      [['TOTAL'], [[1]]],
+    ]);
+    const rows = await read(gateway.readManagementCommissionBilling({ config: { windowMonths: 1, billingFunction: 'FN_TESTE_FAT' } }));
+    expect(rows).toEqual([{ sellerCode: 7, month: '2026-11', commission: '12.3' }]);
+    expect(sql()[0]).toContain('FN_TESTE_FAT(CODVEND, TOTAL)');
+    expect(sql()[0]).toContain('<> 0');
+  });
+
+  it('reads nothing without a billing function and refuses unsafe names before any request', async () => {
+    const { gateway, sql } = scripted([]);
+    expect(await read(gateway.readManagementCommissionBilling({ config: { billingFunction: null } }))).toEqual([]);
+    for (const name of ['F(1)', 'a.b', "X'--", 'lower', 'X;DROP', '']) {
+      expect(() => gateway.readManagementCommission({ config: { commissionFunction: name, promoTopCodes: [] } })).toThrow(SankhyaGatewayError);
+      expect(() => gateway.readManagementCommissionBilling({ config: { billingFunction: name } })).toThrow(SankhyaGatewayError);
+    }
+    expect(sql()).toEqual([]);
+  });
+});
+
 describe('fake gateway', () => {
+  it('serves synthetic purchases, customer products and commission', async () => {
+    const gateway = new FakeGateway();
+    const asOf = '2026-11-20';
+    const purchases = await read(gateway.readManagementPurchases({ config: { asOf, legacyTopCodes: [] } }));
+    expect(purchases.length).toBeGreaterThan(0);
+    expect(new Set(purchases.map((r) => `${r.customerCode}/${r.month}`)).size).toBe(purchases.length);
+    expect((await read(gateway.readManagementCustomerProducts({ config: { asOf } }))).length).toBeGreaterThan(0);
+    const commission = await read(gateway.readManagementCommission({ config: { asOf, commissionFunction: 'FN_TESTE', promoTopCodes: [] } }));
+    expect(new Set(commission.map((r) => `${r.sellerCode}/${r.month}/${r.ratePercent}/${r.promo}`)).size).toBe(commission.length);
+    expect((await read(gateway.readManagementCommissionBilling({ config: { asOf, billingFunction: 'FN_TESTE_FAT' } }))).length).toBeGreaterThan(0);
+  });
+
   it('serves deterministic synthetic aggregates for the reference day', async () => {
     const gateway = new FakeGateway();
     const config = { asOf: '2026-11-20' };

@@ -15,6 +15,7 @@ import {
   type SankhyaGateway,
 } from '@salesforce/sankhya';
 import { z } from 'zod';
+import type { PanelCommissionConfig } from '../sync/mirror-entities.js';
 import { DEFAULT_MIRROR_CRONS } from '../sync/schedules.js';
 import { salesHistorySyncConfigFromEnv, type SalesHistorySyncConfig } from '../sync/sales-history-config.js';
 import { validateInstallationConfiguration } from '../configuration/validate.js';
@@ -125,6 +126,14 @@ export const WorkerEnvSchema = z.object({
   /** Management panel, optional: seller column holding the sales group and its registry table. Both or neither. */
   SANKHYA_SELLER_GROUP_FIELD: erpIdentifierField,
   SANKHYA_SELLER_GROUP_TABLE: erpIdentifierField,
+  /** Management panel, optional: TOPs of the receivable titles holding the purchase history imported before the ERP had notes. */
+  SANKHYA_LEGACY_HISTORY_TOPS: topListField,
+  /** Management panel, optional: the installation's ERP function computing the commission of one item. Empty = commission off. */
+  SANKHYA_COMMISSION_FUNCTION: erpIdentifierField,
+  /** Management panel, optional: the ERP function over a seller's month invoiced. */
+  SANKHYA_COMMISSION_BILLING_FUNCTION: erpIdentifierField,
+  /** Management panel, optional: sale TOPs flagged as promotional in the commission. */
+  SANKHYA_PROMO_TOPS: topListField,
   /** `STATUSNOTA` letters of a valid note (comma-separated). Default `L` is the simplest reading, to confirm with the ERP owner. */
   SALES_HISTORY_STATUS_CODES: z
     .string()
@@ -237,6 +246,19 @@ export interface WorkerConfig {
   readonly saleOrderTops: readonly number[];
   /** Management panel: how the seller identity is read. */
   readonly panelSellers: ManagementSellerConfig;
+  /** Management panel: TOPs of the imported purchase history; empty = invoiced notes only. */
+  readonly legacyHistoryTops: readonly number[];
+  /** Management panel: commission functions; `null` = the commission mirror is off. */
+  readonly panelCommission: PanelCommissionConfig | null;
+}
+
+function panelCommissionOf(env: WorkerEnv): PanelCommissionConfig | null {
+  if (env.SANKHYA_COMMISSION_FUNCTION === undefined) return null;
+  return {
+    commissionFunction: env.SANKHYA_COMMISSION_FUNCTION,
+    billingFunction: env.SANKHYA_COMMISSION_BILLING_FUNCTION ?? null,
+    promoTopCodes: env.SANKHYA_PROMO_TOPS,
+  };
 }
 
 function panelSellersOf(env: WorkerEnv): ManagementSellerConfig {
@@ -284,6 +306,11 @@ export function loadWorkerConfig(source: EnvSource): WorkerConfig {
       if ((parsed.SANKHYA_SELLER_GROUP_FIELD === undefined) !== (parsed.SANKHYA_SELLER_GROUP_TABLE === undefined)) {
         extra.push('SANKHYA_SELLER_GROUP_FIELD / SANKHYA_SELLER_GROUP_TABLE: set both or neither.');
       }
+      for (const name of ['SANKHYA_LEGACY_HISTORY_TOPS', 'SANKHYA_PROMO_TOPS'] as const) {
+        if (parsed[name].length > 50 || parsed[name].some((top) => top < 1 || top > 999_999)) {
+          extra.push(`${name}: at most 50 TOP codes, each from 1 to 999999.`);
+        }
+      }
       extra.push(...mediaDirProblems(parsed.PRODUCT_MEDIA_DIR));
       if (parsed.PRODUCT_MEDIA_SYNC_ENABLED && parsed.PRODUCT_MEDIA_DIR === undefined) {
         extra.push('PRODUCT_MEDIA_DIR: is required when PRODUCT_MEDIA_SYNC_ENABLED=true (persistent directory of the photo store).');
@@ -328,5 +355,5 @@ export function loadWorkerConfig(source: EnvSource): WorkerConfig {
   }
   setMaskTargets(sankhyaMaskTargets(source));
   const orderRequestBudget = orderWrite.settings.requestBudget === null ? null : new RequestBudget(orderWrite.settings.requestBudget);
-  return { env, gateway, gatewayDescription: gateway.describe(), orderWrite: orderWrite.settings, customerWrite: customerWrite.settings, profilePhotoWrite: profilePhotoWrite.settings, orderRequestBudget, salesHistory: salesHistory.config, saleOrderTops: env.SALES_ORDER_REALIZED_TOPS, panelSellers: panelSellersOf(env) };
+  return { env, gateway, gatewayDescription: gateway.describe(), orderWrite: orderWrite.settings, customerWrite: customerWrite.settings, profilePhotoWrite: profilePhotoWrite.settings, orderRequestBudget, salesHistory: salesHistory.config, saleOrderTops: env.SALES_ORDER_REALIZED_TOPS, panelSellers: panelSellersOf(env), legacyHistoryTops: env.SANKHYA_LEGACY_HISTORY_TOPS, panelCommission: panelCommissionOf(env) };
 }

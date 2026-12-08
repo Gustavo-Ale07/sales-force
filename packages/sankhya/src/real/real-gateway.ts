@@ -199,6 +199,16 @@ import {
   MANAGEMENT_PRODUCT_WINDOW_MONTHS,
   MANAGEMENT_WINDOW_MONTHS,
   managementWindowStart,
+  managementMonthRanges,
+  validateManagementFunction,
+  validateOptionalManagementTops,
+  type ManagementCommissionBilling,
+  type ManagementCommissionBillingReadOptions,
+  type ManagementCommissionBucket,
+  type ManagementCommissionReadOptions,
+  type ManagementCustomerProductMonth,
+  type ManagementPurchaseMonth,
+  type ManagementPurchaseReadOptions,
   validateManagementSellerConfig,
   validateManagementTops,
   type ManagementOrderBalance,
@@ -209,7 +219,16 @@ import {
   type ManagementSellerReadOptions,
   type ManagementWindowReadOptions,
 } from '../management.js';
-import { managementInvoicedSpec, managementOrderSpec, managementProductSpec, managementSellerSpec } from './management-specs.js';
+import {
+  managementCommissionBillingSpec,
+  managementCommissionSpec,
+  managementCustomerProductSpec,
+  managementInvoicedSpec,
+  managementOrderSpec,
+  managementProductSpec,
+  managementPurchaseSpec,
+  managementSellerSpec,
+} from './management-specs.js';
 
 export const DEFAULT_DB_UTC_OFFSET_MINUTES = -180;
 
@@ -529,6 +548,35 @@ export class RealSankhyaGateway implements SankhyaGateway {
   }
   readManagementSellers(options: ManagementSellerReadOptions): Snapshot<ManagementSellerProfile> {
     return this.#paged(managementSellerSpec(validateManagementSellerConfig(options.config)), options);
+  }
+  readManagementPurchases(options: ManagementPurchaseReadOptions): Snapshot<ManagementPurchaseMonth> {
+    return this.#paged(managementPurchaseSpec(validateOptionalManagementTops(options.config.legacyTopCodes)), options);
+  }
+  readManagementCustomerProducts(options: ManagementWindowReadOptions): Snapshot<ManagementCustomerProductMonth> {
+    const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());
+    return this.#sequence(months.map((m) => managementCustomerProductSpec(m.from, m.to)), options);
+  }
+  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionBucket> {
+    const commissionFunction = validateManagementFunction(options.config.commissionFunction);
+    const promoTops = validateOptionalManagementTops(options.config.promoTopCodes);
+    const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());
+    return this.#sequence(months.map((m) => managementCommissionSpec(commissionFunction, promoTops, m.from, m.to)), options);
+  }
+  readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions): Snapshot<ManagementCommissionBilling> {
+    const { billingFunction } = options.config;
+    if (billingFunction === null) return this.#sequence<ManagementCommissionBilling>([], options);
+    const since = managementWindowStart(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());
+    return this.#paged(managementCommissionBillingSpec(validateManagementFunction(billingFunction), since), options);
+  }
+  /** Several complete paged reads one after the other (one query per month), each with its own count check. */
+  #sequence<T>(specs: readonly EntitySpec<T>[], options?: ReadOptions): Snapshot<T> {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const gateway = this;
+    return {
+      async *[Symbol.asyncIterator]() {
+        for (const spec of specs) yield* gateway.#paged(spec, options);
+      },
+    };
   }
   #nowIso(): string {
     return new Date(this.#now()).toISOString();

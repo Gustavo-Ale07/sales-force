@@ -28,6 +28,7 @@ export * from './notifications.js';
 export * from './dashboard.js';
 export * from './goals.js';
 export * from './management.js';
+export * from './management-tabs.js';
 export * from './sync-refresh.js';
 export * from './price-review.js';
 export * from './routes.js';

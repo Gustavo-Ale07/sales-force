@@ -46,6 +46,9 @@ const TABLES: Record<MirrorEntity, string> = {
   managementOrders: 'erp_panel_order_balance',
   managementProducts: 'erp_panel_product_month',
   managementSellers: 'erp_panel_seller',
+  managementPurchases: 'erp_panel_purchase_month',
+  managementCustomerProducts: 'erp_panel_customer_product_month',
+  managementCommission: 'erp_panel_commission',
   ipiRates: 'erp_ipi_rate',
   openTitles: 'erp_open_title',
   salesHistoryMonthly: 'erp_sales_history_monthly',
@@ -100,6 +103,7 @@ function serviceFor(
     db: database.handle,
     gateway,
     saleOrderTops: [DEMO_SALE_TOP],
+    panelCommission: { commissionFunction: 'FN_TESTE', billingFunction: 'FN_TESTE_FAT', promoTopCodes: [] },
     logger: createLogger({ level: 'silent', service: 'worker' }),
     now,
     salesHistory,
@@ -204,6 +208,9 @@ describe('mirror sync (RF-SNK-1/2/8 subset, WP 0.8)', () => {
       expect(state?.lastErrorClass).toBeNull();
       expect(state?.rowCount).toBe(await count(database, TABLES[entity]));
     }
+
+    // The commission entity fills its second table in the same replacement.
+    expect(await count(database, 'erp_panel_commission_billing')).toBeGreaterThan(0);
 
     // Group names are denormalized from the product groups; prices keep the exact decimal text.
     expect(await count(database, TABLES.products, 'group_code is not null and group_name is null')).toBe(0);
@@ -518,7 +525,13 @@ describe('mirror jobs through pg-boss (retry / dead-letter)', () => {
           ? DEFAULT_MIRROR_CRONS.addresses
           : entity === 'managementInvoiced' || entity === 'managementOrders'
             ? DEFAULT_MIRROR_CRONS.panel
-            : entity === 'managementProducts' || entity === 'managementSellers'
+            : entity === 'managementPurchases'
+              ? DEFAULT_MIRROR_CRONS.panelPurchases
+              : entity === 'managementCustomerProducts'
+              ? DEFAULT_MIRROR_CRONS.panelCustomerProducts
+              : entity === 'managementCommission'
+              ? DEFAULT_MIRROR_CRONS.panelCommission
+              : entity === 'managementProducts' || entity === 'managementSellers'
               ? DEFAULT_MIRROR_CRONS.panelSlow
               : entity === 'sellerGoals' || entity === 'positivationOrders' || entity === 'saleOrderTotals'
             ? DEFAULT_MIRROR_CRONS.goals

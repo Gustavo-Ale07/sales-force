@@ -189,6 +189,10 @@ export function runGatewayContract(label: string, subject: ContractSubject): voi
         'readManagementOrders',
         'readManagementProducts',
         'readManagementSellers',
+        'readManagementPurchases',
+        'readManagementCustomerProducts',
+        'readManagementCommission',
+        'readManagementCommissionBilling',
         // Read-only mirror of mobility orders placed in the ERP by another origin (header and items).
         'readExternalOrders',
         'readExternalOrderItems',

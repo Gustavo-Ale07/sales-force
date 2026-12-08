@@ -17,6 +17,7 @@ import {
   type MirrorEntitySpec,
   type MirrorGateway,
   type MirrorReadContext,
+  type PanelCommissionConfig,
   type SnapshotReplaceSpec,
 } from './mirror-entities.js';
 import type { SalesHistorySyncConfig } from './sales-history-config.js';
@@ -67,6 +68,10 @@ export interface MirrorSyncDeps {
   readonly saleOrderTops?: readonly number[];
   /** Management panel seller identity (manager group, seller-group source). */
   readonly panelSellers?: ManagementSellerConfig;
+  /** TOPs of the imported purchase history; absent = invoiced notes only. */
+  readonly legacyHistoryTops?: readonly number[];
+  /** Commission mirror configuration; absent/null (no commission function) = managementCommission is not configured. */
+  readonly panelCommission?: PanelCommissionConfig | null;
 }
 
 const REPLACE_CHUNK_ROWS = 500;
@@ -202,7 +207,11 @@ export class MirrorSyncService {
       logger.info({ entity }, 'mirror sync skipped: SALES_ORDER_REALIZED_TOPS is not configured');
       return { entity, outcome: 'not_configured', stats: null };
     }
-    if (needsSalesHistoryConfig(entity) && (this.deps.salesHistory ?? null) === null) {
+    if (entity === 'managementCommission' && (this.deps.panelCommission ?? null) === null) {
+      logger.info({ entity }, 'mirror sync skipped: the commission function is not configured');
+      return { entity, outcome: 'not_configured', stats: null };
+    }
+    if (needsSalesHistoryConfig(entity) &&(this.deps.salesHistory ?? null) === null) {
       logger.info({ entity }, 'mirror sync skipped: the sales-history TOPs are not configured');
       return { entity, outcome: 'not_configured', stats: null };
     }
@@ -322,6 +331,8 @@ export class MirrorSyncService {
       ...(salesHistory === undefined ? {} : { salesHistory }),
       ...(this.deps.saleOrderTops === undefined ? {} : { saleOrderTops: this.deps.saleOrderTops }),
       ...(this.deps.panelSellers === undefined ? {} : { panelSellers: this.deps.panelSellers }),
+      ...(this.deps.legacyHistoryTops === undefined ? {} : { legacyHistoryTops: this.deps.legacyHistoryTops }),
+      ...(this.deps.panelCommission === undefined ? {} : { panelCommission: this.deps.panelCommission }),
       ...(signal === undefined ? {} : { signal }),
     };
     const readStartedAt = Date.now();
@@ -330,6 +341,14 @@ export class MirrorSyncService {
       signal?.throwIfAborted();
       payloadBytes += approximateBytes(batch);
       for (const row of batch) rows.push(row);
+    }
+    const secondaryRows: Readonly<Record<string, unknown>>[] = [];
+    if (spec.secondary !== undefined) {
+      for await (const batch of spec.secondary.read(context)) {
+        signal?.throwIfAborted();
+        payloadBytes += approximateBytes(batch);
+        for (const row of batch) secondaryRows.push(row);
+      }
     }
 
     const finishedAt = this.deps.now();
@@ -341,10 +360,13 @@ export class MirrorSyncService {
           message: `${entity}: the source returned no rows while the mirror holds rows. The mirror was not changed; check the source and the TOP configuration before repeating the run.`,
         });
       }
-      await tx.delete(spec.table);
-      for (let offset = 0; offset < rows.length; offset += REPLACE_CHUNK_ROWS) {
-        const chunk = rows.slice(offset, offset + REPLACE_CHUNK_ROWS).map((row) => ({ ...row, syncedAt: finishedAt }));
-        await tx.insert(spec.table).values(chunk as never);
+      const targets = [{ table: spec.table, rows }, ...(spec.secondary === undefined ? [] : [{ table: spec.secondary.table, rows: secondaryRows }])];
+      for (const target of targets) {
+        await tx.delete(target.table);
+        for (let offset = 0; offset < target.rows.length; offset += REPLACE_CHUNK_ROWS) {
+          const chunk = target.rows.slice(offset, offset + REPLACE_CHUNK_ROWS).map((row) => ({ ...row, syncedAt: finishedAt }));
+          await tx.insert(target.table).values(chunk as never);
+        }
       }
       const stats: RunStats = { read: rows.length, created: rows.length, updated: 0, reactivated: 0, unchanged: 0, deactivated: 0 };
       await markSucceeded(tx, entity, { startedAt, finishedAt, stats, rowCount: rows.length });

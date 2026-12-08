@@ -37,10 +37,23 @@ describe("the management panel stays out of the sync and of the device", () => {
     expect(files.map((path) => relative(SRC, path).replace(/\\/g, "/"))).toEqual(["data/management.ts"]);
   });
 
+  it("only the portfolio's own port names /portfolio", () => {
+    const files = sources(SRC).filter((path) => readFileSync(path, "utf8").includes('"/portfolio'));
+    expect(files.map((path) => relative(SRC, path).replace(/\\/g, "/"))).toEqual(["data/portfolio.ts"]);
+  });
+
+  it("the ports and screens holding these answers import nothing that stores", () => {
+    const holders = sources(SRC).filter((path) => /(data[\\/](management|portfolio)\.ts|ui[\\/](management-[a-z-]+|portfolio-screen|use-remote)\.tsx?)$/.test(path));
+    expect(holders.length).toBeGreaterThan(8);
+    const storage = /from "[^"]*(mobile-db|expo-sqlite|expo-secure-store|expo-file-system|async-storage|\/offline\/|\/db\/|last-choice|image-store)[^"]*"/;
+    expect(holders.filter((path) => storage.test(readFileSync(path, "utf8")))).toEqual([]);
+  });
+
   it("nothing in the sync, the local database code or the local schema refers to the panel", () => {
     const scanned = [...sources(join(SRC, "offline")), ...sources(join(SRC, "db")), ...sources(LOCAL_DB)];
     expect(scanned.length).toBeGreaterThan(20);
-    expect(scanned.filter((path) => /data\/management|["'`]\/management|ManagementMonth|getManagement/.test(readFileSync(path, "utf8")))).toEqual([]);
+    const names = /data\/(management|portfolio)|["'`]\/(management|portfolio)|Management(Month|Customers|Regions|Commission|Seller)|MyPortfolio|getManagement|getMyPortfolio/;
+    expect(scanned.filter((path) => names.test(readFileSync(path, "utf8")))).toEqual([]);
   });
 
   it("no sync source reads /management", async () => {
@@ -61,7 +74,7 @@ describe("the management panel stays out of the sync and of the device", () => {
     }
 
     expect(asked.length).toBeGreaterThan(5);
-    expect(asked.filter((path) => path.includes("management"))).toEqual([]);
+    expect(asked.filter((path) => /management|portfolio/.test(path))).toEqual([]);
   });
 
   it("the remembered session keeps `managementPanel`", async () => {

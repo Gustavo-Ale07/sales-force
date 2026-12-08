@@ -43,3 +43,6 @@ export * from './force-config.js';
 export * from './price-review.js';
 export * from './goals.js';
 export * from './management.js';
+export * from './portfolio.js';
+export * from './panel-regions.js';
+export * from './commission-panel.js';

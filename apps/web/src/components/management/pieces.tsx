@@ -7,14 +7,14 @@ export function GoalReached({ size = 16 }: { size?: number }) {
   return <CircleCheck size={size} strokeWidth={2} role="img" aria-label="Objetivo batido" className="shrink-0 text-ok" />;
 }
 
-/** Variation: arrow (carries the colour) and the number without sign; the direction is also spoken. */
-export function Delta({ value, text }: { value: number; text: string }) {
+/** Variation: arrow (carries the colour) and the number without sign; the direction is also spoken. `inverted`: a rise is bad. */
+export function Delta({ value, text, inverted = false }: { value: number; text: string; inverted?: boolean }) {
   const Icon = value > 0 ? ArrowUp : value < 0 ? ArrowDown : null;
   return (
     <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-semibold text-fg tabular-nums">
       {Icon ? (
         <>
-          <Icon size={13} strokeWidth={2.5} aria-hidden="true" className={value > 0 ? "text-ok" : "text-danger"} />
+          <Icon size={13} strokeWidth={2.5} aria-hidden="true" className={value > 0 !== inverted ? "text-ok" : "text-danger"} />
           <span className="sr-only">{value > 0 ? "alta de" : "queda de"}</span>
         </>
       ) : null}

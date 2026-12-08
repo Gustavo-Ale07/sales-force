@@ -23,6 +23,10 @@ import {
   erpPanelOrderBalance,
   erpPanelProductMonth,
   erpPanelSeller,
+  erpPanelPurchaseMonth,
+  erpPanelCustomerProductMonth,
+  erpPanelCommission,
+  erpPanelCommissionBilling,
 } from '@salesforce/db';
 import { classifySalesHistoryTop } from '@salesforce/domain';
 import type { Carrier, City, Neighborhood, Street, PostalCodeEntry, Customer, OpenTitle, DirectoryUser, ListPrice, PriceTable, PriceTableVersion, Product, ProductGroup, Seller } from '@salesforce/domain';
@@ -79,6 +83,10 @@ export const MIRROR_ENTITIES = [
   'managementOrders',
   'managementProducts',
   'managementSellers',
+  // Management panel tabs (customers, regions, commission), appended: never reorder.
+  'managementPurchases',
+  'managementCustomerProducts',
+  'managementCommission',
 ] as const satisfies readonly ReadEntity[];
 
 export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
@@ -87,7 +95,7 @@ export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
  * Entities mirrored as an ATOMIC SNAPSHOT REPLACEMENT instead of a hash-diff upsert (sales history): the whole window is read
  * into memory, then the table is emptied and refilled in ONE transaction. They have no content hash, soft delete or seen table.
  */
-export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers'] as const satisfies readonly MirrorEntity[];
+export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers', 'managementPurchases', 'managementCustomerProducts', 'managementCommission'] as const satisfies readonly MirrorEntity[];
 export type SnapshotReplaceEntity = (typeof SNAPSHOT_REPLACE_ENTITIES)[number];
 export type RowMirrorEntity = Exclude<MirrorEntity, SnapshotReplaceEntity>;
 
@@ -117,6 +125,13 @@ export interface MirrorRow {
   readonly content: Readonly<Record<string, unknown>>;
 }
 
+/** Installation configuration of the commission mirror (names of ERP functions, never literals). */
+export interface PanelCommissionConfig {
+  readonly commissionFunction: string;
+  readonly billingFunction: string | null;
+  readonly promoTopCodes: readonly number[];
+}
+
 export interface MirrorReadContext {
   readonly gateway: MirrorGateway;
   /** Installation-derived read limits (see `deriveReadScope`); absent = unscoped read. */
@@ -128,6 +143,10 @@ export interface MirrorReadContext {
   readonly saleOrderTops?: readonly number[];
   /** Manager group and optional seller-group source; only managementSellers reads it. */
   readonly panelSellers?: ManagementSellerConfig;
+  /** TOPs of the imported purchase history; only managementPurchases reads it. */
+  readonly legacyHistoryTops?: readonly number[];
+  /** ERP commission functions and promo TOPs; only managementCommission reads it. `null`/absent = not configured. */
+  readonly panelCommission?: PanelCommissionConfig | null;
   readonly signal?: AbortSignal;
   readonly warn: (message: string) => void;
   /** D-V: rows left out per eligibility criterion (counts only); recorded in `sync_state` and the run log. */
@@ -552,6 +571,11 @@ export interface SnapshotReplaceSpec {
   readonly requires: readonly ReadEntity[];
   readonly table: PgTable;
   read(context: MirrorReadContext): AsyncIterable<readonly Readonly<Record<string, unknown>>[]>;
+  /** A second table of the same entity, replaced in the same transaction. It may legitimately be empty. */
+  readonly secondary?: {
+    readonly table: PgTable;
+    read(context: MirrorReadContext): AsyncIterable<readonly Readonly<Record<string, unknown>>[]>;
+  };
 }
 
 function salesHistoryConfigOf(entity: MirrorEntity, context: MirrorReadContext): SalesHistorySyncConfig {
@@ -593,6 +617,13 @@ function requiredDecimal(entity: MirrorEntity, column: string, value: string, pr
   const out = decimalColumn(entity, column, value, precision, scale);
   if (out === null) throw invalid(entity, column, 'is missing');
   return out;
+}
+
+/** `requiredDecimal` for columns that may be negative (returns in the commission). */
+function signedDecimalColumn(entity: MirrorEntity, column: string, value: string, precision: number, scale: number): string {
+  const negative = value.startsWith('-');
+  const magnitude = requiredDecimal(entity, column, negative ? value.slice(1) : value, precision, scale);
+  return negative && magnitude !== '0' ? `-${magnitude}` : magnitude;
 }
 
 function mappedPlain<T>(snapshot: Snapshot<T>, toRow: (row: T) => Readonly<Record<string, unknown>>): AsyncIterable<readonly Readonly<Record<string, unknown>>[]> {
@@ -762,7 +793,78 @@ const managementSellers: SnapshotReplaceSpec = {
     ),
 };
 
+const managementPurchases: SnapshotReplaceSpec = {
+  entity: 'managementPurchases',
+  requires: ['managementPurchases'],
+  table: erpPanelPurchaseMonth,
+  read: (context) =>
+    mappedPlain(context.gateway.readManagementPurchases({ ...readOptions(context), config: { legacyTopCodes: context.legacyHistoryTops ?? [] } }), (row) => ({
+      customerCode: keyColumn('managementPurchases', 'customerCode', row.customerCode),
+      month: monthStart('managementPurchases', row.month),
+      amount: requiredDecimal('managementPurchases', 'amount', row.amount, 16, 2),
+      documents: nonNegativeCount('managementPurchases', 'documents', row.documents),
+    })),
+};
+
+const managementCustomerProducts: SnapshotReplaceSpec = {
+  entity: 'managementCustomerProducts',
+  requires: ['managementCustomerProducts'],
+  table: erpPanelCustomerProductMonth,
+  read: (context) =>
+    mappedPlain(context.gateway.readManagementCustomerProducts({ ...readOptions(context), config: {} }), (row) => ({
+      month: monthStart('managementCustomerProducts', row.month),
+      customerCode: keyColumn('managementCustomerProducts', 'customerCode', row.customerCode),
+      productCode: keyColumn('managementCustomerProducts', 'productCode', row.productCode),
+      amount: requiredDecimal('managementCustomerProducts', 'amount', row.amount, 16, 2),
+    })),
+};
+
+function panelCommissionOf(context: MirrorReadContext): PanelCommissionConfig {
+  const config = context.panelCommission ?? null;
+  if (config === null) {
+    throw new SankhyaGatewayError('validation', {
+      code: 'commission_not_configured',
+      message: 'managementCommission: the commission function is not configured; the read was refused.',
+    });
+  }
+  return config;
+}
+
+const managementCommission: SnapshotReplaceSpec = {
+  entity: 'managementCommission',
+  requires: ['managementCommission', 'managementCommissionBilling'],
+  table: erpPanelCommission,
+  read: (context) => {
+    const { commissionFunction, promoTopCodes } = panelCommissionOf(context);
+    return mappedPlain(context.gateway.readManagementCommission({ ...readOptions(context), config: { commissionFunction, promoTopCodes } }), (row) => ({
+      sellerCode: keyColumn('managementCommission', 'sellerCode', row.sellerCode),
+      month: monthStart('managementCommission', row.month),
+      ratePercent: signedDecimalColumn('managementCommission', 'ratePercent', row.ratePercent, 7, 2),
+      promo: row.promo,
+      discountFrom: signedDecimalColumn('managementCommission', 'discountFrom', row.discountFrom, 7, 2),
+      discountTo: signedDecimalColumn('managementCommission', 'discountTo', row.discountTo, 7, 2),
+      base: signedDecimalColumn('managementCommission', 'base', row.base, 16, 2),
+      discountWeight: signedDecimalColumn('managementCommission', 'discountWeight', row.discountWeight, 22, 4),
+      commission: signedDecimalColumn('managementCommission', 'commission', row.commission, 16, 2),
+    }));
+  },
+  secondary: {
+    table: erpPanelCommissionBilling,
+    read: (context) => {
+      const { billingFunction } = panelCommissionOf(context);
+      return mappedPlain(context.gateway.readManagementCommissionBilling({ ...readOptions(context), config: { billingFunction } }), (row) => ({
+        sellerCode: keyColumn('managementCommission', 'sellerCode', row.sellerCode),
+        month: monthStart('managementCommission', row.month),
+        commission: signedDecimalColumn('managementCommission', 'commission', row.commission, 16, 2),
+      }));
+    },
+  },
+};
+
 export const SNAPSHOT_REPLACE_SPECS: Readonly<Record<SnapshotReplaceEntity, SnapshotReplaceSpec>> = {
+  managementPurchases,
+  managementCustomerProducts,
+  managementCommission,
   salesHistoryMonthly,
   salesHistoryCustomerProduct,
   sellerGoals,

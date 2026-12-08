@@ -23,6 +23,12 @@ export const DEFAULT_MIRROR_CRONS = {
   panel: '*/15 * * * *',
   /** Management panel: products per seller and seller identity. */
   panelSlow: '40 * * * *',
+  /** Management panel: purchases per customer (whole history). */
+  panelPurchases: '7 * * * *',
+  /** Management panel: customer x product of 13 months, heavy read, three times a day (UTC hours). */
+  panelCustomerProducts: '23 8,15,23 * * *',
+  /** Management panel: commission through the ERP functions, three times a day (UTC hours). */
+  panelCommission: '52 9,14,19 * * *',
 } as const;
 
 export interface MirrorScheduleSettings {
@@ -58,9 +64,9 @@ export function mirrorSchedulesFromSettings(settings: MirrorScheduleSettings): M
     // Full mirror off: only the login directory may still run, and only sellers + directoryUsers (never customers, products or prices).
     if (settings.AUTH_DIRECTORY_SYNC_ENABLED === true) {
       const cron = settings.AUTH_DIRECTORY_SYNC_CRON ?? DEFAULT_MIRROR_CRONS.sellers;
-      return { sellers: cron, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: cron, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null };
+      return { sellers: cron, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: cron, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null };
     }
-    return { sellers: null, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: null, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null };
+    return { sellers: null, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: null, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null };
   }
   const salesHistoryCron = settings.SALES_HISTORY_CONFIGURED === true ? (settings.SYNC_CRON_SALES_HISTORY ?? DEFAULT_MIRROR_CRONS.salesHistory) : null;
   return {
@@ -100,5 +106,9 @@ export function mirrorSchedulesFromSettings(settings: MirrorScheduleSettings): M
     managementOrders: DEFAULT_MIRROR_CRONS.panel,
     managementProducts: DEFAULT_MIRROR_CRONS.panelSlow,
     managementSellers: DEFAULT_MIRROR_CRONS.panelSlow,
+    managementPurchases: DEFAULT_MIRROR_CRONS.panelPurchases,
+    managementCustomerProducts: DEFAULT_MIRROR_CRONS.panelCustomerProducts,
+    // Without a configured commission function the run reports not_configured.
+    managementCommission: DEFAULT_MIRROR_CRONS.panelCommission,
   };
 }

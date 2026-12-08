@@ -176,9 +176,18 @@ describe('central policy', () => {
     // The three register exports exist for admin and manager only; the management panel export (decisions §3.43) for the
     // manager only. Any other cost, margin, commission or export grant fails.
     const sensitive = granted.filter((operationId) => /export|cost|margin|commission/i.test(operationId));
-    expect(sensitive.sort()).toEqual(['exportCustomers', 'exportManagementMonth', 'exportOrders', 'exportProducts']);
+    expect(sensitive.sort()).toEqual([
+      'exportCustomers',
+      'exportManagementCommission',
+      'exportManagementCustomers',
+      'exportManagementMonth',
+      'exportManagementRegions',
+      'exportOrders',
+      'exportProducts',
+      'getManagementCommission',
+    ]);
     for (const operationId of sensitive) {
-      const expected = operationId === 'exportManagementMonth' ? ['manager'] : ['admin', 'manager'];
+      const expected = /Management/.test(operationId) ? ['manager'] : ['admin', 'manager'];
       expect([...ROUTE_POLICY[operationId]!.roles].sort(), operationId).toEqual(expected);
     }
   });

@@ -84,6 +84,8 @@ export interface CustomersScreenProps {
   readonly customerShare?: CustomerSharePort;
   /** The "Vendedor" line on each card: only for who sees the team (manager, administrator). */
   readonly showSeller?: boolean;
+  /** Seller only: opens "Carteira". Absent = no entry. */
+  readonly onOpenPortfolio?: () => void;
   /** Manager / administrator: "Selecionar" in the menu, then "Trocar vendedor" for the marked customers (at most `SELLER_CHANGE_MAX`). Online only. */
   readonly onChangeSeller?: (customers: readonly { readonly code: number; readonly name: string }[]) => void;
 }
@@ -95,7 +97,7 @@ const noopOpen = () => undefined;
  * alphabetical index when the repository can compute it locally. Whether this is "the seller's own portfolio" depends
  * on the installation configuration the app does not know, so the title never claims it.
  */
-export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false, onChangeSeller }: CustomersScreenProps) {
+export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false, onChangeSeller, onOpenPortfolio }: CustomersScreenProps) {
   const online = connectivity !== "offline";
   const offlineSuffix = connectivity === "offline" ? " · dados salvos neste aparelho" : "";
   const [filters, setFilters] = useState<CustomerFilters>({});
@@ -167,6 +169,13 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
           </Pressable>
         )}
       </Sheet>
+      {onOpenPortfolio !== undefined && (
+        <Pressable style={styles.portfolio} onPress={onOpenPortfolio} accessibilityRole="button" accessibilityLabel="Carteira">
+          <Icon name="management" color={colors.navy} size={20} />
+          <Text style={styles.portfolioText}>Carteira</Text>
+          <Icon name="arrow" color={colors.navy} size={18} />
+        </Pressable>
+      )}
       {selecting && (
         <View style={styles.actions}>
           <Pressable
@@ -259,6 +268,8 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: "700", color: colors.warning },
   statusBlocked: { color: colors.red },
   toolbar: { gap: spacing.sm },
+  portfolio: { minHeight: control.height, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  portfolioText: { flex: 1, color: colors.navy, fontWeight: "700", fontSize: 14 },
   actions: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexShrink: 0 },
   createPill: { height: control.height, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: colors.red },
   createText: { color: colors.onNavy, fontWeight: "800", fontSize: 14 },

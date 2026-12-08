@@ -219,6 +219,12 @@ services:
       EXTERNAL_MANAGER_GROUP_CODE: ${EXTERNAL_MANAGER_GROUP_CODE:-}
       SANKHYA_SELLER_GROUP_FIELD: ${SANKHYA_SELLER_GROUP_FIELD:-}
       SANKHYA_SELLER_GROUP_TABLE: ${SANKHYA_SELLER_GROUP_TABLE:-}
+      # Management panel, all optional and read-only: TOPs of the imported purchase history, the ERP commission functions
+      # (plain names; without the first the commission mirror is off) and the promotional TOPs.
+      SANKHYA_LEGACY_HISTORY_TOPS: ${SANKHYA_LEGACY_HISTORY_TOPS:-}
+      SANKHYA_COMMISSION_FUNCTION: ${SANKHYA_COMMISSION_FUNCTION:-}
+      SANKHYA_COMMISSION_BILLING_FUNCTION: ${SANKHYA_COMMISSION_BILLING_FUNCTION:-}
+      SANKHYA_PROMO_TOPS: ${SANKHYA_PROMO_TOPS:-}
       # Product photos (ERP -> persistent volume). OFF by default: nothing is registered or scheduled until the
       # owner enables it. The directory is the only writable path of the worker besides /tmp.
       PRODUCT_MEDIA_SYNC_ENABLED: ${PRODUCT_MEDIA_SYNC_ENABLED:-false}

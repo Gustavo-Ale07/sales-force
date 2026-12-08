@@ -1326,3 +1326,11 @@ Prova contra a planilha de novembro/2026 do dono (somente agregados e cadastro d
 - Pedidos na empresa: `TIPMOV='P'` nas TOPs de `SALES_ORDER_REALIZED_TOPS` ainda não faturados no fim do mês (ligação `TGFVAR`). Igual à planilha em várias linhas (ex.: 9.599,60); as demais são foto do dia.
 - Saldo do mês anterior: faturado no mês com pedido de origem anterior ao mês. A planilha traz menos (270.377,00 contra 443.213,19): ela usa a foto de "na empresa" do fechamento do mês anterior (ex.: pedidos de 31/10 ficaram fora).
 - Vendedor: `CODGER` = supervisor (hoje só um cadastrado para todos). Região: `TGFVEN.CODREG` e `TSIREG` vazios. Grupo (Representantes/Televendas): campo `AD_CODGRUVEN` e tabela de grupos de vendedores vazios. Nome de exibição: usuário `TSIUSU` do vendedor fora do grupo gerencial.
+
+### 9.78 Painel Gestão: histórico de compras e comissão (VALIDATED em produção, SELECT, 2026-12-08; inspeção §8)
+
+- Notas com vendedor existem desde 2026-07. Antes disso há títulos de receber importados (`TGFFIN`, `RECDESP=1`, operação de importação configurada, 2018 em diante): um título por parcela (132.016 linhas para 45.150 vendas), valor em `VLRDESDOB`, sem vendedor e sem produtos. Lidos só até o fim do primeiro mês com notas (há lançamentos soltos depois). Venda = parceiro + `NUMNOTA` + `DTNEG`.
+- Compras de novembro/2026 por cliente somam R$ 2.383.339,29, igual ao faturado do mês (§9.77).
+- Comissão: tela "[INX] - Regra de Comissionamento" (`AD_REGCOM`, `AD_REGCOMFAI`, `AD_REGCOMGRP`, `AD_REGCOMVEN`); funções `FN_CALC_COMISSAO(vendedor, valor líquido do item, desconto, produto)` e `FN_CALC_COMISSAO_FAT(vendedor, faturado)`, chamadas dentro de SELECT, nomes por configuração. Base: `TIPMOV` V/D, `STATUSNOTA` L, operação com `ATUALCOM=C`, item `VLRTOT - VLRDESC`, devolução negativa. Novembro: base 2.382.303,90, comissão por item 144.933,71; vendedor 6 tem também 844,43 sobre faturamento.
+- IR retido sobre comissão não está registrado no Sankhya (títulos de comissão sem IRF).
+- NEEDS VALIDATION: se o valor sobre faturamento usado no pagamento é o da mesma base de itens usada aqui.

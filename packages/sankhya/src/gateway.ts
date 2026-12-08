@@ -31,6 +31,13 @@ import type { ReadScope } from './read-scope.js';
 import type { ConfigurationFacts } from './configuration-facts.js';
 import type { ExternalOrder, ExternalOrderItem, ExternalOrderReadOptions } from './external-orders.js';
 import type {
+  ManagementCommissionBilling,
+  ManagementCommissionBillingReadOptions,
+  ManagementCommissionBucket,
+  ManagementCommissionReadOptions,
+  ManagementCustomerProductMonth,
+  ManagementPurchaseMonth,
+  ManagementPurchaseReadOptions,
   ManagementOrderBalance,
   ManagementOrderReadOptions,
   ManagementProductBucket,
@@ -68,6 +75,10 @@ export type ReadEntity =
   | 'managementOrders'
   | 'managementProducts'
   | 'managementSellers'
+  | 'managementPurchases'
+  | 'managementCustomerProducts'
+  | 'managementCommission'
+  | 'managementCommissionBilling'
   | 'externalOrders'
   | 'externalOrderItems'
   | 'ipiRates'
@@ -99,6 +110,10 @@ export const READ_ENTITIES: readonly ReadEntity[] = [
   'managementOrders',
   'managementProducts',
   'managementSellers',
+  'managementPurchases',
+  'managementCustomerProducts',
+  'managementCommission',
+  'managementCommissionBilling',
   'externalOrders',
   'externalOrderItems',
   'ipiRates',
@@ -226,6 +241,14 @@ export interface SankhyaReadPort {
   readManagementProducts(options: ManagementWindowReadOptions): Snapshot<ManagementProductBucket>;
   /** Ordered by `sellerCode`. Management panel: seller identity (names, supervisor, region, group); never credentials. */
   readManagementSellers(options: ManagementSellerReadOptions): Snapshot<ManagementSellerProfile>;
+  /** Ordered by `(customerCode, month)`. Management panel: value and document count bought per customer and month, whole history. */
+  readManagementPurchases(options: ManagementPurchaseReadOptions): Snapshot<ManagementPurchaseMonth>;
+  /** Ordered by `(month, customerCode, productCode)`. Management panel: invoiced item value, one ERP query per month. */
+  readManagementCustomerProducts(options: ManagementWindowReadOptions): Snapshot<ManagementCustomerProductMonth>;
+  /** Ordered by `(month, sellerCode, ratePercent, promo)`. Commission as the installation's ERP function computes it. */
+  readManagementCommission(options: ManagementCommissionReadOptions): Snapshot<ManagementCommissionBucket>;
+  /** Ordered by `(sellerCode, month)`. Commission over the month invoiced; non-zero results only; empty without a function. */
+  readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions): Snapshot<ManagementCommissionBilling>;
   /** Ordered by `IpiRate.code`. IPI rates (TGFIPI) for the display estimate; read in full on every run. */
   readIpiRates(options?: ReadOptions): Snapshot<IpiRate>;
   /** Ordered by `OpenTitle.nufin`. Open receivable titles (read-only financial information, D-I); a complete snapshot every run. */

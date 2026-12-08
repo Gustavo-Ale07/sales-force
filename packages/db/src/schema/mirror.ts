@@ -563,3 +563,75 @@ export const erpPanelSeller = pgTable('erp_panel_seller', {
   groupName: text('group_name'),
   syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
 });
+
+/**
+ * What each customer bought per month: invoiced notes and, for months before the ERP held notes, the installation's imported
+ * history. Source of the customer portfolio and of sales by address.
+ */
+export const erpPanelPurchaseMonth = pgTable(
+  'erp_panel_purchase_month',
+  {
+    customerCode: integer('customer_code').notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+    documents: integer('documents').notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_purchase_month_pk', columns: [t.customerCode, t.month] }),
+    check('erp_panel_purchase_month_chk', sql`${t.amount} >= 0 and ${t.documents} >= 0 and extract(day from ${t.month}) = 1`),
+    index('erp_panel_purchase_month_month_idx').on(t.month),
+  ],
+);
+
+export const erpPanelCustomerProductMonth = pgTable(
+  'erp_panel_customer_product_month',
+  {
+    month: date('month', { mode: 'string' }).notNull(),
+    customerCode: integer('customer_code').notNull(),
+    productCode: integer('product_code').notNull(),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_customer_product_month_pk', columns: [t.month, t.customerCode, t.productCode] }),
+    check('erp_panel_customer_product_month_chk', sql`${t.amount} >= 0 and extract(day from ${t.month}) = 1`),
+  ],
+);
+
+/** Commission per item as the ERP's own rule computes it, summed by applied rate. Returns make values negative. */
+export const erpPanelCommission = pgTable(
+  'erp_panel_commission',
+  {
+    sellerCode: integer('seller_code').notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    ratePercent: numeric('rate_percent', { precision: 7, scale: 2 }).notNull(),
+    promo: boolean('promo').notNull(),
+    discountFrom: numeric('discount_from', { precision: 7, scale: 2 }).notNull(),
+    discountTo: numeric('discount_to', { precision: 7, scale: 2 }).notNull(),
+    base: numeric('base', { precision: 16, scale: 2 }).notNull(),
+    /** Sum of (discount percent x item value), for the value-weighted average discount. */
+    discountWeight: numeric('discount_weight', { precision: 22, scale: 4 }).notNull(),
+    commission: numeric('commission', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_commission_pk', columns: [t.sellerCode, t.month, t.ratePercent, t.promo] }),
+    check('erp_panel_commission_chk', sql`extract(day from ${t.month}) = 1`),
+  ],
+);
+
+/** Commission the ERP computes over the month's invoicing, only for the sellers its rule covers. */
+export const erpPanelCommissionBilling = pgTable(
+  'erp_panel_commission_billing',
+  {
+    sellerCode: integer('seller_code').notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    commission: numeric('commission', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_commission_billing_pk', columns: [t.sellerCode, t.month] }),
+    check('erp_panel_commission_billing_chk', sql`extract(day from ${t.month}) = 1`),
+  ],
+);

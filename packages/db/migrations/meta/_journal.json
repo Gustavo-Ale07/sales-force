@@ -540,6 +540,13 @@
       "when": 1796734474928,
       "tag": "0076_management_panel",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796739139690,
+      "tag": "0077_management_tabs",
+      "breakpoints": true
     }
   ]
 }

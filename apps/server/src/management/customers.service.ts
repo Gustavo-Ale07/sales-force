@@ -1,0 +1,179 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { ManagementCustomers, ManagementMonthQuery, ManagementSellerPortfolio, PortfolioCustomer } from '@salesforce/contracts';
+import { portfolioSituation, portfolioTally, shiftMonth, sumTotals, usualMonthlyPurchase } from '@salesforce/domain';
+import { render, type Cell, type Table } from '../imports/tabular.js';
+import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
+import type { CurrentUser } from '../iam/current-user.js';
+import { ManagementContext } from './context.service.js';
+import { PortfolioRepository, type PortfolioCustomerRecord } from './portfolio.repository.js';
+
+const LIST_LIMIT = 200;
+const MOVEMENT_MONTHS = 12;
+
+interface CustomerLists {
+  readonly reactivations: PortfolioCustomer[];
+  readonly atRisk: PortfolioCustomer[];
+  readonly stopped: PortfolioCustomer[];
+}
+
+const largestFirst = (a: PortfolioCustomer, b: PortfolioCustomer): number =>
+  Number(b.value) - Number(a.value) || a.name.localeCompare(b.name, 'pt-BR') || a.customerCode - b.customerCode;
+
+const listOf = (items: readonly PortfolioCustomer[]) => ({
+  total: items.length,
+  value: sumTotals(items.map((item) => item.value)),
+  items: items.slice(0, LIST_LIMIT),
+});
+
+function listsOf(customers: readonly PortfolioCustomerRecord[], month: string, sellerName: (code: number | null) => string | null): CustomerLists {
+  const lists: CustomerLists = { reactivations: [], atRisk: [], stopped: [] };
+  for (const customer of customers) {
+    const situation = portfolioSituation(customer.history, month);
+    if (situation === null) continue;
+    const row = (months: number, value: string): PortfolioCustomer => ({
+      customerCode: customer.customerCode,
+      name: customer.name,
+      city: customer.city,
+      sellerName: sellerName(customer.sellerCode),
+      months,
+      value,
+    });
+    if (situation.reactivatedAfter !== null) lists.reactivations.push(row(situation.reactivatedAfter, situation.purchased ?? '0.00'));
+    if (situation.status !== 'active') lists[situation.status].push(row(situation.monthsSince, usualMonthlyPurchase(customer.history, month)));
+  }
+  lists.reactivations.sort(largestFirst);
+  lists.atRisk.sort(largestFirst);
+  lists.stopped.sort(largestFirst);
+  return lists;
+}
+
+/** Tab "Clientes" of the management panel: access is checked by `ManagementContext.open` before any read of customers. */
+@Injectable()
+export class CustomersService {
+  constructor(
+    @Inject(ManagementContext) private readonly context: ManagementContext,
+    @Inject(PortfolioRepository) private readonly repository: PortfolioRepository,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  private async load(user: CurrentUser, query: ManagementMonthQuery) {
+    const panel = await this.context.open(user, query);
+    const syncedAt = await this.repository.syncedAt();
+    const customers = syncedAt === null ? [] : await this.repository.customers(panel.selected === null ? null : [...panel.selected], panel.month);
+    const sellerName = (code: number | null): string | null => (code === null ? null : (panel.sellers.get(code)?.name ?? `Vendedor ${code}`));
+    return { panel, syncedAt, customers, sellerName };
+  }
+
+  async get(user: CurrentUser, query: ManagementMonthQuery): Promise<ManagementCustomers> {
+    const { panel, syncedAt, customers, sellerName } = await this.load(user, query);
+    const { month } = panel;
+    const histories = customers.map((customer) => customer.history);
+    const current = portfolioTally(histories, month);
+    const previous = portfolioTally(histories, shiftMonth(month, -1));
+    const known = previous.counts.total > 0;
+    const compared = (value: number, before: number) => ({ value, previous: known ? before : null });
+
+    const bySellerCode = new Map<number, PortfolioCustomerRecord['history'][]>();
+    for (const customer of customers) {
+      if (customer.sellerCode === null) continue;
+      const list = bySellerCode.get(customer.sellerCode);
+      if (list === undefined) bySellerCode.set(customer.sellerCode, [customer.history]);
+      else list.push(customer.history);
+    }
+    const bySeller = [...bySellerCode.entries()]
+      .flatMap(([sellerCode, list]) => {
+        const { counts } = portfolioTally(list, month);
+        if (counts.total === 0) return [];
+        const share = (counts.active * 100) / counts.total;
+        return [
+          {
+            share,
+            row: {
+              sellerCode,
+              name: sellerName(sellerCode) ?? String(sellerCode),
+              active: counts.active,
+              atRisk: counts.atRisk,
+              stopped: counts.stopped,
+              activePercent: share.toFixed(1),
+            },
+          },
+        ];
+      })
+      .sort((a, b) => a.share - b.share || a.row.name.localeCompare(b.row.name, 'pt-BR'))
+      .map((entry) => entry.row);
+
+    const lists = listsOf(customers, month, sellerName);
+    return {
+      month,
+      availableMonths: panel.availableMonths,
+      syncedAt: syncedAt?.toISOString() ?? null,
+      referenceDate: panel.referenceDate,
+      groupOptions: panel.groupOptions,
+      supervisorOptions: panel.supervisorOptions,
+      counts: current.counts,
+      newCustomers: compared(current.newCustomers, previous.newCustomers),
+      reactivated: compared(current.reactivated, previous.reactivated),
+      atRisk: compared(current.counts.atRisk, previous.counts.atRisk),
+      stopped: compared(current.counts.stopped, previous.counts.stopped),
+      bySeller,
+      movement: Array.from({ length: MOVEMENT_MONTHS }, (_, index) => {
+        const at = shiftMonth(month, index - MOVEMENT_MONTHS + 1);
+        const tally = portfolioTally(histories, at);
+        return { month: at, newCustomers: tally.newCustomers, reactivated: tally.reactivated, stopped: tally.justStopped };
+      }),
+      reactivations: listOf(lists.reactivations),
+      atRiskList: listOf(lists.atRisk),
+      stoppedList: listOf(lists.stopped),
+    };
+  }
+
+  /** The three lists of the screen, whole. Audited. */
+  async file(user: CurrentUser, query: ManagementMonthQuery): Promise<{ body: Buffer; fileName: string }> {
+    const { panel, customers, sellerName } = await this.load(user, query);
+    const lists = listsOf(customers, panel.month, sellerName);
+    const line = (situation: string, item: PortfolioCustomer, reactivated: boolean): Cell[] => [
+      situation,
+      item.customerCode,
+      item.name,
+      item.city,
+      item.sellerName,
+      item.months,
+      // Spreadsheet cells are numbers so they can be summed; output formatting only.
+      reactivated ? Number(item.value) : null,
+      reactivated ? null : Number(item.value),
+    ];
+    const rows = [
+      ...lists.reactivations.map((item) => line('Reativado', item, true)),
+      ...lists.atRisk.map((item) => line('Em risco', item, false)),
+      ...lists.stopped.map((item) => line('Parado', item, false)),
+    ];
+    const table: Table = {
+      sheet: 'Clientes',
+      headers: ['Situação', 'Código', 'Cliente', 'Cidade', 'Representante', 'Meses sem comprar', 'Comprou no mês', 'Compravam por mês'],
+      rows,
+      widths: [12, 10, 40, 22, 28, 18, 16, 18],
+    };
+    const body = await render(table, 'xlsx');
+    await this.audit.record({
+      action: AUDIT_ACTIONS.dataExported,
+      actorAccountId: user.accountId,
+      detail: { resource: 'management_customers', format: 'xlsx', rows: rows.length, month: panel.month, channel: user.channel },
+    });
+    return { body, fileName: `gestao-clientes-${panel.month}.xlsx` };
+  }
+
+  /** "Carteira" of one representative, for the detail of the panel (the caller checked the access). `null` while never read. */
+  async sellerPortfolio(sellerCode: number, month: string): Promise<ManagementSellerPortfolio | null> {
+    if (sellerCode < 1 || (await this.repository.syncedAt()) === null) return null;
+    const histories = (await this.repository.customers([sellerCode], month)).map((customer) => customer.history);
+    const current = portfolioTally(histories, month);
+    const previous = portfolioTally(histories, shiftMonth(month, -1));
+    return {
+      counts: current.counts,
+      newCustomers: current.newCustomers,
+      reactivated: current.reactivated,
+      served: current.served,
+      servedDelta: previous.counts.total > 0 ? current.served - previous.served : null,
+    };
+  }
+}

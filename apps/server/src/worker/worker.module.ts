@@ -11,7 +11,7 @@ import { ConsistencyAwareMirrorSyncService } from '../consistency/consistency-aw
 import { ConsistencyCycle, isConsistencyCheckEnabled } from '../consistency/consistency-cycle.js';
 import { ConsistencyVerifier, type ConsistencyVerifierDeps } from '../consistency/consistency-verifier.js';
 import type { MirrorGateway } from '../sync/mirror-entities.js';
-import type { MirrorEntity } from '../sync/mirror-entities.js';
+import type { MirrorEntity, PanelCommissionConfig } from '../sync/mirror-entities.js';
 import type { MirrorSchedules } from '../sync/schedules.js';
 import { ProductMediaSyncService, type MediaGateway, type ProductMediaSettings } from '../media/product-media-sync.service.js';
 import type { ObjectStore } from '../media/object-store.js';
@@ -103,6 +103,8 @@ export class WorkerModule {
       readonly salesHistory?: SalesHistorySyncConfig | null;
       readonly saleOrderTops?: readonly number[];
       readonly panelSellers?: ManagementSellerConfig;
+      readonly legacyHistoryTops?: readonly number[];
+      readonly panelCommission?: PanelCommissionConfig | null;
     },
     media?: ProductMediaWiring,
     orderDelivery?: OrderDeliveryWiring,
@@ -130,6 +132,8 @@ export class WorkerModule {
                     ...(mirror.salesHistory === undefined ? {} : { salesHistory: mirror.salesHistory }),
                     ...(mirror.saleOrderTops === undefined ? {} : { saleOrderTops: mirror.saleOrderTops }),
                     ...(mirror.panelSellers === undefined ? {} : { panelSellers: mirror.panelSellers }),
+                    ...(mirror.legacyHistoryTops === undefined ? {} : { legacyHistoryTops: mirror.legacyHistoryTops }),
+                    ...(mirror.panelCommission === undefined ? {} : { panelCommission: mirror.panelCommission }),
                   });
             // Automatic consistency pass (owner 2026-11-25): OFF unless CONSISTENCY_CHECK_ENABLED is set; read-only, never affects the sync.
             if (mirrorService !== undefined && mirror !== undefined && isConsistencyCheckEnabled(process.env)) {

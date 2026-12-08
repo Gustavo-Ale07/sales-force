@@ -29,6 +29,7 @@ const mount = (signedIn: Account, overrides: Partial<AppDependencies> = {}) =>
 describe("shell: the Gestão tab", () => {
   it.each([
     ["a seller", account],
+    ["a seller even with the flag", { ...account, managementPanel: true }],
     ["a manager without the panel", { ...manager, managementPanel: false }],
     ["an account where the field is absent", { ...manager, managementPanel: undefined }],
   ])("does not exist for %s, and /management is never requested", async (_label, signedIn) => {
@@ -71,7 +72,7 @@ describe("shell: the Gestão tab", () => {
 
   it("after an expired session on Gestão, a seller signing in lands on the Início", async () => {
     const load = jest.fn(async () => Promise.reject(new ApiRequestError({ status: 401, message: "expired" })));
-    await mount(manager, { auth: fakeAuth({ getSession: async () => manager, login: async () => ({ ok: true, account }) }), management: { month: load } });
+    await mount(manager, { auth: fakeAuth({ getSession: async () => manager, login: async () => ({ ok: true, account }) }), management: { month: load } as never });
     await fireEvent.press(await screen.findByRole("tab", { name: "Gestão" }));
 
     await fireEvent.changeText(await screen.findByLabelText("Usuário"), "ana");

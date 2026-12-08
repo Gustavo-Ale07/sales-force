@@ -3,9 +3,44 @@ import { SankhyaGatewayError } from './errors.js';
 import type { ReadOptions } from './gateway.js';
 
 /**
- * Management panel reads: read-only monthly AGGREGATES per seller plus the seller identity. Only codes, display names of
- * sellers/regions/groups and decimal strings cross the boundary: never customers, cost, margin, commission or credentials.
+ * Management panel reads (manager only): read-only monthly AGGREGATES per seller or customer code, plus the seller identity.
+ * Only codes, display names of sellers/regions/groups and decimal strings cross the boundary: never customer names or
+ * documents, cost, margin or credentials. Commission is what the installation's own ERP functions compute; nothing is
+ * calculated here.
  */
+
+export interface ManagementPurchaseMonth {
+  readonly customerCode: number;
+  readonly month: string;
+  readonly amount: string;
+  readonly documents: number;
+}
+
+export interface ManagementCustomerProductMonth {
+  readonly month: string;
+  readonly customerCode: number;
+  readonly productCode: number;
+  readonly amount: string;
+}
+
+/** One applied rate of a seller in a month. Returns make `base`, `discountWeight` and `commission` negative. */
+export interface ManagementCommissionBucket {
+  readonly sellerCode: number;
+  readonly month: string;
+  readonly ratePercent: string;
+  readonly promo: boolean;
+  readonly discountFrom: string;
+  readonly discountTo: string;
+  readonly base: string;
+  readonly discountWeight: string;
+  readonly commission: string;
+}
+
+export interface ManagementCommissionBilling {
+  readonly sellerCode: number;
+  readonly month: string;
+  readonly commission: string;
+}
 
 export type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket };
 
@@ -43,6 +78,35 @@ export interface ManagementSellerConfig {
   readonly sellerGroup: { readonly field: string; readonly table: string } | null;
 }
 
+export interface ManagementPurchaseConfig {
+  /** Reference day, used by the fake only: the real read covers the whole history. */
+  readonly asOf?: string;
+  /** TOPs of the imported financial history (installation configuration); empty = invoiced notes only. */
+  readonly legacyTopCodes: readonly number[];
+}
+
+export interface ManagementCommissionConfig extends ManagementWindowConfig {
+  /** Name of the installation's ERP function computing the commission of one item. */
+  readonly commissionFunction: string;
+  /** Operations flagged as promotional; may be empty. */
+  readonly promoTopCodes: readonly number[];
+}
+
+export interface ManagementCommissionBillingConfig extends ManagementWindowConfig {
+  /** Name of the ERP function over a seller's month invoiced; `null` = the installation has none. */
+  readonly billingFunction: string | null;
+}
+
+export interface ManagementPurchaseReadOptions extends ReadOptions {
+  readonly config: ManagementPurchaseConfig;
+}
+export interface ManagementCommissionReadOptions extends ReadOptions {
+  readonly config: ManagementCommissionConfig;
+}
+export interface ManagementCommissionBillingReadOptions extends ReadOptions {
+  readonly config: ManagementCommissionBillingConfig;
+}
+
 export interface ManagementWindowReadOptions extends ReadOptions {
   readonly config: ManagementWindowConfig;
 }
@@ -75,6 +139,25 @@ export function validateManagementTops(topCodes: readonly number[]): readonly nu
     if (!Number.isSafeInteger(top) || top < 1 || top > 999_999) throw invalid('every TOP code must be a positive integer');
   }
   return [...new Set(topCodes)].sort((a, b) => a - b);
+}
+
+/** A TOP list that may be empty (optional installation configuration). */
+export function validateOptionalManagementTops(topCodes: readonly number[]): readonly number[] {
+  return topCodes.length === 0 ? [] : validateManagementTops(topCodes);
+}
+
+/** A function name that may be interpolated in SQL text. */
+export function validateManagementFunction(name: string): string {
+  if (!ERP_IDENTIFIER_PATTERN.test(name)) throw invalid('the commission function names must be plain identifiers');
+  return name;
+}
+
+/** The months of a window, oldest first: `[from, to)` day bounds for one query per month. */
+export function managementMonthRanges(config: ManagementWindowConfig, defaultMonths: number, nowIso: string): { month: string; from: string; to: string }[] {
+  const start = managementWindowStart(config, defaultMonths, nowIso);
+  const count = config.windowMonths ?? defaultMonths;
+  const day = (offset: number): string => new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)) - 1 + offset, 1)).toISOString().slice(0, 10);
+  return Array.from({ length: count }, (_, i) => ({ month: day(i).slice(0, 7), from: day(i), to: day(i + 1) }));
 }
 
 export function validateManagementSellerConfig(config: ManagementSellerConfig): ManagementSellerConfig {

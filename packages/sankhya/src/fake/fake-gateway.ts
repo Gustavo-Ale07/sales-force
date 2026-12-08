@@ -1,5 +1,25 @@
-import { validateManagementSellerConfig, validateManagementTops, type ManagementOrderReadOptions, type ManagementSellerReadOptions, type ManagementWindowReadOptions } from '../management.js';
-import { demoManagementInvoiced, demoManagementOrders, demoManagementProducts, demoManagementSellers } from './demo-management.js';
+import {
+  validateManagementFunction,
+  validateManagementSellerConfig,
+  validateManagementTops,
+  validateOptionalManagementTops,
+  type ManagementCommissionBillingReadOptions,
+  type ManagementCommissionReadOptions,
+  type ManagementOrderReadOptions,
+  type ManagementPurchaseReadOptions,
+  type ManagementSellerReadOptions,
+  type ManagementWindowReadOptions,
+} from '../management.js';
+import {
+  demoManagementCommission,
+  demoManagementCommissionBilling,
+  demoManagementCustomerProducts,
+  demoManagementInvoiced,
+  demoManagementOrders,
+  demoManagementProducts,
+  demoManagementPurchases,
+  demoManagementSellers,
+} from './demo-management.js';
 import { normalizeTaxDocument, parseCustomerOriginKey, type Customer, type InstallationConfiguration } from '@salesforce/domain';
 import { SankhyaGatewayError } from '../errors.js';
 import { isValidOriginField } from '../write/order-write-config.js';
@@ -228,6 +248,24 @@ export class FakeGateway implements SankhyaGateway {
   readManagementSellers(options: ManagementSellerReadOptions) {
     validateManagementSellerConfig(options.config);
     return this.#snapshot('managementSellers', demoManagementSellers(this.#dataset.sellers), options);
+  }
+  readManagementPurchases(options: ManagementPurchaseReadOptions) {
+    validateOptionalManagementTops(options.config.legacyTopCodes);
+    return this.#snapshot('managementPurchases', demoManagementPurchases(this.#dataset.customers, options.config, new Date().toISOString()), options);
+  }
+  readManagementCustomerProducts(options: ManagementWindowReadOptions) {
+    return this.#snapshot('managementCustomerProducts', demoManagementCustomerProducts(this.#dataset.customers, this.#dataset.products, options.config, new Date().toISOString()), options);
+  }
+  readManagementCommission(options: ManagementCommissionReadOptions) {
+    validateManagementFunction(options.config.commissionFunction);
+    validateOptionalManagementTops(options.config.promoTopCodes);
+    return this.#snapshot('managementCommission', demoManagementCommission(this.#dataset.sellers, options.config, new Date().toISOString()), options);
+  }
+  readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions) {
+    const { billingFunction } = options.config;
+    if (billingFunction !== null) validateManagementFunction(billingFunction);
+    const rows = billingFunction === null ? [] : demoManagementCommissionBilling(this.#dataset.sellers, options.config, new Date().toISOString());
+    return this.#snapshot('managementCommissionBilling', rows, options);
   }
   /** The demo dataset has no orders from another origin, so the snapshot is empty. */
   readExternalOrders(options: ExternalOrderReadOptions) {

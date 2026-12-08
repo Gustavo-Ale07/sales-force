@@ -1,6 +1,6 @@
 import { Avatar, Button, Card, cn, EmptyState, LoadingPanel, StatTile, titleCase } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Package, TrendingUp } from "lucide-react";
+import { Activity, Package, TrendingUp, Users } from "lucide-react";
 import { useState } from "react";
 import { useApi } from "../../lib/app-context";
 import {
@@ -23,6 +23,7 @@ import {
 import { QueryError } from "../query-error";
 import { EvolutionChart } from "./evolution-chart";
 import { Delta, GoalReached, PercentDelta, RankBar, sellerName, sellerPlace } from "./pieces";
+import { count, SellerPortfolioCard } from "./portfolio-pieces";
 
 const VISIBLE_SELLERS = 10;
 const LEVELS = { high: "Alta", medium: "Média", low: "Baixa" } as const;
@@ -149,7 +150,7 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
       </Card>
     );
   }
-  const { seller, figures, performance, productCount, productCountDelta, evolution, comparisons, topProducts } = query.data;
+  const { seller, figures, performance, productCount, productCountDelta, evolution, comparisons, topProducts, portfolio } = query.data;
   const name = sellerName(seller);
   const place = sellerPlace(seller);
   return (
@@ -186,6 +187,26 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
           tone="success"
           icon={<Activity size={15} aria-hidden="true" />}
         />
+        {portfolio ? (
+          <StatTile
+            role="group"
+            aria-label="Clientes atendidos"
+            label="Clientes atendidos"
+            value={
+              <>
+                {count(portfolio.served)}
+                <span className="text-lg text-fg-faint">{` / ${count(portfolio.counts.total)}`}</span>
+              </>
+            }
+            hint={
+              <span className="flex items-center gap-1.5">
+                {portfolio.servedDelta === null ? <span>{NONE}</span> : <Delta value={portfolio.servedDelta} text={count(Math.abs(portfolio.servedDelta))} />}
+                {`contra ${previousMonthName(query.data.month)}`}
+              </span>
+            }
+            icon={<Users size={15} aria-hidden="true" />}
+          />
+        ) : null}
         <StatTile
           label="Produtos vendidos"
           value={productCount.toLocaleString("pt-BR")}
@@ -203,6 +224,7 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-4">
         <Comparisons comparisons={comparisons} />
         <TopProducts products={topProducts} />
+        {portfolio ? <SellerPortfolioCard portfolio={portfolio} name={name} /> : null}
       </div>
     </>
   );

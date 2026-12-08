@@ -24,6 +24,20 @@ describe('management panel worker settings', () => {
     expect(loadWorkerConfig({ ...base, SANKHYA_SELLER_GROUP_FIELD: '', SANKHYA_SELLER_GROUP_TABLE: '' }).panelSellers).toEqual({ managerGroupCode: null, sellerGroup: null });
   });
 
+  it('leaves the commission off without its function and the history empty without TOPs', () => {
+    const config = loadWorkerConfig({ ...base, SANKHYA_COMMISSION_BILLING_FUNCTION: 'FN_FAT', SANKHYA_LEGACY_HISTORY_TOPS: '' });
+    expect(config.panelCommission).toBeNull();
+    expect(config.legacyHistoryTops).toEqual([]);
+  });
+
+  it('reads the commission functions, promo and history TOPs, refusing unsafe values', () => {
+    const config = loadWorkerConfig({ ...base, SANKHYA_COMMISSION_FUNCTION: 'FN_ITEM', SANKHYA_PROMO_TOPS: '10, 20', SANKHYA_LEGACY_HISTORY_TOPS: '30' });
+    expect(config.panelCommission).toEqual({ commissionFunction: 'FN_ITEM', billingFunction: null, promoTopCodes: [10, 20] });
+    expect(config.legacyHistoryTops).toEqual([30]);
+    for (const name of ['fn', 'A.B', 'F(1)', "F'--"]) expect(() => loadWorkerConfig({ ...base, SANKHYA_COMMISSION_FUNCTION: name })).toThrow(/SANKHYA_COMMISSION_FUNCTION/);
+    expect(() => loadWorkerConfig({ ...base, SANKHYA_PROMO_TOPS: '0' })).toThrow(/SANKHYA_PROMO_TOPS/);
+  });
+
   it('refuses half a pair and anything that is not an identifier', () => {
     expect(() => loadWorkerConfig({ ...base, SANKHYA_SELLER_GROUP_FIELD: 'AD_CAMPO' })).toThrow(/set both or neither/);
     for (const value of ['x', 'A B', "A'--", 'A;B']) expect(WorkerEnvSchema.shape.SANKHYA_SELLER_GROUP_TABLE.safeParse(value).success).toBe(false);

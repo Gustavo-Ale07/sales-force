@@ -14,6 +14,7 @@ import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { canUseManagementPanel } from '../iam/management-access.js';
 import { CLOCK, MANAGEMENT_PANEL_LOGINS, type Clock } from '../platform/tokens.js';
+import { CustomersService } from './customers.service.js';
 import { ManagementRepository, type PanelSellerRecord } from './management.repository.js';
 
 const MONTH_NAMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -65,6 +66,7 @@ export class ManagementService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(MANAGEMENT_PANEL_LOGINS) private readonly logins: readonly string[] | null,
+    @Inject(CustomersService) private readonly customers: CustomersService,
   ) {}
 
   private assertAllowed(user: CurrentUser): void {
@@ -148,6 +150,7 @@ export class ManagementService {
       productCountDelta: analysis.productCountDelta,
       evolution: analysis.evolution,
       comparisons: analysis.comparisons,
+      portfolio: await this.customers.sellerPortfolio(sellerCode, month),
       topProducts: analysis.topProducts.map((product) => ({ ...product, name: names.get(product.productCode) ?? String(product.productCode) })),
     };
   }

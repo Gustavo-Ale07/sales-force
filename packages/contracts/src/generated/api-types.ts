@@ -563,6 +563,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/management/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: customer portfolio (manager only) */
+        get: operations["getManagementCustomers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/customers.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: customer portfolio as XLSX (manager only, audited) */
+        get: operations["exportManagementCustomers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: sales by state, city and neighbourhood (manager only) */
+        get: operations["getManagementRegions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/regions.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: sales of the area as XLSX (manager only, audited) */
+        get: operations["exportManagementRegions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/commission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: commission by representative (manager only) */
+        get: operations["getManagementCommission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/commission.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: commission as XLSX (manager only, audited) */
+        get: operations["exportManagementCommission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portfolio/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The seller's own customer portfolio (seller only; only the linked seller codes) */
+        get: operations["getMyPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sync/refresh": {
         parameters: {
             query?: never;
@@ -2555,6 +2674,94 @@ export interface components {
             /** @enum {string} */
             client?: "web" | "app";
         };
+        ManagementCommission: {
+            month: string;
+            availableMonths: string[];
+            syncedAt: components["schemas"]["IsoTimestamp"] | null;
+            referenceDate: string;
+            groupOptions: components["schemas"]["ManagementRef"][];
+            supervisorOptions: components["schemas"]["ManagementRef"][];
+            total: {
+                invoiced: components["schemas"]["DecimalString"];
+                conventional: string;
+                promo: string;
+                billing: string;
+                payable: string;
+            };
+            sellers: {
+                sellerCode: number;
+                name: string;
+                region: string | null;
+                invoiced: components["schemas"]["DecimalString"];
+                conventional: string;
+                promo: string;
+                billing: string;
+                payable: string;
+                averageDiscountPercent: string | null;
+                bands: {
+                    ratePercent: string;
+                    discountFrom: string;
+                    discountTo: string;
+                    base: string;
+                    value: string;
+                }[];
+                promoBase: string;
+            }[];
+        };
+        ManagementCustomers: {
+            month: string;
+            availableMonths: string[];
+            syncedAt: components["schemas"]["IsoTimestamp"] | null;
+            referenceDate: string;
+            groupOptions: components["schemas"]["ManagementRef"][];
+            supervisorOptions: components["schemas"]["ManagementRef"][];
+            counts: components["schemas"]["PortfolioCounts"];
+            newCustomers: {
+                value: number;
+                previous: number | null;
+            };
+            reactivated: {
+                value: number;
+                previous: number | null;
+            };
+            atRisk: {
+                value: number;
+                previous: number | null;
+            };
+            stopped: {
+                value: number;
+                previous: number | null;
+            };
+            bySeller: {
+                sellerCode: number;
+                name: string;
+                active: number;
+                atRisk: number;
+                stopped: number;
+                activePercent: string | null;
+            }[];
+            movement: {
+                month: string;
+                newCustomers: number;
+                reactivated: number;
+                stopped: number;
+            }[];
+            reactivations: {
+                total: number;
+                value: components["schemas"]["DecimalString"];
+                items: components["schemas"]["PortfolioCustomer"][];
+            };
+            atRiskList: {
+                total: number;
+                value: components["schemas"]["DecimalString"];
+                items: components["schemas"]["PortfolioCustomer"][];
+            };
+            stoppedList: {
+                total: number;
+                value: components["schemas"]["DecimalString"];
+                items: components["schemas"]["PortfolioCustomer"][];
+            };
+        };
         ManagementFigures: {
             goal: components["schemas"]["DecimalString"] | null;
             week: components["schemas"]["DecimalString"];
@@ -2589,6 +2796,50 @@ export interface components {
         ManagementRef: {
             code: number;
             name: string;
+        };
+        ManagementRegions: {
+            month: string;
+            availableMonths: string[];
+            syncedAt: components["schemas"]["IsoTimestamp"] | null;
+            referenceDate: string;
+            groupOptions: components["schemas"]["ManagementRef"][];
+            supervisorOptions: components["schemas"]["ManagementRef"][];
+            /** @enum {string} */
+            level: "country" | "state" | "city" | "neighborhood";
+            uf: string | null;
+            city: string | null;
+            neighborhood: string | null;
+            value: components["schemas"]["DecimalString"];
+            share: string | null;
+            macroRegions: {
+                name: string;
+                value: components["schemas"]["DecimalString"];
+                share: string | null;
+            }[];
+            areas: {
+                key: string;
+                name: string;
+                ibge: string | null;
+                value: components["schemas"]["DecimalString"];
+                share: string | null;
+            }[];
+            customers: {
+                customerCode: number;
+                name: string;
+                orders: number;
+                value: components["schemas"]["DecimalString"];
+            }[];
+            sellers: {
+                sellerCode: number;
+                name: string;
+                region: string | null;
+            }[];
+            products: {
+                productCode: number;
+                name: string;
+                value: components["schemas"]["DecimalString"];
+                share: string | null;
+            }[];
         };
         ManagementSellerDetail: {
             month: string;
@@ -2636,11 +2887,19 @@ export interface components {
                     againstTo: string;
                 };
             };
+            portfolio?: components["schemas"]["ManagementSellerPortfolio"] | null;
             topProducts: {
                 productCode: number;
                 name: string;
                 value: components["schemas"]["DecimalString"];
             }[];
+        };
+        ManagementSellerPortfolio: {
+            counts: components["schemas"]["PortfolioCounts"];
+            newCustomers: number;
+            reactivated: number;
+            served: number;
+            servedDelta: number | null;
         };
         ManagementSellerRow: {
             sellerCode: number;
@@ -2693,6 +2952,27 @@ export interface components {
         MyDiscountLimitsResponse: {
             sellerCode: number | null;
             rules: components["schemas"]["SellerDiscountRule"][];
+        };
+        MyPortfolio: {
+            month: string;
+            syncedAt: components["schemas"]["IsoTimestamp"] | null;
+            counts: components["schemas"]["PortfolioCounts"];
+            newCustomers: number;
+            reactivated: number;
+            atRisk: {
+                customerCode: number;
+                name: string;
+                city: string | null;
+                months: number;
+                phone: string | null;
+            }[];
+            stopped: {
+                customerCode: number;
+                name: string;
+                city: string | null;
+                months: number;
+                phone: string | null;
+            }[];
         };
         NegotiationType: {
             code: number;
@@ -3095,6 +3375,20 @@ export interface components {
             y: number;
             width: number;
             height: number;
+        };
+        PortfolioCounts: {
+            active: number;
+            atRisk: number;
+            stopped: number;
+            total: number;
+        };
+        PortfolioCustomer: {
+            customerCode: number;
+            name: string;
+            city: string | null;
+            sellerName: string | null;
+            months: number;
+            value: components["schemas"]["DecimalString"];
         };
         /** @enum {string} */
         PortfolioOwnershipStrategy: "customer_seller_field" | "explicit_account_links" | "all_visible";
@@ -5402,6 +5696,368 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementCustomers: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementCustomers"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportManagementCustomers: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha */
+            200: {
+                headers: {
+                    /** @description attachment */
+                    "Content-Disposition"?: string;
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementRegions: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+                uf?: string;
+                city?: string;
+                neighborhood?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementRegions"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportManagementRegions: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+                uf?: string;
+                city?: string;
+                neighborhood?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha */
+            200: {
+                headers: {
+                    /** @description attachment */
+                    "Content-Disposition"?: string;
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementCommission: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementCommission"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportManagementCommission: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha */
+            200: {
+                headers: {
+                    /** @description attachment */
+                    "Content-Disposition"?: string;
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMyPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Minha carteira */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPortfolio"];
                 };
             };
             /** @description Não autenticado */

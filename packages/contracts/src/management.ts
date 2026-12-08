@@ -4,7 +4,8 @@ import { DecimalStringSchema, IsoTimestampSchema, codeInt, named } from './primi
 /**
  * Management panel ("Gestão"): manager profile only, enforced server-side. Never part of any sync payload nor of a
  * local database. Values are BRL decimal strings; percents are decimal strings with one place ("63.9"), `null` when
- * there is no goal (shown as "—"), never zero by default. No cost, margin or commission.
+ * there is no goal (shown as "—"), never zero by default. No cost or margin; commission only in its own tab
+ * (management-tabs.ts), never in the month view.
  */
 export const ManagementMonthKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
@@ -97,6 +98,25 @@ const ComparisonSchema = z.object({
   againstTo: ManagementMonthKeySchema,
 });
 
+const count = () => z.number().int().min(0);
+
+export const PortfolioCountsSchema = named('PortfolioCounts', z.object({ active: count(), atRisk: count(), stopped: count(), total: count() }));
+export type PortfolioCounts = z.infer<typeof PortfolioCountsSchema>;
+
+/** Added to the representative detail. */
+export const ManagementSellerPortfolioSchema = named(
+  'ManagementSellerPortfolio',
+  z.object({
+    counts: PortfolioCountsSchema,
+    newCustomers: count(),
+    reactivated: count(),
+    /** Customers of the portfolio that bought in the month, and the difference against the previous month. */
+    served: count(),
+    servedDelta: z.number().int().nullable(),
+  }),
+);
+export type ManagementSellerPortfolio = z.infer<typeof ManagementSellerPortfolioSchema>;
+
 export const ManagementSellerDetailSchema = named(
   'ManagementSellerDetail',
   z.object({
@@ -124,6 +144,8 @@ export const ManagementSellerDetailSchema = named(
         .length(12),
     }),
     comparisons: z.object({ quarter: ComparisonSchema, semester: ComparisonSchema, year: ComparisonSchema }),
+    /** Customer portfolio of the representative; null while never read. */
+    portfolio: ManagementSellerPortfolioSchema.nullable().optional(),
     /** Up to five, by invoiced value in the month. */
     topProducts: z.array(z.object({ productCode: codeInt(), name: z.string(), value: DecimalStringSchema })),
   }),

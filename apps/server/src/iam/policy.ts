@@ -200,6 +200,14 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   getManagementMonth: { roles: ['manager'] },
   getManagementSeller: { roles: ['manager'] },
   exportManagementMonth: { roles: ['manager'] },
+  getManagementCustomers: { roles: ['manager'] },
+  exportManagementCustomers: { roles: ['manager'] },
+  getManagementRegions: { roles: ['manager'] },
+  exportManagementRegions: { roles: ['manager'] },
+  getManagementCommission: { roles: ['manager'] },
+  exportManagementCommission: { roles: ['manager'] },
+  // The seller's own portfolio: only the customers of the caller's seller codes; not part of the panel.
+  getMyPortfolio: { roles: ['seller'] },
 };
 
 export type PolicyDenial = 'channel_not_permitted' | 'no_policy' | 'role_not_permitted';

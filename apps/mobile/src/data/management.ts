@@ -1,18 +1,45 @@
-import type { ManagementMonth } from "@salesforce/contracts";
+import type {
+  ManagementCommission,
+  ManagementCustomers,
+  ManagementMonth,
+  ManagementRegions,
+  ManagementSellerDetail,
+} from "@salesforce/contracts";
 import { callApi, type ApiClient } from "./api";
 
+/** Month (`YYYY-MM`, absent = current) and the "Filtro" choices. */
+export interface ManagementFilter {
+  readonly month?: string;
+  readonly group?: number;
+  readonly supervisor?: number;
+}
+
+/** Drill-down position of "Regiões": state, then city, then neighbourhood. */
+export interface ManagementArea {
+  readonly uf?: string;
+  readonly city?: string;
+  readonly neighborhood?: string;
+}
+
 /**
- * The manager's "Gestão" panel (month view), `GET /management/month`. Online only and held in memory by the screen alone:
- * never written to the local database, secure store or any file, and never part of the sync (the server also refuses it to
- * every other profile; the app's tab is a convenience, not authorization).
+ * The manager's "Gestão" panel (`GET /management/*`). Online only and held in memory by the screen alone: never written to the
+ * local database, secure store or any file, and never part of the sync (the server also refuses it to every other profile and
+ * answers `no-store`; the app's tab is a convenience, not authorization).
  */
 export interface ManagementPort {
-  /** `month` is `YYYY-MM`; absent = the current month. */
-  month(month?: string): Promise<ManagementMonth>;
+  month(filter: ManagementFilter): Promise<ManagementMonth>;
+  customers(filter: ManagementFilter): Promise<ManagementCustomers>;
+  seller(sellerCode: number, month: string): Promise<ManagementSellerDetail>;
+  regions(filter: ManagementFilter, area: ManagementArea): Promise<ManagementRegions>;
+  commission(filter: ManagementFilter): Promise<ManagementCommission>;
 }
 
 export function createManagementPort(api: ApiClient): ManagementPort {
   return {
-    month: (month) => callApi(() => api.GET("/management/month", { params: { query: month === undefined ? {} : { month } } })),
+    month: (filter) => callApi(() => api.GET("/management/month", { params: { query: { ...filter } } })),
+    customers: (filter) => callApi(() => api.GET("/management/customers", { params: { query: { ...filter } } })),
+    seller: (sellerCode, month) => callApi(() => api.GET("/management/sellers/{sellerCode}", { params: { path: { sellerCode }, query: { month } } })),
+    regions: (filter, area) => callApi(() => api.GET("/management/regions", { params: { query: { ...filter, ...area } } })),
+    commission: (filter) => callApi(() => api.GET("/management/commission", { params: { query: { ...filter } } })),
   };
 }

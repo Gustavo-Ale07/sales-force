@@ -4,18 +4,30 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { FilterSheet, type FilterSheetValues } from "../components/filter-sheet";
+import { CommissionTab } from "../components/management/commission-tab";
+import { CustomersTab } from "../components/management/customers-tab";
 import { MonthTab } from "../components/management/month-tab";
+import { RegionsTab } from "../components/management/regions-tab";
 import { SellersTab } from "../components/management/sellers-tab";
 import { QueryError } from "../components/query-error";
 import { downloadFile } from "../lib/api-imports";
 import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
 import { describeApiError } from "../lib/error-message";
-import { managementMonthQueryOptions, monthOptionLabel, type ManagementSearch } from "../lib/management";
+import { managementMonthQueryOptions, monthOptionLabel, type ManagementSearch, type ManagementTab } from "../lib/management";
 import { compact } from "../lib/search-params";
 import { sellerLabel } from "./metas";
 
-type Tab = "mes" | "representantes";
+type Tab = "mes" | ManagementTab;
+
+/** "Exportar" downloads what the open tab shows. */
+const EXPORTS: Record<Tab, { path: string; name: string }> = {
+  mes: { path: "/management/month.xlsx", name: "gestao" },
+  representantes: { path: "/management/month.xlsx", name: "gestao" },
+  clientes: { path: "/management/customers.xlsx", name: "gestao-clientes" },
+  regioes: { path: "/management/regions.xlsx", name: "gestao-regioes" },
+  comissao: { path: "/management/commission.xlsx", name: "gestao-comissao" },
+};
 
 /** "Gestão": only for the account the server granted it to. Without the grant nothing of the panel is requested. */
 export function ManagementPage() {
@@ -43,7 +55,9 @@ function ManagementPanel() {
     if (!data) return;
     setExporting(true);
     try {
-      await downloadFile("/management/month.xlsx", { ...params, month: data.month }, `gestao-${data.month}.xlsx`);
+      const file = EXPORTS[tab];
+      const area = tab === "regioes" ? compact({ uf: search.uf, city: search.cidade, neighborhood: search.bairro }) : {};
+      await downloadFile(file.path, { ...params, ...area, month: data.month }, `${file.name}-${data.month}.xlsx`);
     } catch (error) {
       toast({ title: describeApiError(error, "Não foi possível exportar").description, tone: "danger" });
     } finally {
@@ -114,14 +128,26 @@ function ManagementPanel() {
           <EmptyState title="Sem dados ainda" />
         </Card>
       ) : (
-        <Tabs value={tab} onValueChange={(value) => update({ aba: value === "representantes" ? value : undefined })}>
+        <Tabs value={tab} onValueChange={(value) => update({ aba: value === "mes" ? undefined : (value as ManagementTab) })}>
           <TabsList aria-label="Gestão">
             <TabsTrigger value="mes">Mês</TabsTrigger>
+            <TabsTrigger value="clientes">Clientes</TabsTrigger>
             <TabsTrigger value="representantes">Representantes</TabsTrigger>
+            <TabsTrigger value="regioes">Regiões</TabsTrigger>
+            <TabsTrigger value="comissao">Comissão</TabsTrigger>
           </TabsList>
           <div aria-busy={query.isPlaceholderData} className={query.isPlaceholderData ? "opacity-70" : undefined}>
             <TabsContent value="mes">
               <MonthTab data={query.data} />
+            </TabsContent>
+            <TabsContent value="clientes">
+              <CustomersTab params={params} />
+            </TabsContent>
+            <TabsContent value="regioes">
+              <RegionsTab params={params} search={{ uf: search.uf, cidade: search.cidade, bairro: search.bairro }} onNavigate={(next) => update({ uf: next.uf, cidade: next.cidade, bairro: next.bairro })} />
+            </TabsContent>
+            <TabsContent value="comissao">
+              <CommissionTab params={params} />
             </TabsContent>
             <TabsContent value="representantes">
               <SellersTab data={query.data} selected={search.representante} onSelect={(representante) => update({ representante })} />

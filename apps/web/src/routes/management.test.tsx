@@ -174,7 +174,7 @@ describe("Gestão: Mês", () => {
     expect(screen.getByText("70,0% do objetivo")).toBeInTheDocument();
     const groups = within(screen.getByRole("heading", { name: "Grupos" }).closest("section") as HTMLElement);
     expect(groups.getByRole("img", { name: "Objetivo batido" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: /Clientes|Regiões|Comissão/ })).not.toBeInTheDocument();
+    for (const name of ["Clientes", "Regiões", "Comissão"]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Ver todos" }));
     expect(table.getAllByRole("rowheader")).toHaveLength(2 + 15);
@@ -236,6 +236,18 @@ describe("Gestão: Representantes", () => {
     expect(router.state.location.search).toMatchObject({ aba: "representantes", representante: 1 });
     expect(calls.some((call) => call.path === "/management/sellers/1" && call.search.get("month") === "2026-11")).toBe(true);
   });
+
+  it("shows the portfolio and the customers served when the server has them", async () => {
+    const portfolio = { counts: { active: 81, atRisk: 12, stopped: 19, total: 112 }, newCustomers: 3, reactivated: 4, served: 48, servedDelta: 5 };
+    render("/gestao?aba=representantes", true, {
+      "GET /management/sellers/:code": (_request, params) => ({ body: { ...detail(Number(params.code)), portfolio } }),
+    });
+    const served = await screen.findByRole("group", { name: "Clientes atendidos" }, wait);
+    expect(served).toHaveTextContent("48 / 112");
+    expect(served).toHaveTextContent("alta de5contra outubro");
+    expect(screen.getByRole("img", { name: "Carteira de Bruno: 81 ativos, 12 em risco, 19 parados" })).toBeInTheDocument();
+    expect(screen.getByText("Reativados").parentElement).toHaveTextContent("4");
+  });
 });
 
 describe("Gestão: formatting", () => {
@@ -252,6 +264,6 @@ describe("Gestão: formatting", () => {
   });
 
   it("drops invalid search params", () => {
-    expect(parseManagementSearch({ aba: "regioes", mes: "2026-13", grupo: "x", supervisor: -1 })).toEqual({});
+    expect(parseManagementSearch({ aba: "outra", mes: "2026-13", grupo: "x", supervisor: -1 })).toEqual({});
   });
 });

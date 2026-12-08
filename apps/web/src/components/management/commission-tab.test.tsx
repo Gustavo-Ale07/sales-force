@@ -1,0 +1,160 @@
+import type { ApiSchema } from "@salesforce/contracts/client";
+import { cleanup, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { downloadFile } from "../../lib/api-imports";
+import type * as ApiImports from "../../lib/api-imports";
+import { account } from "../../test/fixtures";
+import { apiError, renderApp, type Handlers } from "../../test/harness";
+
+vi.mock("../../lib/api-imports", async (importOriginal) => ({
+  ...(await importOriginal<typeof ApiImports>()),
+  downloadFile: vi.fn(() => Promise.resolve()),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+type Commission = ApiSchema<"ManagementCommission">;
+type Seller = Commission["sellers"][number];
+
+const seller = (code: number, name: string, over: Partial<Seller> = {}): Seller => ({
+  sellerCode: code,
+  name,
+  region: `Região ${code}`,
+  invoiced: "4500.30",
+  conventional: "230.00",
+  promo: "15.00",
+  billing: "0.00",
+  payable: "245.00",
+  averageDiscountPercent: "6.0",
+  bands: [
+    { ratePercent: "10.00", discountFrom: "0.00", discountTo: "5.00", base: "2000.00", value: "200.00" },
+    { ratePercent: "3.00", discountFrom: "10.10", discountTo: "10.10", base: "1000.00", value: "30.00" },
+  ],
+  promoBase: "500.00",
+  ...over,
+});
+
+const header = {
+  month: "2026-11",
+  availableMonths: ["2026-11"],
+  syncedAt: "2026-11-30T12:00:00.000Z",
+  referenceDate: "2026-11-30",
+  groupOptions: [],
+  supervisorOptions: [],
+};
+
+const commission = (over: Partial<Commission> = {}): Commission => ({
+  ...header,
+  total: { invoiced: "4500.30", conventional: "225.00", promo: "15.00", billing: "0.00", payable: "240.00" },
+  sellers: [
+    seller(1, "Adriana"),
+    seller(2, "Bruno", { invoiced: "0.00", conventional: "-5.00", promo: "0.00", payable: "-5.00", averageDiscountPercent: null, bands: [], promoBase: "0.00" }),
+  ],
+  ...over,
+});
+
+const figures = {
+  goal: null,
+  week: "0.00",
+  invoiced: "0.00",
+  openOrders: "0.00",
+  total: "0.00",
+  previousBalance: "0.00",
+  monthSales: "0.00",
+  missing: null,
+  invoicedPercent: null,
+  openPercent: null,
+  missingPercent: null,
+  totalPercent: null,
+  attainedPercent: null,
+};
+
+const render = (handlers: Handlers = {}) =>
+  renderApp("/gestao?aba=comissao", {
+    handlers: {
+      "GET /auth/session": {
+        body: {
+          authenticated: true,
+          authMode: "dev",
+          account: { ...account, role: "manager", managementPanel: true },
+          expiresAt: "2026-12-30T20:00:00.000Z",
+        },
+      },
+      "GET /management/month": { body: { ...header, weekStart: "2026-11-30", total: figures, groups: [], sellers: [] } },
+      "GET /management/commission": { body: commission() },
+      ...handlers,
+    },
+  });
+
+const wait = { timeout: 8000 };
+const rowOf = (table: ReturnType<typeof within>, name: RegExp) => within(table.getByRole("rowheader", { name }).closest("tr") as HTMLElement);
+const texts = (row: ReturnType<typeof within>) => row.getAllByRole("cell").map((cell: HTMLElement) => cell.textContent);
+
+describe("Gestão: Comissão", () => {
+  it("shows the totals, the representatives and the panel of the selected one, and exports", async () => {
+    const { user } = render();
+    const table = within(await screen.findByRole("table", { name: "Representantes" }, wait));
+    expect(table.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Representante",
+      "Faturado",
+      "Desconto médio",
+      "Convencional",
+      "Promo",
+      "A pagar",
+    ]);
+    expect(texts(rowOf(table, /Adriana/))).toEqual(["4.500,30", "6,0%", "230,00", "15,00", "245,00"]);
+    expect(screen.getByText("R$ 240,00")).toBeInTheDocument();
+    // Billing is zero: no card, no column.
+    expect(screen.queryByText("Faturamento")).not.toBeInTheDocument();
+    expect(screen.queryByText(/IR retido/)).not.toBeInTheDocument();
+
+    const panel = within(screen.getByRole("table", { name: "Comissão de Adriana" }));
+    expect(panel.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Desconto", "Comissão", "Base", "Valor"]);
+    expect(texts(rowOf(panel, /^0 a 5%$/))).toEqual(["10%", "2.000,00", "200,00"]);
+    expect(texts(rowOf(panel, /^10,1%$/))).toEqual(["3%", "1.000,00", "30,00"]);
+    expect(texts(rowOf(panel, /^Convencional$/))).toEqual(["", "3.000,00", "230,00"]);
+    expect(texts(rowOf(panel, /^Promo$/))).toEqual(["", "500,00", "15,00"]);
+
+    await user.click(table.getByRole("button", { name: /Bruno/ }));
+    expect(table.getByRole("button", { name: /Bruno/ })).toHaveAttribute("aria-current", "true");
+    const other = within(screen.getByRole("table", { name: "Comissão de Bruno" }));
+    expect(texts(rowOf(other, /^Convencional$/))).toEqual(["", "—", "-5,00"]);
+
+    await user.click(screen.getByRole("button", { name: "Exportar" }));
+    expect(downloadFile).toHaveBeenCalledWith("/management/commission.xlsx", { month: "2026-11" }, "gestao-comissao-2026-11.xlsx");
+  });
+
+  it("shows the billing card, column and line only when there is billing", async () => {
+    render({
+      "GET /management/commission": {
+        body: commission({
+          total: { invoiced: "4500.30", conventional: "230.00", promo: "15.00", billing: "100.00", payable: "345.00" },
+          sellers: [seller(1, "Adriana", { billing: "100.00", payable: "345.00" })],
+        }),
+      },
+    });
+    const table = within(await screen.findByRole("table", { name: "Representantes" }, wait));
+    expect(table.getByRole("columnheader", { name: "Faturamento" })).toBeInTheDocument();
+    expect(texts(rowOf(within(screen.getByRole("table", { name: "Comissão de Adriana" })), /^Faturamento$/))).toEqual(["", "", "100,00"]);
+    expect(screen.getByText("R$ 100,00")).toBeInTheDocument();
+  });
+
+  it("shows the empty state while never synced", async () => {
+    render({ "GET /management/commission": { body: commission({ syncedAt: null, sellers: [] }) } });
+    expect(await screen.findByText("Sem dados ainda", undefined, wait)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("shows the empty state of a month without commission", async () => {
+    render({ "GET /management/commission": { body: commission({ sellers: [] }) } });
+    expect(await screen.findByText("Sem comissão no mês", undefined, wait)).toBeInTheDocument();
+  });
+
+  it("shows the error of a refused read", async () => {
+    render({ "GET /management/commission": apiError(403, "forbidden", "Sem permissão") });
+    expect(await screen.findByText("Sem permissão", undefined, wait)).toBeInTheDocument();
+  });
+});

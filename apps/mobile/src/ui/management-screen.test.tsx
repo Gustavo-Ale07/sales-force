@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ManagementFigures, ManagementMonth, ManagementSellerRow } from "@salesforce/contracts";
 import { ApiRequestError } from "../data/api";
+import type { ManagementFilter, ManagementPort } from "../data/management";
 import { dataColors } from "../theme";
 import { ManagementScreen } from "./management-screen";
 
@@ -50,15 +51,17 @@ const month = (overrides: Partial<ManagementMonth> = {}): ManagementMonth => ({
   ...overrides,
 });
 
+const portOf = (load: ManagementPort["month"]) => ({ month: load }) as unknown as ManagementPort;
+
 const barOf = (code: number) => Object.assign({}, ...[screen.getByTestId(`management-bar-${code}`).props.style].flat()) as { width: string; backgroundColor: string };
 
 describe("Gestão (month view)", () => {
   it("shows the month card, the two figures and every representative with the situation color", async () => {
     const load = jest.fn(async () => month());
-    await render(<ManagementScreen management={{ month: load }} onUnauthenticated={jest.fn()} />);
+    await render(<ManagementScreen management={portOf(load)} onUnauthenticated={jest.fn()} />);
 
     expect(await screen.findByText("Faturado em novembro")).toBeTruthy();
-    expect(load).toHaveBeenCalledWith(undefined);
+    expect(load).toHaveBeenCalledWith({});
     for (const text of [
       "Gestão",
       "Novembro de 2026",
@@ -74,7 +77,6 @@ describe("Gestão (month view)", () => {
       "Vendas de novembro",
       "R$ 2.349.626,13",
       "63,9% do objetivo",
-      "Representantes",
       "Atingido",
       "SP - Vale do Paraíba",
       "109,0%",
@@ -94,20 +96,20 @@ describe("Gestão (month view)", () => {
   });
 
   it("reads the month picked in the selector", async () => {
-    const load = jest.fn(async (key?: string) => month(key === undefined ? {} : { month: key, referenceDate: "2026-10-31" }));
-    await render(<ManagementScreen management={{ month: load }} onUnauthenticated={jest.fn()} />);
+    const load = jest.fn(async ({ month: key }: ManagementFilter) => month(key === undefined ? {} : { month: key, referenceDate: "2026-10-31" }));
+    await render(<ManagementScreen management={portOf(load)} onUnauthenticated={jest.fn()} />);
     await screen.findByText("Faturado em novembro");
 
     await fireEvent.press(screen.getByRole("button", { name: "Mês" }));
     await fireEvent.press(screen.getByRole("button", { name: "Mês Outubro de 2026" }));
 
     expect(await screen.findByText("Faturado em outubro")).toBeTruthy();
-    expect(load).toHaveBeenLastCalledWith("2026-10");
+    expect(load).toHaveBeenLastCalledWith({ month: "2026-10" });
     expect(screen.getByText("em 31/10")).toBeTruthy();
   });
 
   it("says there is no data yet while the summary was never read, with no numbers", async () => {
-    await render(<ManagementScreen management={{ month: async () => month({ syncedAt: null }) }} onUnauthenticated={jest.fn()} />);
+    await render(<ManagementScreen management={portOf(async () => month({ syncedAt: null }))} onUnauthenticated={jest.fn()} />);
 
     expect(await screen.findByText("Sem dados ainda")).toBeTruthy();
     expect(screen.queryByText("Representantes")).toBeNull();
@@ -116,10 +118,10 @@ describe("Gestão (month view)", () => {
 
   it("offline shows the short message and retries on demand", async () => {
     const load = jest
-      .fn<Promise<ManagementMonth>, [string?]>()
+      .fn<Promise<ManagementMonth>, [ManagementFilter]>()
       .mockRejectedValueOnce(new ApiRequestError({ status: 0, message: "offline" }))
       .mockResolvedValue(month());
-    await render(<ManagementScreen management={{ month: load }} onUnauthenticated={jest.fn()} />);
+    await render(<ManagementScreen management={portOf(load)} onUnauthenticated={jest.fn()} />);
 
     expect(await screen.findByText("Sem conexão com o servidor. Nesta versão os dados só estão disponíveis online.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Tentar novamente" }));
@@ -130,7 +132,7 @@ describe("Gestão (month view)", () => {
 
   it("an expired session goes back to sign-in", async () => {
     const onUnauthenticated = jest.fn();
-    await render(<ManagementScreen management={{ month: async () => Promise.reject(new ApiRequestError({ status: 401, message: "x" })) }} onUnauthenticated={onUnauthenticated} />);
+    await render(<ManagementScreen management={portOf(async () => Promise.reject(new ApiRequestError({ status: 401, message: "x" })))} onUnauthenticated={onUnauthenticated} />);
 
     await waitFor(() => expect(onUnauthenticated).toHaveBeenCalledTimes(1));
   });

@@ -22,7 +22,7 @@ import type {
   ProductGroup,
   Seller,
 } from '@salesforce/domain';
-import { decimalFromCell } from '../decimal.js';
+import { decimalFromCell, signedDecimalFromCell } from '../decimal.js';
 import { SankhyaGatewayError } from '../errors.js';
 import type { ReadEntity } from '../gateway.js';
 import { MEDIA_SAMPLE_BYTES, MEDIA_SAMPLE_PERCENTS } from '../media.js';
@@ -203,6 +203,13 @@ export class RowReader {
     const value = this.nullableDecimal(column);
     if (value === null) this.#fail(column, 'is null');
     return value;
+  }
+
+  /** A decimal that may be negative (signed aggregates). Null is rejected. */
+  signedDecimal(column: string): string {
+    const parsed = signedDecimalFromCell(this.#cell(column));
+    if (!parsed.ok) return this.#fail(column, `is not a decimal within range (${parsed.problem})`);
+    return parsed.value;
   }
 
   /** `YYYY-MM-DD` (produced by `TO_CHAR` in the query) as the start of that day in the DB clock zone, in UTC. */

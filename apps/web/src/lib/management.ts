@@ -14,8 +14,17 @@ export type ManagementFigures = ApiSchema<"ManagementFigures">;
 export type ManagementSellerRow = ApiSchema<"ManagementSellerRow">;
 export type ManagementSellerDetail = ApiSchema<"ManagementSellerDetail">;
 
+export type ManagementTab = "clientes" | "representantes" | "regioes" | "comissao";
+
+const TABS: readonly string[] = ["clientes", "representantes", "regioes", "comissao"];
+const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+
 export interface ManagementSearch {
-  aba?: "representantes";
+  aba?: ManagementTab;
+  /** Regions drill-down. */
+  uf?: string;
+  cidade?: string;
+  bairro?: string;
   mes?: string;
   grupo?: number;
   supervisor?: number;
@@ -26,7 +35,10 @@ const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export function parseManagementSearch(search: Record<string, unknown>): ManagementSearch {
   return compact({
-    aba: search.aba === "representantes" ? ("representantes" as const) : undefined,
+    aba: typeof search.aba === "string" && TABS.includes(search.aba) ? (search.aba as ManagementTab) : undefined,
+    uf: text(search.uf),
+    cidade: text(search.cidade),
+    bairro: text(search.bairro),
     mes: typeof search.mes === "string" && MONTH_KEY.test(search.mes) ? search.mes : undefined,
     grupo: asInt(search.grupo, 0),
     supervisor: asInt(search.supervisor, 0),

@@ -1,0 +1,211 @@
+import type { ApiSchema } from "@salesforce/contracts/client";
+import { commissionBaseTotal } from "@salesforce/domain";
+import {
+  Button,
+  Card,
+  cn,
+  EmptyState,
+  LoadingPanel,
+  StatTile,
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@salesforce/ui";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { BadgeDollarSign, Percent, Receipt, Wallet } from "lucide-react";
+import { useState } from "react";
+import { callApi } from "../../lib/api";
+import { useApi } from "../../lib/app-context";
+import { amountCell, isZeroAmount, money, NONE, percent, type ManagementMonthParams } from "../../lib/management";
+import { QueryError } from "../query-error";
+import { sellerName } from "./pieces";
+
+type Commission = ApiSchema<"ManagementCommission">;
+type Seller = Commission["sellers"][number];
+
+const VISIBLE_ROWS = 14;
+
+/** "10.00" -> "10", "10.10" -> "10,1". Trims text only. */
+const plain = (value: string): string => value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace(".", ",");
+
+/** Discounts found on the items of one rate: "0 a 5%", or one value when they are equal. */
+const discountRange = (from: string, to: string): string => (from === to ? `${plain(to)}%` : `${plain(from)} a ${plain(to)}%`);
+
+const cell = "px-3 last:pr-5";
+const stickyCell = "sticky left-0 z-[1] border-b border-line py-2 pl-5 pr-3 text-left max-sm:max-w-[150px] max-sm:pl-4 [tr:last-child>&]:border-b-0";
+
+function Amount({ value, strong }: { value: string; strong?: boolean }) {
+  const text = amountCell(value);
+  return (
+    <TableCell numeric className={cn(cell, strong && "font-semibold", text === NONE && "text-fg-faint")}>
+      {text}
+    </TableCell>
+  );
+}
+
+function SellersTable({ sellers, billing, selected, onSelect }: { sellers: Seller[]; billing: boolean; selected: number; onSelect: (code: number) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const all = expanded || sellers.findIndex((row) => row.sellerCode === selected) >= VISIBLE_ROWS;
+  const headers = ["Faturado", "Desconto médio", "Convencional", "Promo", ...(billing ? ["Faturamento"] : []), "A pagar"];
+  return (
+    <Card className="min-w-0 flex-[1.6_1_620px] overflow-hidden">
+      <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
+        <h2 className="m-0 flex-1 text-[15px] font-semibold">Representantes</h2>
+        <span className="text-sm text-fg-faint">Valores em R$</span>
+      </div>
+      <Table label="Representantes" className="w-full min-w-[760px]">
+        <TableCaption>Representantes</TableCaption>
+        <TableHeader>
+          <TableRow className="hover:bg-surface">
+            <TableHead className="sticky left-0 z-[1] bg-surface pl-5 pr-3">Representante</TableHead>
+            {headers.map((header) => (
+              <TableHead key={header} numeric className={cell}>
+                {header}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {(all ? sellers : sellers.slice(0, VISIBLE_ROWS)).map((row) => {
+            const on = row.sellerCode === selected;
+            return (
+              <TableRow key={row.sellerCode} className={on ? "bg-accent-weak" : undefined}>
+                <th scope="row" className={cn(stickyCell, "font-normal sm:whitespace-nowrap", on ? "bg-accent-weak" : "bg-surface")}>
+                  <button type="button" aria-current={on ? "true" : undefined} onClick={() => onSelect(row.sellerCode)} className="block w-full cursor-pointer text-left">
+                    <span className="block font-semibold">{sellerName(row)}</span>
+                    {row.region ? <span className="block text-xs text-fg-faint">{row.region}</span> : null}
+                  </button>
+                </th>
+                <Amount value={row.invoiced} />
+                <TableCell numeric className={cell}>
+                  {percent(row.averageDiscountPercent)}
+                </TableCell>
+                <Amount value={row.conventional} />
+                <Amount value={row.promo} />
+                {billing ? <Amount value={row.billing} /> : null}
+                <Amount value={row.payable} strong />
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      {sellers.length > VISIBLE_ROWS ? (
+        <div className="flex justify-center border-t border-line px-5 py-2.5">
+          <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setExpanded(!all)}>
+            {all ? "Ver menos" : "Ver todos"}
+          </Button>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function TotalLine({ label, base, value }: { label: string; base?: string; value: string }) {
+  return (
+    <TableRow className="bg-surface-2 font-semibold">
+      <th scope="row" className="py-2 pl-5 pr-3 text-left font-semibold">
+        {label}
+      </th>
+      <TableCell numeric className={cell} />
+      <TableCell numeric className={cell}>
+        {base === undefined ? null : amountCell(base)}
+      </TableCell>
+      <Amount value={value} />
+    </TableRow>
+  );
+}
+
+function SellerPanel({ seller }: { seller: Seller }) {
+  const name = sellerName(seller);
+  return (
+    <Card aria-label={name} className="min-w-0 flex-[1_1_400px] overflow-hidden">
+      <div className="border-b border-line px-5 py-3.5">
+        <h2 className="m-0 text-[15px] font-semibold">{name}</h2>
+        {seller.region ? <span className="text-sm text-fg-faint">{seller.region}</span> : null}
+      </div>
+      <Table label={`Comissão de ${name}`} className="w-full">
+        <TableCaption>{`Comissão de ${name}`}</TableCaption>
+        <TableHeader>
+          <TableRow className="hover:bg-surface">
+            <TableHead className="pl-5 pr-3">Desconto</TableHead>
+            {["Comissão", "Base", "Valor"].map((header) => (
+              <TableHead key={header} numeric className={cell}>
+                {header}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {seller.bands.map((band) => (
+            <TableRow key={band.ratePercent}>
+              <th scope="row" className="border-b border-line py-2 pl-5 pr-3 text-left font-normal">
+                {discountRange(band.discountFrom, band.discountTo)}
+              </th>
+              <TableCell numeric className={cell}>{`${plain(band.ratePercent)}%`}</TableCell>
+              <Amount value={band.base} />
+              <Amount value={band.value} />
+            </TableRow>
+          ))}
+          <TotalLine label="Convencional" base={commissionBaseTotal(seller.bands)} value={seller.conventional} />
+          <TotalLine label="Promo" base={seller.promoBase} value={seller.promo} />
+          {isZeroAmount(seller.billing) ? null : <TotalLine label="Faturamento" value={seller.billing} />}
+        </TableBody>
+      </Table>
+      <div className="flex items-baseline gap-3 border-t border-line px-5 py-4">
+        <span className="flex-1 text-[15px] font-semibold">A pagar</span>
+        <span className="whitespace-nowrap text-[26px] font-semibold leading-[34px] tracking-[-0.02em] tabular-nums">{money(seller.payable)}</span>
+      </div>
+    </Card>
+  );
+}
+
+export function CommissionTab({ params }: { params: ManagementMonthParams }) {
+  const api = useApi();
+  const [chosen, setChosen] = useState<number>();
+  const query = useQuery({
+    queryKey: ["management", "commission", params] as const,
+    queryFn: () => callApi(() => api.GET("/management/commission", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+
+  if (query.isPending) return <LoadingPanel title="Carregando comissão…" lines={6} />;
+  if (query.isError) {
+    return (
+      <Card>
+        <QueryError error={query.error} onRetry={() => void query.refetch()} retrying={query.isRefetching} />
+      </Card>
+    );
+  }
+  const data = query.data;
+  const first = data.sellers[0];
+  if (data.syncedAt === null || first === undefined) {
+    return (
+      <Card>
+        <EmptyState title={data.syncedAt === null ? "Sem dados ainda" : "Sem comissão no mês"} />
+      </Card>
+    );
+  }
+  const selected = data.sellers.find((seller) => seller.sellerCode === chosen) ?? first;
+  // Opposite signs may cancel in the total, so the column follows the rows.
+  const billing = data.sellers.some((seller) => !isZeroAmount(seller.billing));
+  const { total } = data;
+
+  return (
+    <div aria-busy={query.isPlaceholderData} className={cn("flex min-w-0 flex-col gap-6", query.isPlaceholderData && "opacity-70")}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4">
+        <StatTile label="Convencional" value={money(total.conventional)} tone="accent" icon={<Percent size={15} aria-hidden="true" />} />
+        <StatTile label="Promo" value={money(total.promo)} icon={<BadgeDollarSign size={15} aria-hidden="true" />} />
+        {isZeroAmount(total.billing) ? null : <StatTile label="Faturamento" value={money(total.billing)} icon={<Receipt size={15} aria-hidden="true" />} />}
+        <StatTile label="A pagar" value={money(total.payable)} tone="success" icon={<Wallet size={15} aria-hidden="true" />} />
+      </div>
+      <div className="flex flex-wrap items-start gap-4">
+        <SellersTable sellers={data.sellers} billing={billing} selected={selected.sellerCode} onSelect={setChosen} />
+        <SellerPanel seller={selected} />
+      </div>
+    </div>
+  );
+}

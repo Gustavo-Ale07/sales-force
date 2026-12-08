@@ -41,6 +41,7 @@ import { Avatar, useProfilePhotoUri } from "./avatar";
 import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
 import { ManagementScreen } from "./management-screen";
+import { PortfolioScreen } from "./portfolio-screen";
 import { isPhase1NotificationRef, showsImportKind, type Phase1Panel } from "../phase1";
 import { NotificationsScreen } from "./notifications-screen";
 import { NotificationBell, countUnread } from "./notification-bell";
@@ -72,6 +73,11 @@ export function OfflineNotice({ message = "Sem conexão. Exibindo os dados salvo
 function Pane({ active, visited, children }: { active: boolean; visited: boolean; children: ReactNode }) {
   if (!visited) return null;
   return <View style={active ? styles.paneActive : styles.paneHidden}>{children}</View>;
+}
+
+/** The server marks who has the panel; a seller never gets it, whatever the flag says. */
+function hasManagementPanel(account: Account): boolean {
+  return account.managementPanel === true && account.role !== "seller";
 }
 
 /** Session gate + the signed-in shell (header, tab bodies, bottom navigation). Everything comes through `dependencies` (ports). */
@@ -109,6 +115,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const [resumeLocalId, setResumeLocalId] = useState<string | null>(null);
   const [quarantineOpen, setQuarantineOpen] = useState(false);
   const [panel, setPanel] = useState<Phase1Panel | null>(null);
+  /** "Carteira" over the Clientes tab; unmounted when closed, so nothing of it is kept. */
+  const [portfolioOpen, setPortfolioOpen] = useState(false);
   const [quarantinedCount, setQuarantinedCount] = useState(0);
   const [quarantineTick, setQuarantineTick] = useState(0);
   const [customerDetail, setCustomerDetail] = useState<CustomerListItem | null>(null);
@@ -129,7 +137,9 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const sellerChangePort = dependencies.sellerChange;
   const canChangeSeller = sellerChangePort !== undefined && loadActiveSellers !== undefined && (account?.role === "manager" || account?.role === "admin");
   // "Gestão": only for an account the server marked. Otherwise the tab does not exist, nothing is mounted and nothing is requested.
-  const managementPort = account?.managementPanel === true ? dependencies.management : undefined;
+  const managementPort = account !== null && hasManagementPanel(account) ? dependencies.management : undefined;
+  // "Carteira": a seller's own portfolio only. Any other profile gets no entry and requests nothing.
+  const portfolioPort = account?.role === "seller" ? dependencies.portfolio : undefined;
   const customerRepository = repositories.customers;
   const loadLocalSellers = useMemo(() => (customerRepository.sellers === undefined ? undefined : () => customerRepository.sellers!()), [customerRepository]);
   const sellerChoices = useSellerChoices({
@@ -247,6 +257,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
       const left = tabRef.current;
       // A panel opened over a tab (Metas, Notificações, Quarentena) never survives a tap on the bar: every tap lands on the tab itself.
       setPanel(null);
+      setPortfolioOpen(false);
       setQuarantineOpen(false);
       const show = () => {
         setTab(next);
@@ -293,6 +304,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     const target = pushTarget.current;
     if (target === null || services === null) return;
     pushTarget.current = null;
+    setPortfolioOpen(false);
     if (target.refType === "order") void openOrderByServerId(target.refId);
     // A target outside Phase 1 (e.g. a task) goes to the Início.
     else if (isPhase1NotificationRef(target.refType)) setPanel("notifications");
@@ -306,7 +318,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const quarantineShown = quarantineOpen && services !== null;
   const goalsShown = panel === "goals" && services?.goals !== undefined;
   const notificationsShown = panel === "notifications" && services?.notifications !== undefined;
-  const bodyCovered = quarantineShown || goalsShown || notificationsShown;
+  const portfolioShown = portfolioOpen && portfolioPort !== undefined;
+  const bodyCovered = quarantineShown || goalsShown || notificationsShown || portfolioShown;
   // A search box left focused underneath would keep the keyboard open and receive the typing.
   useEffect(() => {
     if (bodyCovered) Keyboard.dismiss();
@@ -314,11 +327,12 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
 
   // Android Back: ONE resolver (back-navigation.ts) decides; this only carries out its answer.
   const syncOverlayOn = syncStatus.phase === "syncing" && (syncStatus.steps ?? null) !== null;
-  const backState = useRef<Omit<BackState, "now">>({ overlay: "none", tab, wizardOpen: false, saleDetailOpen: false, customerDetailOpen: false, exitArmedAt: null });
+  const backState = useRef<Omit<BackState, "now"> & { panelOpen?: boolean }>({ overlay: "none", tab, wizardOpen: false, saleDetailOpen: false, customerDetailOpen: false, exitArmedAt: null });
   backState.current = {
     // A panel opened from the header sits over the quarantine: Back closes what is on top.
-    overlay: syncOverlayOn ? "sync" : panel !== null ? "panel" : quarantineOpen ? "quarantine" : "none",
+    overlay: syncOverlayOn ? "sync" : panel !== null || portfolioOpen ? "panel" : quarantineOpen ? "quarantine" : "none",
     tab,
+    panelOpen: panel !== null,
     wizardOpen: salesView === "newOrder",
     saleDetailOpen,
     customerDetailOpen: customerDetail !== null,
@@ -337,7 +351,9 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           setQuarantineOpen(false);
           break;
         case "close_panel":
-          setPanel(null);
+          // Notifications or goals opened from the header sit over the Carteira: the top one closes first.
+          if (backState.current.panelOpen === true) setPanel(null);
+          else setPortfolioOpen(false);
           break;
         case "wizard_back":
           orderControl.current?.back();
@@ -415,6 +431,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const expire = useCallback(() => {
     // Forced sign-out (expired or revoked session): the token is removed while the server can still be asked; offline or already refused, it is skipped.
     void push?.unregister();
+    setPortfolioOpen(false);
     setSession({ phase: "anonymous" });
   }, [push]);
   // Fixing actions every error popup can offer: the sync panel lives in Perfil; an expired session goes back to sign-in.
@@ -455,6 +472,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     await services?.productImages?.purge().catch(() => undefined);
     await photoService?.store.purge().catch(() => undefined);
     setQuarantineOpen(false);
+    setPortfolioOpen(false);
     setTab("home");
     setVisited(new Set<MainTab>(["home"]));
     setSalesView("orders");
@@ -476,7 +494,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
         onAuthenticated={(signedIn) => {
           void offline?.session.remember(signedIn).catch(() => undefined);
           // A forced sign-out keeps the current tab: an account without the panel never lands on "Gestão".
-          if (signedIn.managementPanel !== true) setTab((current) => (current === "management" ? "home" : current));
+          if (!hasManagementPanel(signedIn)) setTab((current) => (current === "management" ? "home" : current));
           setSession({ phase: "authenticated", account: signedIn, offlineEntry: false, freshLogin: true });
         }}
       />
@@ -586,6 +604,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 onUnauthenticated={expire}
                 connectivity={connectivityState}
                 onOpen={setCustomerDetail}
+                {...(portfolioPort !== undefined ? { onOpenPortfolio: () => setPortfolioOpen(true) } : {})}
                 showSeller={session.account.role === "manager" || session.account.role === "admin"}
                 {...(canChangeSeller ? { onChangeSeller: (picked: readonly { code: number; name: string }[]) => setCustomerForm({ kind: "seller", customers: picked }) } : {})}
                 {...(dependencies.dashboard !== undefined ? { dashboard: dependencies.dashboard } : {})}
@@ -823,6 +842,11 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
             />
           </Pane>
           </Underlay>
+          {portfolioShown && (
+            <OverlayPanel covered={quarantineShown || goalsShown || notificationsShown}>
+              <PortfolioScreen portfolio={portfolioPort} onBack={() => setPortfolioOpen(false)} onUnauthenticated={expire} />
+            </OverlayPanel>
+          )}
           {quarantineOpen && services !== null && (
             <OverlayPanel covered={goalsShown || notificationsShown} testID="shell-quarantine">
               <QuarantineScreen localOrders={services.localOrders} onBack={closeQuarantine} onChanged={quarantineChanged} />

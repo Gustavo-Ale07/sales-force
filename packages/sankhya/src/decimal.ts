@@ -46,6 +46,22 @@ export function decimalFromCell(cell: unknown): { ok: true; value: DecimalString
   return { ok: true, value: canonical };
 }
 
+/** Like `decimalFromCell`, accepting a leading minus (values that are legitimately negative, e.g. returns). */
+export function signedDecimalFromCell(cell: unknown): ReturnType<typeof decimalFromCell> {
+  let magnitude = cell;
+  let negative = false;
+  if (typeof cell === 'number' && cell < 0) {
+    negative = true;
+    magnitude = -cell;
+  } else if (typeof cell === 'string' && cell.trim().startsWith('-')) {
+    negative = true;
+    magnitude = cell.trim().slice(1);
+  }
+  const parsed = decimalFromCell(magnitude);
+  if (!parsed.ok || !negative || parsed.value === '0') return parsed;
+  return { ok: true, value: `-${parsed.value}` };
+}
+
 /** Integer count of 10^-scale units to a canonical decimal string (1643 at scale 2 is "16.43"). Fixture helper. */
 export function fixedToDecimal(units: number, scale: number): DecimalString {
   if (!Number.isSafeInteger(units) || units < 0) throw new RangeError('units must be a non-negative safe integer');
