@@ -1164,3 +1164,8 @@ Quando o documento é um orçamento (TOP de orçamento da configuração), títu
 ### 3.40 CABECALHO-SANKHYA: a releitura atualiza o cabeçalho junto com a etapa; o nome do documento vem da operação atual (owner decision 2026-12-07; APPROVED)
 
 A cada releitura da etapa, o pedido enviado pelo Force passa a refletir o que o Sankhya tem: operação, negociação, valores (IPI e, se a nota mudou lá, os itens) e última alteração. "Orçamento" ou "Pedido" segue a operação atual em lista, detalhe, PDF e notificações, no app e no site. Pedidos nascidos no Sankhya continuam atualizados pelo espelho próprio (operação e valores). Caso que originou: pedido 27041, enviado pelo Force na operação 1000 e já em outra operação no Sankhya um minuto depois, ainda exibido como orçamento três dias depois.
+
+### 3.41 PADRAO-PEDIDO e ORCAMENTO-NAO-CONFIRMA: venda nova abre como pedido de venda; orçamento enviado continua orçamento (owner decision 2026-12-07; APPROVED)
+
+- Venda nova abre com a operação de pedido de venda configurada (hoje 1001) selecionada, no app e no site. Orçamento continua na lista, só deixa de ser o padrão. Motivo: nos 60 dias anteriores, de 72 documentos de uma vendedora, 67 foram pedido e 1 orçamento.
+- Orçamento enviado pelo Force continua orçamento até alguém transformar em pedido. O Force inclui e **não confirma** (D-4), mesmo com `erp.confirmAfterInclude` ligado. O 27041 foi confirmado pelo Force em 04/12 porque o código não excluía orçamento; a troca de operação 1000 para 1001 não é feita pelo Force e segue a conferir no Sankhya.

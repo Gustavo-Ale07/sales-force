@@ -71,7 +71,7 @@ describe('GET /api/v1/order-entry/configuration (getOrderEntryConfiguration)', (
               { code: 9000, name: 'Tipo de operação', isQuote: false },
               { code: 9001, name: 'Tipo de operação', isQuote: true },
             ],
-            newDocumentTopCode: 9001,
+            newDocumentTopCode: 9000,
           },
         },
         products: { productWithoutPrice: { orderable: false } },

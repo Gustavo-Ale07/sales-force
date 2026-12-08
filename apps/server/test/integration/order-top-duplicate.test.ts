@@ -190,7 +190,7 @@ describe('negotiation types are only the sellable ones', () => {
         { code: 1001, name: 'Pedido de venda', isQuote: false },
         { code: 1000, name: 'Orçamento', isQuote: true },
       ],
-      newDocumentTopCode: 1000,
+      newDocumentTopCode: 1001,
     });
     const summary = await app.call('admin', 'GET', '/configuration');
     expect(summary.body.configuration.sales.negotiationTypes.map((t: Json) => t.code)).toEqual([2, 3]);

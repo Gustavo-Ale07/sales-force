@@ -105,9 +105,9 @@ describe('ERP order submission switches (SNK-7 D-1)', () => {
     }
   });
 
-  it('the staging compose declares the deployment environment for api and worker (I1)', () => {
+  it('the staging compose declares the deployment environment for api, worker and web (I1)', () => {
     const text = readFileSync(join(__dirname, '..', '..', '..', '..', 'deploy', 'docker-compose.staging.yml'), 'utf8');
-    expect(text.match(/^\s*SF_DEPLOY_ENVIRONMENT:\s*staging\s*$/gm)).toHaveLength(2);
+    expect(text.match(/^\s*SF_DEPLOY_ENVIRONMENT:\s*staging\s*$/gm)).toHaveLength(3);
     expect(text).not.toMatch(/SF_DEPLOY_ENVIRONMENT:\s*production/);
   });
 });
