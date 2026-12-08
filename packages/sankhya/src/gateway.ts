@@ -30,6 +30,15 @@ import type { SankhyaUserPhotoReadPort } from './user-photo.js';
 import type { ReadScope } from './read-scope.js';
 import type { ConfigurationFacts } from './configuration-facts.js';
 import type { ExternalOrder, ExternalOrderItem, ExternalOrderReadOptions } from './external-orders.js';
+import type {
+  ManagementOrderBalance,
+  ManagementOrderReadOptions,
+  ManagementProductBucket,
+  ManagementSalesBucket,
+  ManagementSellerProfile,
+  ManagementSellerReadOptions,
+  ManagementWindowReadOptions,
+} from './management.js';
 import type { SaleOrderReadOptions, SalesHistoryCustomerProductRow, SalesHistoryMonthlyRow, SalesHistoryReadOptions } from './sales-history.js';
 
 /**
@@ -55,6 +64,10 @@ export type ReadEntity =
   | 'sellerGoals'
   | 'positivationOrders'
   | 'saleOrderTotals'
+  | 'managementInvoiced'
+  | 'managementOrders'
+  | 'managementProducts'
+  | 'managementSellers'
   | 'externalOrders'
   | 'externalOrderItems'
   | 'ipiRates'
@@ -82,6 +95,10 @@ export const READ_ENTITIES: readonly ReadEntity[] = [
   'sellerGoals',
   'positivationOrders',
   'saleOrderTotals',
+  'managementInvoiced',
+  'managementOrders',
+  'managementProducts',
+  'managementSellers',
   'externalOrders',
   'externalOrderItems',
   'ipiRates',
@@ -201,6 +218,14 @@ export interface SankhyaReadPort {
   readPositivationOrders(options?: ReadOptions): Snapshot<PositivationOrder>;
   /** Ordered by `(sellerCode, month)`. Sale-order totals (owner ruling 2026-12-02): orders of the configured TOPs that keep ERP mobility, by negotiation month and the order seller, not cancelled; read in full on every run. */
   readSaleOrderTotals(options: SaleOrderReadOptions): Snapshot<SaleOrderTotal>;
+  /** Ordered by `(sellerCode, month, weekStart)`. Management panel: invoiced value per seller, month and week; read in full on every run. */
+  readManagementInvoiced(options: ManagementWindowReadOptions): Snapshot<ManagementSalesBucket>;
+  /** Ordered by `(sellerCode, orderMonth, billedMonth)` (open last). Management panel: sales orders not invoiced in their own month; open ones of any age. */
+  readManagementOrders(options: ManagementOrderReadOptions): Snapshot<ManagementOrderBalance>;
+  /** Ordered by `(sellerCode, month, productCode)`. Management panel: invoiced item value per seller, month and product. */
+  readManagementProducts(options: ManagementWindowReadOptions): Snapshot<ManagementProductBucket>;
+  /** Ordered by `sellerCode`. Management panel: seller identity (names, supervisor, region, group); never credentials. */
+  readManagementSellers(options: ManagementSellerReadOptions): Snapshot<ManagementSellerProfile>;
   /** Ordered by `IpiRate.code`. IPI rates (TGFIPI) for the display estimate; read in full on every run. */
   readIpiRates(options?: ReadOptions): Snapshot<IpiRate>;
   /** Ordered by `OpenTitle.nufin`. Open receivable titles (read-only financial information, D-I); a complete snapshot every run. */

@@ -52,11 +52,11 @@ function labelClasses(count: number): { label: string; icon: string } {
   return { label: "@min-[1120px]:not-sr-only", icon: "@min-[1120px]:hidden" };
 }
 
-function TopNav({ role }: { role: string | undefined }) {
+function TopNav({ role, management }: { role: string | undefined; management: boolean }) {
   const approvals = approvalsEnabled(useDiscountAuthorityMode(role));
   const queue = useReleaseQueueAccess(role);
   const unread = useUnreadNotifications(role);
-  const items = navItemsFor(role, approvals, queue.visible);
+  const items = navItemsFor(role, approvals, queue.visible, management);
   const classes = labelClasses(items.length);
   return (
     <nav aria-label="Principal" className="hidden items-center gap-1 lg:flex">
@@ -78,13 +78,13 @@ const drawerLink =
   "flex items-center gap-3 rounded-md px-3 py-3 text-base font-semibold text-sidebar-fg no-underline transition-colors duration-[var(--sf-dur-fast)] ease-spring hover:bg-sidebar-hover hover:text-sidebar-fg-active data-[status=active]:bg-white data-[status=active]:text-[var(--sf-sidebar-bg)]";
 
 /** Same items as `TopNav`, stacked, for the drawer used below the `lg` breakpoint. */
-function DrawerNav({ role, onNavigate }: { role: string | undefined; onNavigate: () => void }) {
+function DrawerNav({ role, management, onNavigate }: { role: string | undefined; management: boolean; onNavigate: () => void }) {
   const approvals = approvalsEnabled(useDiscountAuthorityMode(role));
   const queue = useReleaseQueueAccess(role);
   const unread = useUnreadNotifications(role);
   return (
     <nav aria-label="Principal" className="flex flex-col gap-1">
-      {navItemsFor(role, approvals, queue.visible).map(({ to, label, icon: Icon }) => (
+      {navItemsFor(role, approvals, queue.visible, management).map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
           to={to}
@@ -197,19 +197,19 @@ export function AppShell({ user, onLogout, children }: AppShellProps) {
             <Link to="/" aria-label="Ir para o Início" onClick={() => setNavOpen(false)} className="rounded-sm px-1.5 pb-3 pt-1 focus-visible:outline-2 focus-visible:outline-offset-2">
               <Brand tone="dark" size="lg" preferMark />
             </Link>
-            <DrawerNav role={user?.role} onNavigate={() => setNavOpen(false)} />
+            <DrawerNav role={user?.role} management={user?.managementPanel === true} onNavigate={() => setNavOpen(false)} />
           </DrawerContent>
         </Drawer>
         <Link to="/" aria-label="Ir para o Início" className="shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
           <Brand tone="dark" size="md" preferMark />
         </Link>
         <div className="@container flex min-w-0 flex-1 items-center lg:pl-4">
-          <TopNav role={user?.role} />
+          <TopNav role={user?.role} management={user?.managementPanel === true} />
         </div>
         <div className="flex shrink-0 items-center gap-1 md:gap-2">
           {PHASE1_SHOWS_INTEGRATION_PILL && user && canSeeIntegration(user.role) ?<ConnectedIntegrationPill /> : null}
           {user ? <SyncIndicator role={user.role} /> : null}
-          <CommandMenu role={user?.role} />
+          <CommandMenu role={user?.role} management={user?.managementPanel === true} />
           <UserMenu user={user} onLogout={onLogout ?? (() => undefined)} />
         </div>
       </header>

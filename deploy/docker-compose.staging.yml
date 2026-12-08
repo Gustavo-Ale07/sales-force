@@ -148,6 +148,8 @@ services:
       # Seller accounts created/reconciled from the official ERP user -> seller relation at login (CFG-2). OFF unless compose.env says 1.
       EXTERNAL_AUTO_PROVISION: ${EXTERNAL_AUTO_PROVISION:-0}
       EXTERNAL_MANAGER_GROUP_CODE: ${EXTERNAL_MANAGER_GROUP_CODE:-}
+      # Management panel (manager only): account logins allowed in, comma separated. Empty = every manager.
+      MANAGEMENT_PANEL_LOGINS: ${MANAGEMENT_PANEL_LOGINS:-}
       EXTERNAL_IDUSU_IS_CODUSU_VALIDATED: ${EXTERNAL_IDUSU_IS_CODUSU_VALIDATED:-0}
       EXTERNAL_DIRECTORY_MAX_AGE_MINUTES: ${EXTERNAL_DIRECTORY_MAX_AGE_MINUTES:-120}
       VERIFIER_URL: http://verifier:3002
@@ -212,6 +214,11 @@ services:
       # CFG-8: reads the Vidya configuration inside Sankhya (read-only), every 15 minutes and at start, and on "Atualizar dados".
       # compose.env only feeds this interpolation; without this line the variable never reached the container. Default off.
       CONFIG_SYNC_FROM_SANKHYA: ${CONFIG_SYNC_FROM_SANKHYA:-0}
+      # Management panel seller identity: same manager group as the API; optional seller column and table of the sales group
+      # (both or neither). Read-only.
+      EXTERNAL_MANAGER_GROUP_CODE: ${EXTERNAL_MANAGER_GROUP_CODE:-}
+      SANKHYA_SELLER_GROUP_FIELD: ${SANKHYA_SELLER_GROUP_FIELD:-}
+      SANKHYA_SELLER_GROUP_TABLE: ${SANKHYA_SELLER_GROUP_TABLE:-}
       # Product photos (ERP -> persistent volume). OFF by default: nothing is registered or scheduled until the
       # owner enables it. The directory is the only writable path of the worker besides /tmp.
       PRODUCT_MEDIA_SYNC_ENABLED: ${PRODUCT_MEDIA_SYNC_ENABLED:-false}

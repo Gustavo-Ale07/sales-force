@@ -46,6 +46,14 @@ describe("navItemsFor", () => {
     }
   });
 
+  it("adds Gestão only for the account the server granted it to", () => {
+    for (const role of ["seller", "manager", "admin", undefined]) {
+      expect(navItemsFor(role, true, true).map((item) => item.to)).not.toContain("/gestao");
+    }
+    expect(navItemsFor("manager", false, false, true).map((item) => item.label).at(-1)).toBe("Gestão");
+    expect(navItemsFor("operations", false, false, true)).toEqual([]);
+  });
+
   it("puts Parâmetros between Perfil and the rest of the avatar menu, for manager and administrator only", () => {
     const labels = (role: string | undefined, approvals = false) => menuItemsFor(role, approvals).map((item) => item.label);
     expect(labels("seller")).toEqual(["Perfil"]);

@@ -173,10 +173,14 @@ describe('central policy', () => {
     // Every grant is a route of the registry (nothing invented), and none is a cost, margin or export operation.
     const known = new Set<string>(Object.values(routes).map((route) => route.operationId));
     for (const operationId of granted) expect(known.has(operationId), operationId).toBe(true);
-    // The three spreadsheet exports exist for admin and manager only; any other cost, margin, commission or export grant fails.
+    // The three register exports exist for admin and manager only; the management panel export (decisions §3.43) for the
+    // manager only. Any other cost, margin, commission or export grant fails.
     const sensitive = granted.filter((operationId) => /export|cost|margin|commission/i.test(operationId));
-    expect(sensitive.sort()).toEqual(['exportCustomers', 'exportOrders', 'exportProducts']);
-    for (const operationId of sensitive) expect([...ROUTE_POLICY[operationId]!.roles].sort(), operationId).toEqual(['admin', 'manager']);
+    expect(sensitive.sort()).toEqual(['exportCustomers', 'exportManagementMonth', 'exportOrders', 'exportProducts']);
+    for (const operationId of sensitive) {
+      const expected = operationId === 'exportManagementMonth' ? ['manager'] : ['admin', 'manager'];
+      expect([...ROUTE_POLICY[operationId]!.roles].sort(), operationId).toEqual(expected);
+    }
   });
 });
 

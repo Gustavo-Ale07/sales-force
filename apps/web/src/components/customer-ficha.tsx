@@ -344,7 +344,7 @@ export interface CustomerFichaTabsProps {
 export function CustomerFichaTabs({ customerCode, initialTab = "cadastro" }: CustomerFichaTabsProps) {
   return (
     <Tabs defaultValue={initialTab}>
-      <TabsList aria-label="Ficha do cliente" className="overflow-x-visible">
+      <TabsList aria-label="Ficha do cliente">
         {tabs.map(({ value, label }) => (
           <TabsTrigger key={value} value={value} className="tracking-normal">
             {label}

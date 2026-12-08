@@ -241,6 +241,10 @@ describe('mapping', () => {
       readSellerGoals: (o) => gateway.readSellerGoals(o),
       readPositivationOrders: (o) => gateway.readPositivationOrders(o),
       readSaleOrderTotals: (o) => gateway.readSaleOrderTotals(o),
+      readManagementInvoiced: (o) => gateway.readManagementInvoiced(o),
+      readManagementOrders: (o) => gateway.readManagementOrders(o),
+      readManagementProducts: (o) => gateway.readManagementProducts(o),
+      readManagementSellers: (o) => gateway.readManagementSellers(o),
       readExternalOrders: (o) => gateway.readExternalOrders(o),
       readExternalOrderItems: (o) => gateway.readExternalOrderItems(o),
       readIpiRates: (o) => gateway.readIpiRates(o),
@@ -349,6 +353,10 @@ describe('schedules, queues and locks', () => {
       sellerGoals: '*/5 * * * *',
       positivationOrders: '*/5 * * * *',
     saleOrderTotals: '*/5 * * * *',
+      managementInvoiced: '*/15 * * * *',
+      managementOrders: '*/15 * * * *',
+      managementProducts: '40 * * * *',
+      managementSellers: '40 * * * *',
     });
     expect(Object.values(mirrorSchedulesFromSettings({ ...settings, SYNC_MIRROR_ENABLED: false })).every((cron) => cron === null)).toBe(
       true,

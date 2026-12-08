@@ -21,6 +21,8 @@ export interface AuthUser {
   sellerCodes: readonly number[];
   /** Opaque version of the own profile photo (cache key of `/me/photo`), `null` when there is none. */
   photoVersion?: string | null;
+  /** The server grants this account the management panel ("Gestão"). Convenience for the UI only. */
+  managementPanel?: boolean;
 }
 
 export interface LoginCredentials {

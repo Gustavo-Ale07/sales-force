@@ -1,0 +1,118 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  erpPanelInvoicedWeek,
+  erpPanelOrderBalance,
+  erpPanelProductMonth,
+  erpPanelSeller,
+  erpProduct,
+  erpSellerGoal,
+  syncState,
+  type Database,
+} from '@salesforce/db';
+import type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket, SellerGoal } from '@salesforce/domain';
+import { and, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { DATABASE } from '../platform/tokens.js';
+
+export type PanelSellerRecord = typeof erpPanelSeller.$inferSelect;
+
+/** Entities that must have been read once before the panel shows any number. */
+const REQUIRED_ENTITIES = ['managementInvoiced', 'managementOrders', 'managementSellers'];
+
+const monthKey = (day: string): string => day.slice(0, 7);
+
+/**
+ * Reads of the management panel summaries. They have no row scope on purpose: the panel shows every seller to the one profile
+ * allowed in (checked by the service before any read). No other module reads these tables.
+ */
+@Injectable()
+export class ManagementRepository {
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  /** Oldest last success of the required reads; `null` while any of them never succeeded. */
+  async syncedAt(): Promise<Date | null> {
+    const rows = await this.db.select({ at: syncState.lastSuccessAt }).from(syncState).where(inArray(syncState.entity, REQUIRED_ENTITIES));
+    const times = rows.flatMap((row) => (row.at === null ? [] : [row.at]));
+    if (times.length !== REQUIRED_ENTITIES.length) return null;
+    return new Date(Math.min(...times.map((time) => time.getTime())));
+  }
+
+  /** First month with invoiced sales in the summary (`YYYY-MM`), `null` while empty. Earlier months are unknown, not zero. */
+  async historyStart(): Promise<string | null> {
+    const [row] = await this.db.select({ month: erpPanelInvoicedWeek.month }).from(erpPanelInvoicedWeek).orderBy(erpPanelInvoicedWeek.month).limit(1);
+    return row === undefined ? null : monthKey(row.month);
+  }
+
+  async sales(filter: { month: string } | { sellerCode: number }): Promise<ManagementSalesBucket[]> {
+    const rows = await this.db
+      .select()
+      .from(erpPanelInvoicedWeek)
+      .where('month' in filter ? eq(erpPanelInvoicedWeek.month, `${filter.month}-01`) : eq(erpPanelInvoicedWeek.sellerCode, filter.sellerCode));
+    return rows.map((row) => ({
+      sellerCode: row.sellerCode,
+      month: monthKey(row.month),
+      weekStart: row.weekStart,
+      invoiced: row.invoiced,
+      invoicedFromEarlier: row.invoicedFromEarlier,
+    }));
+  }
+
+  /** Orders open at the end of the month, or every balance of one seller. */
+  async orders(filter: { month: string } | { sellerCode: number }): Promise<ManagementOrderBalance[]> {
+    const table = erpPanelOrderBalance;
+    const rows = await this.db
+      .select()
+      .from(table)
+      .where(
+        'month' in filter
+          ? and(lte(table.orderMonth, `${filter.month}-01`), or(isNull(table.billedMonth), gt(table.billedMonth, `${filter.month}-01`)))
+          : eq(table.sellerCode, filter.sellerCode),
+      );
+    return rows.map((row) => ({
+      sellerCode: row.sellerCode,
+      orderMonth: monthKey(row.orderMonth),
+      billedMonth: row.billedMonth === null ? null : monthKey(row.billedMonth),
+      amount: row.amount,
+    }));
+  }
+
+  async goals(filter: { month: string } | { sellerCode: number }): Promise<SellerGoal[]> {
+    const rows = await this.db
+      .select()
+      .from(erpSellerGoal)
+      .where('month' in filter ? eq(erpSellerGoal.month, `${filter.month}-01`) : eq(erpSellerGoal.sellerCode, filter.sellerCode));
+    return rows.map((row) => ({
+      sellerCode: row.sellerCode,
+      month: monthKey(row.month),
+      revenueTarget: row.revenueTarget,
+      quantityTarget: row.quantityTarget,
+      scope: row.goalScope === 'general' ? 'general' : 'products',
+    }));
+  }
+
+  async products(sellerCode: number, months: readonly string[]): Promise<ManagementProductBucket[]> {
+    const rows = await this.db
+      .select()
+      .from(erpPanelProductMonth)
+      .where(
+        and(
+          eq(erpPanelProductMonth.sellerCode, sellerCode),
+          inArray(erpPanelProductMonth.month, months.map((month) => `${month}-01`)),
+        ),
+      );
+    return rows.map((row) => ({ sellerCode: row.sellerCode, month: monthKey(row.month), productCode: row.productCode, value: row.amount }));
+  }
+
+  async sellers(): Promise<Map<number, PanelSellerRecord>> {
+    const rows = await this.db.select().from(erpPanelSeller);
+    return new Map(rows.map((row) => [row.sellerCode, row]));
+  }
+
+  async productNames(codes: readonly number[]): Promise<Map<number, string>> {
+    if (codes.length === 0) return new Map();
+    const rows = await this.db
+      .select({ code: erpProduct.code, description: erpProduct.description })
+      .from(erpProduct)
+      .where(inArray(erpProduct.code, [...codes]));
+    return new Map(rows.map((row) => [row.code, row.description]));
+  }
+}

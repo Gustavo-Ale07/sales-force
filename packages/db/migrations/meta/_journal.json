@@ -533,6 +533,13 @@
       "when": 1796410362471,
       "tag": "0075_push_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796734474928,
+      "tag": "0076_management_panel",
+      "breakpoints": true
     }
   ]
 }

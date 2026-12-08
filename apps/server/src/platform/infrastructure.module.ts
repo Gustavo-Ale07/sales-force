@@ -18,6 +18,7 @@ import {
   DATABASE_HANDLE,
   ERP_USER_PHOTO_STORE,
   LOGGER,
+  MANAGEMENT_PANEL_LOGINS,
   CUSTOMER_CONFIRM_WAIT,
   CUSTOMER_EDIT_ENABLED,
   CUSTOMER_ENQUEUE_ENABLED,
@@ -48,6 +49,8 @@ export interface InfrastructureDeps {
   readonly erpUserPhotoStore?: ObjectStore;
   /** API only: queue submitted orders for the ERP (default false = submission stays disabled, SNK-6). */
   readonly orderEnqueueEnabled?: boolean;
+  /** API only: logins allowed into the management panel (default `null`: every manager). */
+  readonly managementPanelLogins?: readonly string[] | null;
   /** API only: accept customer creations (default false). The worker has its own flag. */
   readonly customerEnqueueEnabled?: boolean;
   /** API only: open the customer edit route (default false; the edit delivery is not approved, so it still refuses). */
@@ -77,6 +80,7 @@ export class InfrastructureModule {
       { provide: CLOCK, useValue: deps.clock ?? systemClock },
       { provide: READINESS_CACHE_TTL_MS, useValue: deps.readinessCacheTtlMs ?? 0 },
       { provide: DATASET_IDENTITY, useValue: deps.dataset ?? null },
+      { provide: MANAGEMENT_PANEL_LOGINS, useValue: deps.managementPanelLogins ?? null },
       { provide: ORDER_ENQUEUE_ENABLED, useValue: deps.orderEnqueueEnabled ?? false },
       { provide: CUSTOMER_ENQUEUE_ENABLED, useValue: deps.customerEnqueueEnabled ?? false },
       { provide: CUSTOMER_EDIT_ENABLED, useValue: deps.customerEditEnabled ?? false },

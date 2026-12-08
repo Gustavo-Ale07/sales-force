@@ -1,10 +1,10 @@
 import { canAdministerDiscountLimits, canDecideApprovals, canSeeIntegration, canUseCommercial } from "@salesforce/contracts";
 import { isOperationsRole } from "../lib/operations-role";
 import { isPhase1MenuRoute, isPhase1NavRoute } from "../lib/phase1";
-import { Bell, CalendarCheck, Hourglass, House, Package, Percent, Plug, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal, Target, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Bell, CalendarCheck, ChartColumn, Hourglass, House, Package, Percent, Plug, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal, Target, UserRound, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
-  to: "/" | "/clientes" | "/produtos" | "/pedidos" | "/integracao" | "/configuracoes" | "/aprovacoes" | "/aguardando-liberacao" | "/tarefas" | "/metas" | "/notificacoes";
+  to: "/" | "/clientes" | "/produtos" | "/pedidos" | "/integracao" | "/configuracoes" | "/aprovacoes" | "/aguardando-liberacao" | "/tarefas" | "/metas" | "/notificacoes" | "/gestao";
   label: string;
   icon: LucideIcon;
   /** Only the technical profile, whose top bar is the integration area (the administrator reaches it from the avatar menu). */
@@ -15,6 +15,8 @@ export interface NavItem {
   approverOnly?: boolean;
   /** Only when the API lets the caller see at least one release-queue sector (the count endpoint answered). */
   releaseQueueOnly?: boolean;
+  /** Only the account the server granted the management panel (`Account.managementPanel`). */
+  managementOnly?: boolean;
 }
 
 /**
@@ -34,17 +36,19 @@ const allNavItems: NavItem[] = [
   { to: "/aprovacoes", label: "Aprovações", icon: ShieldCheck, approverOnly: true },
   { to: "/integracao", label: "Integração", icon: Plug, integrationOnly: true },
   { to: "/configuracoes", label: "Configurações", icon: Settings, integrationOnly: true },
+  { to: "/gestao", label: "Gestão", icon: ChartColumn, managementOnly: true },
 ];
 
 /**
  * Top-bar navigation for a role. The commercial areas are not for the technical profile (ROLE-1): it sees the
  * integration area only. Visibility here is convenience only: the server enforces access.
  */
-export function navItemsFor(role: string | undefined, approvals = false, releaseQueue = false): NavItem[] {
+export function navItemsFor(role: string | undefined, approvals = false, releaseQueue = false, management = false): NavItem[] {
   return allNavItems.filter((item) => {
     // Phase 1 registry: what is not listed there is not shown (Tarefas, Configurações).
     if (!isPhase1NavRoute(item.to)) return false;
     if (isOperationsRole(role)) return false;
+    if (item.managementOnly) return management;
     if (item.sellerOnly) return role === "seller";
     if (item.releaseQueueOnly) return releaseQueue && role !== undefined && canUseCommercial(role);
     // D-M: in `erp` mode the release belongs to Sankhya; the approvals screen does not exist for the user.

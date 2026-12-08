@@ -21,6 +21,7 @@ import { parseCustomersSearch, parseOrdersSearch, parseProductsSearch, parseRele
 import { isOperationsRole, OPERATIONS_HOME, OPERATIONS_PROFILE } from "./lib/operations-role";
 import { safeRedirect } from "./lib/safe-redirect";
 import { asInt } from "./lib/search-params";
+import { parseManagementSearch } from "./lib/management";
 import { LoginPage } from "./routes/login";
 import { parseParametersSearch } from "./routes/parameters";
 import { PHASE1_REMOVED_ROUTES } from "./lib/phase1";
@@ -251,6 +252,15 @@ const notificacoesRoute = createRoute({
   component: LazyNotificacoesPage,
 });
 
+/** Gestão: the page itself refuses an account without `managementPanel`; the server enforces every call. */
+const managementRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/gestao",
+  staticData: { crumb: "Gestão" },
+  validateSearch: (search: Record<string, unknown>) => parseManagementSearch(search),
+  component: lazyRouteComponent(() => import("./routes/management"), "ManagementPage"),
+});
+
 /**
  * Dev-only kitchen sink with synthetic data. Registered only when `import.meta.env.DEV`, so it is absent from
  * production builds. Outside the session guard on purpose (it shows no user data) and rendered in the shell without a user.
@@ -290,6 +300,7 @@ const appChildren = [
   ...removedRoutes,
   metasRoute,
   notificacoesRoute,
+  managementRoute,
 ];
 
 const routeTree = rootRoute.addChildren([

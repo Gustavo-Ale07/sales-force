@@ -287,7 +287,8 @@ Append-only. Every read-only inspection of Sankhya production (SNK-3 exception) 
 
 | Date | Authorized by / reference | Spike question | Why no test environment suffices | Credentials read-only? | Data inspected (categories only) | Raw captures kept (location, deletion date) | Outcome / finding ID |
 |---|---|---|---|---|---|---|---|
-| — | — | No authorized inspection performed | — | — | — | — | — |
+| 2026-12-08 | Owner, in the session chat ("Autorizo hoje, só leitura"), valid for 2026-12-08 only | Panel "Gestão": what separates Representantes from Televendas, supervisor, region, goal source; November 2026 totals against the owner spreadsheet | The proof compares real November totals; the Sandbox has no seller goals nor current invoices | No (the worker credential of production; only single SELECT statements sent) | Seller register, monthly/seller aggregates of notes and goals, dictionary of seller columns; no customer data | none | Completed; findings in §9.77 |
+| 2026-12-08 (extended) | Owner, in the session chat: read-only SELECT authorization valid for the whole "Gestão" front until the panel is ready | Customer portfolio history, customer address levels, commission rules and percentages, alternative definitions for the November figures | Same as above | No (production worker credential; single SELECT only) | Aggregates of notes and orders, commission rule tables, address of partners aggregated by city/neighbourhood; no customer identification kept | none | §9.78 |
 | not recorded (earlier spike session) | **Not an authorized inspection** — historical evidence only; owner ruling 2026-09-18 (SNK-6): it was not authorization for production access | Credential-only authentication attempt with Sandbox credentials against the production authentication endpoint (rejected) | n/a | n/a | none — no data requested | none | F-02, §9.1 |
 
 ---
@@ -1315,3 +1316,13 @@ SELECT em `TGFCAB`: `NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, DTALTER` (colunas já
 ### 9.76 `CODTIPVENDA` e `DTALTER` no espelho de pedidos (VALIDATED em produção pela leitura da etapa, 2026-12-07)
 
 As duas colunas de 9.75 responderam na primeira leitura real (pedido 27041). O espelho de pedidos criados no Sankhya passa a lê-las também.
+
+### 9.77 Painel Gestão: faturado, pedidos em aberto, meta e vendedores (VALIDATED em produção, SELECT, 2026-12-08; inspeção §8)
+
+Prova contra a planilha de novembro/2026 do dono (somente agregados e cadastro de vendedores).
+
+- Meta: `TGFMET` por vendedor, linha geral (`CODPROD` 0). Soma de novembro = 3.675.000,00, igual à planilha.
+- Faturado: `TGFCAB` `TIPMOV='V'` com a TOP (`TGFTOP` na versão `DHTIPOPER`) `ATUALFIN=1`, `STATUSNOTA='L'`, não cancelada, mês por `DTNEG`, valor `VLRNOTA - VLRIPI`; devoluções não abatidas. Faturado e semana iguais ao centavo nas 14 linhas conferidas e no grupo Representantes (1.751.314,58). Geral 2.383.339,29 contra 2.383.983,85: diferença de 644,56 toda em Televendas, sem nota única desse valor (causa não identificada).
+- Pedidos na empresa: `TIPMOV='P'` nas TOPs de `SALES_ORDER_REALIZED_TOPS` ainda não faturados no fim do mês (ligação `TGFVAR`). Igual à planilha em várias linhas (ex.: 9.599,60); as demais são foto do dia.
+- Saldo do mês anterior: faturado no mês com pedido de origem anterior ao mês. A planilha traz menos (270.377,00 contra 443.213,19): ela usa a foto de "na empresa" do fechamento do mês anterior (ex.: pedidos de 31/10 ficaram fora).
+- Vendedor: `CODGER` = supervisor (hoje só um cadastrado para todos). Região: `TGFVEN.CODREG` e `TSIREG` vazios. Grupo (Representantes/Televendas): campo `AD_CODGRUVEN` e tabela de grupos de vendedores vazios. Nome de exibição: usuário `TSIUSU` do vendedor fora do grupo gerencial.

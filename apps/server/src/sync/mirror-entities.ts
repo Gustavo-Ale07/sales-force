@@ -19,6 +19,10 @@ import {
   erpSaleOrderTotal,
   erpSellerGoal,
   erpSeller,
+  erpPanelInvoicedWeek,
+  erpPanelOrderBalance,
+  erpPanelProductMonth,
+  erpPanelSeller,
 } from '@salesforce/db';
 import { classifySalesHistoryTop } from '@salesforce/domain';
 import type { Carrier, City, Neighborhood, Street, PostalCodeEntry, Customer, OpenTitle, DirectoryUser, ListPrice, PriceTable, PriceTableVersion, Product, ProductGroup, Seller } from '@salesforce/domain';
@@ -26,6 +30,7 @@ import { salesHistoryReadConfig, type SalesHistorySyncConfig } from './sales-his
 import {
   SankhyaGatewayError,
   type GatewayDescription,
+  type ManagementSellerConfig,
   type ReadEntity,
   type ReadOptions,
   type ReadScope,
@@ -69,6 +74,11 @@ export const MIRROR_ENTITIES = [
   'positivationOrders',
   // Month totals of the sale orders (realized of the goals, owner ruling 2026-12-02), appended: never reorder.
   'saleOrderTotals',
+  // Management panel summaries (manager only; never part of any device sync), appended: never reorder.
+  'managementInvoiced',
+  'managementOrders',
+  'managementProducts',
+  'managementSellers',
 ] as const satisfies readonly ReadEntity[];
 
 export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
@@ -77,7 +87,7 @@ export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
  * Entities mirrored as an ATOMIC SNAPSHOT REPLACEMENT instead of a hash-diff upsert (sales history): the whole window is read
  * into memory, then the table is emptied and refilled in ONE transaction. They have no content hash, soft delete or seen table.
  */
-export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals'] as const satisfies readonly MirrorEntity[];
+export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers'] as const satisfies readonly MirrorEntity[];
 export type SnapshotReplaceEntity = (typeof SNAPSHOT_REPLACE_ENTITIES)[number];
 export type RowMirrorEntity = Exclude<MirrorEntity, SnapshotReplaceEntity>;
 
@@ -114,8 +124,10 @@ export interface MirrorReadContext {
   readonly description: GatewayDescription;
   /** Sales-history configuration (CFG-3); only the sales-history entities read it. */
   readonly salesHistory?: SalesHistorySyncConfig;
-  /** Sale-order TOPs of the goals realized (SALES_ORDER_REALIZED_TOPS); only saleOrderTotals reads it. */
+  /** Sale-order TOPs of the goals realized (SALES_ORDER_REALIZED_TOPS); read by saleOrderTotals and managementOrders. */
   readonly saleOrderTops?: readonly number[];
+  /** Manager group and optional seller-group source; only managementSellers reads it. */
+  readonly panelSellers?: ManagementSellerConfig;
   readonly signal?: AbortSignal;
   readonly warn: (message: string) => void;
   /** D-V: rows left out per eligibility criterion (counts only); recorded in `sync_state` and the run log. */
@@ -682,12 +694,84 @@ const saleOrderTotals: SnapshotReplaceSpec = {
   },
 };
 
+const managementInvoiced: SnapshotReplaceSpec = {
+  entity: 'managementInvoiced',
+  requires: ['managementInvoiced'],
+  table: erpPanelInvoicedWeek,
+  read: (context) =>
+    mappedPlain(context.gateway.readManagementInvoiced({ ...readOptions(context), config: {} }), (row) => ({
+      sellerCode: keyColumn('managementInvoiced', 'sellerCode', row.sellerCode),
+      month: monthStart('managementInvoiced', row.month),
+      weekStart: dayColumn('managementInvoiced', 'weekStart', row.weekStart),
+      invoiced: requiredDecimal('managementInvoiced', 'invoiced', row.invoiced, 16, 2),
+      invoicedFromEarlier: requiredDecimal('managementInvoiced', 'invoicedFromEarlier', row.invoicedFromEarlier, 16, 2),
+    })),
+};
+
+const managementOrders: SnapshotReplaceSpec = {
+  entity: 'managementOrders',
+  requires: ['managementOrders'],
+  table: erpPanelOrderBalance,
+  read: (context) => {
+    const topCodes = context.saleOrderTops ?? [];
+    if (topCodes.length === 0) {
+      throw new SankhyaGatewayError('validation', {
+        code: 'sale_order_tops_not_configured',
+        message: 'managementOrders: SALES_ORDER_REALIZED_TOPS is missing; the read was refused.',
+      });
+    }
+    return mappedPlain(context.gateway.readManagementOrders({ ...readOptions(context), config: { topCodes } }), (row) => ({
+      sellerCode: keyColumn('managementOrders', 'sellerCode', row.sellerCode),
+      orderMonth: monthStart('managementOrders', row.orderMonth),
+      billedMonth: row.billedMonth === null ? null : monthStart('managementOrders', row.billedMonth),
+      amount: requiredDecimal('managementOrders', 'amount', row.amount, 16, 2),
+    }));
+  },
+};
+
+const managementProducts: SnapshotReplaceSpec = {
+  entity: 'managementProducts',
+  requires: ['managementProducts'],
+  table: erpPanelProductMonth,
+  read: (context) =>
+    mappedPlain(context.gateway.readManagementProducts({ ...readOptions(context), config: {} }), (row) => ({
+      sellerCode: keyColumn('managementProducts', 'sellerCode', row.sellerCode),
+      month: monthStart('managementProducts', row.month),
+      productCode: keyColumn('managementProducts', 'productCode', row.productCode),
+      amount: requiredDecimal('managementProducts', 'amount', row.value, 16, 2),
+    })),
+};
+
+const managementSellers: SnapshotReplaceSpec = {
+  entity: 'managementSellers',
+  requires: ['managementSellers'],
+  table: erpPanelSeller,
+  read: (context) =>
+    mappedPlain(
+      context.gateway.readManagementSellers({ ...readOptions(context), config: context.panelSellers ?? { managerGroupCode: null, sellerGroup: null } }),
+      (row) => ({
+        sellerCode: keyColumn('managementSellers', 'sellerCode', row.sellerCode),
+        nickname: row.nickname,
+        userName: row.userName,
+        supervisorCode: row.supervisorCode,
+        supervisorName: row.supervisorName,
+        regionName: row.regionName,
+        groupCode: row.groupCode,
+        groupName: row.groupName,
+      }),
+    ),
+};
+
 export const SNAPSHOT_REPLACE_SPECS: Readonly<Record<SnapshotReplaceEntity, SnapshotReplaceSpec>> = {
   salesHistoryMonthly,
   salesHistoryCustomerProduct,
   sellerGoals,
   positivationOrders,
   saleOrderTotals,
+  managementInvoiced,
+  managementOrders,
+  managementProducts,
+  managementSellers,
 };
 
 export const MIRROR_SPECS: Readonly<Record<RowMirrorEntity, MirrorEntitySpec>> = {

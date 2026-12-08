@@ -5,6 +5,8 @@ export const DATABASE = Symbol('DATABASE');
 /** The `DbHandle` (pool + close): only readiness and shutdown use it directly. */
 export const DATABASE_HANDLE = Symbol('DATABASE_HANDLE');
 export const CLOCK = Symbol('CLOCK');
+/** API only: `MANAGEMENT_PANEL_LOGINS`, the logins allowed into the management panel; `null` = every manager. */
+export const MANAGEMENT_PANEL_LOGINS = Symbol('MANAGEMENT_PANEL_LOGINS');
 /** How long `/ready` results are reused (milliseconds; 0 disables the cache). */
 export const READINESS_CACHE_TTL_MS = Symbol('READINESS_CACHE_TTL_MS');
 /** Installation dataset identity from the validated API environment (`DatasetIdentity | null`). */

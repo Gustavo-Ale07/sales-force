@@ -6,6 +6,7 @@ import { createMobileApiClient } from "./data/api";
 import { createCustomerWritePort, type CustomerWritePort } from "./data/customer-write";
 import { createSellerChangePort, type SellerChangePort } from "./data/seller-change";
 import { createDashboardPort, type DashboardPort } from "./data/dashboard";
+import { createManagementPort, type ManagementPort } from "./data/management";
 import { createOrderTemplatesPort, type OrderTemplatesPort } from "./data/order-templates";
 import { createImportsPort, type ImportsPort } from "./data/imports";
 import { createExpoImportFile, type ImportFilePort } from "./offline/import-file-expo";
@@ -44,6 +45,8 @@ export interface AppDependencies {
   readonly customerShare?: CustomerSharePort;
   /** The site's Início counters, online. Absent in test setups: the section is then hidden. */
   readonly dashboard?: DashboardPort;
+  /** Manager's "Gestão" panel, online and in memory only. Used only for an account with `managementPanel`. */
+  readonly management?: ManagementPort;
   /** The site's pedidos recorrentes (templates), online. Absent in test setups: the section is then hidden. */
   readonly orderTemplates?: OrderTemplatesPort;
   /** Push registration (RF-NOT-1). Needs a build that includes expo-notifications; absent or unavailable = no push. */
@@ -83,6 +86,7 @@ export function createAppDependencies(baseUrl: string, db: SqlDatabase): AppDepe
     customerWrite: createCustomerWritePort(api),
     sellerChange: createSellerChangePort(api),
     dashboard: createDashboardPort(api),
+    management: createManagementPort(api),
     customerShare: createCustomerSharePort(createRemoteShareLinkRepository(api), baseUrl),
     orderTemplates: createOrderTemplatesPort(api),
     push: createPushPort(api),

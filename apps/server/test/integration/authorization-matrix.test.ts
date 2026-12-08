@@ -129,6 +129,10 @@ listCustomerRegistrations: { admin: 'allow', manager: 'allow', seller: 'allow', 
   createCustomerShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   listCustomerShareLinks: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   revokeShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  // Management panel: manager only, admin excluded (login list and data proofs: management-panel.test.ts).
+  getManagementMonth: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  getManagementSeller: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  exportManagementMonth: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
 };
 
 /**

@@ -512,6 +512,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/management/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: goal and sales of the month per representative (manager only) */
+        get: operations["getManagementMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/sellers/{sellerCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: one representative (manager only) */
+        get: operations["getManagementSeller"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/month.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: the month table as XLSX (manager only, audited) */
+        get: operations["exportManagementMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sync/refresh": {
         parameters: {
             query?: never;
@@ -1722,6 +1773,7 @@ export interface components {
             role: components["schemas"]["AccountRole"];
             sellerCodes: number[];
             photoVersion?: string | null;
+            managementPanel?: boolean;
         };
         /** @enum {string} */
         AccountRole: "admin" | "manager" | "seller" | "technical" | "operations";
@@ -2502,6 +2554,101 @@ export interface components {
             password: string;
             /** @enum {string} */
             client?: "web" | "app";
+        };
+        ManagementFigures: {
+            goal: components["schemas"]["DecimalString"] | null;
+            week: components["schemas"]["DecimalString"];
+            invoiced: components["schemas"]["DecimalString"];
+            openOrders: components["schemas"]["DecimalString"];
+            total: components["schemas"]["DecimalString"];
+            previousBalance: components["schemas"]["DecimalString"];
+            monthSales: components["schemas"]["DecimalString"];
+            missing: components["schemas"]["DecimalString"] | null;
+            invoicedPercent: string | null;
+            openPercent: string | null;
+            missingPercent: string | null;
+            totalPercent: string | null;
+            attainedPercent: string | null;
+        };
+        ManagementMonth: {
+            month: string;
+            availableMonths: string[];
+            syncedAt: components["schemas"]["IsoTimestamp"] | null;
+            weekStart: string;
+            referenceDate: string;
+            total: components["schemas"]["ManagementFigures"];
+            groups: {
+                code: number;
+                name: string;
+                figures: components["schemas"]["ManagementFigures"];
+            }[];
+            groupOptions: components["schemas"]["ManagementRef"][];
+            supervisorOptions: components["schemas"]["ManagementRef"][];
+            sellers: components["schemas"]["ManagementSellerRow"][];
+        };
+        ManagementRef: {
+            code: number;
+            name: string;
+        };
+        ManagementSellerDetail: {
+            month: string;
+            seller: {
+                sellerCode: number;
+                name: string;
+                region: string | null;
+                supervisor: components["schemas"]["ManagementRef"] | null;
+                group: components["schemas"]["ManagementRef"] | null;
+            };
+            figures: components["schemas"]["ManagementFigures"];
+            performance: {
+                level: ("high" | "medium" | "low") | null;
+                percent: string | null;
+            };
+            productCount: number;
+            productCountDelta: number | null;
+            evolution: {
+                year: number;
+                previousYear: number;
+                months: {
+                    month: number;
+                    current: components["schemas"]["DecimalString"] | null;
+                    previous: components["schemas"]["DecimalString"] | null;
+                    goal: components["schemas"]["DecimalString"] | null;
+                }[];
+            };
+            comparisons: {
+                quarter: {
+                    value: components["schemas"]["DecimalString"];
+                    percent: string | null;
+                    againstFrom: string;
+                    againstTo: string;
+                };
+                semester: {
+                    value: components["schemas"]["DecimalString"];
+                    percent: string | null;
+                    againstFrom: string;
+                    againstTo: string;
+                };
+                year: {
+                    value: components["schemas"]["DecimalString"];
+                    percent: string | null;
+                    againstFrom: string;
+                    againstTo: string;
+                };
+            };
+            topProducts: {
+                productCode: number;
+                name: string;
+                value: components["schemas"]["DecimalString"];
+            }[];
+        };
+        ManagementSellerRow: {
+            sellerCode: number;
+            name: string;
+            region: string | null;
+            supervisor: components["schemas"]["ManagementRef"] | null;
+            group: components["schemas"]["ManagementRef"] | null;
+            figures: components["schemas"]["ManagementFigures"];
         };
         MarkNotificationsReadRequest: {
             ids?: string[];
@@ -5089,6 +5236,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GoalsResponse"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementMonth: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Painel do mês */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementMonth"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementSeller: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                sellerCode: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Representante */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementSellerDetail"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportManagementMonth: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha */
+            200: {
+                headers: {
+                    /** @description attachment */
+                    "Content-Disposition"?: string;
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Não autenticado */

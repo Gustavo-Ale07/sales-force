@@ -195,6 +195,11 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   createCustomerShareLink: { roles: EVERY_ROLE },
   listCustomerShareLinks: { roles: EVERY_ROLE },
   revokeShareLink: { roles: EVERY_ROLE },
+  // Management panel ("Gestão"): manager ONLY (admin excluded). The service also applies `canUseManagementPanel`
+  // (optional login list of the installation).
+  getManagementMonth: { roles: ['manager'] },
+  getManagementSeller: { roles: ['manager'] },
+  exportManagementMonth: { roles: ['manager'] },
 };
 
 export type PolicyDenial = 'channel_not_permitted' | 'no_policy' | 'role_not_permitted';

@@ -42,6 +42,10 @@ const TABLES: Record<MirrorEntity, string> = {
   sellerGoals: 'erp_seller_goal',
   positivationOrders: 'erp_positivation_order',
   saleOrderTotals: 'erp_sale_order_total',
+  managementInvoiced: 'erp_panel_invoiced_week',
+  managementOrders: 'erp_panel_order_balance',
+  managementProducts: 'erp_panel_product_month',
+  managementSellers: 'erp_panel_seller',
   ipiRates: 'erp_ipi_rate',
   openTitles: 'erp_open_title',
   salesHistoryMonthly: 'erp_sales_history_monthly',
@@ -512,7 +516,11 @@ describe('mirror jobs through pg-boss (retry / dead-letter)', () => {
       for (const entity of MIRROR_ENTITIES) {
         const expected = ['cities', 'neighborhoods', 'streets', 'postalCodes'].includes(entity)
           ? DEFAULT_MIRROR_CRONS.addresses
-          : entity === 'sellerGoals' || entity === 'positivationOrders' || entity === 'saleOrderTotals'
+          : entity === 'managementInvoiced' || entity === 'managementOrders'
+            ? DEFAULT_MIRROR_CRONS.panel
+            : entity === 'managementProducts' || entity === 'managementSellers'
+              ? DEFAULT_MIRROR_CRONS.panelSlow
+              : entity === 'sellerGoals' || entity === 'positivationOrders' || entity === 'saleOrderTotals'
             ? DEFAULT_MIRROR_CRONS.goals
             : '0 3 * * *';
         expect(registered.find((schedule) => schedule.name === mirrorQueueName(entity))?.cron).toBe(expected);

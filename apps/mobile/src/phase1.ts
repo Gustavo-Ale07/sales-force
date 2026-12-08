@@ -4,8 +4,8 @@
  * Not a feature-flag system: the sets are constants.
  */
 
-/** Tabs of the bottom navigation. */
-export const PHASE1_TABS = ["home", "customers", "sales", "catalog", "profile"] as const;
+/** Tabs of the bottom navigation. "management" exists only for an account with the management panel. */
+export const PHASE1_TABS = ["home", "customers", "sales", "catalog", "management", "profile"] as const;
 
 /** Full-screen panels opened from the header or from the Home. */
 export const PHASE1_PANELS = ["notifications", "goals"] as const;

@@ -114,6 +114,8 @@ export interface AuthAppOptions {
   /** Adds the probe controller (unbound handler, ungranted session route). */
   readonly withProbes?: boolean;
   readonly database?: MigratedDatabase;
+  /** `MANAGEMENT_PANEL_LOGINS` (default `null`: every manager). */
+  readonly managementPanelLogins?: readonly string[] | null;
   /** Installation dataset identity (default none). */
   readonly dataset?: DatasetIdentity | null;
   readonly productImageSource?: ProductImageSource;
@@ -152,6 +154,7 @@ export async function startAuthApp(
   const auth = testAuthConfig(options.authOverrides);
 
   const imageDeps = {
+    ...(options.managementPanelLogins === undefined ? {} : { managementPanelLogins: options.managementPanelLogins }),
     ...(options.accountPhotoStore === undefined ? {} : { accountPhotoStore: options.accountPhotoStore }),
     ...(options.erpUserPhotoStore === undefined ? {} : { erpUserPhotoStore: options.erpUserPhotoStore }),
     ...(options.profilePhotoErpWriteEnabled === undefined ? {} : { profilePhotoErpWriteEnabled: options.profilePhotoErpWriteEnabled }),

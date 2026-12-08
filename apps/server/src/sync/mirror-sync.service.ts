@@ -1,5 +1,5 @@
 import { schema, type DbHandle } from '@salesforce/db';
-import { isSankhyaGatewayError, SankhyaGatewayError, type ReadScope } from '@salesforce/sankhya';
+import { isSankhyaGatewayError, SankhyaGatewayError, type ManagementSellerConfig, type ReadScope } from '@salesforce/sankhya';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { errorLogFields, type Logger } from '../observability/logger.js';
 import type { Clock } from '../platform/tokens.js';
@@ -65,6 +65,8 @@ export interface MirrorSyncDeps {
   readonly salesHistory?: SalesHistorySyncConfig | null;
   /** TOPs of the goals realized (SALES_ORDER_REALIZED_TOPS); absent/empty = saleOrderTotals is not configured. */
   readonly saleOrderTops?: readonly number[];
+  /** Management panel seller identity (manager group, seller-group source). */
+  readonly panelSellers?: ManagementSellerConfig;
 }
 
 const REPLACE_CHUNK_ROWS = 500;
@@ -196,7 +198,7 @@ export class MirrorSyncService {
     // Not configured is a normal state of an installation that does not use sales history: no read, no sync_state row.
     // Only the two sales-history tables need the TOP configuration; the seller goals (TGFMET) and the billed mobility orders read
     // nothing of it (they were wrongly skipped with it, so goals and "realizado" stayed empty in production, 2026-12-02).
-    if (entity === 'saleOrderTotals' && (this.deps.saleOrderTops ?? []).length === 0) {
+    if ((entity === 'saleOrderTotals' || entity === 'managementOrders') && (this.deps.saleOrderTops ?? []).length === 0) {
       logger.info({ entity }, 'mirror sync skipped: SALES_ORDER_REALIZED_TOPS is not configured');
       return { entity, outcome: 'not_configured', stats: null };
     }
@@ -319,6 +321,7 @@ export class MirrorSyncService {
       warn: (message: string) => logger.warn({ entity }, message),
       ...(salesHistory === undefined ? {} : { salesHistory }),
       ...(this.deps.saleOrderTops === undefined ? {} : { saleOrderTops: this.deps.saleOrderTops }),
+      ...(this.deps.panelSellers === undefined ? {} : { panelSellers: this.deps.panelSellers }),
       ...(signal === undefined ? {} : { signal }),
     };
     const readStartedAt = Date.now();

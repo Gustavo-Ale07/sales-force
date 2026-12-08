@@ -1,3 +1,4 @@
+import type { ManagementSellerConfig } from '@salesforce/sankhya';
 import { Module, type DynamicModule } from '@nestjs/common';
 import type { DbHandle } from '@salesforce/db';
 import type { Logger } from '../observability/logger.js';
@@ -101,6 +102,7 @@ export class WorkerModule {
       /** CFG-3 sales-history configuration; absent/null = those entities are not configured. */
       readonly salesHistory?: SalesHistorySyncConfig | null;
       readonly saleOrderTops?: readonly number[];
+      readonly panelSellers?: ManagementSellerConfig;
     },
     media?: ProductMediaWiring,
     orderDelivery?: OrderDeliveryWiring,
@@ -127,6 +129,7 @@ export class WorkerModule {
                     readScope: () => loadCurrentReadScope(db.db),
                     ...(mirror.salesHistory === undefined ? {} : { salesHistory: mirror.salesHistory }),
                     ...(mirror.saleOrderTops === undefined ? {} : { saleOrderTops: mirror.saleOrderTops }),
+                    ...(mirror.panelSellers === undefined ? {} : { panelSellers: mirror.panelSellers }),
                   });
             // Automatic consistency pass (owner 2026-11-25): OFF unless CONSISTENCY_CHECK_ENABLED is set; read-only, never affects the sync.
             if (mirrorService !== undefined && mirror !== undefined && isConsistencyCheckEnabled(process.env)) {

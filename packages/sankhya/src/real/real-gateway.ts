@@ -195,6 +195,22 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 /** CACSP.incluirNota runs the ERP's own business rules and can take longer than a read (live Sandbox, 2026-11-09: timeouts at 30 s). Writes only; reads keep `DEFAULT_REQUEST_TIMEOUT_MS`. */
 export const DEFAULT_INCLUDE_TIMEOUT_MS = 120_000;
 /** Sandbox DB clock is UTC-03:00 (F-39). Production NEEDS VALIDATION; override per installation. */
+import {
+  MANAGEMENT_PRODUCT_WINDOW_MONTHS,
+  MANAGEMENT_WINDOW_MONTHS,
+  managementWindowStart,
+  validateManagementSellerConfig,
+  validateManagementTops,
+  type ManagementOrderBalance,
+  type ManagementOrderReadOptions,
+  type ManagementProductBucket,
+  type ManagementSalesBucket,
+  type ManagementSellerProfile,
+  type ManagementSellerReadOptions,
+  type ManagementWindowReadOptions,
+} from '../management.js';
+import { managementInvoicedSpec, managementOrderSpec, managementProductSpec, managementSellerSpec } from './management-specs.js';
+
 export const DEFAULT_DB_UTC_OFFSET_MINUTES = -180;
 
 const GATEWAY_PATH = '/gateway/v1/mge/service.sbr';
@@ -500,6 +516,22 @@ export class RealSankhyaGateway implements SankhyaGateway {
   readSaleOrderTotals(options: SaleOrderReadOptions): Snapshot<SaleOrderTotal> {
     const config = validateSaleOrderConfig(options.config, new Date(this.#now()).toISOString());
     return this.#paged(saleOrderTotalsSpec(config), options);
+  }
+  readManagementInvoiced(options: ManagementWindowReadOptions): Snapshot<ManagementSalesBucket> {
+    return this.#paged(managementInvoicedSpec(managementWindowStart(options.config, MANAGEMENT_WINDOW_MONTHS, this.#nowIso())), options);
+  }
+  readManagementOrders(options: ManagementOrderReadOptions): Snapshot<ManagementOrderBalance> {
+    const since = managementWindowStart(options.config, MANAGEMENT_WINDOW_MONTHS, this.#nowIso());
+    return this.#paged(managementOrderSpec(validateManagementTops(options.config.topCodes), since), options);
+  }
+  readManagementProducts(options: ManagementWindowReadOptions): Snapshot<ManagementProductBucket> {
+    return this.#paged(managementProductSpec(managementWindowStart(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso())), options);
+  }
+  readManagementSellers(options: ManagementSellerReadOptions): Snapshot<ManagementSellerProfile> {
+    return this.#paged(managementSellerSpec(validateManagementSellerConfig(options.config)), options);
+  }
+  #nowIso(): string {
+    return new Date(this.#now()).toISOString();
   }
   readExternalOrders(options: ExternalOrderReadOptions): Snapshot<ExternalOrder> {
     // Validated synchronously, before any request: a bad date never reaches SQL text.

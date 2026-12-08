@@ -88,6 +88,11 @@
   --sf-neutral: #5c5c57;
   --sf-neutral-bg: #ecece9;
 
+  /* data marks (charts, split bars): navy is `--sf-accent`; its lighter step, its track and the amber of a near goal */
+  --sf-data-2: #8fa3ec;
+  --sf-data-track: #e3e6f5;
+  --sf-data-warn: #e0a030;
+
   --sf-scrim: rgba(29, 29, 27, 0.32);
 
   /* shape and elevation: 10 controls, 16 cards, 20 dialogs/drawers; shadows stay discreet */
@@ -164,6 +169,9 @@
   --color-neutral: var(--sf-neutral);
   --color-neutral-bg: var(--sf-neutral-bg);
   --color-scrim: var(--sf-scrim);
+  --color-data-2: var(--sf-data-2);
+  --color-data-track: var(--sf-data-track);
+  --color-data-warn: var(--sf-data-warn);
 
   --radius-sm: var(--sf-radius-sm);
   --radius-md: var(--sf-radius);

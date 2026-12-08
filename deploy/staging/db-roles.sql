@@ -53,6 +53,9 @@
 --   erp_list_price                        S           S I U          worker mirror-writer upserts + soft delete (no DELETE). API is read-only (mirror.repository)
 --   erp_sales_history_monthly, erp_seller_goal, erp_positivation_order, erp_sale_order_total,
 --   erp_sales_history_customer_product    S           S I D          sales-history snapshots (stage D): the worker REPLACES the whole window in one transaction (DELETE + INSERT, no UPDATE). API is read-only (sales-history repository)
+--   erp_panel_invoiced_week, erp_panel_order_balance,
+--   erp_panel_product_month, erp_panel_seller
+--                                         S           S I D          management panel summaries (manager only): the worker replaces each snapshot; API is read-only (management repository)
 --                                         + column UPDATE (synced_at) on erp_customer for force_api only: templates.repository takes
 --                                           SELECT ... FOR SHARE on the customer row, and PostgreSQL requires an UPDATE privilege for any
 --                                           row lock. Smallest grant that satisfies it; no other erp_* column is writable by the API.
@@ -312,6 +315,10 @@ BEGIN
       ('erp_positivation_order',             'force_api',    'SELECT'),
       ('erp_sale_order_total',                'force_api',    'SELECT'),
       ('erp_sales_history_customer_product', 'force_api',    'SELECT'),
+      ('erp_panel_invoiced_week',            'force_api',    'SELECT'),
+      ('erp_panel_order_balance',            'force_api',    'SELECT'),
+      ('erp_panel_product_month',            'force_api',    'SELECT'),
+      ('erp_panel_seller',                   'force_api',    'SELECT'),
       ('erp_price_table',                    'force_api',    'SELECT'),
       ('erp_price_table_version',            'force_api',    'SELECT'),
       ('erp_list_price',                     'force_api',    'SELECT'),
@@ -349,6 +356,10 @@ BEGIN
       ('erp_positivation_order',             'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_sale_order_total',               'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_sales_history_customer_product', 'force_worker', 'SELECT, INSERT, DELETE'),
+      ('erp_panel_invoiced_week',            'force_worker', 'SELECT, INSERT, DELETE'),
+      ('erp_panel_order_balance',            'force_worker', 'SELECT, INSERT, DELETE'),
+      ('erp_panel_product_month',            'force_worker', 'SELECT, INSERT, DELETE'),
+      ('erp_panel_seller',                   'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_price_table',                    'force_worker', 'SELECT, INSERT, UPDATE'),
       ('erp_price_table_version',            'force_worker', 'SELECT, INSERT, UPDATE'),
       ('erp_list_price',                     'force_worker', 'SELECT, INSERT, UPDATE'),

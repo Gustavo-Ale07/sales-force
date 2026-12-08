@@ -14,7 +14,7 @@ const isApple = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.tes
  * ("Novo pedido"). Customers and products are searched in their own pages, which own the scoped API calls.
  * Visibility follows the navigation; authorization stays on the server.
  */
-export function CommandMenu({ role }: { role: string | undefined }) {
+export function CommandMenu({ role, management = false }: { role: string | undefined; management?: boolean }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -32,7 +32,7 @@ export function CommandMenu({ role }: { role: string | undefined }) {
 
   const items = useMemo<CommandItem[]>(
     () => [
-      ...[...navItemsFor(role, approvals), ...menuItemsFor(role, approvals)].map(({ to, label, icon: Icon }) => ({
+      ...[...navItemsFor(role, approvals, false, management),...menuItemsFor(role, approvals)].map(({ to, label, icon: Icon }) => ({
         id: `page-${to}`,
         group: "Páginas",
         label,
@@ -54,7 +54,7 @@ export function CommandMenu({ role }: { role: string | undefined }) {
           ]
         : []),
     ],
-    [role, approvals, navigate],
+    [role, approvals, management, navigate],
   );
   // Phase 1 registry: only the listed sections reach the palette.
   const phase1Items = useMemo(() => items.filter((item) => isPhase1SearchSection(item.group ?? "")), [items]);

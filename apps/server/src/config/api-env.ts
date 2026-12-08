@@ -100,6 +100,20 @@ export const ApiEnvSchema = z.object({
   SF_PUBLIC_API_URL: z.string().trim().optional(),
   ...passwordHashFields,
   ...externalLoginFields,
+  /**
+   * Management panel: comma-separated account logins (case-insensitive) allowed in. Unset or empty = every manager.
+   * A value that names nobody (only separators) is refused, so a typo never opens the panel to every manager.
+   */
+  MANAGEMENT_PANEL_LOGINS: z
+    .string()
+    .optional()
+    .refine((value) => value === undefined || value.trim() === '' || value.split(',').some((part) => part.trim() !== ''), {
+      error: 'must be a comma-separated list of logins, or empty.',
+    })
+    .transform((value) => {
+      const logins = (value ?? '').split(',').map((part) => part.trim().toLowerCase()).filter((part) => part !== '');
+      return logins.length === 0 ? null : logins;
+    }),
 
   /**
    * Explicit installation dataset identity (DEV-phase working mechanism, not a secret). Both or none

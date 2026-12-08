@@ -45,6 +45,8 @@ export const AccountSchema = named(
     sellerCodes: z.array(codeInt()),
     /** Opaque version of the account's profile photo (cache key: `GET /me/photo?v=<photoVersion>`), or null/absent when there is none. Additive: older clients ignore it. */
     photoVersion: z.string().min(1).max(64).nullable().optional(),
+    /** True only when the server grants this account the management panel ("Gestão"). Absent = no. Never an authorization by itself. */
+    managementPanel: z.boolean().optional(),
   }),
 );
 export type Account = z.infer<typeof AccountSchema>;

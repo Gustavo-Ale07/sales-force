@@ -184,6 +184,11 @@ export function runGatewayContract(label: string, subject: ContractSubject): voi
         'readUserPhotoBytes',
         // Owner round 2026-12-02: read-only sale-order totals (the realized value of the goals).
         'readSaleOrderTotals',
+        // Management panel: read-only monthly aggregates and seller identity.
+        'readManagementInvoiced',
+        'readManagementOrders',
+        'readManagementProducts',
+        'readManagementSellers',
         // Read-only mirror of mobility orders placed in the ERP by another origin (header and items).
         'readExternalOrders',
         'readExternalOrderItems',

@@ -19,6 +19,8 @@ export function toAuthUser(account: Account): AuthUser {
     roleLabel: roleLabels[account.role],
     sellerCodes: account.sellerCodes,
     photoVersion: account.photoVersion ?? null,
+    // Present only when granted: absent means no.
+    ...(account.managementPanel === true ? { managementPanel: true } : {}),
   };
 }
 

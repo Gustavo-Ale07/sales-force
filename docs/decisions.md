@@ -1174,3 +1174,9 @@ A cada releitura da etapa, o pedido enviado pelo Force passa a refletir o que o 
 
 - Pedidos criados direto no Sankhya passam a ter a negociação e a hora da última alteração relidas pelo espelho, como já acontece com os do Force (3.40).
 - No site e no app, a logo do cabeçalho leva para o Início, em qualquer tela.
+
+### 3.43 Painel do gerente "Gestão", entrega 1 (owner decision 2026-12-08; APPROVED)
+
+Abas "Mês" e "Representantes" no site e a tela "Mês" no app, só para o perfil gerente, com a trava no servidor; nada do painel vai na sincronização nem no banco local. Somente leitura do Sankhya, em resumo mensal próprio. Total = Faturado + Na empresa; Vendas do mês = Total − Saldo do mês anterior; Atingido = Vendas do mês ÷ Objetivo; venda gerencial promo conta como venda; sem meta, "—". Grupo, supervisor e região vêm do cadastro do Sankhya, sem lista no código; o que não estiver cadastrado não aparece. Enquanto os números de novembro não forem validados pelo dono, na produção o painel aparece só para o usuário `sup` (`MANAGEMENT_PANEL_LOGINS`); depois, liberar para o grupo gerencial.
+
+Escolhas simples feitas na implementação (autorizadas: "onde faltar definição, escolha o mais simples"): administrador não vê o painel; app sem cache (só com conexão); performance "Alta" acima de +5% da média de 6 meses, "Baixa" abaixo de −5%; trimestre e semestre móveis, ano acumulado; faturado sem IPI e sem abater devolução; valores definidos em sankhya-spike §9.77.

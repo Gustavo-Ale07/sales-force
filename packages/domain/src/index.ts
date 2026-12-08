@@ -42,3 +42,4 @@ export * from './seller-discount-limit.js';
 export * from './force-config.js';
 export * from './price-review.js';
 export * from './goals.js';
+export * from './management.js';

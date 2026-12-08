@@ -21,6 +21,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
 } from 'drizzle-orm/pg-core';
 
 const mirrorColumns = () => ({
@@ -497,3 +498,68 @@ export const erpListPrice = pgTable(
       .where(sql`${t.deletedAt} is null`),
   ],
 );
+
+// Management panel summaries (manager only): read-only monthly aggregates of the ERP, each replaced as a whole snapshot. Never part of
+// any device sync. No customer, cost, margin or commission column (P-20).
+export const erpPanelInvoicedWeek = pgTable(
+  'erp_panel_invoiced_week',
+  {
+    sellerCode: integer('seller_code').notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    /** Monday of the week; a week across two months has one row per month. */
+    weekStart: date('week_start', { mode: 'string' }).notNull(),
+    invoiced: numeric('invoiced', { precision: 16, scale: 2 }).notNull(),
+    invoicedFromEarlier: numeric('invoiced_from_earlier', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_invoiced_week_pk', columns: [t.sellerCode, t.month, t.weekStart] }),
+    check('erp_panel_invoiced_week_chk', sql`${t.invoiced} >= 0 and ${t.invoicedFromEarlier} >= 0 and extract(day from ${t.month}) = 1`),
+    // Serves: the month read of the panel.
+    index('erp_panel_invoiced_week_month_idx').on(t.month),
+  ],
+);
+
+/** Orders not invoiced in their own month; `billed_month` null = still open. */
+export const erpPanelOrderBalance = pgTable(
+  'erp_panel_order_balance',
+  {
+    sellerCode: integer('seller_code').notNull(),
+    orderMonth: date('order_month', { mode: 'string' }).notNull(),
+    billedMonth: date('billed_month', { mode: 'string' }),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    unique('erp_panel_order_balance_uq').on(t.sellerCode, t.orderMonth, t.billedMonth).nullsNotDistinct(),
+    check('erp_panel_order_balance_chk', sql`${t.amount} >= 0 and extract(day from ${t.orderMonth}) = 1`),
+  ],
+);
+
+export const erpPanelProductMonth = pgTable(
+  'erp_panel_product_month',
+  {
+    sellerCode: integer('seller_code').notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    productCode: integer('product_code').notNull(),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'erp_panel_product_month_pk', columns: [t.sellerCode, t.month, t.productCode] }),
+    check('erp_panel_product_month_chk', sql`${t.amount} >= 0 and extract(day from ${t.month}) = 1`),
+  ],
+);
+
+/** Seller identity as registered in the ERP (display casing is applied when read). */
+export const erpPanelSeller = pgTable('erp_panel_seller', {
+  sellerCode: integer('seller_code').primaryKey(),
+  nickname: text('nickname').notNull(),
+  userName: text('user_name'),
+  supervisorCode: integer('supervisor_code'),
+  supervisorName: text('supervisor_name'),
+  regionName: text('region_name'),
+  groupCode: integer('group_code'),
+  groupName: text('group_name'),
+  syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+});

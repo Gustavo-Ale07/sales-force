@@ -19,6 +19,10 @@ export const DEFAULT_MIRROR_CRONS = {
   addresses: '20 */6 * * *',
   /** Seller goals, sales and positivation reads (whole-snapshot replace): every 5 minutes, the cycle of the order mirror, so the Realizado follows the orders (owner 2026-12-04). */
   goals: '*/5 * * * *',
+  /** Management panel: sales and open orders (36-month aggregates). */
+  panel: '*/15 * * * *',
+  /** Management panel: products per seller and seller identity. */
+  panelSlow: '40 * * * *',
 } as const;
 
 export interface MirrorScheduleSettings {
@@ -54,9 +58,9 @@ export function mirrorSchedulesFromSettings(settings: MirrorScheduleSettings): M
     // Full mirror off: only the login directory may still run, and only sellers + directoryUsers (never customers, products or prices).
     if (settings.AUTH_DIRECTORY_SYNC_ENABLED === true) {
       const cron = settings.AUTH_DIRECTORY_SYNC_CRON ?? DEFAULT_MIRROR_CRONS.sellers;
-      return { sellers: cron, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: cron, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null };
+      return { sellers: cron, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: cron, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null };
     }
-    return { sellers: null, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: null, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null };
+    return { sellers: null, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: null, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null };
   }
   const salesHistoryCron = settings.SALES_HISTORY_CONFIGURED === true ? (settings.SYNC_CRON_SALES_HISTORY ?? DEFAULT_MIRROR_CRONS.salesHistory) : null;
   return {
@@ -91,5 +95,10 @@ export function mirrorSchedulesFromSettings(settings: MirrorScheduleSettings): M
     positivationOrders: DEFAULT_MIRROR_CRONS.goals,
     // Sale-order month totals: same slow cycle (needs SALES_ORDER_REALIZED_TOPS, else the run reports not_configured).
     saleOrderTotals: DEFAULT_MIRROR_CRONS.goals,
+    // Management panel (manager only): heavier aggregates, slower than the goals cycle.
+    managementInvoiced: DEFAULT_MIRROR_CRONS.panel,
+    managementOrders: DEFAULT_MIRROR_CRONS.panel,
+    managementProducts: DEFAULT_MIRROR_CRONS.panelSlow,
+    managementSellers: DEFAULT_MIRROR_CRONS.panelSlow,
   };
 }

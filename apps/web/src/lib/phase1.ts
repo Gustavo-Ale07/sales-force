@@ -5,7 +5,7 @@
  */
 
 /** Top-bar items (by route); each is still role-gated in `nav-items.ts`. Aprovações and Integração are out of the view (owner, Phase 1). */
-export const PHASE1_NAV_ROUTES = ["/", "/clientes", "/pedidos", "/produtos", "/metas", "/notificacoes"] as const;
+export const PHASE1_NAV_ROUTES = ["/", "/clientes", "/pedidos", "/produtos", "/metas", "/notificacoes", "/gestao"] as const;
 export type Phase1NavRoute = (typeof PHASE1_NAV_ROUTES)[number];
 
 /** Avatar-menu items (by route). Limites de desconto is out of the view (owner, 2026-11-30); Parâmetros > Descontos stays. */

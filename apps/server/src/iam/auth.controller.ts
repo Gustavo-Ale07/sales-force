@@ -9,7 +9,7 @@ import {
 } from '@salesforce/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Contract, ApiRoute, type RequestContract } from '../http/route.js';
-import { CLOCK, type Clock } from '../platform/tokens.js';
+import { CLOCK, MANAGEMENT_PANEL_LOGINS, type Clock } from '../platform/tokens.js';
 import { AccountPhotoService } from './account-photo.service.js';
 import { AppConfigService } from './app-config.service.js';
 import { AuthService, type RequestMeta } from './auth.service.js';
@@ -17,6 +17,7 @@ import type { AuthConfig } from './auth-config.js';
 import { readCookie, serializeClearedSessionCookie, serializeSessionCookie } from './cookies.js';
 import { CurrentUserParam, type CurrentUser } from './current-user.js';
 import { AUTH_CONFIG } from './iam-tokens.js';
+import { canUseManagementPanel } from './management-access.js';
 import { isChannelAllowed } from './policy.js';
 
 function metaOf(request: FastifyRequest): RequestMeta {
@@ -36,6 +37,7 @@ export class AuthController {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(AccountPhotoService) private readonly photos: AccountPhotoService,
     @Inject(AppConfigService) private readonly appConfig: AppConfigService,
+    @Inject(MANAGEMENT_PANEL_LOGINS) private readonly managementLogins: readonly string[] | null,
   ) {}
 
   @ApiRoute(routes.login)
@@ -53,7 +55,7 @@ export class AuthController {
       'set-cookie',
       serializeSessionCookie(token, user.sessionExpiresAt, this.clock(), { secure: this.config.secureCookies }),
     );
-    return this.withAppConfig(await this.withPhoto(this.auth.toSessionBody(user)));
+    return this.withAppConfig(await this.withPhoto(this.withPanel(this.auth.toSessionBody(user), user)));
   }
 
   /** Always 200: `authenticated` says whether a live session exists (the SPA probes it on load). */
@@ -74,7 +76,13 @@ export class AuthController {
         serializeSessionCookie(token, resolved.user.sessionExpiresAt, this.clock(), { secure: this.config.secureCookies }),
       );
     }
-    return this.withAppConfig(await this.withPhoto(this.auth.toSessionBody(resolved.user)));
+    return this.withAppConfig(await this.withPhoto(this.withPanel(this.auth.toSessionBody(resolved.user), resolved.user)));
+  }
+
+  /** Additive: present (and true) only for an account the management panel accepts; absent = no. */
+  private withPanel(session: LoginResponse, user: CurrentUser): LoginResponse {
+    if (!canUseManagementPanel(user, this.managementLogins)) return session;
+    return { ...session, account: { ...session.account, managementPanel: true } };
   }
 
   /** Additive: the app parameters of the Force configuration (days without sync, default price table). */

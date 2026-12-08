@@ -19,7 +19,7 @@ const DRY_RUN_ORIGIN_FIELD_PLACEHOLDER = 'AD_ORIGEM_NAO_CONFIGURADA';
  * installs queue tables (DATA-2) and performs no Sankhya write (SNK-4).
  */
 runMain('worker', async () => {
-  const { env, gateway, gatewayDescription, orderWrite, customerWrite, profilePhotoWrite, orderRequestBudget, salesHistory, saleOrderTops } = loadWorkerConfig(process.env);
+  const { env, gateway, gatewayDescription, orderWrite, customerWrite, profilePhotoWrite, orderRequestBudget, salesHistory, saleOrderTops, panelSellers } = loadWorkerConfig(process.env);
   const logger = createLogger({ level: env.LOG_LEVEL, service: 'worker' });
   const db = createDb(env.DATABASE_URL.reveal(), { max: env.DB_POOL_MAX, applicationName: 'salesforce-worker-app' });
   logPoolErrors(db, logger);
@@ -41,6 +41,7 @@ runMain('worker', async () => {
         startupSync: startupSyncEntities(env),
         salesHistory,
         saleOrderTops,
+        panelSellers,
       },
       env.PRODUCT_MEDIA_SYNC_ENABLED && env.PRODUCT_MEDIA_DIR !== undefined
         ? {

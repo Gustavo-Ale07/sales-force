@@ -36,6 +36,9 @@
       "name": "imports"
     },
     {
+      "name": "management"
+    },
+    {
       "name": "notifications"
     },
     {
@@ -1990,6 +1993,262 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GoalsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/month": {
+      "get": {
+        "operationId": "getManagementMonth",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: goal and sales of the month per representative (manager only)",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "supervisor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Painel do mês",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementMonth"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/sellers/{sellerCode}": {
+      "get": {
+        "operationId": "getManagementSeller",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: one representative (manager only)",
+        "parameters": [
+          {
+            "name": "sellerCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Representante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementSellerDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/month.xlsx": {
+      "get": {
+        "operationId": "exportManagementMonth",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: the month table as XLSX (manager only, audited)",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "supervisor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Planilha",
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -7890,6 +8149,9 @@
                 "type": "null"
               }
             ]
+          },
+          "managementPanel": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11906,6 +12168,558 @@
         "required": [
           "username",
           "password"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementFigures": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "week": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "invoiced": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "openOrders": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "total": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "previousBalance": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "monthSales": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoicedPercent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openPercent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "missingPercent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalPercent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attainedPercent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "goal",
+          "week",
+          "invoiced",
+          "openOrders",
+          "total",
+          "previousBalance",
+          "monthSales",
+          "missing",
+          "invoicedPercent",
+          "openPercent",
+          "missingPercent",
+          "totalPercent",
+          "attainedPercent"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "availableMonths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          "syncedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IsoTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weekStart": {
+            "type": "string"
+          },
+          "referenceDate": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/ManagementFigures"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "figures": {
+                  "$ref": "#/components/schemas/ManagementFigures"
+                }
+              },
+              "required": [
+                "code",
+                "name",
+                "figures"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "groupOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementRef"
+            }
+          },
+          "supervisorOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementRef"
+            }
+          },
+          "sellers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementSellerRow"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "availableMonths",
+          "syncedAt",
+          "weekStart",
+          "referenceDate",
+          "total",
+          "groups",
+          "groupOptions",
+          "supervisorOptions",
+          "sellers"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementRef": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementSellerDetail": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "seller": {
+            "type": "object",
+            "properties": {
+              "sellerCode": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string"
+              },
+              "region": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "supervisor": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ManagementRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "group": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ManagementRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sellerCode",
+              "name",
+              "region",
+              "supervisor",
+              "group"
+            ],
+            "additionalProperties": false
+          },
+          "figures": {
+            "$ref": "#/components/schemas/ManagementFigures"
+          },
+          "performance": {
+            "type": "object",
+            "properties": {
+              "level": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "high",
+                      "medium",
+                      "low"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "percent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "level",
+              "percent"
+            ],
+            "additionalProperties": false
+          },
+          "productCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "productCountDelta": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evolution": {
+            "type": "object",
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "previousYear": {
+                "type": "integer"
+              },
+              "months": {
+                "minItems": 12,
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "current": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "previous": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "goal": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "current",
+                    "previous",
+                    "goal"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "year",
+              "previousYear",
+              "months"
+            ],
+            "additionalProperties": false
+          },
+          "comparisons": {
+            "type": "object",
+            "properties": {
+              "quarter": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "percent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "againstFrom": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  },
+                  "againstTo": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  }
+                },
+                "required": [
+                  "value",
+                  "percent",
+                  "againstFrom",
+                  "againstTo"
+                ],
+                "additionalProperties": false
+              },
+              "semester": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "percent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "againstFrom": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  },
+                  "againstTo": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  }
+                },
+                "required": [
+                  "value",
+                  "percent",
+                  "againstFrom",
+                  "againstTo"
+                ],
+                "additionalProperties": false
+              },
+              "year": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "percent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "againstFrom": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  },
+                  "againstTo": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  }
+                },
+                "required": [
+                  "value",
+                  "percent",
+                  "againstFrom",
+                  "againstTo"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "quarter",
+              "semester",
+              "year"
+            ],
+            "additionalProperties": false
+          },
+          "topProducts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productCode": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/components/schemas/DecimalString"
+                }
+              },
+              "required": [
+                "productCode",
+                "name",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "month",
+          "seller",
+          "figures",
+          "performance",
+          "productCount",
+          "productCountDelta",
+          "evolution",
+          "comparisons",
+          "topProducts"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementSellerRow": {
+        "type": "object",
+        "properties": {
+          "sellerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supervisor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagementRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagementRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "figures": {
+            "$ref": "#/components/schemas/ManagementFigures"
+          }
+        },
+        "required": [
+          "sellerCode",
+          "name",
+          "region",
+          "supervisor",
+          "group",
+          "figures"
         ],
         "additionalProperties": false
       },

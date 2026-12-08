@@ -1,5 +1,12 @@
 import type { z } from 'zod';
 import {
+  ManagementMonthQuerySchema,
+  ManagementMonthSchema,
+  ManagementSellerDetailSchema,
+  ManagementSellerPathSchema,
+  ManagementSellerQuerySchema,
+} from './management.js';
+import {
   LoginRequestSchema,
   LoginResponseSchema,
   PHOTO_UPLOAD_MAX_BODY_BYTES,
@@ -639,6 +646,46 @@ export const routes = {
     request: {},
     responses: { 200: { description: 'Metas e positivação do mês', schema: GoalsResponseSchema } },
     errors: [401, 403],
+  }),
+
+  getManagementMonth: defineRoute({
+    operationId: 'getManagementMonth',
+    method: 'get',
+    path: '/management/month',
+    tags: ['management'],
+    summary: 'Management panel: goal and sales of the month per representative (manager only)',
+    auth: 'session',
+    request: { query: ManagementMonthQuerySchema },
+    responses: { 200: { description: 'Painel do mês', schema: ManagementMonthSchema } },
+    errors: [400, 401, 403],
+  }),
+  getManagementSeller: defineRoute({
+    operationId: 'getManagementSeller',
+    method: 'get',
+    path: '/management/sellers/{sellerCode}',
+    tags: ['management'],
+    summary: 'Management panel: one representative (manager only)',
+    auth: 'session',
+    request: { params: ManagementSellerPathSchema, query: ManagementSellerQuerySchema },
+    responses: { 200: { description: 'Representante', schema: ManagementSellerDetailSchema } },
+    errors: [400, 401, 403, 404],
+  }),
+  exportManagementMonth: defineRoute({
+    operationId: 'exportManagementMonth',
+    method: 'get',
+    path: '/management/month.xlsx',
+    tags: ['management'],
+    summary: 'Management panel: the month table as XLSX (manager only, audited)',
+    auth: 'session',
+    request: { query: ManagementMonthQuerySchema },
+    responses: {
+      200: {
+        description: 'Planilha',
+        binary: { contentTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] },
+        headers: { 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store' },
+      },
+    },
+    errors: [400, 401, 403],
   }),
 
   startSyncRefresh: defineRoute({

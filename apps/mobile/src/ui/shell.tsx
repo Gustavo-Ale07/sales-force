@@ -40,6 +40,7 @@ import { SellerChangeScreen } from "./seller-change-screen";
 import { Avatar, useProfilePhotoUri } from "./avatar";
 import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
+import { ManagementScreen } from "./management-screen";
 import { isPhase1NotificationRef, showsImportKind, type Phase1Panel } from "../phase1";
 import { NotificationsScreen } from "./notifications-screen";
 import { NotificationBell, countUnread } from "./notification-bell";
@@ -99,7 +100,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   /** "Ver pedido" on the post-confirmation screen: the sales list opens this order's detail once per `nonce`. */
   const [openSaleRequest, setOpenSaleRequest] = useState<{ localId: string; nonce: number } | null>(null);
   /** Bumped when a tab is left: its screen remounts on its initial screen (nothing of it is kept). */
-  const [epochs, setEpochs] = useState<Readonly<Record<MainTab, number>>>({ home: 0, customers: 0, sales: 0, catalog: 0, profile: 0 });
+  const [epochs, setEpochs] = useState<Readonly<Record<MainTab, number>>>({ home: 0, customers: 0, sales: 0, catalog: 0, management: 0, profile: 0 });
   const [saleDetailOpen, setSaleDetailOpen] = useState(false);
   const [exitHint, setExitHint] = useState(false);
   const exitArmedAt = useRef<number | null>(null);
@@ -127,6 +128,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const loadActiveSellers = useMemo(() => (customerWriter?.activeSellers === undefined ? undefined : () => customerWriter.activeSellers!()), [customerWriter]);
   const sellerChangePort = dependencies.sellerChange;
   const canChangeSeller = sellerChangePort !== undefined && loadActiveSellers !== undefined && (account?.role === "manager" || account?.role === "admin");
+  // "Gestão": only for an account the server marked. Otherwise the tab does not exist, nothing is mounted and nothing is requested.
+  const managementPort = account?.managementPanel === true ? dependencies.management : undefined;
   const customerRepository = repositories.customers;
   const loadLocalSellers = useMemo(() => (customerRepository.sellers === undefined ? undefined : () => customerRepository.sellers!()), [customerRepository]);
   const sellerChoices = useSellerChoices({
@@ -472,6 +475,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
         connectivity={connectivityState}
         onAuthenticated={(signedIn) => {
           void offline?.session.remember(signedIn).catch(() => undefined);
+          // A forced sign-out keeps the current tab: an account without the panel never lands on "Gestão".
+          if (signedIn.managementPanel !== true) setTab((current) => (current === "management" ? "home" : current));
           setSession({ phase: "authenticated", account: signedIn, offlineEntry: false, freshLogin: true });
         }}
       />
@@ -799,6 +804,12 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           <Pane active={tab === "catalog"} visited={visited.has("catalog")}>
             <ProductsScreen key={epochs.catalog} products={repositories.products} onUnauthenticated={expire} connectivity={connectivityState} />
           </Pane>
+          {/* Not a Pane: mounted only while on screen, so the panel's figures are dropped from memory on leaving and never read in the background. */}
+          {managementPort !== undefined && tab === "management" && (
+            <View style={styles.paneActive}>
+              <ManagementScreen key={`${session.account.id}:${epochs.management}`} management={managementPort} onUnauthenticated={expire} />
+            </View>
+          )}
           <Pane active={tab === "profile"} visited={visited.has("profile")}>
             <ProfileScreen
               key={epochs.profile}
@@ -836,7 +847,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           )}
         </View>
         {exitHint && <ExitHint bottom={(keyboardVisible ? 0 : 56 + insets.bottom) + spacing.md} />}
-        {!keyboardVisible && <BottomNav active={tab} onSelect={selectTab} badges={{ sales: syncStatus.awaitingOrders ?? 0 }} />}
+        {!keyboardVisible && <BottomNav active={tab} onSelect={selectTab} badges={{ sales: syncStatus.awaitingOrders ?? 0 }} management={managementPort !== undefined} />}
       </KeyboardAvoidingView>
       </ProductImageProvider>
       </ErrorActionsContext.Provider>

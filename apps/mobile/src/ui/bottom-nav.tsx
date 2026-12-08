@@ -3,22 +3,23 @@ import { useInsets } from "./use-insets";
 import { colors } from "../theme";
 import { Icon, type IconName } from "./icons";
 
-export type MainTab = "home" | "customers" | "sales" | "catalog" | "profile";
+export type MainTab = "home" | "customers" | "sales" | "catalog" | "management" | "profile";
 
 export const MAIN_TABS: readonly { readonly key: MainTab; readonly label: string; readonly icon: IconName }[] = [
   { key: "home", label: "Início", icon: "home" },
   { key: "customers", label: "Clientes", icon: "customers" },
   { key: "sales", label: "Vendas", icon: "sales" },
   { key: "catalog", label: "Catálogo", icon: "catalog" },
+  { key: "management", label: "Gestão", icon: "management" },
   { key: "profile", label: "Perfil", icon: "profile" },
 ];
 
 /** Fixed bottom navigation. It pads itself with the system inset, so it clears the Android navigation bar and gesture area. */
-export function BottomNav({ active, onSelect, badges = {} }: { active: MainTab; onSelect: (tab: MainTab) => void; badges?: Partial<Record<MainTab, number | boolean>> }) {
+export function BottomNav({ active, onSelect, badges = {}, management = false }: { active: MainTab; onSelect: (tab: MainTab) => void; badges?: Partial<Record<MainTab, number | boolean>>; /** The account has the management panel ("Gestão"); without it the tab does not exist. */ management?: boolean }) {
   const insets = useInsets();
   return (
     <View style={[styles.bar, { paddingBottom: insets.bottom }]} accessibilityRole="tablist">
-      {MAIN_TABS.map((tab) => {
+      {MAIN_TABS.filter((tab) => management || tab.key !== "management").map((tab) => {
         const selected = tab.key === active;
         const color = selected ? colors.navy : colors.textMuted;
         return (

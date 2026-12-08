@@ -40,6 +40,7 @@ runMain('api', async () => {
     db,
     auth: authConfigFromEnv(env),
     dataset: env.dataset,
+    managementPanelLogins: env.MANAGEMENT_PANEL_LOGINS,
     readinessCacheTtlMs: env.READINESS_CACHE_TTL_MS,
     eventStreamEnabled: true,
     orderEnqueueEnabled: env.ERP_ORDER_ENQUEUE_ENABLED,

@@ -22,7 +22,10 @@ export const colors = {
   amberBorder: "#f0b429",
 } as const;
 
-export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
+/** Data colors of the "Gestão" panel: navy for values, three situation colors with a fixed meaning (below 80%, 80 to 100%, reached). */
+export const dataColors = { navy: "#1e2b8f", navyLight: "#8fa3ec", track: "#e3e6f5", good: "#27784a", warn: "#e0a030", bad: "#a8322f" } as const;
+
+export const spacing ={ xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 
 /** One corner radius for cards, fields, buttons and tabs (a second one only for pills/badges). */
 export const radius = { md: 8, pill: 999 } as const;

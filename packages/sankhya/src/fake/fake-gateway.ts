@@ -1,3 +1,5 @@
+import { validateManagementSellerConfig, validateManagementTops, type ManagementOrderReadOptions, type ManagementSellerReadOptions, type ManagementWindowReadOptions } from '../management.js';
+import { demoManagementInvoiced, demoManagementOrders, demoManagementProducts, demoManagementSellers } from './demo-management.js';
 import { normalizeTaxDocument, parseCustomerOriginKey, type Customer, type InstallationConfiguration } from '@salesforce/domain';
 import { SankhyaGatewayError } from '../errors.js';
 import { isValidOriginField } from '../write/order-write-config.js';
@@ -212,6 +214,20 @@ export class FakeGateway implements SankhyaGateway {
   }
   readSaleOrderTotals(options: SaleOrderReadOptions) {
     return this.#snapshot('saleOrderTotals', demoSaleOrderTotals(this.#notes(), options.config), options);
+  }
+  readManagementInvoiced(options: ManagementWindowReadOptions) {
+    return this.#snapshot('managementInvoiced', demoManagementInvoiced(this.#dataset.sellers, options.config, new Date().toISOString()), options);
+  }
+  readManagementOrders(options: ManagementOrderReadOptions) {
+    validateManagementTops(options.config.topCodes);
+    return this.#snapshot('managementOrders', demoManagementOrders(this.#dataset.sellers, options.config, new Date().toISOString()), options);
+  }
+  readManagementProducts(options: ManagementWindowReadOptions) {
+    return this.#snapshot('managementProducts', demoManagementProducts(this.#dataset.sellers, this.#dataset.products, options.config, new Date().toISOString()), options);
+  }
+  readManagementSellers(options: ManagementSellerReadOptions) {
+    validateManagementSellerConfig(options.config);
+    return this.#snapshot('managementSellers', demoManagementSellers(this.#dataset.sellers), options);
   }
   /** The demo dataset has no orders from another origin, so the snapshot is empty. */
   readExternalOrders(options: ExternalOrderReadOptions) {

@@ -1,3 +1,5 @@
+import { ERP_IDENTIFIER_PATTERN, type ManagementSellerConfig } from '@salesforce/sankhya';
+import { externalLoginFields } from './external-login-env.js';
 import {
   createGateway,
   DEFAULT_SALES_HISTORY_WINDOW_MONTHS,
@@ -71,6 +73,11 @@ const topListField = z
   .default('')
   .transform((value) => (value.trim() === '' ? [] : value.split(',').map((part) => Number(part.trim()))));
 
+const erpIdentifierField = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().regex(ERP_IDENTIFIER_PATTERN, { error: 'must be an ERP identifier (uppercase letters, digits and underscore).' }).optional(),
+);
+
 export const WorkerEnvSchema = z.object({
   NODE_ENV: nodeEnvField,
   DATABASE_URL: databaseUrlField,
@@ -113,6 +120,11 @@ export const WorkerEnvSchema = z.object({
   SALES_HISTORY_RETURN_TOPS: topListField,
   /** TOP codes whose sale orders (by DTNEG, billed or not, not cancelled) make up the goals realized (owner ruling 2026-12-02). Empty = off. */
   SALES_ORDER_REALIZED_TOPS: topListField,
+  /** Management panel: ERP user group of the managers, left out when naming a seller by its user. Same value as in the API. */
+  EXTERNAL_MANAGER_GROUP_CODE: externalLoginFields.EXTERNAL_MANAGER_GROUP_CODE,
+  /** Management panel, optional: seller column holding the sales group and its registry table. Both or neither. */
+  SANKHYA_SELLER_GROUP_FIELD: erpIdentifierField,
+  SANKHYA_SELLER_GROUP_TABLE: erpIdentifierField,
   /** `STATUSNOTA` letters of a valid note (comma-separated). Default `L` is the simplest reading, to confirm with the ERP owner. */
   SALES_HISTORY_STATUS_CODES: z
     .string()
@@ -223,6 +235,16 @@ export interface WorkerConfig {
   readonly salesHistory: SalesHistorySyncConfig | null;
   /** TOPs of the sale orders that make up the goals realized; empty = the saleOrderTotals mirror is off. */
   readonly saleOrderTops: readonly number[];
+  /** Management panel: how the seller identity is read. */
+  readonly panelSellers: ManagementSellerConfig;
+}
+
+function panelSellersOf(env: WorkerEnv): ManagementSellerConfig {
+  const { SANKHYA_SELLER_GROUP_FIELD: field, SANKHYA_SELLER_GROUP_TABLE: table } = env;
+  return {
+    managerGroupCode: env.EXTERNAL_MANAGER_GROUP_CODE ?? null,
+    sellerGroup: field === undefined || table === undefined ? null : { field, table },
+  };
 }
 
 /**
@@ -258,6 +280,9 @@ export function loadWorkerConfig(source: EnvSource): WorkerConfig {
           'SYNC_MIRROR_ENABLED: must be set explicitly (true or false) when SANKHYA_MODE=live; ' +
             'scheduled mirror jobs never start against a real Sankhya by default (spike S0.2 open).',
         );
+      }
+      if ((parsed.SANKHYA_SELLER_GROUP_FIELD === undefined) !== (parsed.SANKHYA_SELLER_GROUP_TABLE === undefined)) {
+        extra.push('SANKHYA_SELLER_GROUP_FIELD / SANKHYA_SELLER_GROUP_TABLE: set both or neither.');
       }
       extra.push(...mediaDirProblems(parsed.PRODUCT_MEDIA_DIR));
       if (parsed.PRODUCT_MEDIA_SYNC_ENABLED && parsed.PRODUCT_MEDIA_DIR === undefined) {
@@ -303,5 +328,5 @@ export function loadWorkerConfig(source: EnvSource): WorkerConfig {
   }
   setMaskTargets(sankhyaMaskTargets(source));
   const orderRequestBudget = orderWrite.settings.requestBudget === null ? null : new RequestBudget(orderWrite.settings.requestBudget);
-  return { env, gateway, gatewayDescription: gateway.describe(), orderWrite: orderWrite.settings, customerWrite: customerWrite.settings, profilePhotoWrite: profilePhotoWrite.settings, orderRequestBudget, salesHistory: salesHistory.config, saleOrderTops: env.SALES_ORDER_REALIZED_TOPS };
+  return { env, gateway, gatewayDescription: gateway.describe(), orderWrite: orderWrite.settings, customerWrite: customerWrite.settings, profilePhotoWrite: profilePhotoWrite.settings, orderRequestBudget, salesHistory: salesHistory.config, saleOrderTops: env.SALES_ORDER_REALIZED_TOPS, panelSellers: panelSellersOf(env) };
 }
