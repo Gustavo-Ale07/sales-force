@@ -983,7 +983,21 @@ export async function discardLocalDraft(db: SqlDatabase, ownerAccountId: string,
 }
 
 /**
- * Explicit, local-only removal of a retained (quarantined) draft. Unlike `discardLocalDraft` it refuses anything that is
+ * Removes a draft that WAS sent to the server, after the server confirmed its deletion (a plain draft: no Sankhya number, not sent).
+ * Only the caller that just got the server's OK may use it; otherwise the server copy would come back as an orphan.
+ */
+export async function purgeLocalDraftAfterServerDelete(db: SqlDatabase, ownerAccountId: string, localId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const draft = await getDraft(tx, localId);
+    if (draft === null || draft.ownerAccountId !== ownerAccountId) return;
+    await tx.execute("DELETE FROM outbox WHERE draft_local_id = ?", [localId]);
+    await tx.execute("DELETE FROM local_order_item WHERE draft_local_id = ?", [localId]);
+    await tx.execute("DELETE FROM local_order_draft WHERE local_id = ?", [localId]);
+  });
+}
+
+/**
+ * Explicit, local-only removal of a retained (quarantined)draft. Unlike `discardLocalDraft` it refuses anything that is
  * not in quarantine, so an operational order can never be dropped through this path. It never contacts the server.
  */
 export async function discardQuarantinedDraft(db: SqlDatabase, ownerAccountId: string, localId: string): Promise<void> {

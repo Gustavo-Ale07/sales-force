@@ -144,6 +144,7 @@ export function fakeOrders(overrides: Partial<OrderRepository> = {}): OrderRepos
     },
     convert: async (id: string) => orderDetail({ id, topCode: 1001, topName: "PEDIDO DE VENDA", status: "queued" }),
     listCarriers: async () => [{ code: 7, name: "Transportes Alfa" }],
+    remove: async () => undefined,
     ...overrides,
   };
 }
@@ -283,6 +284,9 @@ export function fakeLocalOrders(drafts: DraftRecord[] = [], overrides: Partial<L
     get: async (localId) => state.drafts.find((d) => d.localId === localId) ?? null,
     open: async () => null,
     discard: async (localId) => {
+      state.drafts = state.drafts.filter((d) => d.localId !== localId);
+    },
+    purgeAfterServerDelete: async (localId) => {
       state.drafts = state.drafts.filter((d) => d.localId !== localId);
     },
     getRecovery: async () => null,

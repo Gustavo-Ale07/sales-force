@@ -169,7 +169,9 @@ export function saleActions(draft: Pick<DraftRecord, "status" | "remoteId"> & Pa
     continue: !sentToErp && !confirmedLocked,
     send: (draft.status === "synced" || draft.status === "pending_sync" || draft.status === "local_only") && !isCustomerUnavailable(draft) && !isProductBlocked(draft) && (draft.sendState === undefined || draft.sendState === null || draft.sendState === "refused"),
     duplicate: true,
-    delete: !held && draft.status !== "syncing",
+    // A draft this device saved is on the server too (the outbox sends it as a draft): while it was never submitted to Sankhya and has no
+    // Sankhya number it can still be deleted (server first, then the local copy; online only).
+    delete: draft.status !== "syncing" && (!held || ((draft.sendState === undefined || draft.sendState === null) && !hasErpNumber)),
     // A draft held for an unavailable customer is never offered for resending: sending stays blocked until it is reviewed.
     resend: !isCustomerUnavailable(draft) && !isProductBlocked(draft) && (draft.status === "sync_error" || draft.sendState === "requested"),
   };

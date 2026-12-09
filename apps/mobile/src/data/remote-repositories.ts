@@ -87,6 +87,9 @@ export function createRemoteOrderRepository(api: ApiClient): OrderRepository {
     async listCarriers() {
       return (await callApi(() => api.GET("/carriers"))).items;
     },
+    async remove(id) {
+      await callApi(() => api.DELETE("/orders/{id}", { params: { path: { id } } }));
+    },
   };
 }
 

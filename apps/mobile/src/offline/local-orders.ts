@@ -3,6 +3,7 @@ import {
   adoptRemoteDraft,
   countQuarantinedDrafts,
   discardLocalDraft,
+  purgeLocalDraftAfterServerDelete,
   discardQuarantinedDraft,
   discardRecovery,
   getRecovery,
@@ -80,6 +81,8 @@ export interface LocalOrdersPort {
   get(localId: string): Promise<DraftRecord | null>;
   open(localId: string): Promise<OpenedLocalDraft | null>;
   discard(localId: string): Promise<void>;
+  /** After the SERVER deleted the draft this device had sent: drops the local copy (never used without the server's OK). */
+  purgeAfterServerDelete(localId: string): Promise<void>;
   /** The order that was being built when the app closed (recovery record), or `null`. */
   getRecovery(): Promise<OpenedLocalDraft | null>;
   /** Deletes the recovery record only; saved orders are never touched. */
@@ -254,6 +257,10 @@ export function createLocalOrdersPort(deps: {
       const draft = await getRecovery(db, ownerAccountId);
       if (draft === null) return null;
       return { draft, lines: linesFromDraftItems(await getDraftItems(db, draft.localId)) };
+    },
+    async purgeAfterServerDelete(localId) {
+      await purgeLocalDraftAfterServerDelete(db, ownerAccountId, localId);
+      onChanged();
     },
     async discardRecovery() {
       await discardRecovery(db, ownerAccountId);

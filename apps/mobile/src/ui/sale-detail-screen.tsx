@@ -48,7 +48,7 @@ export interface SaleDetailScreenProps {
   readonly localOrders: LocalOrdersPort;
   readonly connectivity: ConnectivityState;
   /** Online read of the server's order, to show the discount approval state read-only (M-14). Optional: without it the card is simply absent. */
-  readonly orders?: Pick<OrderRepository, "get"> & Partial<Pick<OrderRepository, "getEntryConfiguration" | "listCarriers" | "convert">>;
+  readonly orders?: Pick<OrderRepository, "get"> & Partial<Pick<OrderRepository, "getEntryConfiguration" | "listCarriers" | "convert" | "remove">>;
   /** Local customer cache: the registry data (address, phone, e-mail) the PDF prints. Absent = those lines print as a dash. */
   readonly customers?: Pick<CustomerRepository, "cached">;
   /** Share-sheet PDF (PLAC template, from the local data, works offline). Absent = no button. */
@@ -430,6 +430,12 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
 
   function confirmDelete() {
     void (async () => {
+      const onServer = draft.remoteId !== null;
+      // The device already sent this draft to the server: it is deleted there first (online only), then here.
+      if (onServer && (offline || orders?.remove === undefined)) {
+        modal.show({ variant: "error", title: "Sem conexão", message: "Conecte-se à internet para excluir este pedido, que já foi salvo no Force." });
+        return;
+      }
       const confirmed = await modal.confirm({
         title: `Excluir ${noun}?`,
         message: `Este ${noun} será removido deste aparelho e não será enviado ao Force. Esta ação não pode ser desfeita.`,
@@ -439,7 +445,17 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       if (!confirmed) return;
       leaving.current = true;
       try {
-        await localOrders.discard(draft.localId);
+        if (onServer && orders?.remove !== undefined && draft.remoteId !== null) {
+          try {
+            await orders.remove(draft.remoteId);
+          } catch (error) {
+            // Already gone from the server (404) is the same as deleted: only the local copy is left to drop.
+            if ((error as { status?: number } | null)?.status !== 404) throw error;
+          }
+          await localOrders.purgeAfterServerDelete(draft.localId);
+        } else {
+          await localOrders.discard(draft.localId);
+        }
       } catch {
         leaving.current = false;
         modal.show({ variant: "error", title: "Não foi possível excluir", message: "Este pedido já foi enviado ao Force e não pode ser excluído por aqui." });

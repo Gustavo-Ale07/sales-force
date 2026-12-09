@@ -165,6 +165,8 @@ export interface OrderRepository {
   convert(id: string, request: ConvertQuoteRequest): Promise<OrderDetail>;
   /** Active carriers (`GET /carriers`, D-C), ordered by name. Offline-first adapters answer from the last list they stored. */
   listCarriers(): Promise<readonly Carrier[]>;
+  /** `DELETE /orders/{id}`: deletes a draft the device had sent (the server refuses anything with a Sankhya number). Online only. */
+  remove(id: string): Promise<void>;
 }
 
 export type ShareLinkView = ApiSchema<"ShareLinkView">;
