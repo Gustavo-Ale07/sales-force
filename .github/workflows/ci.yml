@@ -61,10 +61,13 @@ jobs:
           pnpm --filter @salesforce/sankhya run test
           pnpm --filter @salesforce/mobile-db run test
       - name: Server unit
+        if: ${{ !cancelled() }}
         run: pnpm --filter @salesforce/server exec vitest run test/unit
       - name: Web
+        if: ${{ !cancelled() }}
         run: pnpm --filter @salesforce/web exec vitest run --testTimeout=30000
       - name: Mobile
+        if: ${{ !cancelled() }}
         run: pnpm --filter @salesforce/mobile exec jest --maxWorkers=2
 
   db:

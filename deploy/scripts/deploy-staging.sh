@@ -248,7 +248,15 @@ main() {
   fi
 
   STAGE="build"
-  sf_compose build migrate web
+  # Production runs the very image staging built and tested for this commit (same source, same tag on this host): when both
+  # images of the commit are already here it does not build them again (owner 2026-12-09, release time). SF_FORCE_BUILD=1 builds anyway.
+  if [ "${SF_TARGET_ENV:-staging}" = "production" ] && [ "${SF_FORCE_BUILD:-0}" != "1" ] \
+    && docker image inspect "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT" > /dev/null 2>&1 \
+    && docker image inspect "$SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT" > /dev/null 2>&1; then
+    sf_log "images $SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT and $SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT already built (staging): not built again"
+  else
+    sf_compose build migrate web
+  fi
 
   if [ "$first" = "yes" ]; then
     sf_log "first deploy: plain migrate (no database content to back up; README-staging.md rule)"

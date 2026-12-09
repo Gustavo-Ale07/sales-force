@@ -48,7 +48,8 @@ export type Checks = [
   Assert<Equals<CustomerWithoutPriceTablePolicy, DomainCustomerWithoutPriceTablePolicy>>,
   Assert<Equals<FallbackStrategy, DomainFallbackStrategy>>,
   Assert<Equals<DraftIssueCode, DomainDraftIssueCode>>,
-  Assert<Equals<DeepMutable<DomainOrderItem>, OrderItem>>,
+  // `erpIpiAmount` is additive and only for the orders born in the ERP (the read-only view): the domain item has no such value.
+  Assert<Equals<DeepMutable<DomainOrderItem>, Omit<OrderItem, 'erpIpiAmount'>>>,
   Assert<Equals<DeepMutable<DomainOrderTotals>, OrderTotals>>,
 ];
 
