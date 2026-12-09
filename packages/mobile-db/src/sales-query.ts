@@ -100,16 +100,23 @@ function whereOf(filter: DraftFilter): { sql: string; params: SqlValue[] } {
     // holds as a draft ("Salvo no aparelho"), is still "Não enviados": it never went to Sankhya.
     clauses.push(filter.group === "unsent" ? `NOT ${SENT_SQL}` : SENT_SQL);
   }
-  if (filter.statuses !== undefined && filter.statuses.length > 0) {
-    clauses.push(`d.status IN (${marks(filter.statuses)})`);
-    params.push(...filter.statuses);
-  }
+  const statusMarks = filter.statuses !== undefined && filter.statuses.length > 0 ? filter.statuses : [];
   // The stage only exists for sent orders; counting the other group under it would zero that tab.
-  if (filter.group !== "unsent" && filter.erpStages !== undefined && filter.erpStages.length > 0) {
-    // "awaiting_release" (Aguardando liberação, owner 2026-12-03) is not a stage: it stands for the two stages a pending release line gives.
-    const stages = filter.erpStages.flatMap((code) => (code === AWAITING_RELEASE ? [...AWAITING_RELEASE_STAGES] : [code]));
-    clauses.push(`d.erp_stage IN (${marks(stages)})`);
-    params.push(...stages);
+  // "awaiting_release" (Aguardando liberação, owner 2026-12-03) is not a stage: it stands for the two stages a pending release line gives.
+  const stageMarks =
+    filter.group !== "unsent" && filter.erpStages !== undefined && filter.erpStages.length > 0
+      ? filter.erpStages.flatMap((code) => (code === AWAITING_RELEASE ? [...AWAITING_RELEASE_STAGES] : [code]))
+      : [];
+  if (statusMarks.length > 0 && stageMarks.length > 0) {
+    // Group "Todos": the marks of Situação are one field, an order matching any of them (same rule as the server, owner 2026-12-09).
+    clauses.push(`(d.status IN (${marks(statusMarks)}) OR d.erp_stage IN (${marks(stageMarks)}))`);
+    params.push(...statusMarks, ...stageMarks);
+  } else if (statusMarks.length > 0) {
+    clauses.push(`d.status IN (${marks(statusMarks)})`);
+    params.push(...statusMarks);
+  } else if (stageMarks.length > 0) {
+    clauses.push(`d.erp_stage IN (${marks(stageMarks)})`);
+    params.push(...stageMarks);
   }
   if (filter.sellerCodes !== undefined && filter.sellerCodes.length > 0) {
     clauses.push(`d.seller_code IN (${marks(filter.sellerCodes)})`);

@@ -65,7 +65,7 @@ describe("Vendas: filtros comerciais", () => {
     const { user } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
     const sheet = await openSheet(user);
-    for (const heading of ["Pedidos", "Cliente", "Período", "Produtos", "Descrição do produto"]) expect(within(sheet).getByRole("heading", { name: heading })).toBeInTheDocument();
+    for (const heading of ["Pedidos", "Situação", "Cliente", "Período", "Produtos", "Descrição do produto"]) expect(within(sheet).getByRole("heading", { name: heading })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "Filtrar por cliente" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "Filtrar por produtos" })).toBeInTheDocument();
   });
@@ -250,6 +250,20 @@ describe("Vendas: filtros comerciais", () => {
     await chooseInSheet(user, ["Pedidos", "Enviados"], ["Situação", "Aguardando liberação"]);
     await waitFor(() => expect(lastOrdersCall(calls)?.get("stages")).toBe("awaiting_release"));
     expect(router.state.location.search).toMatchObject({ stages: ["awaiting_release"], group: "sent" });
+  });
+
+  it("Situação is in the Filtro already in \"Todos\" and takes several marks, sent and not sent together (owner 2026-12-09)", async () => {
+    const { user, calls, router } = renderApp("/pedidos", { handlers: handlers(), role: "manager" });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    const sheet = await openSheet(user);
+    expect(within(sheet).getByRole("combobox", { name: "Situação" })).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("combobox", { name: "Situação" }));
+    await user.click(await screen.findByRole("option", { name: "Salvo" }));
+    await user.click(await screen.findByRole("option", { name: "Aguardando liberação" }));
+    await user.click(applyButton(sheet));
+    await waitFor(() => expect(lastOrdersCall(calls)?.get("statuses")).toBe("draft"));
+    expect(lastOrdersCall(calls)?.get("stages")).toBe("awaiting_release");
+    expect(router.state.location.search).toMatchObject({ statuses: ["draft"], stages: ["awaiting_release"] });
   });
 
   it("combined filters: every one goes to the API together, page resets to 1 and 'Limpar filtros' clears them all", async () => {

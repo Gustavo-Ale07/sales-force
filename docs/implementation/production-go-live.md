@@ -13,13 +13,13 @@ Regra desta rodada: **o Force não escreve em nada do Sankhya de produção.** E
 | Segredos | `/opt/force-staging/config/secrets` | `/opt/force-production/config/secrets` (0700, arquivos 0600, dono `force-deploy`) |
 | Banco | volume/serviço do projeto staging | volume/serviço do projeto production (`postgres` próprio, rede `backend` própria) |
 | Portas (loopback) | 13000 api / 18080 web | 23000 api / 28080 web |
-| Domínio | `force-teste.sistemasplac.com.br` | `force.sistemasplac.com.br` (PROD-GL-4, 2026-12-02; substitui `vendas`) |
+| Domínio | `force-teste.example.com` | `force.example.com` (PROD-GL-4, 2026-12-02; substitui `vendas`) |
 | TLS | nginx do host + certbot | nginx do host + certbot (site próprio `deploy/production/nginx-vendas.conf`) |
-| Sankhya | só Sandbox | só leitura do `placfestas.sankhyacloud.com.br`, sem credenciais até o dono instalar |
+| Sankhya | só Sandbox | só leitura do `erp.example.com`, sem credenciais até o dono instalar |
 | Backups | `/var/backups/salesforce-staging` | `/var/backups/salesforce-production` |
 | Downloads/APK | `/opt/force-staging/downloads` | `/opt/force-production/downloads` |
 
-Isolamento (P-15, OPS-1/2/6): pastas, redes e volumes distintos; cada stack só enxerga o próprio diretório de segredos (montado por `SF_SECRETS_DIR` do próprio `compose.env`); papéis de banco distintos por banco; o worker de staging tem `SF_DEPLOY_ENVIRONMENT=staging` e o gateway **recusa** `SANKHYA_ENVIRONMENT=production` nele; o de produção tem `SF_DEPLOY_ENVIRONMENT=production` e **recusa** o Sandbox/homologação e qualquer host que não seja `placfestas.sankhyacloud.com.br` (`packages/sankhya/src/factory.ts`, teste em `factory.test.ts`).
+Isolamento (P-15, OPS-1/2/6): pastas, redes e volumes distintos; cada stack só enxerga o próprio diretório de segredos (montado por `SF_SECRETS_DIR` do próprio `compose.env`); papéis de banco distintos por banco; o worker de staging tem `SF_DEPLOY_ENVIRONMENT=staging` e o gateway **recusa** `SANKHYA_ENVIRONMENT=production` nele; o de produção tem `SF_DEPLOY_ENVIRONMENT=production` e **recusa** o Sandbox/homologação e qualquer host que não seja `erp.example.com` (`packages/sankhya/src/factory.ts`, teste em `factory.test.ts`).
 
 ## 2. Parâmetros de produção do piloto
 
@@ -38,7 +38,7 @@ Isolamento (P-15, OPS-1/2/6): pastas, redes e volumes distintos; cada stack só 
 | Bairro/rua D-AT | o adaptador **recusa** criar bairro/rua fora do Sandbox; política de produção segue pendente | `packages/sankhya` |
 | Varredura de pedidos parados | ativa no worker (`reviveAndEscalateStuck`); sem efeito enquanto o envio estiver desligado | worker |
 | `SANKHYA_MODE` | `fake` + `ALLOW_FAKE_GATEWAY=1` e `SYNC_MIRROR_ENABLED` vazio **só** na subida vazia; para ler: `live` | `compose.env` |
-| `SANKHYA_BASE_URL` / `ALLOWED_HOSTS` / `ENVIRONMENT` | `https://placfestas.sankhyacloud.com.br` / `placfestas.sankhyacloud.com.br` / `production` | `worker.env` |
+| `SANKHYA_BASE_URL` / `ALLOWED_HOSTS` / `ENVIRONMENT` | `https://erp.example.com` / `erp.example.com` / `production` | `worker.env` |
 | `API_AUTH_MODE` / `WEB_AUTH_MODE` | `local` na subida (admin/técnico); `external` quando o verificador de produção existir (ver §7) | `compose.env` |
 | Código de servidor (SRV-1) | gerado uma vez, só o dono vê (`code-prod.txt`) | `server-code.sh production rotate` |
 | Healthcheck | `/api/v1/health` (processo) e `/api/v1/ready` (banco) | api |
@@ -50,7 +50,7 @@ Observação: a configuração `confirmAfterInclude`, `orderStatusDisplay` e a v
 Arquivo: `/opt/force-production/config/secrets/worker.env` (modelo: `deploy/production/worker.env.example`). O dono edita no servidor, com o próprio usuário:
 
 ```
-ssh plac-vps
+ssh <vps-alias>
 sudo -u force-deploy nano /opt/force-production/config/secrets/worker.env
 ```
 
@@ -167,8 +167,8 @@ Ao receber essa linha, o passo seguinte (fora desta rodada) é: validar os gates
 
 ## 7. Estado da rodada de 2026-12-02 (PROD-GL-2)
 
-- No ar: release da produção, HTTPS (certbot) em `force.sistemasplac.com.br`, APK 1.0.0 em `/downloads`, backups `sf-production-*` com restauração testada, verificador de produção (`VERIFIER_MODE=live`, host exato `placfestas.sankhyacloud.com.br`), `API_AUTH_MODE=external`, `EXTERNAL_AUTO_PROVISION=0`, admin local `admin.force`.
-- **Aberto, bloqueia a leitura do Sankhya (espelho):** o worker em `SANKHYA_MODE=live` recebe `HTTP 404` na autenticação (`/authenticate`) quando `SANKHYA_BASE_URL` é o host do cliente (`placfestas.sankhyacloud.com.br`). A autenticação OAuth e o gateway vivem no host da API Sankhya (no Sandbox, `api.sandbox.sankhya.com.br`; em produção, `api.sankhya.com.br`, ver `sankhya-spike.md` §9.1), enquanto o login humano do verificador usa o host do cliente. O gateway só aceita o host do cliente em produção (SNK-3). Trocar a lista de hosts de produção exige decisão do dono (nova entrada em `decisions.md`); não foi alterada. Enquanto isso o espelho de produção contém só linhas do gateway sintético da rodada anterior (clientes 230, vendedores 12 etc.), que **não são dados reais**.
+- No ar: release da produção, HTTPS (certbot) em `force.example.com`, APK 1.0.0 em `/downloads`, backups `sf-production-*` com restauração testada, verificador de produção (`VERIFIER_MODE=live`, host exato `erp.example.com`), `API_AUTH_MODE=external`, `EXTERNAL_AUTO_PROVISION=0`, admin local `admin.force`.
+- **Aberto, bloqueia a leitura do Sankhya (espelho):** o worker em `SANKHYA_MODE=live` recebe `HTTP 404` na autenticação (`/authenticate`) quando `SANKHYA_BASE_URL` é o host do cliente (`erp.example.com`). A autenticação OAuth e o gateway vivem no host da API Sankhya (no Sandbox, `api.sandbox.sankhya.com.br`; em produção, `api.sankhya.com.br`, ver `sankhya-spike.md` §9.1), enquanto o login humano do verificador usa o host do cliente. O gateway só aceita o host do cliente em produção (SNK-3). Trocar a lista de hosts de produção exige decisão do dono (nova entrada em `decisions.md`); não foi alterada. Enquanto isso o espelho de produção contém só linhas do gateway sintético da rodada anterior (clientes 230, vendedores 12 etc.), que **não são dados reais**.
 - Contas do piloto: `account create-external` pede a senha Sankhya do próprio usuário (terminal, sem eco); só o dono pode executar.
 
 ## 8. Estado da rodada de 2026-12-02 (PROD-GL-3)
@@ -188,4 +188,4 @@ Ao receber essa linha, o passo seguinte (fora desta rodada) é: validar os gates
 
 ## Endereços oficiais (PROD-GL-4, 2026-12-02)
 
-Produção `force.sistemasplac.com.br` (nginx → 23000/28080, certificado existente); staging `force-teste.sistemasplac.com.br` (→ 13000/18080, certificado novo); `vendas` removido (site e certificado). Decisão: `docs/decisions.md` §3.29. Pré-requisito de DNS do dono: registros A de `force` e `force-teste` → 72.62.11.35.
+Produção `force.example.com` (nginx → 23000/28080, certificado existente); staging `force-teste.example.com` (→ 13000/18080, certificado novo); `vendas` removido (site e certificado). Decisão: `docs/decisions.md` §3.29. Pré-requisito de DNS do dono: registros A de `force` e `force-teste` → 203.0.113.10.

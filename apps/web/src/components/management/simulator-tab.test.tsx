@@ -26,7 +26,7 @@ const figures = {
 const loaded: ApiSchema<"ManagementOrderCommission"> = {
   available: true,
   sellerCode: 7,
-  sellerName: "Amorim",
+  sellerName: "Vendedor Alfa",
   base: "950.00",
   commission: "66.50",
   lines: [{ productCode: 2001, productName: "FITA AZUL", gross: "1000.00", discountPercent: "5.00", base: "950.00", ratePercent: "7.00", commission: "66.50", ruleName: "Escalonado" }],
@@ -52,7 +52,7 @@ const render = (path = "/gestao?aba=simulador", handlers: Handlers = {}) =>
           sellers: [],
         },
       },
-      "GET /sellers": { body: { items: [{ code: 7, name: "Amorim", active: true }, { code: 8, name: "Antigo", active: false }] } },
+      "GET /sellers": { body: { items: [{ code: 7, name: "Vendedor Alfa", active: true }, { code: 8, name: "Antigo", active: false }] } },
       "GET /products": { body: productsPage([]) },
       "GET /orders": { body: ordersPage([]) },
       "GET /management/orders/:id/commission": { body: loaded },
@@ -113,7 +113,7 @@ describe("Gestão: Simulador", () => {
     expect(callsTo(calls, "POST", "/management/commission/simulate")).toHaveLength(0);
     await user.click(screen.getByRole("combobox", { name: "Representante" }));
     expect(screen.queryByRole("option", { name: /Antigo/ })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("option", { name: /Amorim/ }, wait));
+    await user.click(await screen.findByRole("option", { name: /Vendedor Alfa/ }, wait));
     await waitFor(() => expect(callsTo(calls, "POST", "/management/commission/simulate").at(-1)?.body).toMatchObject({ lines: [{ productCode: null, gross: "100", discountPercent: "0" }] }), wait);
   }, 30_000);
 

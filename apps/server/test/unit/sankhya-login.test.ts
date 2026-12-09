@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { verifiedIdentitySchema } from '../../src/verifier/contract.js';
 import { decodeSankhyaUserId, SankhyaLoginVerification } from '../../src/verifier/sankhya-login.js';
 
-const ORIGIN = 'https://placfestas-teste.sankhyacloud.com.br';
+const ORIGIN = 'https://example-teste.sankhyacloud.com.br';
 const PASSWORD = 'Sankhya-pw-never-logged-4821';
 const LOGIN = 'maria.vendas';
 const SESSION = 'SESSION-ID-NEVER-RETURNED-99';

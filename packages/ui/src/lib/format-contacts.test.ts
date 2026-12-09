@@ -3,14 +3,14 @@ import { formatCep, formatInteger, formatPhone } from "./format";
 
 describe("formatPhone", () => {
   it("formats mobile and landline with the area code", () => {
-    expect(formatPhone("16992873385")).toBe("(16) 99287-3385");
-    expect(formatPhone("(16) 3333-4444")).toBe("(16) 3333-4444");
-    expect(formatPhone("1633334444")).toBe("(16) 3333-4444");
+    expect(formatPhone("11999990001")).toBe("(11) 99999-0001");
+    expect(formatPhone("(11) 3000-0001")).toBe("(11) 3000-0001");
+    expect(formatPhone("1130000001")).toBe("(11) 3000-0001");
   });
   it("drops the country code and handles numbers without area code", () => {
-    expect(formatPhone("+55 16 99287-3385")).toBe("(16) 99287-3385");
+    expect(formatPhone("+55 11 99999-0001")).toBe("(11) 99999-0001");
     expect(formatPhone("33334444")).toBe("3333-4444");
-    expect(formatPhone("992873385")).toBe("99287-3385");
+    expect(formatPhone("999990001")).toBe("99999-0001");
   });
   it("leaves unknown shapes as typed and uses the fallback for empty values", () => {
     expect(formatPhone("ramal 12")).toBe("ramal 12");

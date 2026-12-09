@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { GatewayConfigError } from '../src/errors.js';
-import { SANDBOX_WRITE_HOSTS, assertSandboxHost, writeHostRefusal } from '../src/write/host-allowlist.js';
+import { assertSandboxHost, writeHostRefusal } from '../src/write/host-allowlist.js';
 
 describe('Sandbox write host allow-list (SNK-7 S2)', () => {
-  it('is exactly the two Sandbox hosts', () => {
-    expect([...SANDBOX_WRITE_HOSTS].sort()).toEqual(['api.sandbox.sankhya.com.br', 'placfestas-teste.sankhyacloud.com.br']);
+  it('accepts the shared Sandbox API host and account Sandbox hosts only', () => {
+    expect(writeHostRefusal('https://api.sandbox.sankhya.com.br')).toBeNull();
+    expect(writeHostRefusal('https://other-teste.sankhyacloud.com.br')).toBeNull();
   });
 
   it.each([
     'https://api.sandbox.sankhya.com.br',
     'https://api.sandbox.sankhya.com.br/gateway/v1/mgecom/service.sbr?serviceName=CACSP.incluirNota&outputType=json',
-    'https://placfestas-teste.sankhyacloud.com.br/gateway/v1/mge/service.sbr',
+    'https://example-teste.sankhyacloud.com.br/gateway/v1/mge/service.sbr',
     'https://API.SANDBOX.SANKHYA.COM.BR/x',
   ])('accepts %s', (url) => {
     expect(writeHostRefusal(url)).toBeNull();
@@ -26,7 +27,7 @@ describe('Sandbox write host allow-list (SNK-7 S2)', () => {
     ['https://evil.test/api.sandbox.sankhya.com.br', 'host_not_allowed'],
     ['https://xapi.sandbox.sankhya.com.br', 'host_not_allowed'],
     ['https://sub.api.sandbox.sankhya.com.br', 'host_not_allowed'],
-    ['https://placfestas.sankhyacloud.com.br', 'host_not_allowed'],
+    ['https://example.sankhyacloud.com.br', 'host_not_allowed'],
     ['https://sankhyacloud.com.br', 'host_not_allowed'],
     ['https://127.0.0.1', 'host_not_allowed'],
     ['https://localhost', 'host_not_allowed'],

@@ -44,7 +44,7 @@ const month = (overrides: Partial<ManagementMonth> = {}): ManagementMonth => ({
   sellers: [
     seller(1, "Adriana", "109.0", "SP - Vale do Paraíba"),
     seller(2, "Alessandra", "13.6", "SC - Chapecó"),
-    seller(3, "Amorim", "80.7"),
+    seller(3, "Vendedor Alfa", "80.7"),
     seller(4, "Bruno", null),
     seller(5, "Carla", "100.0"),
   ],

@@ -88,6 +88,8 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
     setDraft({ ...draft, sellers: codes.map((code) => pickedSellers.find((picked) => picked.code === code) ?? sellerOptions.find((seller) => seller.code === code)).filter((seller): seller is { code: number; name: string } => seller !== undefined) });
   const pickGroup = (next: SalesGroupFilter) => setDraft((current) => (current.group === next ? current : { ...current, group: next, statuses: [], stages: [] }));
   // The multi-select works on numeric codes: the position (1-based) in the fixed option lists.
+  // Group "Todos": one Situação list with the unsent statuses and the sent stages; stage codes are shifted so the two never collide.
+  const ALL_STAGE_OFFSET = 1000;
   const statusChoices = UNSENT_FILTER_STATUSES.map((status, index) => ({ code: index + 1, label: saleBadge({ status, remoteId: null }).label }));
   const stageChoices = STAGE_FILTER_OPTIONS.map((option, index) => ({ code: index + 1, label: option.label }));
   const fromInvalid = draft.period === "custom" && fromText.trim() !== "" && brDateToIso(fromText) === null;
@@ -133,6 +135,32 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
               onSelect={() => undefined}
               plainUpTo={20}
               multi={{ selectedCodes: (draft.stages ?? []).map((stage) => STAGE_FILTER_OPTIONS.findIndex((option) => option.value === stage) + 1).filter((code) => code > 0), onChange: (codes) => setDraft({ ...draft, stages: codes.map((code) => STAGE_FILTER_OPTIONS[code - 1]?.value).filter((stage): stage is NonNullable<typeof stage> => stage !== undefined) }) }}
+            />
+          </View>
+        )}
+        {group === "all" && (
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Situação</Text>
+            <SearchSelectField
+              emptyLabel="Situação"
+              searchLabel="Pesquisar situação"
+              optionPrefix="Situação"
+              options={[...statusChoices, ...stageChoices.map((choice) => ({ ...choice, code: choice.code + ALL_STAGE_OFFSET }))]}
+              selectedCode={null}
+              onSelect={() => undefined}
+              plainUpTo={30}
+              multi={{
+                selectedCodes: [
+                  ...draft.statuses.map((status) => UNSENT_FILTER_STATUSES.indexOf(status) + 1).filter((code) => code > 0),
+                  ...(draft.stages ?? []).map((stage) => STAGE_FILTER_OPTIONS.findIndex((option) => option.value === stage) + 1).filter((code) => code > 0).map((code) => code + ALL_STAGE_OFFSET),
+                ],
+                onChange: (codes) =>
+                  setDraft({
+                    ...draft,
+                    statuses: codes.filter((code) => code < ALL_STAGE_OFFSET).map((code) => UNSENT_FILTER_STATUSES[code - 1]).filter((status): status is DraftStatus => status !== undefined),
+                    stages: codes.filter((code) => code > ALL_STAGE_OFFSET).map((code) => STAGE_FILTER_OPTIONS[code - ALL_STAGE_OFFSET - 1]?.value).filter((stage): stage is NonNullable<typeof stage> => stage !== undefined),
+                  }),
+              }}
             />
           </View>
         )}

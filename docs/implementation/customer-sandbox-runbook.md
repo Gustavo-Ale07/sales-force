@@ -1,6 +1,6 @@
 # Runbook: abrir a escrita de cliente no Sandbox e rodar T1–T9 (criação e edição)
 
-Status: **NÃO EXECUTADO.** Depende de deploy do código deste lote no staging. Autorização do dono (2026-11-25): a porta `updatePartner` e o roteiro T1–T9 valem **somente no Sandbox** (`placfestas-teste`); produção nunca é tocada. Quem executa é o dono (ou quem ele indicar), no VPS de staging. O agente de código não contata o Sandbox nem o VPS. Complementa `docs/implementation/partner-write-sandbox-script.md` (itens NEEDS VALIDATION e convenções) e `docs/implementation/snk-7-dry-run.md` §5.1 (mecanismo do arquivo de override).
+Status: **NÃO EXECUTADO.** Depende de deploy do código deste lote no staging. Autorização do dono (2026-11-25): a porta `updatePartner` e o roteiro T1–T9 valem **somente no Sandbox** (`<company>-teste`); produção nunca é tocada. Quem executa é o dono (ou quem ele indicar), no VPS de staging. O agente de código não contata o Sandbox nem o VPS. Complementa `docs/implementation/partner-write-sandbox-script.md` (itens NEEDS VALIDATION e convenções) e `docs/implementation/snk-7-dry-run.md` §5.1 (mecanismo do arquivo de override).
 
 Regras que não mudam (SNK-3, SNK-4, SNK-6, D-AR): staging nunca fala com a produção; a escrita só abre com `SF_DEPLOY_ENVIRONMENT=staging`, `SANKHYA_MODE=live`, `SANKHYA_ENVIRONMENT=sandbox` e host na lista fixa em código; `LIMCRED` nunca é enviado; só o worker tem a credencial; um envio antes de reler/buscar por origem não existe.
 

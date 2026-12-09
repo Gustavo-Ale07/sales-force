@@ -109,7 +109,7 @@ describe("SyncProgressOverlay cancel", () => {
 
 describe("SyncProgressOverlay on success", () => {
   it("shows a check per step, 'Pronto', announces, and closes by itself after 1 s", async () => {
-    jest.useFakeTimers();
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask", "setImmediate"] });
     const ctx = await mount(idle);
     await ctx.update(running(steps({ push: { state: "done", total: 1 }, server: { state: "running" } })));
     expect(screen.getAllByTestId("sync-step-check")).toHaveLength(1);

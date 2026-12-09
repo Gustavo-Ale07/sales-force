@@ -29,8 +29,8 @@ export const DEFAULT_MIRROR_CRONS = {
   panelCustomerProducts: '23 8,15,23 * * *',
   /** Management panel: commission through the ERP functions, three times a day (UTC hours). */
   panelCommission: '52 9,14,19 * * *',
-  /** Management panel: item sales of 13 months (ABC curve), heavy read, three times a day (UTC hours). */
-  panelItemSales: '38 8,15,23 * * *',
+  /** Management panel: item sales of 13 months (ABC curve). Same 15-minute cadence as the invoiced so both close during the open month (owner 2026-12-09; one read takes about 45 s), offset by 8 minutes from it. */
+  panelItemSales: '8,23,38,53 * * * *',
 } as const;
 
 export interface MirrorScheduleSettings {

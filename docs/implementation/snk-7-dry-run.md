@@ -11,7 +11,7 @@ Decisões: SNK-7 D-1..D-10 (`docs/decisions.md` §3.16), SNK-4 (idempotência), 
 3. Confirmados no Sandbox (hoje NEEDS VALIDATION): forma do `confirmarNota`; corpo de erro do `incluirNota`; valor de `IGNOREDESCPROMOQTD`; lista de vários itens; `PERCDESC` com `INFORMARPRECO` falso; colunas relidas de TGFITE; `CODLOCALORIG` 209; significado de `AD_EXPEDICAO` (S/N; na produção do Vidya vale S em 3.189 de 3.417 notas — o significado ainda deve ser confirmado pelo dono).
 4. Pré-requisitos do staging já aplicados pelo dono (ver "Só o dono roda" em `.claude/work/CURRENT.md`): deploy com `SF_RUN_DB_ROLES=1` (novas tabelas e GRANTs), arquivo-base e config-bootstrap atualizados, `sync-once` de `ipiRates` e `openTitles` executado.
 5. Dry-run revisado pelo dono (seção 2) e "AUTORIZO" escrito, citando este documento e o orçamento (seção 4).
-6. Host: somente `placfestas-teste.sankhyacloud.com.br` ou `api.sandbox.sankhya.com.br` (lista fixa no código). Produção, staging e CI nunca.
+6. Host: somente `<company>-teste.sankhyacloud.com.br` ou `api.sandbox.sankhya.com.br` (lista fixa no código). Produção, staging e CI nunca.
 
 ## 2. Fase 1 — dry-run (sem rede para o Sankhya)
 
@@ -47,7 +47,7 @@ Sequência:
    Saída esperada: `re-queued: outbox=… origin=… erpNumber=…`. Em até um ciclo do worker o pedido volta a `sent` com o mesmo número; conferir que `incluirNota` foi chamado uma única vez (registro da linha do outbox e contagem de requisições).
 4. Limpeza: `excluirNotas` das notas criadas; se recusado, `cancelarNota` como alternativa. Registrar o resultado em `docs/sankhya-spike.md`.
 
-**Estado do roteiro (2026-11-09, Sandbox, executado pelo dono).** Pedido A (NUNOTA 2498) e reenvio: a nota existente foi vinculada pela origem, sem segunda nota (SNK-4 atendido no caminho de reenvio). Pedido B (desconto): validado em D-AK. Pedido C (13 itens, cliente 2490, TOP 1001, 4 sem desconto com `PERCDESC "0"`, 4 com 5 %, 5 com 8 %, IPI 3,25 % e 9,75 %): feito, NUNOTA 2506, `VLRNOTA` 3.797,11, itens e IPI conferidos ao centavo, reread D-7 sem divergência. Item de quantidade decimal do pedido C: **a confirmar** (pode já estar coberto pelos pedidos A e B; não verificado). NUNOTA 2504 e 2505 foram consumidos pelas tentativas recusadas (sem nota). Notas de teste a limpar pela TI: 2499, 2500, 2501, 2502, 2503, 2506 (2498 a critério do dono). Registro: `docs/sankhya-spike.md` (linha de 2026-11-09, S3) e `docs/decisions.md` D-AK.
+**Estado do roteiro (2026-11-09, Sandbox, executado pelo dono).** Pedido A (NUNOTA 2498) e reenvio: a nota existente foi vinculada pela origem, sem segunda nota (SNK-4 atendido no caminho de reenvio). Pedido B (desconto): validado em D-AK. Pedido C (13 itens, um cliente de teste, TOP 1001, 4 sem desconto com `PERCDESC "0"`, 4 com 5 %, 5 com 8 %, IPI 3,25 % e 9,75 %): feito, NUNOTA 2506, `VLRNOTA` conferido (valor omitido), itens e IPI conferidos ao centavo, reread D-7 sem divergência. Item de quantidade decimal do pedido C: **a confirmar** (pode já estar coberto pelos pedidos A e B; não verificado). NUNOTA 2504 e 2505 foram consumidos pelas tentativas recusadas (sem nota). Notas de teste a limpar pela TI: 2499, 2500, 2501, 2502, 2503, 2506 (2498 a critério do dono). Registro: `docs/sankhya-spike.md` (linha de 2026-11-09, S3) e `docs/decisions.md` D-AK.
 
 Interrupção imediata (sem nova tentativa) em: erro de autenticação, resposta fora do contrato, qualquer segunda nota para o mesmo UUID, ou uso do orçamento.
 

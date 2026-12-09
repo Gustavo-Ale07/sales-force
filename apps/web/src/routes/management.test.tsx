@@ -49,7 +49,7 @@ const seller = (code: number, name: string, over: Partial<Figures> = {}, place =
   sellerCode: code,
   name,
   region: place ? `Região ${code}` : null,
-  supervisor: place ? { code: 900, name: "Suely" } : null,
+  supervisor: place ? { code: 900, name: "Supervisor Beta" } : null,
   group: null,
   figures: figures(over),
 });
@@ -69,7 +69,7 @@ const month = (over: Partial<Month> = {}): Month => ({
   total: figures(),
   groups: [{ code: 3, name: "Televendas", figures: figures({ invoicedPercent: "105.4" }) }],
   groupOptions: [{ code: 3, name: "Televendas" }],
-  supervisorOptions: [{ code: 900, name: "Suely" }],
+  supervisorOptions: [{ code: 900, name: "Supervisor Beta" }],
   sellers,
   ...over,
 });
@@ -78,7 +78,7 @@ const comparison = { value: "345123.45", percent: "-3.3", againstFrom: "2026-06"
 
 const detail = (code: number): ApiSchema<"ManagementSellerDetail"> => ({
   month: "2026-11",
-  seller: { sellerCode: code, name: code === 2 ? "Bruno" : "Adriana", region: "Região 1", supervisor: { code: 900, name: "Suely" }, group: null },
+  seller: { sellerCode: code, name: code === 2 ? "Bruno" : "Adriana", region: "Região 1", supervisor: { code: 900, name: "Supervisor Beta" }, group: null },
   figures: figures({ attainedPercent: "101.7" }),
   performance: { level: "high", percent: "10.1" },
   productCount: 86,
@@ -159,7 +159,7 @@ describe("Gestão: Mês", () => {
       "Atingido",
     ]);
     const names = table.getAllByRole("rowheader").map((cell) => cell.textContent);
-    expect(names.slice(0, 4)).toEqual(["Geral", "Televendas", "AdrianaRegião 1 · Suely", "Bruno"]);
+    expect(names.slice(0, 4)).toEqual(["Geral", "Televendas", "AdrianaRegião 1 · Supervisor Beta", "Bruno"]);
     expect(names).toHaveLength(2 + 14);
     const bruno = within(table.getByRole("rowheader", { name: "Bruno" }).closest("tr") as HTMLElement);
     // Week and previous balance are zero.

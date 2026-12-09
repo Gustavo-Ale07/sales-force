@@ -29,7 +29,7 @@ const saved: HttpResponse = {
   body: JSON.stringify({ status: '1', responseBody: { entities: { total: '1', entity: { CODPARC: { $: '900001' } } } } }),
 };
 
-function production(customerWrite: CustomerWriteSettings | undefined, host = 'placfestas.sankhyacloud.com.br') {
+function production(customerWrite: CustomerWriteSettings | undefined, host = 'example.sankhyacloud.com.br') {
   const clock: ClockRef = { now: 1_800_000_000_000 };
   const mock = new MockSankhya({ tables: {}, clock });
   const saves: string[] = [];
@@ -43,6 +43,7 @@ function production(customerWrite: CustomerWriteSettings | undefined, host = 'pl
   const gateway = new RealSankhyaGateway({
     baseUrl: `https://${host}`,
     allowedHosts: [host],
+    productionWriteHosts: ['api.sankhya.com.br', 'example.sankhyacloud.com.br'],
     environmentKind: 'production',
     credentials: {
       clientId: new Secret(TEST_CREDENTIALS.clientId),

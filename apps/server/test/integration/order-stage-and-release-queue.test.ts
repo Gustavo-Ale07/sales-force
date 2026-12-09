@@ -160,6 +160,9 @@ describe('order stage worker (runOrderStageOnce) with the fake gateway state mac
     expect(after?.awaitedLevel).toBe(3);
     expect(after?.updatedAt.getTime()).toBe(before);
     expect(releaseLevelOf(null, null)).toBeNull();
+    // Invoiced with no release line (remessa/bonificação TOP, Sankhya 2026-12-09): no "not confirmed" text beside "Faturado".
+    expect(releaseLevelOf('not_confirmed', null, 'invoiced')).toEqual({ state: 'none', level: null, text: null });
+    expect(releaseLevelOf('not_confirmed', null, 'received')?.text).toBe('Ainda não confirmado no Sankhya');
   });
 
   it('owner Sandbox facts 2026-11-23: notes in A/S with no release and no link are "received" with no queue row; linked notes are "invoiced"; a released line (DHLIB filled) is not pending', async () => {

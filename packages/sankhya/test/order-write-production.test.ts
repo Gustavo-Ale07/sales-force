@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { PRODUCTION_WRITE_HOSTS, assertProductionWriteHost, writeHostRefusal } from '../src/write/host-allowlist.js';
+import { assertProductionWriteHost, productionWriteHosts, writeHostRefusal } from '../src/write/host-allowlist.js';
 import { parseOrderWriteSettings } from '../src/write/order-write-config.js';
 
 /** PROD-GL-5 (owner decision 2026-12-02): production order writes open only by the explicit marker, against the fixed production hosts. */
+const PRODUCTION_WRITE_HOSTS_FIXTURE = productionWriteHosts({ SANKHYA_PRODUCTION_ACCOUNT_HOST: 'example.sankhyacloud.com.br' });
 const PRODUCTION_LIVE = {
   NODE_ENV: 'production',
   SF_DEPLOY_ENVIRONMENT: 'production',
   SANKHYA_MODE: 'live',
   SANKHYA_ENVIRONMENT: 'production',
   SANKHYA_BASE_URL: 'https://api.sankhya.com.br',
+  SANKHYA_PRODUCTION_ACCOUNT_HOST: 'example.sankhyacloud.com.br',
   SANKHYA_ORDER_WRITE_ENABLED: 'true',
   SANKHYA_ORDER_WRITE_MODE: 'live',
   SANKHYA_ORDER_WRITE_GATES_CLOSED: '1',
@@ -25,7 +27,7 @@ describe('production order write (PROD-GL-5)', () => {
   });
 
   it('accepts the production account host too', () => {
-    expect(parseOrderWriteSettings({ ...PRODUCTION_LIVE, SANKHYA_BASE_URL: 'https://placfestas.sankhyacloud.com.br' }).problems).toEqual([]);
+    expect(parseOrderWriteSettings({ ...PRODUCTION_LIVE, SANKHYA_BASE_URL: 'https://example.sankhyacloud.com.br' }).problems).toEqual([]);
   });
 
   it.each([
@@ -50,7 +52,7 @@ describe('production order write (PROD-GL-5)', () => {
 
   it('the marker never opens staging to a production host, and never opens the Sandbox path to production', () => {
     const staging = { ...PRODUCTION_LIVE, SF_DEPLOY_ENVIRONMENT: 'staging', SANKHYA_ENVIRONMENT: 'sandbox' };
-    expect(parseOrderWriteSettings(staging).problems.join()).toContain('Sandbox write hosts');
+    expect(parseOrderWriteSettings(staging).problems.join()).toContain('Sandbox write host');
   });
 
   it('switch off stays off with the marker present', () => {
@@ -62,15 +64,19 @@ describe('production order write (PROD-GL-5)', () => {
 
 describe('production write host allow-list (PROD-GL-5)', () => {
   it('lists exactly the two production hosts and no Sandbox host', () => {
-    expect([...PRODUCTION_WRITE_HOSTS].sort()).toEqual(['api.sankhya.com.br', 'placfestas.sankhyacloud.com.br']);
+    expect([...productionWriteHosts({ SANKHYA_PRODUCTION_ACCOUNT_HOST: 'example.sankhyacloud.com.br' })].sort()).toEqual(['api.sankhya.com.br', 'example.sankhyacloud.com.br']);
+    // A sandbox host, a scheme, a port or a path is never accepted as the production account host (fail closed, SNK-3).
+    for (const bad of ['example-teste.sankhyacloud.com.br', 'api.sandbox.sankhya.com.br', 'https://example.sankhyacloud.com.br', 'example.sankhyacloud.com.br:443', 'example.sankhyacloud.com.br/x', 'other.example.com']) {
+      expect([...productionWriteHosts({ SANKHYA_PRODUCTION_ACCOUNT_HOST: bad })]).toEqual(['api.sankhya.com.br']);
+    }
   });
 
   it('accepts only https on the exact hostname, no port, no credentials, no look-alike', () => {
-    expect(writeHostRefusal('https://api.sankhya.com.br/gateway/v1/x', PRODUCTION_WRITE_HOSTS)).toBeNull();
-    expect(writeHostRefusal('http://api.sankhya.com.br', PRODUCTION_WRITE_HOSTS)).toBe('not_https');
-    expect(writeHostRefusal('https://api.sankhya.com.br:8443', PRODUCTION_WRITE_HOSTS)).toBe('port_not_allowed');
-    expect(writeHostRefusal('https://api.sankhya.com.br.evil.example', PRODUCTION_WRITE_HOSTS)).toBe('host_not_allowed');
-    expect(writeHostRefusal('https://placfestas-teste.sankhyacloud.com.br', PRODUCTION_WRITE_HOSTS)).toBe('host_not_allowed');
+    expect(writeHostRefusal('https://api.sankhya.com.br/gateway/v1/x', PRODUCTION_WRITE_HOSTS_FIXTURE)).toBeNull();
+    expect(writeHostRefusal('http://api.sankhya.com.br', PRODUCTION_WRITE_HOSTS_FIXTURE)).toBe('not_https');
+    expect(writeHostRefusal('https://api.sankhya.com.br:8443', PRODUCTION_WRITE_HOSTS_FIXTURE)).toBe('port_not_allowed');
+    expect(writeHostRefusal('https://api.sankhya.com.br.evil.example', PRODUCTION_WRITE_HOSTS_FIXTURE)).toBe('host_not_allowed');
+    expect(writeHostRefusal('https://example-teste.sankhyacloud.com.br', PRODUCTION_WRITE_HOSTS_FIXTURE)).toBe('host_not_allowed');
     expect(() => assertProductionWriteHost('https://api.sandbox.sankhya.com.br')).toThrow(/production write host/);
     expect(() => assertProductionWriteHost('https://api.sankhya.com.br')).not.toThrow();
   });

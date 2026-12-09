@@ -293,19 +293,19 @@ describe('verifier environment (fail closed on boot)', () => {
     const live = problemsOf(() => parseVerifierEnv({ ...baseEnv, VERIFIER_MODE: 'live' }));
     expect(live.problems.join('\n')).toMatch(/VERIFIER_SANKHYA_BASE_URL/);
     for (const url of [
-      'https://placfestas.sankhyacloud.com.br',
-      'http://placfestas-teste.sankhyacloud.com.br',
-      'https://placfestas-teste.sankhyacloud.com.br/mge',
+      'https://example.sankhyacloud.com.br',
+      'http://example-teste.sankhyacloud.com.br',
+      'https://example-teste.sankhyacloud.com.br/mge',
       'https://evil.example.com',
-      'https://placfestas-teste-sankhyacloud.com.br',
-      'https://placfestas-teste.sankhyacloud.com.br.evil.com',
+      'https://example-teste-sankhyacloud.com.br',
+      'https://example-teste.sankhyacloud.com.br.evil.com',
     ]) {
       const refused = problemsOf(() => parseVerifierEnv({ ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_SANKHYA_BASE_URL: url }));
       expect(refused.problems.join('\n'), url).toMatch(/VERIFIER_SANKHYA_BASE_URL/);
     }
-    const ok = parseVerifierEnv({ ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_SANKHYA_BASE_URL: 'https://placfestas-teste.sankhyacloud.com.br' });
+    const ok = parseVerifierEnv({ ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_SANKHYA_BASE_URL: 'https://example-teste.sankhyacloud.com.br' });
     expect(ok.mode).toBe('live');
-    const stray = problemsOf(() => parseVerifierEnv({ ...baseEnv, VERIFIER_SANKHYA_BASE_URL: 'https://placfestas-teste.sankhyacloud.com.br' }));
+    const stray = problemsOf(() => parseVerifierEnv({ ...baseEnv, VERIFIER_SANKHYA_BASE_URL: 'https://example-teste.sankhyacloud.com.br' }));
     expect(stray.problems.join('\n')).toMatch(/VERIFIER_SANKHYA_BASE_URL/);
     for (const mode of ['fake', 'enabled', 'Live', 'true', 'dev']) {
       const unknown = problemsOf(() => parseVerifierEnv({ ...baseEnv, VERIFIER_MODE: mode }));
@@ -315,30 +315,32 @@ describe('verifier environment (fail closed on boot)', () => {
   });
 
   it('VERIFIER_ENVIRONMENT=production accepts only the exact production host and refuses sandbox hosts (PROD-GL-2)', () => {
-    const prod = { ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_ENVIRONMENT: 'production' };
-    const ok = parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: 'https://placfestas.sankhyacloud.com.br' });
-    expect(ok.sankhya?.origin).toBe('https://placfestas.sankhyacloud.com.br');
+    const prod = { ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_ENVIRONMENT: 'production', VERIFIER_SANKHYA_PRODUCTION_HOST: 'example.sankhyacloud.com.br' };
+    const unset = problemsOf(() => parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_PRODUCTION_HOST: undefined, VERIFIER_SANKHYA_BASE_URL: 'https://example.sankhyacloud.com.br' }));
+    expect(unset.problems.join()).toMatch(/VERIFIER_SANKHYA_PRODUCTION_HOST/);
+    const ok = parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: 'https://example.sankhyacloud.com.br' });
+    expect(ok.sankhya?.origin).toBe('https://example.sankhyacloud.com.br');
     for (const url of [
-      'https://placfestas-teste.sankhyacloud.com.br',
+      'https://example-teste.sankhyacloud.com.br',
       'https://outra.sankhyacloud.com.br',
-      'https://placfestas.sankhyacloud.com.br.evil.com',
-      'http://placfestas.sankhyacloud.com.br',
-      'https://placfestas.sankhyacloud.com.br/mge',
-      'https://x@placfestas.sankhyacloud.com.br',
-      'https://placfestas.sankhyacloud.com.br.',
-      'https://placfestas.sankhyacloud.com.br:8443',
-      'https://placfestas.sankhyacloud.com.br?x=1',
-      'https://placfestas.sankhyacloud.com.br#x',
+      'https://example.sankhyacloud.com.br.evil.com',
+      'http://example.sankhyacloud.com.br',
+      'https://example.sankhyacloud.com.br/mge',
+      'https://x@example.sankhyacloud.com.br',
+      'https://example.sankhyacloud.com.br.',
+      'https://example.sankhyacloud.com.br:8443',
+      'https://example.sankhyacloud.com.br?x=1',
+      'https://example.sankhyacloud.com.br#x',
     ]) {
       const refused = problemsOf(() => parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: url }));
       expect(refused.problems.join('\n'), url).toMatch(/VERIFIER_SANKHYA_BASE_URL/);
     }
-    const upper = parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: 'https://PLACFESTAS.sankhyacloud.com.br' });
-    expect(upper.sankhya?.origin).toBe('https://placfestas.sankhyacloud.com.br');
+    const upper = parseVerifierEnv({ ...prod, VERIFIER_SANKHYA_BASE_URL: 'https://EXAMPLE.sankhyacloud.com.br' });
+    expect(upper.sankhya?.origin).toBe('https://example.sankhyacloud.com.br');
     // The default (sandbox) mode must never accept the production host.
-    const sandboxMode = problemsOf(() => parseVerifierEnv({ ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_SANKHYA_BASE_URL: 'https://placfestas.sankhyacloud.com.br' }));
+    const sandboxMode = problemsOf(() => parseVerifierEnv({ ...baseEnv, VERIFIER_MODE: 'live', VERIFIER_SANKHYA_BASE_URL: 'https://example.sankhyacloud.com.br' }));
     expect(sandboxMode.problems.join('\n')).toMatch(/VERIFIER_SANKHYA_BASE_URL/);
-    const unknown = problemsOf(() => parseVerifierEnv({ ...prod, VERIFIER_ENVIRONMENT: 'staging', VERIFIER_SANKHYA_BASE_URL: 'https://placfestas.sankhyacloud.com.br' }));
+    const unknown = problemsOf(() => parseVerifierEnv({ ...prod, VERIFIER_ENVIRONMENT: 'staging', VERIFIER_SANKHYA_BASE_URL: 'https://example.sankhyacloud.com.br' }));
     expect(unknown.problems.join('\n')).toMatch(/VERIFIER_ENVIRONMENT/);
   });
 

@@ -8,6 +8,7 @@ import { Secret } from './secret.js';
 import { parseOrderWriteSettings } from './write/order-write-config.js';
 import { parseCustomerWriteSettings } from './write/customer-write-config.js';
 import { parseProfilePhotoWriteSettings } from './write/profile-photo-config.js';
+import { productionWriteHosts } from './write/host-allowlist.js';
 import { createFetchTransport, type HttpTransport } from './real/transport.js';
 import { budgetedTransport } from './request-budget.js';
 
@@ -24,12 +25,6 @@ export interface CreateGatewayDependencies {
 
 const LIVE_ENVIRONMENTS: readonly Exclude<EnvironmentKind, 'demo' | 'production'>[] = ['sandbox', 'homologation'];
 
-/** The one Sankhya account host the production installation may read (SNK-3). */
-const PRODUCTION_SANKHYA_ACCOUNT_HOST = 'placfestas.sankhyacloud.com.br';
-/** The production Sankhya API host: OAuth `/authenticate` and `/gateway/v1` live here, not on the account host (PROD-GL-3). */
-const PRODUCTION_SANKHYA_API_HOST = 'api.sankhya.com.br';
-/** The only two hosts the production installation may reach, read-only (SNK-3, PROD-GL-3). */
-const PRODUCTION_SANKHYA_HOSTS: readonly string[] = [PRODUCTION_SANKHYA_API_HOST, PRODUCTION_SANKHYA_ACCOUNT_HOST];
 
 function present(value: string | undefined): value is string {
   return value !== undefined && value.trim() !== '';
@@ -85,6 +80,8 @@ export function createGateway(env: GatewayEnvironment, deps: CreateGatewayDepend
   const environmentRaw = env['SANKHYA_ENVIRONMENT']?.trim().toLowerCase();
   let environmentKind: 'sandbox' | 'homologation' | 'production' | undefined;
   const deployEnvironment = env['SF_DEPLOY_ENVIRONMENT']?.trim().toLowerCase();
+  // The production hosts: the shared API host (fixed) and this installation's account host (SANKHYA_PRODUCTION_ACCOUNT_HOST, no default).
+  const PRODUCTION_SANKHYA_HOSTS = productionWriteHosts(env);
   if (environmentRaw === 'production') {
     // Production READ access exists only inside the production installation (owner ruling 2026-12-01, SNK-3): the process must say
     // SF_DEPLOY_ENVIRONMENT=production, the base URL must be exactly the production account host, and every write switch stays refused
@@ -93,6 +90,10 @@ export function createGateway(env: GatewayEnvironment, deps: CreateGatewayDepend
       problems.push(
         'SANKHYA_ENVIRONMENT=production is refused: production is never a development, CI or staging target; only the production installation (SF_DEPLOY_ENVIRONMENT=production) may read it (SNK-3, U-03).',
       );
+    } else if (!present(env['SANKHYA_PRODUCTION_ACCOUNT_HOST'])) {
+      problems.push('SANKHYA_PRODUCTION_ACCOUNT_HOST is required with SANKHYA_ENVIRONMENT=production (the installation Sankhya account host, no default).');
+    } else if (PRODUCTION_SANKHYA_HOSTS.length < 2) {
+      problems.push('SANKHYA_PRODUCTION_ACCOUNT_HOST must be the bare production account host (<account>.sankhyacloud.com.br), never a sandbox host.');
     } else if (origin !== undefined && !PRODUCTION_SANKHYA_HOSTS.includes(new URL(origin).host)) {
       problems.push('SANKHYA_BASE_URL: the production installation reads only the production Sankhya API host or account host.');
     } else {
@@ -164,6 +165,7 @@ export function createGateway(env: GatewayEnvironment, deps: CreateGatewayDepend
     profilePhotoWrite: profilePhotoWrite.settings,
     baseUrl: origin,
     allowedHosts,
+    productionWriteHosts: productionWriteHosts(env),
     environmentKind,
     credentials: {
       clientId: new Secret(clientId),

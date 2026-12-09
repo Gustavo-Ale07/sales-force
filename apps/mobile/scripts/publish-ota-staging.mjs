@@ -3,8 +3,9 @@
 // Define as variaveis do build staging; publish-ota.mjs exporta, recusa se a variante nao bater com o canal e so entao publica.
 // Uso: node scripts/publish-ota-staging.mjs "<mensagem do update>"
 import { publishOta } from './publish-ota.mjs';
+import { loadServerOrigins } from './private-config.mjs';
 
-const API_URL = 'https://force-teste.sistemasplac.com.br';
+const API_URL = loadServerOrigins().staging; // installation configuration (.env.private), no default
 const env = {
   ...process.env,
   APP_VARIANT: 'staging',

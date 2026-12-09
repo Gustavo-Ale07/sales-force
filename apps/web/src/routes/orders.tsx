@@ -200,7 +200,12 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
       mode: "multiple",
       options: (draft) => {
         const picked = draft.group?.[0] ?? "all";
-        if (picked === "all") return [];
+        if (picked === "all") {
+          return [
+            ...UNSENT_ORDER_STATUSES.map((status) => ({ value: status, label: orderStatusLabels[status].label })),
+            ...SENT_ORDER_STAGES.map((code) => ({ value: code, label: stageText(code) })),
+          ];
+        }
         return picked === "sent"
           ? SENT_ORDER_STAGES.map((code) => ({ value: code, label: stageText(code) }))
           : UNSENT_ORDER_STATUSES.map((status) => ({ value: status, label: orderStatusLabels[status].label }));
@@ -306,8 +311,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
     products: selectedProducts.map(String),
     productSearch: params.productSearch === undefined ? [] : [params.productSearch],
     group: [group],
-    situation:
-      group === "all" ? [] : group === "sent" ? pickedStages : pickedStatuses,
+    situation: group === "sent" ? pickedStages : group === "unsent" ? pickedStatuses : [...pickedStatuses, ...pickedStages],
     seller: pickedSellers.map(String),
     period: [preset],
     match: [params.productMatch ?? "any"],
@@ -323,8 +327,8 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
   const applySheet = (next: FilterSheetValues) => {
     const nextGroup: "sent" | "unsent" | "all" = next.group?.[0] === "sent" ? "sent" : next.group?.[0] === "unsent" ? "unsent" : "all";
     const situation = next.situation ?? [];
-    const nextStatuses = nextGroup === "unsent" ? situation.filter((value): value is (typeof ORDER_STATUSES)[number] => asOneOf(value, ORDER_STATUSES) !== undefined) : [];
-    const nextStages = nextGroup === "sent" ? situation.filter((value): value is (typeof ORDER_STAGE_FILTERS)[number] => asOneOf(value, ORDER_STAGE_FILTERS) !== undefined) : [];
+    const nextStatuses = nextGroup !== "sent" ? situation.filter((value): value is (typeof ORDER_STATUSES)[number] => asOneOf(value, ORDER_STATUSES) !== undefined) : [];
+    const nextStages = nextGroup !== "unsent" ? situation.filter((value): value is (typeof ORDER_STAGE_FILTERS)[number] => asOneOf(value, ORDER_STAGE_FILTERS) !== undefined) : [];
     const nextSellers = withSellers ? (next.seller ?? []).map(Number) : pickedSellers;
     const nextPreset = (next.period?.[0] ?? "all") as PeriodPreset;
     setCustomMode(nextPreset === "custom");

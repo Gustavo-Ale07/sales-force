@@ -67,7 +67,7 @@ const products = (over: Partial<Products> = {}): Products => ({
   items: [row(1)],
   productGroups: [{ code: 10, name: "FITAS" }],
   productSubgroups: [{ code: 11, name: "FITAS CREPE", groupCode: 10 }],
-  sellers: [{ code: 7, name: "Amorim" }],
+  sellers: [{ code: 7, name: "Vendedor Alfa" }],
   customerName: null,
   ...over,
 });

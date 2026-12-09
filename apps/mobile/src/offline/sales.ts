@@ -140,7 +140,7 @@ export function filterOf(ownerAccountId: string, filters: SalesFilters, text: st
     dataset,
     ...(filters.group === "all" ? {} : { group: filters.group }),
     ...(filters.statuses.length > 0 ? { statuses: filters.statuses } : {}),
-    ...(filters.group === "sent" && filters.stages !== undefined && filters.stages.length > 0 ? { erpStages: filters.stages } : {}),
+    ...(filters.group !== "unsent" && filters.stages !== undefined && filters.stages.length > 0 ? { erpStages: filters.stages } : {}),
     ...((filters.sellers?.length ?? 0) > 0 ? { sellerCodes: (filters.sellers ?? []).slice(0, 50).map((seller) => seller.code) } : {}),
     ...(filters.customer === null ? {} : { customerCode: filters.customer.code }),
     ...(from === undefined ? {} : { createdFrom: from }),

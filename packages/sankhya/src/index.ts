@@ -61,7 +61,7 @@ export {
   parseCustomerWriteSettings,
   type CustomerWriteSettings,
 } from './write/customer-write-config.js';
-export { PRODUCTION_WRITE_HOSTS, SANDBOX_WRITE_HOSTS, assertProductionWriteHost, assertSandboxHost, writeHostRefusal } from './write/host-allowlist.js';
+export { PRODUCTION_API_HOST, SANDBOX_API_HOST, assertProductionWriteHost, assertSandboxHost, isSandboxWriteHost, productionWriteHosts, writeHostRefusal } from './write/host-allowlist.js';
 export * from './configuration-facts.js';
 export {
   PLAC_CONFIGURATION_FACTS,

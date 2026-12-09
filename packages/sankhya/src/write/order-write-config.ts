@@ -1,5 +1,5 @@
 import { DEFAULT_LIVE_REQUEST_BUDGET } from '../request-budget.js';
-import { PRODUCTION_WRITE_HOSTS, SANDBOX_WRITE_HOSTS, writeHostRefusal } from './host-allowlist.js';
+import { productionWriteHosts, writeHostRefusal } from './host-allowlist.js';
 
 /**
  * The single typed reader of the order-write switches (SNK-7 S1, D-1). Only the worker process uses it
@@ -143,8 +143,8 @@ export function parseOrderWriteSettings(env: Env): { settings: OrderWriteSetting
       if (value(env, 'SANKHYA_ENVIRONMENT')?.toLowerCase() !== 'production') {
         problems.push('SANKHYA_ORDER_WRITE_MODE=live in the production installation requires SANKHYA_ENVIRONMENT=production (PROD-GL-5).');
       }
-      if (baseUrl === undefined || writeHostRefusal(baseUrl, PRODUCTION_WRITE_HOSTS) !== null) {
-        problems.push(`SANKHYA_ORDER_WRITE_MODE=live in the production installation requires SANKHYA_BASE_URL to be exactly one of the production write hosts fixed in code (${PRODUCTION_WRITE_HOSTS.length} allowed, PROD-GL-5).`);
+      if (baseUrl === undefined || writeHostRefusal(baseUrl, productionWriteHosts(env)) !== null) {
+        problems.push(`SANKHYA_ORDER_WRITE_MODE=live in the production installation requires SANKHYA_BASE_URL to be one of the production write hosts (the API host or SANKHYA_PRODUCTION_ACCOUNT_HOST, PROD-GL-5).`);
       }
     } else {
       if (value(env, 'SANKHYA_ENVIRONMENT')?.toLowerCase() !== 'sandbox') {
@@ -154,7 +154,7 @@ export function parseOrderWriteSettings(env: Env): { settings: OrderWriteSetting
         problems.push('SANKHYA_ORDER_WRITE_MODE=live requires an explicit SF_DEPLOY_ENVIRONMENT=staging, or production with the PROD-GL-5 authorization; unset is refused.');
       }
       if (baseUrl === undefined || writeHostRefusal(baseUrl) !== null) {
-        problems.push(`SANKHYA_ORDER_WRITE_MODE=live requires SANKHYA_BASE_URL to be exactly one of the Sandbox write hosts fixed in code (${SANDBOX_WRITE_HOSTS.length} allowed).`);
+        problems.push(`SANKHYA_ORDER_WRITE_MODE=live requires SANKHYA_BASE_URL to be a Sankhya Sandbox write host.`);
       }
     }
     if (gates !== '1') {

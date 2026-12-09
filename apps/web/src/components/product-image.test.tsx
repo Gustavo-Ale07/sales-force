@@ -16,7 +16,7 @@ beforeEach(() => {
   let counter = 0;
   URL.createObjectURL = vi.fn(() => `blob:product-${++counter}`);
   URL.revokeObjectURL = vi.fn((url: string) => void revoked.push(url));
-  fetchStub = vi.fn(async () => new Response(new Blob(["x"], { type: "image/png" }), { status: 200 }));
+  fetchStub = vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "image/png" } }));
   vi.stubGlobal("fetch", fetchStub);
 });
 afterEach(() => vi.unstubAllGlobals());

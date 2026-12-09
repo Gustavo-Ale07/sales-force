@@ -41,6 +41,8 @@ const verifierEnvSchema = z.object({
   VERIFIER_MAX_CONCURRENCY: integerField({ min: 1, max: 64 }, 4),
   /** live only: origin of the Sankhya SANDBOX (https, no path). Never a production host (SNK-3). */
   VERIFIER_SANKHYA_BASE_URL: z.string().optional(),
+  /** live + VERIFIER_ENVIRONMENT=production only: the exact production account host of this installation (no default, PROD-GL-2). */
+  VERIFIER_SANKHYA_PRODUCTION_HOST: z.string().optional(),
   /**
    * `sandbox` (default, SNK-3) accepts only a sandbox host. `production` (PROD-GL-2, owner instruction 2026-12-02) accepts
    * ONLY the exact production host and refuses every sandbox host: one installation never mixes the two.
@@ -48,8 +50,6 @@ const verifierEnvSchema = z.object({
   VERIFIER_ENVIRONMENT: z.enum(['sandbox', 'production'], { error: "must be 'sandbox' or 'production'." }).default('sandbox'),
 });
 
-/** PROD-GL-2: the one production host the verifier may call (authentication only, read-only: MobileLoginSP.login/logout). */
-export const PRODUCTION_HOST = 'placfestas.sankhyacloud.com.br';
 
 /** SNK-3: the verifier talks only to a Sankhya SANDBOX host (`<account>-teste.sankhyacloud.com.br`). */
 export const SANDBOX_HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?-teste\.sankhyacloud\.com\.br$/;
@@ -58,6 +58,7 @@ export const SANDBOX_HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?-teste\.sankh
 export function sandboxOriginProblem(
   raw: string | undefined,
   environment: 'sandbox' | 'production' = 'sandbox',
+  productionHost?: string,
 ): { origin: string } | { problem: string } {
   if (raw === undefined || raw.trim() === '') return { problem: 'VERIFIER_SANKHYA_BASE_URL: is required when VERIFIER_MODE=live.' };
   let url: URL;
@@ -71,7 +72,14 @@ export function sandboxOriginProblem(
   }
   const host = url.hostname.toLowerCase();
   if (environment === 'production') {
-    if (host !== PRODUCTION_HOST) {
+    const expected = productionHost?.trim().toLowerCase();
+    if (expected === undefined || expected === '') {
+      return { problem: 'VERIFIER_SANKHYA_PRODUCTION_HOST: is required with VERIFIER_ENVIRONMENT=production (the installation production account host, no default).' };
+    }
+    if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.sankhyacloud\.com\.br$/.test(expected) || SANDBOX_HOST_PATTERN.test(expected)) {
+      return { problem: 'VERIFIER_SANKHYA_PRODUCTION_HOST: must be the bare production account host (<account>.sankhyacloud.com.br), never a sandbox host (PROD-GL-2).' };
+    }
+    if (host !== expected) {
       return { problem: `VERIFIER_SANKHYA_BASE_URL: with VERIFIER_ENVIRONMENT=production only the exact production host is accepted (PROD-GL-2).` };
     }
     return { origin: `https://${host}` };
@@ -135,7 +143,7 @@ export function parseVerifierEnv(
   const env = parseEnv('verifier', verifierEnvSchema, source, (parsed) => {
     const problems: string[] = [];
     if (parsed.VERIFIER_MODE === 'live') {
-      const checked = sandboxOriginProblem(parsed.VERIFIER_SANKHYA_BASE_URL, parsed.VERIFIER_ENVIRONMENT);
+      const checked = sandboxOriginProblem(parsed.VERIFIER_SANKHYA_BASE_URL, parsed.VERIFIER_ENVIRONMENT, parsed.VERIFIER_SANKHYA_PRODUCTION_HOST);
       if ('problem' in checked) problems.push(checked.problem);
     } else if (parsed.VERIFIER_SANKHYA_BASE_URL !== undefined && parsed.VERIFIER_SANKHYA_BASE_URL.trim() !== '') {
       problems.push('VERIFIER_SANKHYA_BASE_URL: only applies when VERIFIER_MODE=live.');
@@ -164,7 +172,7 @@ export function parseVerifierEnv(
     ]);
   }
 
-  const sandbox = env.VERIFIER_MODE === 'live' ? sandboxOriginProblem(env.VERIFIER_SANKHYA_BASE_URL, env.VERIFIER_ENVIRONMENT) : null;
+  const sandbox = env.VERIFIER_MODE === 'live' ? sandboxOriginProblem(env.VERIFIER_SANKHYA_BASE_URL, env.VERIFIER_ENVIRONMENT, env.VERIFIER_SANKHYA_PRODUCTION_HOST) : null;
   return {
     nodeEnv: env.NODE_ENV,
     logLevel: env.LOG_LEVEL,

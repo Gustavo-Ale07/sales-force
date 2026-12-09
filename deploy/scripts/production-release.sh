@@ -1,6 +1,6 @@
 #!/bin/bash
 # Release de PRODUCAO em um comando, executada NA VPS como force-deploy:
-#   ssh plac-vps 'sudo -n -u force-deploy bash -s -- <sha>' < deploy/scripts/production-release.sh
+#   ssh REPLACE-SSH-ALIAS 'sudo -n -u force-deploy bash -s -- <sha>' < deploy/scripts/production-release.sh
 # Nao liga nenhuma escrita no Sankhya; nao usa overlays do Sandbox.
 set -u
 SHA="${1:?uso: production-release.sh <sha-completo>}"

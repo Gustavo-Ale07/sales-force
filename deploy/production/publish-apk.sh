@@ -2,7 +2,7 @@
 # Publishes the production Android APK into the production downloads folder, ON THE VPS (no file is copied from a
 # workstation). Run as the deploy user:
 #
-#   ssh plac-vps 'sudo -n -u force-deploy bash -s -- <APK_URL> <SHA256> <VERSION_NAME> <VERSION_CODE>' < deploy/production/publish-apk.sh
+#   ssh REPLACE-SSH-ALIAS 'sudo -n -u force-deploy bash -s -- <APK_URL> <SHA256> <VERSION_NAME> <VERSION_CODE>' < deploy/production/publish-apk.sh
 #
 # 1. The VPS itself downloads the APK from the EAS build artifact URL (https only, size-limited, no redirect to http).
 # 2. The SHA-256 of the downloaded file must equal the one recorded for the build (<SHA256>); otherwise nothing is published.

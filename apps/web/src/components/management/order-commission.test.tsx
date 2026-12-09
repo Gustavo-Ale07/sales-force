@@ -9,7 +9,7 @@ afterEach(cleanup);
 const commission: ApiSchema<"ManagementOrderCommission"> = {
   available: true,
   sellerCode: 7,
-  sellerName: "Amorim",
+  sellerName: "Vendedor Alfa",
   base: "950.00",
   commission: "66.50",
   lines: [{ productCode: 2001, productName: "FITA AZUL", gross: "1000.00", discountPercent: "5.00", base: "950.00", ratePercent: "7.00", commission: "66.50", ruleName: "Escalonado" }],

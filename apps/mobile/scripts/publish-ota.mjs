@@ -6,6 +6,7 @@ import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadServerOrigins } from './private-config.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { otaProblems } = createRequire(import.meta.url)('../ota-guard.js');
@@ -42,7 +43,7 @@ export function publishOta(channel, env, message) {
   const printed = run(['expo', 'config', '--type', 'public', '--json'], true);
   const config = JSON.parse(printed.slice(printed.indexOf('{')));
   const bundles = [...files(join(root, out))].filter((f) => /\.(hbc|js)$/.test(f) && f.includes('android')).map((f) => readFileSync(f));
-  const problems = otaProblems(channel, config, bundles);
+  const problems = otaProblems(channel, config, bundles, loadServerOrigins());
   if (problems.length > 0) {
     console.error(`Publicacao RECUSADA no canal ${channel}:\n- ${problems.join('\n- ')}`);
     process.exit(1);

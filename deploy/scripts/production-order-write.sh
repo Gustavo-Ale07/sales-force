@@ -1,7 +1,7 @@
 #!/bin/bash
 # PROD-GL-5: liga ou desliga o envio de pedidos do Force para o Sankhya de PRODUCAO. Executar NA VPS como force-deploy:
-#   ssh plac-vps 'sudo -n -u force-deploy bash -s -- off' < deploy/scripts/production-order-write.sh
-#   ssh plac-vps 'sudo -n -u force-deploy bash -s -- on PROD-GL-5' < deploy/scripts/production-order-write.sh
+#   ssh REPLACE-SSH-ALIAS 'sudo -n -u force-deploy bash -s -- off' < deploy/scripts/production-order-write.sh
+#   ssh REPLACE-SSH-ALIAS 'sudo -n -u force-deploy bash -s -- on PROD-GL-5' < deploy/scripts/production-order-write.sh
 # Edita apenas as chaves de pedido em /opt/force-production/config/compose.env (com backup) e recria api + worker.
 # Nunca toca cadastro de cliente nem foto (ficam desligados no compose).
 set -eu

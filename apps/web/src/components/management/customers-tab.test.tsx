@@ -13,7 +13,7 @@ const item = (code: number, over: Partial<Item> = {}): Item => ({
   customerCode: code,
   name: `CLIENTE ${code}`,
   city: "RECIFE",
-  sellerName: "Amorim",
+  sellerName: "Vendedor Alfa",
   months: 5,
   value: "6400.00",
   ...over,
@@ -104,7 +104,7 @@ describe("Gestão: Clientes", () => {
     const { user } = render();
     const card = await screen.findByRole("region", { name: "Em risco" }, wait);
     expect(card).toHaveTextContent("Compravam R$ 214 mil por mês");
-    expect(card).toHaveTextContent("Recife · há 5 meses · Amorim");
+    expect(card).toHaveTextContent("Recife · há 5 meses · Vendedor Alfa");
     expect(card).toHaveTextContent("R$ 6.400/mês");
     expect(within(card).getAllByRole("listitem")).toHaveLength(5);
     await user.click(within(card).getByRole("button", { name: "Ver todos: Em risco" }));

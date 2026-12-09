@@ -96,7 +96,7 @@ describe("Order born in the ERP", () => {
           body: {
             available: true,
             sellerCode: 7,
-            sellerName: "Amorim",
+            sellerName: "Vendedor Alfa",
             base: "250.00",
             commission: "17.50",
             lines: [{ productCode: 2001, productName: "FITA AZUL", gross: "250.00", discountPercent: "0.00", base: "250.00", ratePercent: "7.00", commission: "17.50", ruleName: "Escalonado" }],

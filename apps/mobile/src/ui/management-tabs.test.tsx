@@ -26,7 +26,7 @@ const header = {
   syncedAt: "2026-11-30T12:00:00.000Z",
   referenceDate: "2026-11-30",
   groupOptions: [{ code: 3, name: "Externos" }],
-  supervisorOptions: [{ code: 9, name: "Suely" }],
+  supervisorOptions: [{ code: 9, name: "Supervisor Beta" }],
 };
 const month: ManagementMonth = {
   ...header,
@@ -50,7 +50,7 @@ const customers: ManagementCustomers = {
 };
 const detail: ManagementSellerDetail = {
   month: "2026-11",
-  seller: { sellerCode: 1, name: "Adriana", region: "SP - Vale", supervisor: { code: 9, name: "Suely" }, group: null },
+  seller: { sellerCode: 1, name: "Adriana", region: "SP - Vale", supervisor: { code: 9, name: "Supervisor Beta" }, group: null },
   figures,
   performance: { level: "high", percent: "10.1" },
   productCount: 86,
@@ -90,7 +90,7 @@ const commission: ManagementCommission = {
   sellers: [
     {
       sellerCode: 1,
-      name: "Amorim",
+      name: "Vendedor Alfa",
       region: "PE - Recife",
       invoiced: "1000.00",
       conventional: "-5.00",
@@ -160,7 +160,7 @@ describe("Gestão: the other tabs", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Abrir Adriana" }));
 
     expect(await screen.findByText("48 / 112")).toBeTruthy();
-    expect(screen.getByText("SP - Vale · Suely")).toBeTruthy();
+    expect(screen.getByText("SP - Vale · Supervisor Beta")).toBeTruthy();
     expect(screen.getByText("+10,1% média de 6 meses")).toBeTruthy();
     expect(screen.getByLabelText("Carteira: 81 ativos, 12 em risco, 19 parados")).toBeTruthy();
     expect(management.seller).toHaveBeenCalledWith(1, "2026-11");
@@ -189,7 +189,7 @@ describe("Gestão: the other tabs", () => {
 
     expect(await screen.findByText("R$ 110,00")).toBeTruthy();
     expect(screen.queryByText("Faturamento")).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Abrir comissão de Amorim" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Abrir comissão de Vendedor Alfa" }));
     expect(screen.getByText("-R$ 5,00")).toBeTruthy();
     expect(screen.getByText("R$ 42,00")).toBeTruthy();
     expect(screen.getByText("Previsto")).toBeTruthy();
@@ -207,7 +207,7 @@ describe("Gestão: the other tabs", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Grupo: Externos" }));
-    await fireEvent.press(screen.getByRole("radio", { name: "Supervisor: Suely" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Supervisor: Supervisor Beta" }));
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
 
     expect(await screen.findByRole("button", { name: "Filtro · 2" })).toBeTruthy();

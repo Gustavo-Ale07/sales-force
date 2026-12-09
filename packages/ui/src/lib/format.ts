@@ -152,7 +152,7 @@ export function formatDocument(value: string | null | undefined, fallback = "—
   return value;
 }
 
-/** Brazilian phone: "16992873385" -> "(16) 99287-3385", "1633334444" -> "(16) 3333-4444"; anything else is returned as typed. */
+/** Brazilian phone: "11999990001" -> "(11) 99999-0001", "1130000001" -> "(11) 3000-0001"; anything else is returned as typed. */
 export function formatPhone(value: string | null | undefined, fallback = "—"): string {
   if (!value || value.trim() === "") return fallback;
   let d = value.replace(/\D/g, "");

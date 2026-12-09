@@ -33,10 +33,10 @@ describe("Ficha do cliente: ações e formatos", () => {
   });
 
   it("formats phone, mobile and CEP of the registry", async () => {
-    const registry = { postalCode: "04576020", street: "Rua A", number: "10", complement: null, neighborhood: "Centro", city: "Ribeirão Preto", state: "SP", mobile: "16992873385", phone: "1633334444", email: null };
+    const registry = { postalCode: "04576020", street: "Rua A", number: "10", complement: null, neighborhood: "Centro", city: "Ribeirão Preto", state: "SP", mobile: "11999990001", phone: "1130000001", email: null };
     renderApp("/clientes/1001", { handlers: { "GET /customers/:code": { body: customerDetail({ code: 1001, registry }) } } });
-    expect(await screen.findByText("(16) 99287-3385")).toBeInTheDocument();
-    expect(screen.getByText("(16) 3333-4444")).toBeInTheDocument();
+    expect(await screen.findByText("(11) 99999-0001")).toBeInTheDocument();
+    expect(screen.getByText("(11) 3000-0001")).toBeInTheDocument();
     expect(screen.getByText(/04576-020/)).toBeInTheDocument();
   });
 });
@@ -100,7 +100,7 @@ describe("/p/<token>: fotos dos produtos", () => {
     const imageCalls = () => fetchStub.mock.calls.filter(([request]) => urlOf(request).includes("/image")).length;
     fetchStub.mockImplementation(async (input: unknown) => {
       const url = input instanceof Request ? input.url : String(input);
-      if (url.includes("/image")) return new Response(new Blob(["x"], { type: "image/webp" }), { status: 200 });
+      if (url.includes("/image")) return new Response("x", { status: 200, headers: { "content-type": "image/webp" } });
       return new Response(JSON.stringify(sharePage), { status: 200, headers: { "content-type": "application/json" } });
     });
     const { user } = renderApp(`/p/${TOKEN}`, { signedIn: false });
@@ -127,9 +127,9 @@ describe("/p/<token>: fotos dos produtos", () => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.includes("/products/10/image")) {
         attempts += 1;
-        return attempts === 1 ? new Response(null, { status: 500 }) : new Response(new Blob(["x"], { type: "image/webp" }), { status: 200 });
+        return attempts === 1 ? new Response(null, { status: 500 }) : new Response("x", { status: 200, headers: { "content-type": "image/webp" } });
       }
-      if (url.includes("/image")) return new Response(new Blob(["x"], { type: "image/webp" }), { status: 200 });
+      if (url.includes("/image")) return new Response("x", { status: 200, headers: { "content-type": "image/webp" } });
       return new Response(JSON.stringify(sharePage), { status: 200, headers: { "content-type": "application/json" } });
     });
     const { unmount } = renderApp(`/p/${TOKEN}`, { signedIn: false });

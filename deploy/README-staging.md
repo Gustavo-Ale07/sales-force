@@ -44,8 +44,8 @@ own entry point (`dist/main-verifier.js`) and its own secret file (`verifier.env
 
 ## Open before the first start (owner)
 
-1. DNS for `force-teste.sistemasplac.com.br` (planned `STAGING_DOMAIN`; production later
-   `force.sistemasplac.com.br`) is **not created**; no DNS change was made. The record must point at the VPS before
+1. DNS for `force-teste.example.com` (planned `STAGING_DOMAIN`; production later
+   `force.example.com`) is **not created**; no DNS change was made. The record must point at the VPS before
    the first start.
 2. VPS provider and host sizing; the host firewall exposes 80/443 publicly and SSH only as in "SSH and deploy user".
 3. The off-VPS backup location (bucket, credentials, age recipient key) is **pending infrastructure**; nothing in
@@ -278,7 +278,7 @@ only in `worker.env`; the verifier and the API never hold them.
 ## TLS and certificates (real HTTPS)
 
 Owner decision: **real HTTPS, public**. Caddy obtains and renews Let's Encrypt certificates automatically
-(ACME HTTP-01 / TLS-ALPN) for `STAGING_DOMAIN` (planned `force-teste.sistemasplac.com.br`), which needs the
+(ACME HTTP-01 / TLS-ALPN) for `STAGING_DOMAIN` (planned `force-teste.example.com`), which needs the
 public DNS record and ports 80 and 443 reachable from the internet. **The mobile app must not depend on an IP
 allow-list or a VPN**, so there is no allow-list mode in this stack (a DNS-01 variant would need a Caddy DNS
 plugin build and is not configured). State lives in the `caddy_data` volume: back it up or accept re-issuance
@@ -522,7 +522,7 @@ check against a real second name for the same database (stubbed); the real `aws`
 
 ## Open questions for the owner
 
-1. DNS for `force-teste.sistemasplac.com.br` and the VPS (provider, sizing, firewall).
+1. DNS for `force-teste.example.com` and the VPS (provider, sizing, firewall).
 2. Off-VPS backup destination, credentials and the age recipient public key; who runs the monthly restore-check.
 3. Restore-target role and scratch database: created once by the administrator (see `restore-test.env.example`);
    who owns that step on the chosen scratch server.

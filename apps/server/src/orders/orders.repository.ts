@@ -464,8 +464,13 @@ export class OrdersRepository {
       productCondition(filter.productCodes, filter.productMatch),
       productTextCondition(filter.productSearch),
       stageCondition(filter.stage),
-      filter.statuses === undefined ? undefined : inArray(salesOrder.status, [...filter.statuses]),
-      filter.stages === undefined ? undefined : or(...filter.stages.map((stage) => stageCondition(stage))),
+      // Situation marks: unsent statuses and sent stages may be mixed (group "Todos"); any mark matches.
+      filter.statuses === undefined && filter.stages === undefined
+        ? undefined
+        : or(
+            ...(filter.statuses === undefined ? [] : [inArray(salesOrder.status, [...filter.statuses])]),
+            ...(filter.stages === undefined ? [] : filter.stages.map((stage) => stageCondition(stage))),
+          ),
       searchCondition,
     );
     const previewFirst = matchingLinesFirst(filter.productCodes);

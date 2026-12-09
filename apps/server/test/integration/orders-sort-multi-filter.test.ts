@@ -214,10 +214,10 @@ describe('GET /orders?statuses=&stages=', () => {
     expect(await idsOf('seller1', 'statuses=draft&group=sent')).toEqual({ ids: [], total: 0 });
   });
 
-  it('statuses and stages combine with each other (both must hold) and with sorting', async () => {
-    expect(await idsOf('seller1', 'statuses=queued,draft&stages=received')).toEqual({ ids: [], total: 0 });
-    expect(await idsOf('seller1', 'statuses=sent&stages=received,invoiced')).toEqual({ ids: sorted('received', 'invoiced', 'invoicedOld'), total: 3 });
-    const mixed = await page('seller1', 'statuses=sent,queued&stages=sent_to_force,in_dispatch,invoiced&sort=-stage');
+  it('statuses and stages are marks of the same Situação field: an order matching any of them (group Todos), still sortable', async () => {
+    expect(await idsOf('seller1', 'statuses=queued,draft&stages=received')).toEqual({ ids: sorted('queued', 'draft', 'received'), total: 3 });
+    expect(await idsOf('seller1', 'statuses=draft&stages=in_dispatch')).toEqual({ ids: sorted('draft', 'in_dispatch'), total: 2 });
+    const mixed = await page('seller1', 'statuses=queued&stages=in_dispatch,invoiced&sort=-stage');
     expect(keys(mixed.items)).toEqual(['invoiced', 'invoicedOld', 'in_dispatch', 'queued']);
     expect(mixed.total).toBe(4);
   });

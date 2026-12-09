@@ -1,6 +1,6 @@
 # Production edge (OPS-3 PROPOSED). Real HTTPS: automatic ACME certificates (Let's Encrypt, HTTP-01 on the public
 # ports 80/443; no IP allow-list or VPN, the mobile app reaches this host over the internet). PRODUCTION_DOMAIN is the
-# planned force-teste.sistemasplac.com.br (production: force.sistemasplac.com.br); DNS is not created yet.
+# planned force-teste.example.com (production: force.example.com); DNS is not created yet.
 # TLS terminates here; the API and the web container only speak plain HTTP on the private `edge` network. The
 # internal verifier is on its own internal network and is never routed from here. PRODUCTION_DOMAIN comes from the
 # container environment (compose env file); ACME contact email from edge.env (outside the repository).

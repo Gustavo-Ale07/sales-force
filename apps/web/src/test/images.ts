@@ -6,7 +6,7 @@ export function stubGuardedImages() {
   const original = globalThis.fetch;
   URL.createObjectURL = vi.fn(() => `blob:image-${++counter}`);
   URL.revokeObjectURL = vi.fn();
-  const fetchStub = vi.fn(async (_request: Request) => new Response(new Blob(["x"], { type: "image/png" }), { status: 200 }));
+  const fetchStub = vi.fn(async (_request: Request) => new Response("x", { status: 200, headers: { "content-type": "image/png" } }));
   globalThis.fetch = fetchStub as unknown as typeof fetch;
   onTestFinished(() => {
     globalThis.fetch = original;

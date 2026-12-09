@@ -1,4 +1,4 @@
-import { PRODUCTION_WRITE_HOSTS, SANDBOX_WRITE_HOSTS, writeHostRefusal } from './host-allowlist.js';
+import { productionWriteHosts, writeHostRefusal } from './host-allowlist.js';
 
 /**
  * The single typed reader of the customer-write switch (D-AR). Only the worker process uses it (STACK-2).
@@ -53,8 +53,8 @@ export function parseCustomerWriteSettings(env: Env): { settings: CustomerWriteS
       problems.push('SANKHYA_CUSTOMER_WRITE_ENABLED=true in the production installation requires SANKHYA_ENVIRONMENT=production (PROD-GL-7).');
     }
     const productionUrl = value(env, 'SANKHYA_BASE_URL');
-    if (productionUrl === undefined || writeHostRefusal(productionUrl, PRODUCTION_WRITE_HOSTS) !== null) {
-      problems.push(`SANKHYA_CUSTOMER_WRITE_ENABLED=true in the production installation requires SANKHYA_BASE_URL to be exactly one of the production write hosts fixed in code (${PRODUCTION_WRITE_HOSTS.length} allowed, PROD-GL-7).`);
+    if (productionUrl === undefined || writeHostRefusal(productionUrl, productionWriteHosts(env)) !== null) {
+      problems.push(`SANKHYA_CUSTOMER_WRITE_ENABLED=true in the production installation requires SANKHYA_BASE_URL to be one of the production write hosts (the API host or SANKHYA_PRODUCTION_ACCOUNT_HOST, PROD-GL-7).`);
     }
   } else {
     if (deploy !== 'staging') {
@@ -65,7 +65,7 @@ export function parseCustomerWriteSettings(env: Env): { settings: CustomerWriteS
     }
     const baseUrl = value(env, 'SANKHYA_BASE_URL');
     if (baseUrl === undefined || writeHostRefusal(baseUrl) !== null) {
-      problems.push(`SANKHYA_CUSTOMER_WRITE_ENABLED=true requires SANKHYA_BASE_URL to be exactly one of the Sandbox write hosts fixed in code (${SANDBOX_WRITE_HOSTS.length} allowed).`);
+      problems.push(`SANKHYA_CUSTOMER_WRITE_ENABLED=true requires SANKHYA_BASE_URL to be a Sankhya Sandbox write host.`);
     }
   }
   if (value(env, 'SANKHYA_MODE')?.toLowerCase() !== 'live') {

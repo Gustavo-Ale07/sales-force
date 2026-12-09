@@ -46,7 +46,7 @@ const item = (n: number, over: Partial<Item> = {}): Item => ({
   number: 1000 + n,
   customerCode: n,
   customerName: `Cliente ${n}`,
-  sellerName: "Amorim",
+  sellerName: "Vendedor Alfa",
   date: "2026-11-05",
   value: "100.00",
   orderId: null,
@@ -58,7 +58,7 @@ const detail = (card: Detail["card"], over: Partial<Detail> = {}): Detail => ({
   month: "2026-11",
   unit: "money",
   total: "60000.00",
-  bySeller: [{ sellerCode: 1, name: "Amorim", value: "60000.00" }],
+  bySeller: [{ sellerCode: 1, name: "Vendedor Alfa", value: "60000.00" }],
   parts: [],
   items: [item(1, { orderId: ORDER }), item(2, { customerName: "Padaria São João" })],
   ...over,
@@ -103,7 +103,7 @@ describe("Gestão: card detail panel", () => {
     await user.click(await hit(/^Detalhar Faturado em novembro/));
     const dialog = await screen.findByRole("dialog", { name: "Faturado em novembro" }, wait);
     expect(await within(dialog).findByTestId("detail-total", undefined, wait)).toHaveTextContent("R$ 60.000,00");
-    expect(within(dialog).getByRole("list", { name: "Por representante" })).toHaveTextContent("AmorimR$ 60.000,00");
+    expect(within(dialog).getByRole("list", { name: "Por representante" })).toHaveTextContent("Vendedor AlfaR$ 60.000,00");
     const query = callsTo(calls, "GET", "/management/detail")[0]?.search;
     expect(query?.get("card")).toBe("invoiced");
     expect(query?.get("month")).toBe("2026-11");
@@ -171,7 +171,7 @@ describe("Gestão: card detail panel", () => {
     const customers = detail("atRisk", {
       unit: "count",
       total: "1412",
-      bySeller: [{ sellerCode: 1, name: "Amorim", value: "1412" }],
+      bySeller: [{ sellerCode: 1, name: "Vendedor Alfa", value: "1412" }],
       items: [item(7, { kind: "customer", number: null, date: "2026-07" })],
     });
     render("/gestao?detalhe=atRisk", { "GET /management/detail": { body: customers } });

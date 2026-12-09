@@ -88,7 +88,7 @@ describe('order write settings (SNK-7 S1, D-1)', () => {
     });
 
     it('does not loosen the other live gates: staging with a wrong host, environment or no marker still refuses live', () => {
-      expect(parseOrderWriteSettings({ ...LIVE, ...STAGING, SANKHYA_BASE_URL: 'https://erp.example.test' }).problems.join()).toContain('Sandbox write hosts');
+      expect(parseOrderWriteSettings({ ...LIVE, ...STAGING, SANKHYA_BASE_URL: 'https://erp.example.test' }).problems.join()).toContain('Sandbox write host');
       expect(parseOrderWriteSettings({ ...LIVE, ...STAGING, SANKHYA_ENVIRONMENT: 'production' }).problems.join()).toContain('SANKHYA_ENVIRONMENT=sandbox');
       expect(parseOrderWriteSettings({ ...LIVE, ...STAGING, SANKHYA_ORDER_WRITE_GATES_CLOSED: undefined }).problems.join()).toContain('GATES_CLOSED=1');
     });
@@ -109,8 +109,8 @@ describe('order write settings (SNK-7 S1, D-1)', () => {
     ['deploy environment production', { NODE_ENV: 'production', SF_DEPLOY_ENVIRONMENT: 'production' }, 'SF_DEPLOY_ENVIRONMENT=staging'],
     ['explicit staging deploy environment (unset in development)', { SF_DEPLOY_ENVIRONMENT: undefined }, 'explicit SF_DEPLOY_ENVIRONMENT=staging'],
     ['deploy environment (unset under NODE_ENV=production)', { NODE_ENV: 'production', SF_DEPLOY_ENVIRONMENT: undefined }, 'SF_DEPLOY_ENVIRONMENT'],
-    ['host outside the allow-list', { SANKHYA_BASE_URL: 'https://erp.example.test' }, 'Sandbox write hosts'],
-    ['host lookalike', { SANKHYA_BASE_URL: 'https://api.sandbox.sankhya.com.br.evil.test' }, 'Sandbox write hosts'],
+    ['host outside the allow-list', { SANKHYA_BASE_URL: 'https://erp.example.test' }, 'Sandbox write host'],
+    ['host lookalike', { SANKHYA_BASE_URL: 'https://api.sandbox.sankhya.com.br.evil.test' }, 'Sandbox write host'],
   ])('live is refused without the %s', (_name, patch, expected) => {
     const { problems } = parseOrderWriteSettings({ ...LIVE, ...patch });
     expect(problems.join('\n')).toContain(expected);

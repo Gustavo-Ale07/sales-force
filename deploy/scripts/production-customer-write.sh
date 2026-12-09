@@ -1,7 +1,7 @@
 #!/bin/bash
 # PROD-GL-7: liga ou desliga o cadastro e a edicao de cliente do Force no Sankhya de PRODUCAO. Executar NA VPS como force-deploy:
-#   ssh plac-vps 'sudo -n -u force-deploy bash -s -- off' < deploy/scripts/production-customer-write.sh
-#   ssh plac-vps 'sudo -n -u force-deploy bash -s -- on PROD-GL-7' < deploy/scripts/production-customer-write.sh
+#   ssh REPLACE-SSH-ALIAS 'sudo -n -u force-deploy bash -s -- off' < deploy/scripts/production-customer-write.sh
+#   ssh REPLACE-SSH-ALIAS 'sudo -n -u force-deploy bash -s -- on PROD-GL-7' < deploy/scripts/production-customer-write.sh
 # Edita apenas as chaves de cliente em /opt/force-production/config/compose.env (com backup) e recria api + worker.
 # Nunca toca pedido nem foto (foto segue desligada no compose).
 set -eu

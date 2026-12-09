@@ -47,7 +47,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => "blob:preview");
   URL.revokeObjectURL = vi.fn();
   // The photo is an <img>, which cannot send the server-code header: it is downloaded through the guarded client.
-  photoFetch = vi.fn(async () => new Response(new Blob(["x"], { type: "image/jpeg" }), { status: 200 }));
+  photoFetch = vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "image/jpeg" } }));
   vi.stubGlobal("fetch", photoFetch);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: "" } as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,QUJD");

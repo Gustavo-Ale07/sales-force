@@ -391,7 +391,7 @@ describe('schedules, queues and locks', () => {
       managementPurchases: '7 * * * *',
       managementCustomerProducts: '23 8,15,23 * * *',
       managementCommission: '52 9,14,19 * * *',
-      managementItemSales: '38 8,15,23 * * *',
+      managementItemSales: '8,23,38,53 * * * *',
     });
     expect(Object.values(mirrorSchedulesFromSettings({ ...settings, SYNC_MIRROR_ENABLED: false })).every((cron) => cron === null)).toBe(
       true,

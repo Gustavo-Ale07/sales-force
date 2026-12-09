@@ -251,6 +251,8 @@ export interface RealSankhyaGatewayOptions {
   readonly baseUrl: string;
   /** Exact hosts this installation may call; no default (SNK-3). Re-checked on every request. */
   readonly allowedHosts: readonly string[];
+  /** Production write hosts of this installation (PROD-GL-5); default: only the shared production API host. */
+  readonly productionWriteHosts?: readonly string[];
   readonly environmentKind: Exclude<EnvironmentKind, 'demo'>;
   readonly credentials: SankhyaCredentials;
   readonly transport: HttpTransport;
@@ -288,6 +290,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
   readonly #origin: string;
   readonly #host: string;
   readonly #allowedHosts: readonly string[];
+  readonly #productionWriteHosts: readonly string[] | undefined;
   readonly #environmentKind: Exclude<EnvironmentKind, 'demo'>;
   readonly #transport: HttpTransport;
   readonly #tokens: TokenProvider;
@@ -307,6 +310,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
     this.#origin = checked.origin;
     this.#host = checked.host;
     this.#allowedHosts = options.allowedHosts;
+    this.#productionWriteHosts = options.productionWriteHosts;
     this.#environmentKind = options.environmentKind;
     this.#transport = options.transport;
     this.#pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
@@ -1606,7 +1610,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
           if (!orderService && !customerService) {
             throw new GatewayConfigError(['Refusing a write: in production only the order services (include, confirm, delete, with the order delivery live) and, with the customer write open, the record save may be called (PROD-GL-5, PROD-GL-7).']);
           }
-          assertProductionWriteHost(url);
+          assertProductionWriteHost(url, this.#productionWriteHosts);
         } else {
           assertSandboxHost(url);
         }

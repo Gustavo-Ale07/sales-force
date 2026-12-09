@@ -66,13 +66,15 @@ describe('createGateway', () => {
   });
 
   it('allows production READ only in the production installation, on the production account host (owner ruling 2026-12-01)', () => {
-    const PROD_HOST = 'placfestas.sankhyacloud.com.br';
-    const prod = { ...LIVE_ENV, SANKHYA_BASE_URL: `https://${PROD_HOST}`, SANKHYA_ALLOWED_HOSTS: PROD_HOST, SANKHYA_ENVIRONMENT: 'production', SF_DEPLOY_ENVIRONMENT: 'production' };
+    const PROD_HOST = 'example.sankhyacloud.com.br';
+    const prod = { ...LIVE_ENV, SANKHYA_BASE_URL: `https://${PROD_HOST}`, SANKHYA_ALLOWED_HOSTS: PROD_HOST, SANKHYA_ENVIRONMENT: 'production', SF_DEPLOY_ENVIRONMENT: 'production', SANKHYA_PRODUCTION_ACCOUNT_HOST: PROD_HOST };
     expect(problemsOf(prod)).toEqual([]);
     expect(createGateway(prod, { transport: () => Promise.reject(new Error('never called')) }).describe()).toMatchObject({ environmentKind: 'production', host: PROD_HOST });
     // staging / unset deployment environment: still refused
     expect(problemsOf({ ...prod, SF_DEPLOY_ENVIRONMENT: 'staging' }).join('\n')).toMatch(/production is refused/);
     expect(problemsOf({ ...prod, SF_DEPLOY_ENVIRONMENT: undefined }).join('\n')).toMatch(/production is refused/);
+    // fail closed without the account host configuration
+    expect(problemsOf({ ...prod, SANKHYA_PRODUCTION_ACCOUNT_HOST: undefined }).join()).toContain('SANKHYA_PRODUCTION_ACCOUNT_HOST');
     // any other host, even allow-listed, is refused
     expect(problemsOf({ ...prod, SANKHYA_BASE_URL: `https://${TEST_HOST}`, SANKHYA_ALLOWED_HOSTS: TEST_HOST }).join('\n')).toContain('SANKHYA_BASE_URL');
     // the production installation never reads the Sandbox
@@ -87,7 +89,7 @@ describe('createGateway', () => {
     // sandbox and homologation refuse both production hosts
     for (const host of [API_HOST, PROD_HOST]) {
       for (const environment of ['sandbox', 'homologation']) {
-        const problems = problemsOf({ ...LIVE_ENV, SANKHYA_ENVIRONMENT: environment, SANKHYA_BASE_URL: `https://${host}`, SANKHYA_ALLOWED_HOSTS: host });
+        const problems = problemsOf({ ...LIVE_ENV, SANKHYA_PRODUCTION_ACCOUNT_HOST: PROD_HOST, SANKHYA_ENVIRONMENT: environment, SANKHYA_BASE_URL: `https://${host}`, SANKHYA_ALLOWED_HOSTS: host });
         expect(problems.join('\n')).toContain('production Sankhya host is refused');
       }
     }

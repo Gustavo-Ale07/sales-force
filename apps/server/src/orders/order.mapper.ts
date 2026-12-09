@@ -82,10 +82,14 @@ export function erpStatusOf(order: OrderRow, liberationEventLabels?: Readonly<Re
  * Awaited release level for the contract (owner 2026-11-25): the state and level stored by the worker plus the ONE text both clients
  * show, built by the domain. `null` = never read with the level (an unknown stored state is treated the same, never guessed).
  */
-export function releaseLevelOf(state: string | null, level: number | null): ReleaseLevel | null {
+/**
+ * An order that is already invoiced went through (or never needed) release: a TOP with no release flow (e.g. remessa/bonificação, read in
+ * Sankhya 2026-12-09: note released, no TSILIB line) has no lines, which is not "not confirmed" — so the text is not shown next to "Faturado".
+ */
+export function releaseLevelOf(state: string | null, level: number | null, stage?: string | null): ReleaseLevel | null {
   let value: ReleaseLevelState;
   if (state === 'awaiting' && level !== null) value = { state, level };
-  else if (state === 'none' || state === 'not_confirmed') value = { state, level: null };
+  else if (state === 'none' || state === 'not_confirmed') value = { state: state === 'not_confirmed' && stage === 'invoiced' ? 'none' : state, level: null };
   else return null;
   return { state: value.state, level: value.level, text: releaseLevelText(value) };
 }
@@ -101,7 +105,7 @@ export function erpStageOf(order: OrderRow, stored: SalesOrderErpStageRow | null
       stage: stored.stage as NonNullable<OrderListItem['erpStage']>['stage'],
       label: stored.label,
       pendingSector: stored.pendingSector,
-      releaseLevel: releaseLevelOf(stored.releaseState, stored.awaitedLevel),
+      releaseLevel: releaseLevelOf(stored.releaseState, stored.awaitedLevel, stored.stage),
       nunota: stored.nunota,
       invoiceNumber: stored.invoiceNumber,
       updatedAt: stored.updatedAt.toISOString(),

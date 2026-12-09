@@ -1,4 +1,4 @@
-import { SANDBOX_WRITE_HOSTS, writeHostRefusal } from './host-allowlist.js';
+import { writeHostRefusal } from './host-allowlist.js';
 
 /**
  * The single typed reader of the profile-photo write switch. Only the worker process uses it (STACK-2).
@@ -40,7 +40,7 @@ export function parseProfilePhotoWriteSettings(env: Env): { settings: ProfilePho
   }
   const baseUrl = value(env, 'SANKHYA_BASE_URL');
   if (baseUrl === undefined || writeHostRefusal(baseUrl) !== null) {
-    problems.push(`SANKHYA_PROFILE_PHOTO_WRITE_ENABLED=true requires SANKHYA_BASE_URL to be exactly one of the Sandbox write hosts fixed in code (${SANDBOX_WRITE_HOSTS.length} allowed).`);
+    problems.push(`SANKHYA_PROFILE_PHOTO_WRITE_ENABLED=true requires SANKHYA_BASE_URL to be a Sankhya Sandbox write host.`);
   }
   return { settings: { enabled: problems.length === 0 }, problems };
 }

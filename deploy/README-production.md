@@ -1,6 +1,6 @@
 # Runbook da produção (piloto) — Sales Force
 
-Plano e parâmetros: `docs/implementation/production-go-live.md`. VPS: `plac-vps`; usuário de deploy `force-deploy`; stack `salesforce-production` em `/opt/force-production` (o staging, `/opt/force-staging`, não é tocado). Tudo abaixo roda **na VPS**, como `force-deploy`.
+Plano e parâmetros: `docs/implementation/production-go-live.md`. VPS: `<vps-alias>`; usuário de deploy `force-deploy`; stack `salesforce-production` em `/opt/force-production` (o staging, `/opt/force-staging`, não é tocado). Tudo abaixo roda **na VPS**, como `force-deploy`.
 
 Regra: nenhuma escrita no Sankhya de produção; o worker só lê. Nenhum segredo neste repositório.
 
@@ -19,7 +19,7 @@ Cada arquivo de segredo tem modelo `deploy/production/<nome>.env.example`. Senha
 ## Subir / atualizar (release)
 Do computador do dono, com o commit já enviado ao `origin`:
 ```
-ssh plac-vps 'sudo -n -u force-deploy bash -s -- <SHA-COMPLETO>' < deploy/scripts/production-release.sh
+ssh <vps-alias> 'sudo -n -u force-deploy bash -s -- <SHA-COMPLETO>' < deploy/scripts/production-release.sh
 ```
 Isso faz build das imagens do SHA, roda a migração (`force_migrator`, one-shot), aplica papéis/grants (`SF_RUN_DB_ROLES=1`, `deploy/staging/db-roles.sql`), sobe api/worker/web e testa `/api/v1/ready`.
 
@@ -43,9 +43,9 @@ Volta às imagens da release anterior (mantidas). Migrações são expand→migr
 - Cópia fora do servidor (offsite): pendente de provedor (V-04); até lá o backup está só na VPS — declarado.
 
 ## TLS e domínio
-1. DNS: registro A `force.sistemasplac.com.br` → 72.62.11.35 (dono).
-2. `sudo cp deploy/production/nginx-force.conf /etc/nginx/sites-available/force.sistemasplac.com.br` + link em `sites-enabled`; `sudo nginx -t && sudo systemctl reload nginx`.
-3. `sudo certbot --nginx -d force.sistemasplac.com.br`.
+1. DNS: registro A `force.example.com` → 203.0.113.10 (dono).
+2. `sudo cp deploy/production/nginx-force.conf /etc/nginx/sites-available/force.example.com` + link em `sites-enabled`; `sudo nginx -t && sudo systemctl reload nginx`.
+3. `sudo certbot --nginx -d force.example.com`.
 
 ## Credenciais do Sankhya de produção (somente o dono)
 Só leitura. Editar no servidor, sem colar em chat:
@@ -60,7 +60,7 @@ deploy/scripts/sf-compose-production.sh up -d --no-deps --force-recreate worker
 ```
 deploy/scripts/sf-compose-production.sh logs --tail 40 worker | grep -i "gateway\|sankhya"
 ```
-Esperado: gateway `live`, `environmentKind: production`, host `placfestas.sankhyacloud.com.br`, e o espelho lendo. Qualquer erro de configuração cita só o **nome** da variável.
+Esperado: gateway `live`, `environmentKind: production`, host `erp.example.com`, e o espelho lendo. Qualquer erro de configuração cita só o **nome** da variável.
 
 ## Código de servidor (SRV-1)
 ```

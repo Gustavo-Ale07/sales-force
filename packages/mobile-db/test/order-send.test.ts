@@ -1010,6 +1010,16 @@ describe("sales query: stage filter and counts", () => {
     expect((await queryDrafts(db, { ownerAccountId: OWNER, dataset, group: "sent", erpStages: [] }, { limit: 50, offset: 0 })).total).toBe(4);
   });
 
+  it("group Todos: a status mark and a stage mark are one Situação field, an order matching any of them (owner 2026-12-09)", async () => {
+    const a = await sentWith("o-1", "financeiro", 1);
+    await sentWith("o-2", "faturado", 2);
+    const unsent = await saveOrderDraft(db, env, input({ customerCode: 5, customerName: "Nao enviado" }));
+    await db.execute("UPDATE local_order_draft SET status = 'sync_error' WHERE local_id = ?", [unsent]);
+    const both = await queryDrafts(db, { ownerAccountId: OWNER, dataset: REAL, statuses: ["sync_error"], erpStages: ["financeiro"] }, { limit: 50, offset: 0 });
+    expect(both.rows.map((r) => r.localId).sort()).toEqual([a, unsent].sort());
+    expect(both.total).toBe(2);
+  });
+
   it("\"Aguardando liberação\" (owner 2026-12-03) matches the orders with a pending release line: stages in_review and financial_check", async () => {
     const review = await sentWith("o-1", "in_review", 1);
     const financial = await sentWith("o-2", "financial_check", 2);
