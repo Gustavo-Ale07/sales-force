@@ -521,21 +521,27 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     );
   }
 
+  /**
+   * Opens the order wizard in Vendas. From another tab it goes through `selectTab`; already in Vendas it must NOT: tapping the current
+   * tab means "back to its first screen" and would close the wizard in the same batch that opens it (the flash back to the list).
+   */
+  const showOrderWizard = () => {
+    setSalesView("newOrder");
+    if (tabRef.current === "sales") setPanel(null);
+    else selectTab("sales");
+  };
   const openDraft = (localId: string) => {
     setResumeLocalId(localId);
-    setSalesView("newOrder");
-    selectTab("sales");
+    showOrderWizard();
   };
   /** "Editar" on an order already sent (EDIT-1): the wizard loads the server order live. */
   const editSentOrder = (orderId: string) => {
     setEditRequest({ nonce: Date.now(), orderId });
-    setSalesView("newOrder");
-    selectTab("sales");
+    showOrderWizard();
   };
   const startOrderFor = (picked: CustomerListItem) => {
     setStartRequest({ nonce: Date.now(), customer: { code: picked.code, name: picked.name } });
-    setSalesView("newOrder");
-    selectTab("sales");
+    showOrderWizard();
   };
   /** Duplicate: a new order with the same customer and items at today's list price; never the same identifiers (the save makes new ones). */
   const duplicateSale = (localId: string) => {

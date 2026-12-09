@@ -478,6 +478,19 @@ describe("Shell", () => {
     expect(screen.queryByLabelText("Etapa 1 de 4: Cliente")).toBeNull();
   });
 
+  it.each([[null], [false]] as const)("a draft made on this device and saved with \"Salvar e sair\" opens in the editor from Vendas (external %s)", async (external) => {
+    {
+      const saved = draftRecord({ localId: "d1", customerCode: 10, customerName: "Padaria Central", itemCount: 1, status: "local_only", remoteId: null, external });
+      const localOrders = fakeLocalOrders([saved], { open: async () => ({ draft: saved, lines: [] }) });
+      const { offline } = fakeOffline({ account, lastOnlineAt: new Date().toISOString() }, undefined, localOrders);
+      const view = await render(<Shell dependencies={fakeDependencies({ auth: signedIn(), offline })} />);
+      await fireEvent.press(await screen.findByRole("tab", { name: "Vendas" }));
+      await fireEvent.press(await screen.findByLabelText(/Venda de Padaria Central/));
+      expect(await screen.findByLabelText("Etapa 4 de 4: Resumo")).toBeTruthy();
+      view.unmount();
+    }
+  });
+
   it("inside the order wizard the header X leaves to Minhas vendas without a question (nothing to save yet)", async () => {
     const { offline } = fakeOffline({ account, lastOnlineAt: new Date().toISOString() });
     await render(<Shell dependencies={fakeDependencies({ auth: signedIn(), offline })} />);
