@@ -106,7 +106,7 @@ function Content({ detail, localOrders, onPart, onOrder, online, title }: Conten
     <View style={styles.header}>
       <View style={[parts.card, styles.total]}>
         <Text style={parts.label} accessibilityRole="header">{title}</Text>
-        <Text style={styles.totalValue} testID="management-detail-total" {...FIT_ONE_LINE}>{percent ? variationText(detail.total) : amount(detail.total)}</Text>
+        <Text style={styles.totalValue} testID="management-detail-total" {...FIT_ONE_LINE}>{percent ? variationText(detail.total === "" ? null : detail.total) : amount(detail.total)}</Text>
       </View>
       {detail.average != null && (
         <ListCard>

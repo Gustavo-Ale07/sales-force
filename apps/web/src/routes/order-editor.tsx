@@ -42,6 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { BulkEntryDialog, type BulkEntryItem } from "../components/bulk-entry-dialog";
 import { CustomerContextBar } from "../components/customer-context-bar";
 import { CustomerFichaDialog } from "../components/customer-ficha";
+import { ExternalOrder } from "../components/external-order";
 import { ProductImage } from "../components/product-image";
 import { CustomerPicker, type PickedCustomer } from "../components/customer-picker";
 import { DeleteOrderDialog } from "../components/delete-order-dialog";
@@ -1700,6 +1701,39 @@ function ExistingOrder({ orderId, onCreated, onClose, onSent, notice }: { orderI
           />
         </Card>
       </>
+    );
+  }
+  // Order born in the ERP: read-only, straight from the mirrored ERP document. The edit form (and its catalog price and IPI
+  // estimates) is never mounted for it.
+  if (query.data?.external === true) {
+    const external = query.data;
+    const quote = deletedKind === "quote";
+    return (
+      <ExternalOrder
+        order={external}
+        title={orderReference(external, deletedKind)}
+        badges={
+          <>
+            {external.erpStage && external.status === "sent" ? <ErpStageChip stage={external.erpStage} /> : <OrderStatusBadge order={external} />}
+            {external.erpStatus ? <ErpStatusBadges status={external.erpStatus} /> : null}
+            {external.erpBilling ? <ErpBillingBadge state={external.erpBilling.state} /> : external.erpRelease ? <ErpReleaseBadge state={external.erpRelease.state} /> : null}
+          </>
+        }
+        actions={
+          <>
+            <PrintOrderButton orderId={external.id} order={external} label={orderReference(external, deletedKind)} disabled={external.items.length === 0} />
+            {quote ? <DuplicateAsOrderButton order={external} /> : <DuplicateOrderButton order={external} />}
+          </>
+        }
+        notice={
+          <>
+            {notice}
+            {external.erpStage ? <ErpStagePanel stage={external.erpStage} /> : null}
+            {external.erpRelease || external.erpBilling ? <ErpReleasePanel release={external.erpRelease ?? null} billing={external.erpBilling ?? null} /> : null}
+          </>
+        }
+        onClose={onClose}
+      />
     );
   }
   // RT-1: while the form differs from the loaded order its key stays put, so an automatic refetch never re-seeds what the

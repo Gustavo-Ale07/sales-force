@@ -39,7 +39,8 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
           detail={figures.attainedPercent === null ? "—" : `${percentText(figures.attainedPercent)} do objetivo`}
         />
         <Kpi
-          target={{ card: "performance", seller: sellerCode }}
+          // Without a percent the server has no detail to give (total "" and no average): the card does not open.
+          {...(performance.percent === null ? {} : { target: { card: "performance" as const, seller: sellerCode } })}
           label="Performance"
           value={performance.level === null ? "—" : PERFORMANCE[performance.level]}
           {...(performance.percent === null ? {} : { detail: `${variationText(performance.percent)} média de 6 meses` })}

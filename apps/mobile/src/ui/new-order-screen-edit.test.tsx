@@ -194,6 +194,18 @@ describe("NewOrderScreen — reopening a saved draft for editing (PUT /orders/{i
     });
   });
 
+  it("never opens the editor on an order born in the ERP", async () => {
+    const external = orderDetail({ id: "r-ext", external: true, status: "sent", customerName: "Padaria Central", items: [orderItem({ productDescription: "Copo 200 ml" })] });
+    const onExit = jest.fn();
+    const orders = fakeOrders({ get: async () => external });
+    const customers = { list: async () => pageOf([customer(10, { name: "Padaria Central" })]) };
+    const products = fakeProducts({ list: async () => pageOf([]) });
+    await render(withModal(<NewOrderScreen repositories={{ customers, products, orders }} onUnauthenticated={jest.fn()} onExit={onExit} editRequest={{ nonce: 1, orderId: external.id }} />));
+    await waitFor(() => expect(onExit).toHaveBeenCalled());
+    expect(await screen.findByText("Este pedido foi feito no Sankhya e só pode ser consultado aqui.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+  });
+
   it("expires the session when reopening a draft fails with 401", async () => {
     const saved = orderDetail({
       draftNumber: 42,

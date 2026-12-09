@@ -8,6 +8,7 @@ import { erpStageViewOf } from "../offline/erp-stage";
 import { orderIdentity } from "../offline/order-number";
 import { BackLink } from "./back-link";
 import { ErpStageCard } from "./erp-stage-card";
+import { ExternalOrderView, isExternalOrder } from "./external-order-view";
 import { FIT_ONE_LINE } from "./fit-text";
 import { OrderCommissionBlock } from "./management-order-commission";
 import { RemoteView } from "./management-parts";
@@ -54,11 +55,14 @@ export function OrderReadonlyScreen({
   const load = useCallback(() => orders.get(orderId), [orders, orderId]);
   const remote = useRemote(load, onUnauthenticated);
   const [tops, setTops] = useState<DocumentTopRules | null>(null);
+  const [negotiationTypes, setNegotiationTypes] = useState<readonly { code: number; label: string }[]>([]);
   useEffect(() => {
     let alive = true;
     void orders.getEntryConfiguration?.().then(
       (config) => {
-        if (alive) setTops(config.sales.orderTops);
+        if (!alive) return;
+        setTops(config.sales.orderTops);
+        setNegotiationTypes(config.sales.negotiationTypes);
       },
       () => undefined,
     );
@@ -75,6 +79,15 @@ export function OrderReadonlyScreen({
       <ScrollView contentContainerStyle={styles.content}>
         <RemoteView remote={remote}>
           {(order) => {
+            // Born in the ERP: the ERP's own data, read only, never the catalog view below.
+            if (isExternalOrder(order)) {
+              return (
+                <>
+                  <ExternalOrderView order={order} sellerName={sellerName} tops={tops} negotiationLabel={negotiationTypes.find((type) => type.code === order.negotiationTypeCode)?.label ?? null} />
+                  <OrderCommissionBlock orderId={orderId} />
+                </>
+              );
+            }
             const quotation = documentKindOfOrder(order.topCode, tops, order.erpStage?.stage) === "quote";
             const read = order.erpStage;
             const stage = erpStageViewOf(read == null ? null : { ...read, checkedAt: read.checkedAt ?? null, readError: read.readError ?? null });

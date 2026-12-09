@@ -68,7 +68,7 @@ export function LookupField({ label, search, selected, onSelect }: { label: stri
       </Pressable>
       {selected !== null && (
         <Pressable style={styles.clear} onPress={() => onSelect(null)} accessibilityRole="button" accessibilityLabel={`Remover ${label.toLowerCase()}`}>
-          <Text style={styles.clearText}>×</Text>
+          <Icon name="close" color={colors.navy} size={18} />
         </Pressable>
       )}
       <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
@@ -98,7 +98,6 @@ const styles = StyleSheet.create({
   fieldText: { flex: 1, fontSize: 15, fontWeight: "600", color: colors.navy },
   fieldEmpty: { color: colors.textMuted, fontWeight: "400" },
   clear: { width: control.height, minHeight: control.height, alignItems: "center", justifyContent: "center" },
-  clearText: { fontSize: 20, color: colors.navy },
   backdrop: { flex: 1, backgroundColor: "rgba(18, 23, 42, 0.5)", justifyContent: "flex-end" },
   dismiss: { flex: 1 },
   sheet: { backgroundColor: colors.surface, borderTopLeftRadius: spacing.lg, borderTopRightRadius: spacing.lg, padding: spacing.lg, gap: spacing.md, maxHeight: "92%" },

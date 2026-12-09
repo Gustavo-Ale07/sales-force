@@ -147,6 +147,17 @@ describe("Gestão: representative cards", () => {
   });
 });
 
+describe("Gestão: Performance without a percent", () => {
+  it("shows the card with a dash and does not open it", async () => {
+    const management = port();
+    management.seller.mockResolvedValue({ ...sellerDetail, performance: { level: null, percent: null } });
+    await open(management, "Representantes");
+    await fireEvent.press(screen.getByRole("button", { name: "Abrir Adriana" }));
+    await screen.findByText("Performance");
+    expect(screen.queryByRole("button", { name: "Detalhar Performance" })).toBeNull();
+  });
+});
+
 describe("Gestão: Produtos", () => {
   it("shows the three classes and the products, and a class opens its detail with the tab's filters only", async () => {
     const management = port();

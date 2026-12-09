@@ -421,6 +421,12 @@ export function NewOrderScreen({
     void (async () => {
       try {
         const order = await repositories.orders.get(editOrderId);
+        // An order born in the ERP is never edited here (owner ruling 2026-12-03): leave without loading anything.
+        if (order.external === true) {
+          onExit?.();
+          modal.show({ variant: "info", title: "Pedido do Sankhya", message: "Este pedido foi feito no Sankhya e só pode ser consultado aqui." });
+          return;
+        }
         const editLines = order.items.map((item, index) => lineFromOrderItem(item, `edit-${index}`));
         resetOrder();
         baselineRef.current = orderSignature(order.customerCode, editLines);

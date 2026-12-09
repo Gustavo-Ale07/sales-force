@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { DraftRecord } from "@salesforce/mobile-db";
+import type { OrderDetail } from "@salesforce/contracts";
 import { isIpiFreeTopRules } from "@salesforce/domain";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import { lineAmountsOf, previewDraft, type EditorLine } from "../data/order-draft";
@@ -28,6 +29,7 @@ function releaseToneColor(tone: ReleaseTone): string {
 
 import { colors, spacing } from "../theme";
 import { BackLink } from "./back-link";
+import { ExternalOrderView, isExternalOrder } from "./external-order-view";
 import { Icon } from "./icons";
 import { codeOfHeldMessage } from "../data/error-catalog";
 import { activeStageView, isCustomerUnavailable, isProductBlocked, saleActions, saleActionableExplanation } from "../offline/sales-status";
@@ -175,7 +177,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localOrders, localId, reloads, revision]);
 
-  const [fetched, setFetched] = useState<{ readonly remoteId: string; readonly view: ApprovalView | null; readonly topCode: number | null; readonly topName: string | null; readonly negotiationTypeCode: number | null; readonly updatedAt: string | null; readonly canEdit: boolean; readonly version: number; readonly convertTargets: readonly { readonly code: number; readonly name: string }[] } | null>(null);
+  const [fetched, setFetched] = useState<{ readonly remoteId: string; readonly view: ApprovalView | null; readonly topCode: number | null; readonly topName: string | null; readonly negotiationTypeCode: number | null; readonly updatedAt: string | null; readonly canEdit: boolean; readonly version: number; readonly external: OrderDetail | null; readonly convertTargets: readonly { readonly code: number; readonly name: string }[] } | null>(null);
   // The TOPs come from the configuration the device already holds, so the quotation label works offline.
   const [tops, setTops] = useState<OrderEntryConfiguration["sales"]["orderTops"] | null>(null);
   const [negotiationTypes, setNegotiationTypes] = useState<OrderEntryConfiguration["sales"]["negotiationTypes"] | null>(null);
@@ -206,7 +208,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
         ? Promise.resolve("force")
         : orders.getEntryConfiguration().then((config) => config.sales.discountAuthorityMode, () => "force" as const);
     Promise.all([orders.get(remoteId), mode])
-      .then(([order, authority]) => current && setFetched({ remoteId, view: approvalViewOf(order, authority), topCode: order.topCode, topName: order.topName ?? null, negotiationTypeCode: order.negotiationTypeCode ?? null, updatedAt: order.updatedAt ?? null, canEdit: order.canEdit === true, version: order.version, convertTargets: order.canConvert === true ? (order.convertTargets ?? []) : [] }))
+      .then(([order, authority]) => current && setFetched({ remoteId, view: approvalViewOf(order, authority), topCode: order.topCode, topName: order.topName ?? null, negotiationTypeCode: order.negotiationTypeCode ?? null, updatedAt: order.updatedAt ?? null, canEdit: order.canEdit === true, version: order.version, external: isExternalOrder(order) ? order : null, convertTargets: order.canConvert === true ? (order.convertTargets ?? []) : [] }))
       // The state is a courtesy read: when it fails the card is just absent, the local view is unaffected. A 404 means the order no longer exists (deleted in Sankhya).
       .catch((error: unknown) => {
         if (current && (error as { status?: number } | null)?.status === 404 && activeRef.current) orderGone();
@@ -328,6 +330,22 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   }
 
   const { draft, lines } = loaded;
+  // Born in the ERP (the server says so): only the ERP's data, read only. Never the editor, price review, confirm, delete or resend.
+  const externalOrder = fetched !== null && fetched.remoteId === remoteId ? fetched.external : null;
+  if (externalOrder !== null) {
+    const negotiationLabel = negotiationTypes?.find((type) => type.code === externalOrder.negotiationTypeCode)?.label ?? null;
+    return (
+      <View style={styles.flex}>
+        <View style={styles.bar}>
+          <BackLink label={backLabel} onPress={onBack} accessibilityLabel={`Voltar para ${backLabel}`} />
+        </View>
+        <ScrollView contentContainerStyle={styles.content}>
+          <ExternalOrderView order={externalOrder} tops={tops} negotiationLabel={negotiationLabel} />
+          {draft.remoteId !== null && <OrderCommissionBlock orderId={draft.remoteId} stamp={externalOrder.updatedAt} offline={offline} />}
+        </ScrollView>
+      </View>
+    );
+  }
   const actions = saleActions(draft);
   const ipiFree = isIpiFreeTopRules(tops?.rules, effectiveTop);
   const preview = previewDraft(lines, { ipiFree });
