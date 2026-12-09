@@ -248,14 +248,25 @@ main() {
   fi
 
   STAGE="build"
-  # Production runs the very image staging built and tested for this commit (same source, same tag on this host): when both
-  # images of the commit are already here it does not build them again (owner 2026-12-09, release time). SF_FORCE_BUILD=1 builds anyway.
-  if [ "${SF_TARGET_ENV:-staging}" = "production" ] && [ "${SF_FORCE_BUILD:-0}" != "1" ] \
-    && docker image inspect "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT" > /dev/null 2>&1 \
-    && docker image inspect "$SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT" > /dev/null 2>&1; then
-    sf_log "images $SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT and $SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT already built (staging): not built again"
+  # Production runs the very image staging built and tested for this commit. It reuses it only when staging RECORDED, for the full
+  # commit, the ids of both images and the images here still have exactly those ids (a short tag alone is never trusted); anything
+  # else builds. Staging records what it built after each successful build. SF_FORCE_BUILD=1 builds anyway (owner 2026-12-09).
+  local built_state="/opt/force-staging/logs/built-images.state" built_server="" built_web="" recorded=""
+  built_server="$(docker image inspect -f '{{.Id}}' "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT" 2> /dev/null || true)"
+  built_web="$(docker image inspect -f '{{.Id}}' "$SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT" 2> /dev/null || true)"
+  if [ "${SF_TARGET_ENV:-staging}" = "production" ] && [ "${SF_FORCE_BUILD:-0}" != "1" ] && [ -n "$built_server" ] && [ -n "$built_web" ] && [ -r "$built_state" ]; then
+    recorded="$(grep -F -x "$DEPLOY_SHA $built_server $built_web" "$built_state" 2> /dev/null || true)"
+  fi
+  if [ -n "$recorded" ]; then
+    sf_log "images of $DEPLOY_SHA were built and recorded by staging (same ids): not built again"
   else
     sf_compose build migrate web
+    if [ "${SF_TARGET_ENV:-staging}" = "staging" ]; then
+      built_server="$(docker image inspect -f '{{.Id}}' "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT")"
+      built_web="$(docker image inspect -f '{{.Id}}' "$SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT")"
+      { grep -v "^$DEPLOY_SHA " "$built_state" 2> /dev/null || true; printf '%s %s %s\n' "$DEPLOY_SHA" "$built_server" "$built_web"; } | tail -n 20 > "$built_state.tmp" \
+        && mv "$built_state.tmp" "$built_state" || sf_log "could not record the built images (production will build its own)"
+    fi
   fi
 
   if [ "$first" = "yes" ]; then
