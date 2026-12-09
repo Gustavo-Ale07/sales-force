@@ -17,8 +17,20 @@ export function registerBeforeReload(hook: Hook): () => void {
   return () => void beforeReloadHooks.delete(hook);
 }
 
+const reloadFinalizers = new Set<Hook>();
+
+/**
+ * Runs AFTER every save hook, just before the restart: lets the offline layer stop its synchronization and close the local database
+ * so no connection of this process is left holding a write lock when the new bundle starts ("database is locked"). Returns the unregister.
+ */
+export function registerReloadFinalizer(hook: Hook): () => void {
+  reloadFinalizers.add(hook);
+  return () => void reloadFinalizers.delete(hook);
+}
+
 export async function runBeforeReloadHooks(): Promise<void> {
   for (const hook of [...beforeReloadHooks]) await hook();
+  for (const hook of [...reloadFinalizers]) await hook();
 }
 
 function isNetworkError(error: unknown): boolean {

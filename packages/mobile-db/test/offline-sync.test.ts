@@ -663,6 +663,30 @@ describe("sync manager", () => {
     expect(server.requests.filter((r) => r.startsWith("POST"))).toHaveLength(1);
   });
 
+  it("quiesce waits for the run in flight, then refuses new runs and background reads (before an update restarts the app)", async () => {
+    await saveOrderDraft(db, env, input([item(1)]));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let pulled = 0;
+    const slow: ReferenceSource = { ...source, fetchCustomers: async () => (pulled++, await gate, []) };
+    const manager = createSyncManager({ db, env, transport: server, source: slow, ownerAccountId: OWNER });
+    const running = manager.sync("manual");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    let quiet = false;
+    const quiescing = manager.quiesce?.().then(() => (quiet = true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(quiet).toBe(false); // the run is still in flight: the database must not be closed yet
+    release();
+    await running;
+    await quiescing;
+    expect(quiet).toBe(true);
+    const before = server.requests.length;
+    await manager.sync("timer");
+    expect(await manager.backgroundRefresh?.({ orders: true })).toBe(false);
+    expect(server.requests.length).toBe(before);
+    expect(pulled).toBe(1);
+  });
+
   it("does not pull the cache when the push failed", async () => {
     await saveOrderDraft(db, env, input([item(1)]));
     let pulled = 0;

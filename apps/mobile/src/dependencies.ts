@@ -25,6 +25,7 @@ import { createProfilePhotoStore } from "./photo/profile-photo-store";
 import { createProfilePhotoApi, createProfilePhotoService, type ProfilePhotoService } from "./photo/profile-photo";
 import { detectPhotoPicker } from "./photo/photo-picker";
 import type { SqlDatabase } from "@salesforce/mobile-db";
+import { registerReloadFinalizer } from "./update/ota-update";
 import { withServerCodeStream } from "./server/server-connection";
 
 /** Everything the screens talk to. Each piece is a port, so tests and the future offline adapters plug in here. */
@@ -63,6 +64,10 @@ export interface AppDependencies {
 /** Production composition: online adapters over the API at `baseUrl` (already including the API base path). */
 export function createAppDependencies(baseUrl: string, db: SqlDatabase): AppDependencies {
   let offlineServices: OfflineServices | undefined;
+  // An update restarts the app: stop the synchronization and close the local database first (no lock left for the new bundle).
+  registerReloadFinalizer(async () => {
+    await offlineServices?.prepareForReload?.();
+  });
   const api = createMobileApiClient(baseUrl);
   const remote = createRemoteRepositories(api);
   const connectivity = createDeviceConnectivity();

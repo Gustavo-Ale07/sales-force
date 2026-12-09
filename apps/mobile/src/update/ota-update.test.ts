@@ -1,4 +1,4 @@
-import { registerBeforeReload, runOtaUpdate, type UpdatesPort } from "./ota-update";
+import { registerBeforeReload, registerReloadFinalizer, runOtaUpdate, type UpdatesPort } from "./ota-update";
 
 function port(over: Partial<UpdatesPort> = {}, log: string[] = []): UpdatesPort {
   return {
@@ -56,5 +56,26 @@ describe("runOtaUpdate", () => {
     await runOtaUpdate(port({}, log));
     off();
     expect(log).toEqual(["check", "fetch", "save", "reload"]);
+  });
+
+  it("the finalizer (stop sync + close the local database) runs after every save hook and right before the reload", async () => {
+    const log: string[] = [];
+    // registered first on purpose: it must still run last
+    const offFinal = registerReloadFinalizer(() => void log.push("close-db"));
+    const offSave = registerBeforeReload(() => void log.push("save"));
+    await runOtaUpdate(port({}, log));
+    offFinal();
+    offSave();
+    expect(log).toEqual(["check", "fetch", "save", "close-db", "reload"]);
+  });
+
+  it("a finalizer that fails stops the restart (nothing is reloaded with the database still busy)", async () => {
+    const log: string[] = [];
+    const off = registerReloadFinalizer(() => {
+      throw new Error("busy");
+    });
+    expect(await runOtaUpdate(port({}, log))).toBe("failed");
+    off();
+    expect(log).not.toContain("reload");
   });
 });

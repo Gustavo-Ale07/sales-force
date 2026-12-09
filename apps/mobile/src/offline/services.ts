@@ -50,6 +50,11 @@ export interface OfflineServices {
   endSession(accountId: string): Promise<{ readonly cleared: boolean; readonly unsent: number | null }>;
   /** Revocation or deactivation: deletes the whole local database (orders, outbox, pending customers, cache), pending work included. */
   wipeAll(): Promise<void>;
+  /**
+   * Before the app restarts on an update: every account's synchronization stops (a run in flight is waited for, new ones are refused)
+   * and the local database connection is closed. Nothing may use the services afterwards (the process is restarting).
+   */
+  prepareForReload?(): Promise<void>;
 }
 
 export function createOfflineServices(deps: {
@@ -90,6 +95,10 @@ export function createOfflineServices(deps: {
       await clearReferenceCache(deps.db);
       managers.clear();
       return { cleared: true, unsent: 0 };
+    },
+    async prepareForReload() {
+      await Promise.allSettled([...managers.values()].map((account) => account.sync.quiesce?.()));
+      await deps.db.close();
     },
     async wipeAll() {
       await wipeLocalDatabase(deps.db);

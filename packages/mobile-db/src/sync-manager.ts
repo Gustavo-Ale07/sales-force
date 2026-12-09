@@ -460,6 +460,12 @@ export interface SyncManager {
    * previous base stays intact); once the swap started the run finishes. Orders already sent stay sent. No-op otherwise.
    */
   cancel?(): void;
+  /**
+   * Before the app restarts on an update (or closes the database): refuses new runs, asks a full sync to stop and waits until every
+   * run and background read in flight has finished, so nothing is left holding the local database. Idempotent; there is no way back
+   * (the process is about to restart).
+   */
+  quiesce?(): Promise<void>;
   getStatus(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
   /** Recomputes counters from the database (after a local save). */
@@ -544,6 +550,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
   let inFlight: Promise<SyncStatus> | null = null;
   let inFlightPulls = false;
   let queuedPull: Promise<SyncStatus> | null = null;
+  let quiescing = false;
   const internet = (): InternetState => deps.internetState?.() ?? "unknown";
 
   /** Bumped when a background refresh changed what the screens show (they re-read their lists); never shown. */
@@ -919,6 +926,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
 
   const manager: SyncManager = {
     sync(reason, options) {
+      if (quiescing) return Promise.resolve(status);
       const wantsPull = options?.pull ?? true;
       if (wantsPull && queuedPull !== null) return queuedPull;
       if (inFlight !== null) {
@@ -935,6 +943,18 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
     cancel() {
       if (inFlight !== null && inFlightPulls) cancelRequested = true;
     },
+    async quiesce() {
+      quiescing = true;
+      if (inFlight !== null && inFlightPulls) cancelRequested = true;
+      for (;;) {
+        const flights = [inFlight, queuedPull, ordersFlight, orderFlight, referenceFlight].filter((flight): flight is Promise<SyncStatus> & Promise<boolean> => flight !== null);
+        if (flights.length === 0) return;
+        await Promise.allSettled(flights);
+        // the finally handlers that clear the slots run right after the flight settles
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (inFlight === null && queuedPull === null && ordersFlight === null && orderFlight === null && referenceFlight === null) return;
+      }
+    },
     getStatus: () => status,
     subscribe(listener) {
       listeners.add(listener);
@@ -946,7 +966,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
     },
     async backgroundRefresh(what) {
       // `false` = nothing ran or a read failed (offline per the OS, a full sync running, network/server error): the caller may try again.
-      if (internet() === "offline" || fullSyncRunning()) return false;
+      if (quiescing || internet() === "offline" || fullSyncRunning()) return false;
       const jobs: Promise<boolean>[] = [];
       if (what.orders === true || what.askServerFor !== undefined) {
         jobs.push(guarded(ordersFlight, () => refreshOrdersInBackground(what.askServerFor), (p) => (ordersFlight = p)));
