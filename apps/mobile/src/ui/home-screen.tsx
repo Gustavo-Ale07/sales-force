@@ -230,7 +230,7 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
           <Pressable onPress={onOpenGoals} disabled={onOpenGoals === undefined} accessibilityRole="button" accessibilityLabel="Abrir metas">
             <View style={styles.grid}>
               <TextTile label="Meta do mês" value={goalsSnapshot === null ? null : moneyText(goalsSnapshot.data.total.revenue.target)} />
-              <TextTile label="Realizado" value={goalsSnapshot === null ? null : moneyText(goalsSnapshot.data.total.revenue.realized)} />
+              <TextTile label="Pedidos do mês" value={goalsSnapshot === null ? null : moneyText(goalsSnapshot.data.total.revenue.realized)} />
               <TextTile label="Atingido" value={goalsSnapshot === null ? null : percentText(goalsSnapshot.data.total.revenue.percent)} />
               <TextTile label="Positivação" value={goalsSnapshot === null ? null : positivationText(goalsSnapshot.data.total.positivation)} />
               <TextTile label="Pedidos pendentes" value={formatCount(syncStatus.pending)} />

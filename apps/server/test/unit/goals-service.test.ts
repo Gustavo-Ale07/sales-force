@@ -13,9 +13,11 @@ function user(role: 'seller' | 'manager' | 'admin'): CurrentUser {
   return { accountId: 'a', role } as unknown as CurrentUser;
 }
 
-function build(scope: CustomerScope | AppError, options: { synced?: boolean; positivationSynced?: boolean; orders?: { customerCode: number; sellerCode: number; month: string; orderNumber: number }[] } = {}) {
+function build(scope: CustomerScope | AppError, options: { synced?: boolean; positivationSynced?: boolean; members?: number[] | null; orders?: { customerCode: number; sellerCode: number; month: string; orderNumber: number }[] } = {}) {
   const synced = options.synced ?? true;
   const positivationSynced = options.positivationSynced ?? true;
+  // Customers of the 24-month portfolio (the management "Carteira" base); null = purchases never read (no filter).
+  const members = options.members === undefined ? null : options.members;
   const orders = options.orders ?? [
     { customerCode: 1, sellerCode: 10, month: '2026-11', orderNumber: 100 },
     { customerCode: 3, sellerCode: 20, month: '2026-11', orderNumber: 101 },
@@ -57,6 +59,9 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
     },
     async syncedAt() {
       return synced ? new Date('2026-11-26T10:00:00Z') : null;
+    },
+    async portfolioMemberCodes() {
+      return members === null ? null : new Set(members);
     },
     async positivationSyncedAt() {
       return positivationSynced ? new Date('2026-11-26T03:30:00Z') : null;
@@ -115,6 +120,12 @@ describe('GoalsService (unit)', () => {
     expect(result.salesSyncedAt).toBeNull();
     expect(result.total.revenue.realized).toBeNull();
     expect(result.total.positivation).toEqual({ positivated: 2, total: 3, percent: '66.7' });
+  });
+
+  it('positivation uses the same base as the management Carteira: only customers that bought in the last 24 months (owner 2026-12-09)', async () => {
+    const { service } = build({ kind: 'sellers', sellerCodes: [10] }, { members: [1] });
+    const result = await service.get(user('seller'));
+    expect(result.total.positivation).toEqual({ positivated: 1, total: 1, percent: '100' });
   });
 
   it('without a billed-order sync the positivation is unavailable, never zero', async () => {

@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { erpPositivationOrder, erpSaleOrderTotal, erpSellerGoal, type Database } from '@salesforce/db';
+import { erpPanelPurchaseMonth, erpPositivationOrder, erpSaleOrderTotal, erpSellerGoal, syncState, type Database } from '@salesforce/db';
+import { portfolioHistory, portfolioSituation, type PortfolioPurchase } from '@salesforce/domain';
 import type { CustomerScope, PositivationOrder, SaleOrderTotal, SellerGoal } from '@salesforce/domain';
-import { and, eq, max, type SQL } from 'drizzle-orm';
+import { and, eq, lte, max, type SQL } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 import { inSellerCodes } from '../platform/sql.js';
 
@@ -9,6 +10,28 @@ import { inSellerCodes } from '../platform/sql.js';
 @Injectable()
 export class GoalsRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  /**
+   * Customers that are in the portfolio of the month: bought in the last 24 months up to it (the same rule as the management panel
+   * "Carteira", owner 2026-12-09: Positivação and Carteira share one base). `null` while the purchases were never read (no filter then).
+   */
+  async portfolioMemberCodes(month: string): Promise<Set<number> | null> {
+    const [state] = await this.db.select({ at: syncState.lastSuccessAt }).from(syncState).where(eq(syncState.entity, 'managementPurchases'));
+    if (state?.at == null) return null;
+    const rows = await this.db
+      .select({ customerCode: erpPanelPurchaseMonth.customerCode, month: erpPanelPurchaseMonth.month, amount: erpPanelPurchaseMonth.amount, documents: erpPanelPurchaseMonth.documents })
+      .from(erpPanelPurchaseMonth)
+      .where(lte(erpPanelPurchaseMonth.month, `${month}-01`));
+    const byCustomer = new Map<number, PortfolioPurchase[]>();
+    for (const row of rows) {
+      const list = byCustomer.get(row.customerCode);
+      if (list === undefined) byCustomer.set(row.customerCode, [row]);
+      else list.push(row);
+    }
+    const members = new Set<number>();
+    for (const [code, purchases] of byCustomer) if (portfolioSituation(portfolioHistory(purchases), month) !== null) members.add(code);
+    return members;
+  }
 
   async monthGoals(scope: CustomerScope, month: string): Promise<SellerGoal[]> {
     const conditions: (SQL | undefined)[] = [

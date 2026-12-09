@@ -52,7 +52,7 @@ describe("Início (Fase 1: Resumo do mês)", () => {
     expect(await screen.findByText("Carregando o resumo do mês…")).toBeInTheDocument();
     release();
     expect(await screen.findByText("Meta do mês")).toBeInTheDocument();
-    for (const label of ["Realizado", "Atingido", "Positivação", "Pedidos pendentes", "Pedidos com erro"]) expect(screen.getByText(label)).toBeInTheDocument();
+    for (const label of ["Pedidos do mês", "Atingido", "Positivação", "Pedidos pendentes", "Pedidos com erro"]) expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.getByText("62,5%")).toBeInTheDocument();
     expect(screen.getByText("18 de 40 (45,0%)")).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText("4")).toHaveLength(2));

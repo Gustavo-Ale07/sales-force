@@ -42,6 +42,9 @@ export class GoalsService {
       this.mirror.portfolioCustomers(scope),
       showTeam ? this.mirror.listSellers({ scope, active: true }) : Promise.resolve([]),
     ]);
+    // Positivação and the management "Carteira" share one base: customers that bought in the last 24 months (owner 2026-12-09).
+    const members = await this.goals.portfolioMemberCodes(month);
+    const portfolioBase = members === null ? portfolio : portfolio.filter((customer) => members.has(customer.customerCode));
     const saleOrders = salesSyncedAt === null ? null : await this.goals.monthSaleOrderTotals(month);
 
     const positivationOrders = positivationSyncedAt === null ? null : await this.goals.monthPositivationOrders(month);
@@ -51,7 +54,7 @@ export class GoalsService {
       sellerCodes: scope.kind === 'all' ? null : scope.sellerCodes,
       goals,
       saleOrders,
-      portfolio,
+      portfolio: portfolioBase,
       positivationOrders,
     });
     const names = new Map(sellers.map((seller) => [seller.code, seller.name]));
