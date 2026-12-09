@@ -343,6 +343,14 @@ describe("SalesScreen — detail and actions", () => {
     expect(props.onDuplicate).toHaveBeenCalledTimes(1);
   });
 
+  it("the three-dots button on a row opens the same menu as the long press, and a tap on the row still edits", async () => {
+    const { props } = await renderSales([rascunho, ana]);
+    await fireEvent.press((await screen.findAllByRole("button", { name: "Mais ações" }))[0]!);
+    await screen.findByRole("button", { name: "Voltar para Vendas" });
+    expect(await screen.findByRole("button", { name: "Excluir pedido" })).toBeTruthy();
+    expect(props.onContinue).not.toHaveBeenCalled();
+  });
+
   it("deletes an unsent order only after an explicit confirmation, and it leaves the list", async () => {
     const { localOrders } = await renderSales([rascunho, ana]);
     await openSale(/Fábio Loja/);
@@ -374,12 +382,12 @@ describe("SalesScreen — detail and actions", () => {
     expect(screen.getByText(/Total (parcial )?com IPI/)).toBeTruthy();
   });
 
-  it("a pending change on a synced order is an unsent edit and cannot be deleted", async () => {
+  it("a pending change on a draft the server already holds (never submitted, no Sankhya number) can still be deleted: the server copy goes first", async () => {
     const edited = draftRecord({ localId: "g", customerName: "Gil Depósito", status: "pending_sync", remoteId: "r-g", remoteVersion: 2 });
     await renderSales([edited]);
     expect(await screen.findByText("Salvo no aparelho")).toBeTruthy();
     await openSale(/Gil Depósito/);
-    expect(screen.queryByRole("button", { name: "Excluir pedido" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Excluir pedido" })).toBeTruthy();
   });
 
   it("explains a sending error in plain words; 'Tentar de novo' asks for the send and delivers it now (not a bare sync)", async () => {

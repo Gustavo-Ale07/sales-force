@@ -53,6 +53,15 @@ export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName, 
       <View style={styles.rowTop}>
         <Text style={styles.customer} numberOfLines={1}>{titleCase(draft.customerName)}</Text>
         <Text style={styles.value} {...FIT_ONE_LINE}>{describeSaleValue(value)}</Text>
+        <Pressable
+          style={styles.menuButton}
+          onPress={() => onOpen(draft.localId, false)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Mais ações"
+        >
+          <Icon name="moreVertical" color={colors.navy} size={20} />
+        </Pressable>
       </View>
       <Text style={styles.meta} numberOfLines={1}>{describeSaleMeta(draft, tops)}</Text>
       {sellerName ? <Text style={styles.meta} numberOfLines={1}>Vendedor: {sellerName}</Text> : null}
@@ -251,7 +260,8 @@ const styles = StyleSheet.create({
   row: { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.lg, gap: spacing.xs, marginBottom: spacing.md, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   rowSaved: { borderColor: colors.navy, borderWidth: 2 },
   edit: { marginLeft: "auto", color: colors.red, fontSize: 14, fontWeight: "800" },
-  rowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: spacing.sm },
+  rowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.sm },
+  menuButton: { minWidth: 32, minHeight: 32, alignItems: "center", justifyContent: "center", marginRight: -spacing.xs },
   customer: { flex: 1, fontSize: 16, fontWeight: "700", color: colors.text },
   value: { flexShrink: 1, fontSize: 15, fontWeight: "700", color: colors.navy },
   meta: { fontSize: 13, color: colors.textMuted },

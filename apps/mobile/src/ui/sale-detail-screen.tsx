@@ -36,6 +36,7 @@ import { activeStageView, isCustomerUnavailable, isProductBlocked, saleActions, 
 import { OrderTotals } from "./cart-view";
 import { ErpStageCard } from "./erp-stage-card";
 import { useAppModal } from "./app-modal";
+import { deleteSale } from "./delete-sale";
 import { useErrorPopup } from "./use-error-popup";
 import { CustomerOrderSeal, SaleBadgeView, describeSaleValue } from "./sale-parts";
 import { formatDateTime } from "./sync-status";
@@ -430,35 +431,9 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
 
   function confirmDelete() {
     void (async () => {
-      const onServer = draft.remoteId !== null;
-      // The device already sent this draft to the server: it is deleted there first (online only), then here.
-      if (onServer && (offline || orders?.remove === undefined)) {
-        modal.show({ variant: "error", title: "Sem conexão", message: "Conecte-se à internet para excluir este pedido, que já foi salvo no Force." });
-        return;
-      }
-      const confirmed = await modal.confirm({
-        title: `Excluir ${noun}?`,
-        message: `Este ${noun} será removido deste aparelho e não será enviado ao Force. Esta ação não pode ser desfeita.`,
-        confirmLabel: "Excluir",
-        destructive: true,
-      });
-      if (!confirmed) return;
-      leaving.current = true;
-      try {
-        if (onServer && orders?.remove !== undefined && draft.remoteId !== null) {
-          try {
-            await orders.remove(draft.remoteId);
-          } catch (error) {
-            // Already gone from the server (404) is the same as deleted: only the local copy is left to drop.
-            if ((error as { status?: number } | null)?.status !== 404) throw error;
-          }
-          await localOrders.purgeAfterServerDelete(draft.localId);
-        } else {
-          await localOrders.discard(draft.localId);
-        }
-      } catch {
+      const gone = await deleteSale({ draft, localOrders, orders, offline, modal, noun, onDeleting: () => void (leaving.current = true) });
+      if (!gone) {
         leaving.current = false;
-        modal.show({ variant: "error", title: "Não foi possível excluir", message: "Este pedido já foi enviado ao Force e não pode ser excluído por aqui." });
         onChanged();
         setReloads((n) => n + 1);
         return;

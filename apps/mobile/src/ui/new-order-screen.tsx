@@ -29,6 +29,8 @@ import type { LocalOrdersPort } from "../offline/local-orders";
 import { newClientRequestId } from "../lib/uuid";
 import { FOLLOW_BUDGET_MS, followDelay, orderIdentity } from "../offline/order-number";
 import { useAppModal } from "./app-modal";
+import { deleteSale } from "./delete-sale";
+import { saleActions } from "../offline/sales-status";
 import { useErrorPopup } from "./use-error-popup";
 import { OrderHeaderOptions } from "./order-header-options";
 import { NOTES_MAX, NotesField, SummaryBlock, SummaryRow, WIZARD_STEPS, WizardFooter, WizardProgress, type WizardStep } from "./order-wizard-parts";
@@ -880,6 +882,15 @@ export function NewOrderScreen({
     return true;
   }
 
+  /** "Excluir" on a saved draft: the same rule and the same question as the sale menu in Vendas. */
+  async function deleteOpenDraft(): Promise<void> {
+    if (localOrders === undefined || localDraft === null) return;
+    const gone = await deleteSale({ draft: localDraft, localOrders, orders: repositories.orders, offline: connectivity === "offline", modal, noun: "pedido" });
+    if (!gone) return;
+    resetOrder();
+    onExit?.();
+  }
+
   /** Guards against a second "Descartar o pedido?" while one is open (double tap, Back plus tab). */
   const leaveAskedRef = useRef(false);
 
@@ -1493,6 +1504,11 @@ export function NewOrderScreen({
         {lines.length > 0 && !preview.valid && <Text style={styles.footerNotice}>Há quantidade ou desconto inválido no carrinho. Corrija em Produtos.</Text>}
         {blockedLineCount > 0 && (
           <Text style={styles.footerNotice}>{blockedItemsMessage(blockedLineCount)}</Text>
+        )}
+        {localDraft !== null && localDraft.kind !== "recovery" && localOrders !== undefined && !erpEdit && !saving && saleActions(localDraft).delete && (
+          <Pressable style={styles.discardButton} onPress={() => void deleteOpenDraft()} accessibilityRole="button" accessibilityLabel="Excluir pedido">
+            <Text style={styles.discardButtonText}>Excluir</Text>
+          </Pressable>
         )}
         {dirty && !saving && (
           <Pressable style={styles.discardButton} onPress={confirmDiscard} accessibilityRole="button" accessibilityLabel="Descartar">
