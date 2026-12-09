@@ -76,23 +76,76 @@ describe('seller discount limits read from the Force rules', () => {
   });
 });
 
-describe('order submit follows the resolved limit (P-08)', () => {
-  it('audits a line above the seller limit without blocking the send', async () => {
-    const customer = dataset.customers.find((c) => c.sellerCode === SELLER_1 && c.active && !c.blocked && c.priceTableCode === 21)!.code;
-    const priced = (await ctx.call('manager', 'GET', `/products?customerCode=${customer}&pageSize=5&sellable=true&priceState=priced`)).body.items;
-    await ctx.database.handle.db.delete(sellerDiscountRule).where(eq(sellerDiscountRule.sellerCode, SELLER_1));
-    await ctx.database.handle.db.insert(sellerDiscountRule).values(rule(SELLER_1, 'none', null, '1'));
-    const created = await ctx.call('seller1', 'POST', '/orders', {
-      clientRequestId: randomUUID(),
-      customerCode: customer,
-      negotiationTypeCode: 2,
-      notes: null,
-      items: [{ productCode: priced[0].code, quantity: '2', discountPercent: '50' }],
-    });
-    expect(created.status).toBe(201);
-    await ctx.call('seller1', 'POST', `/orders/${created.body.id}/submit`);
-    const rows = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'order.submit_discount_above_limit'));
+describe("the seller limit is a gate: save, replace and send (owner 2026-12-09)", () => {
+  const MESSAGE = "Desconto acima do permitido. Fale com o time comercial.";
+  let customer: number;
+  let productCode: number;
+  const setRules = async (rows: ReturnType<typeof rule>[]) => {
+    const db = ctx.database.handle.db;
+    await db.delete(sellerDiscountRule);
+    if (rows.length > 0) await db.insert(sellerDiscountRule).values(rows);
+  };
+  const order = (discount: string) => ({
+    clientRequestId: randomUUID(),
+    customerCode: customer,
+    negotiationTypeCode: 2,
+    notes: null,
+    items: [{ productCode, quantity: "2", discountPercent: discount }],
+  });
+  beforeAll(async () => {
+    customer = dataset.customers.find((c) => c.sellerCode === SELLER_1 && c.active && !c.blocked && c.priceTableCode === 21)!.code;
+    productCode = (await ctx.call("manager", "GET", `/products?customerCode=${customer}&pageSize=5&sellable=true&priceState=priced`)).body.items[0].code;
+  });
+
+  it("within the limit passes; above it is refused on save with the fixed message and the line named", async () => {
+    await setRules([rule(SELLER_1, "none", null, "10")]);
+    expect((await ctx.call("seller1", "POST", "/orders", order("10"))).status).toBe(201);
+    const refused = await ctx.call("seller1", "POST", "/orders", order("10.5"));
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(refused.body.message).toBe(MESSAGE);
+    expect(refused.body.details.issues).toEqual([{ path: "items[0].discountPercent", code: "discount_above_limit" }]);
+  });
+
+  it("replace is checked too", async () => {
+    await setRules([rule(SELLER_1, "none", null, "10")]);
+    const created = await ctx.call("seller1", "POST", "/orders", order("5"));
+    const { clientRequestId: _unused, ...rest } = order("20");
+    const replaced = await ctx.call("seller1", "PUT", `/orders/${created.body.id}`, { ...rest, expectedVersion: created.body.version });
+    expect(replaced.status).toBeGreaterThanOrEqual(400);
+    expect(replaced.body.message).toBe(MESSAGE);
+  });
+
+  it("an old draft above the limit still opens, but sending is refused until it is corrected", async () => {
+    await setRules([]);
+    const old = await ctx.call("seller1", "POST", "/orders", order("40"));
+    expect(old.status).toBe(201);
+    await setRules([rule(SELLER_1, "none", null, "10")]);
+    expect((await ctx.call("seller1", "GET", `/orders/${old.body.id}`)).status).toBe(200);
+    const sent = await ctx.call("seller1", "POST", `/orders/${old.body.id}/submit`);
+    expect(sent.status).toBeGreaterThanOrEqual(400);
+    expect(sent.body.message).toBe(MESSAGE);
+    const rows = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, "order.submit_discount_above_limit"));
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows.some((row) => (row.detail as { exceededLines: number }).exceededLines === 1)).toBe(true);
+  });
+
+  it("a manager is not limited by the per-seller rules", async () => {
+    await setRules([rule(SELLER_1, "none", null, "1")]);
+    expect((await ctx.call("manager", "POST", "/orders", order("50"))).status).toBe(201);
+  });
+
+  it("the default rule (Todos os representantes) applies to a seller without a general rule of its own, and the own rule beats it", async () => {
+    await setRules([rule(0, "none", null, "5")]);
+    expect((await ctx.call("seller1", "POST", "/orders", order("5"))).status).toBe(201);
+    expect((await ctx.call("seller1", "POST", "/orders", order("6"))).body.message).toBe(MESSAGE);
+    expect((await ctx.call("seller1", "GET", "/discount-limits/mine")).body.rules).toEqual([{ kind: "general", code: null, percent: "5" }]);
+    await setRules([rule(0, "none", null, "5"), rule(SELLER_1, "none", null, "8")]);
+    expect((await ctx.call("seller1", "POST", "/orders", order("8"))).status).toBe(201);
+    expect((await ctx.call("seller1", "POST", "/orders", order("9"))).body.message).toBe(MESSAGE);
+  });
+
+  it("the product rule beats the group rule, which beats the general rule, which beats the default", async () => {
+    await setRules([rule(0, "none", null, "2"), rule(SELLER_1, "none", null, "4"), rule(SELLER_1, "product", productCode, "7")]);
+    expect((await ctx.call("seller1", "POST", "/orders", order("7"))).status).toBe(201);
+    expect((await ctx.call("seller1", "POST", "/orders", order("7.5"))).body.message).toBe(MESSAGE);
   });
 });

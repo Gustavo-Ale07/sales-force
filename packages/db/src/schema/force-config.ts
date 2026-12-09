@@ -51,7 +51,8 @@ export const sellerDiscountRule = pgTable(
       sql`(${t.targetKind} = 'none' and ${t.targetCode} is null) or (${t.targetKind} <> 'none' and ${t.targetCode} is not null and ${t.targetCode} > 0)`,
     ),
     check('seller_discount_rule_percent_chk', sql`${t.maxPercent} >= 0 and ${t.maxPercent} <= 100`),
-    check('seller_discount_rule_seller_chk', sql`${t.sellerCode} > 0`),
+    // 0 = the default rule "Todos os representantes" (general kind only): it applies to a seller without a general rule of its own.
+    check('seller_discount_rule_seller_chk', sql`${t.sellerCode} > 0 or (${t.sellerCode} = 0 and ${t.targetKind} = 'none')`),
     // One rule per (seller, target kind, target): the general rule has a NULL code, so it is folded to 0 in the key.
     uniqueIndex('seller_discount_rule_target_uidx').on(t.sellerCode, t.targetKind, sql`coalesce(${t.targetCode}, 0)`),
     // Serves: the seller's own rules (sync of the app, order revalidation) and the manager's filter by seller.

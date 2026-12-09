@@ -46,6 +46,7 @@ import {
 import { ProductImageService } from '../catalog/product-image.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { AppError } from '../http/app-error.js';
+import { DISCOUNT_ABOVE_LIMIT_MESSAGE } from '../seller-discount-limits/seller-discount-limits.service.js';
 import { AUDIT_ACTIONS, AuditService, type AuditDetail } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { PolicyService, type AccessContext } from '../iam/policy.service.js';
@@ -329,6 +330,7 @@ export class OrdersService {
     const topCode = this.resolveTop(context.configuration, body.topCode);
     const carrierCode = (await this.resolveCarrier(body.carrierCode)) ?? null;
     const draft = await this.buildValid(context, customer, body);
+    await this.assertWithinSellerDiscountLimit(user, customer.sellerCode, body.items);
     const at = this.clock();
 
     const created = await this.orders.transaction(async (tx) => {
@@ -699,6 +701,7 @@ export class OrdersService {
     const requestedTop = body.topCode === undefined ? undefined : this.resolveTop(context.configuration, body.topCode);
     const requestedCarrier = await this.resolveCarrier(body.carrierCode);
     const draft = await this.buildValid(context, customer, body);
+    await this.assertWithinSellerDiscountLimit(user, customer.sellerCode, body.items);
     const at = this.clock();
 
     const updated = await this.orders.transaction(async (tx) => {
@@ -797,6 +800,7 @@ export class OrdersService {
     const requestedTop = body.topCode === undefined ? undefined : this.resolveTop(context.configuration, body.topCode);
     const requestedCarrier = await this.resolveCarrier(body.carrierCode);
     const draft = await this.buildValid(context, customer, body);
+    await this.assertWithinSellerDiscountLimit(user, customer.sellerCode, body.items);
     const topCode = requestedTop === undefined ? current.topCode : requestedTop;
     const carrierCode = requestedCarrier === undefined ? current.carrierCode : requestedCarrier;
     const freightType = body.freightType === undefined ? current.freightType : body.freightType;
@@ -1070,20 +1074,20 @@ export class OrdersService {
         details: { issues: blocks.map((block) => ({ path: block.code === 'product_without_price' ? `items[${block.lineNo - 1}].priceState` : `items[${block.lineNo - 1}].productCode`, code: block.code })) },
       });
     }
-    // Owner ruling 2026-11-26 (P-08, P-10): the per-seller limit (product > nearest group > general > DESCMAX) is resolved here by the
-    // same domain rule as the clients. The yes/no stays informational, as today (never a gate): a line above the limit is audited, and
-    // the approval itself is the discount authority's (P-10).
-    const exceeded = await this.sellerLimits.exceededLines(
+    // Owner ruling 2026-12-09 (P-08, P-10): the per-seller limit (product > nearest group > general > default > DESCMAX) is a GATE for a seller:
+    // a line above it is refused here with the same message as on save, whatever the device had (an old draft is corrected first).
+    // A manager or admin is not limited by the per-seller rules. No approval flow for this limit.
+    await this.assertWithinSellerDiscountLimit(
+      user,
       order.sellerCode,
-      (await this.orders.itemsOf(order.id)).map((line) => ({ lineNo: line.lineNo, productCode: line.productCode, discountPercent: normalizeDecimalString(line.discountPercent) })),
+      (await this.orders.itemsOf(order.id)).map((line) => ({ productCode: line.productCode, discountPercent: line.discountPercent })),
+      async (lineNos) =>
+        this.audit.record({
+          action: AUDIT_ACTIONS.orderSubmitDiscountAboveLimit,
+          actorAccountId: user.accountId,
+          detail: { ...this.auditDetail(order, 0), exceededLines: lineNos.length, acknowledged: false },
+        }),
     );
-    if (exceeded.length > 0) {
-      await this.audit.record({
-        action: AUDIT_ACTIONS.orderSubmitDiscountAboveLimit,
-        actorAccountId: user.accountId,
-        detail: { ...this.auditDetail(order, 0), exceededLines: exceeded.length, acknowledged: order.discountAboveLimitAccepted },
-      });
-    }
     // Security review MEDIUM-2 (P-08): the TOP and the negotiation type stored on the draft are revalidated against the
     // CURRENT configuration; one that left the eligible set blocks sending and the draft is never changed.
     const headerIssues = headerEligibilityIssues(order, context.configuration);
@@ -1274,6 +1278,29 @@ export class OrdersService {
     if (!isOrderDeletable(order.status as Parameters<typeof isOrderDeletable>[0], order.erpNumber)) {
       throw new AppError('conflict', { message: 'O envio deste documento ao Sankhya está em andamento e ele não pode ser excluído agora.', details: { reason: 'delivery_in_progress' } });
     }
+  }
+
+  /**
+   * Owner 2026-12-09: a SELLER cannot go above the discount limit they have today (product > group > general > default > product DESCMAX).
+   * Same message everywhere; the lines are named in the issues. Managers and admins are not limited by the per-seller rules.
+   */
+  private async assertWithinSellerDiscountLimit(
+    user: CurrentUser,
+    sellerCode: number | null,
+    items: readonly { readonly productCode: number; readonly discountPercent?: string | undefined }[],
+    onExceeded?: (lineNos: readonly number[]) => Promise<void>,
+  ): Promise<void> {
+    if (user.role !== 'seller') return;
+    const exceeded = await this.sellerLimits.exceededLines(
+      sellerCode,
+      items.map((item, index) => ({ lineNo: index + 1, productCode: item.productCode, discountPercent: normalizeDecimalString(item.discountPercent ?? '0') })),
+    );
+    if (exceeded.length === 0) return;
+    await onExceeded?.(exceeded);
+    throw new AppError('validation_failed', {
+      message: DISCOUNT_ABOVE_LIMIT_MESSAGE,
+      details: { issues: exceeded.map((lineNo) => ({ path: `items[${lineNo - 1}].discountPercent`, code: 'discount_above_limit' })) },
+    });
   }
 
   private async buildValid(

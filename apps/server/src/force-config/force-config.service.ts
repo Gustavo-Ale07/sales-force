@@ -95,7 +95,8 @@ export class ForceConfigService {
   }
 
   async createRule(actor: ConfigActor, body: CreateSellerDiscountRuleRequest): Promise<SellerDiscountRuleRecord> {
-    if (!(await this.repo.sellerExists(body.sellerCode))) throw validationIssue('sellerCode', 'seller_not_found', 'Representante não encontrado.');
+    // sellerCode 0 is "Todos os representantes" (the default general rule): no seller to look up.
+    if (body.sellerCode > 0 && !(await this.repo.sellerExists(body.sellerCode))) throw validationIssue('sellerCode', 'seller_not_found', 'Representante não encontrado.');
     if (!(await this.repo.targetExists(body.targetKind, body.targetCode))) {
       throw validationIssue('targetCode', 'target_not_found', body.targetKind === 'product' ? 'Produto não encontrado.' : 'Grupo não encontrado.');
     }

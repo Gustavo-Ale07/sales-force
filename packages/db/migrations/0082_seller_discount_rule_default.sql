@@ -1,0 +1,2 @@
+ALTER TABLE "seller_discount_rule" DROP CONSTRAINT "seller_discount_rule_seller_chk";--> statement-breakpoint
+ALTER TABLE "seller_discount_rule" ADD CONSTRAINT "seller_discount_rule_seller_chk" CHECK ("seller_discount_rule"."seller_code" > 0 or ("seller_discount_rule"."seller_code" = 0 and "seller_discount_rule"."target_kind" = 'none'));

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IsoTimestampSchema, UuidSchema, codeInt, named, sellerCodeInt } from './primitives.js';
+import { IsoTimestampSchema, UuidSchema, codeInt, named } from './primitives.js';
 
 /**
  * Force configuration (owner ruling 2026-11-27): every setting lives in the Force database and is edited on the site
@@ -42,8 +42,9 @@ export const SellerDiscountRuleRecordSchema = named(
   'SellerDiscountRuleRecord',
   z.object({
     id: UuidSchema,
-    sellerCode: sellerCodeInt(),
-    /** Seller name from the ERP mirror; null when the seller is not mirrored. */
+    /** 0 = the default rule "Todos os representantes" (general kind only). */
+    sellerCode: z.number().int().min(0),
+    /** Seller name from the ERP mirror; null when the seller is not mirrored (and for the default rule). */
     sellerName: z.string().nullable(),
     targetKind: DiscountRuleTargetKindSchema,
     /** Product or group code; null for `none`. */
@@ -57,7 +58,7 @@ export const SellerDiscountRuleRecordSchema = named(
 export type SellerDiscountRuleRecord = z.infer<typeof SellerDiscountRuleRecordSchema>;
 
 /** `GET /seller-discount-rules?sellerCode=`: all rules, or those of one seller. Ordered by seller, then kind, then code. */
-export const SellerDiscountRulesQuerySchema = z.object({ sellerCode: z.coerce.number().int().min(1).optional() });
+export const SellerDiscountRulesQuerySchema = z.object({ sellerCode: z.coerce.number().int().min(0).optional() });
 export const SellerDiscountRulesResponseSchema = named(
   'SellerDiscountRulesResponse',
   z.object({ items: z.array(SellerDiscountRuleRecordSchema) }),
@@ -69,12 +70,14 @@ export const CreateSellerDiscountRuleRequestSchema = named(
   'CreateSellerDiscountRuleRequest',
   z
     .strictObject({
-      sellerCode: sellerCodeInt(),
+      /** 0 = "Todos os representantes": the default general rule, for a seller without a general rule of its own. */
+      sellerCode: z.number().int().min(0),
       targetKind: DiscountRuleTargetKindSchema,
       targetCode: z.number().int().min(1).nullable(),
       maxPercent: DiscountRulePercentSchema,
     })
-    .refine((v) => (v.targetKind === 'none') === (v.targetCode === null), { message: 'targetCode', path: ['targetCode'] }),
+    .refine((v) => (v.targetKind === 'none') === (v.targetCode === null), { message: 'targetCode', path: ['targetCode'] })
+    .refine((v) => v.sellerCode > 0 || v.targetKind === 'none', { message: 'sellerCode', path: ['sellerCode'] }),
 );
 export type CreateSellerDiscountRuleRequest = z.infer<typeof CreateSellerDiscountRuleRequestSchema>;
 

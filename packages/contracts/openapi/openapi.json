@@ -1567,7 +1567,7 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 0
             }
           }
         ],
@@ -11084,7 +11084,7 @@
         "properties": {
           "sellerCode": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0
           },
           "targetKind": {
             "$ref": "#/components/schemas/DiscountRuleTargetKind"
@@ -19605,7 +19605,7 @@
           },
           "sellerCode": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0
           },
           "sellerName": {
             "type": [
