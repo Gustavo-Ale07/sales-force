@@ -321,8 +321,8 @@ describe('customer cards', () => {
     }
     expect((await detail('newCustomers')).items).toMatchObject([{ kind: 'customer', customerCode: 9001, date: '2026-09', value: '1000.10' }]);
     expect((await detail('reactivated')).items).toMatchObject([{ customerCode: 9002, date: '2026-09', value: '200.20' }]);
-    expect((await detail('atRisk')).items).toMatchObject([{ customerCode: 9006, date: '2026-05', value: '80.00', sellerName: 'Zulmira' }]);
-    expect((await detail('stopped')).items).toMatchObject([{ customerCode: 9007, date: '2025-10', value: '40.00' }]);
+    expect((await detail('atRisk')).items).toMatchObject([{ customerCode: 9006, date: '2026-05', value: '6.67', sellerName: 'Zulmira' }]);
+    expect((await detail('stopped')).items).toMatchObject([{ customerCode: 9007, date: '2025-10', value: '3.33' }]);
     expect((await detail('stopped', '&seller=107')).total).toBe('0');
   });
 });

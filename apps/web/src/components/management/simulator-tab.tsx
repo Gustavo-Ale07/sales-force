@@ -94,7 +94,7 @@ function LineRow({ line, index, onChange, onRemove }: { line: Line; index: numbe
       <div className="col-span-2 min-w-0 sm:col-span-1">
         {line.product ? (
           <div className="flex min-h-[30px] items-center gap-2">
-            <span className="min-w-0 flex-1 truncate font-medium" title={line.product.name}>
+            <span className="line-clamp-2 min-w-0 flex-1 break-words font-medium" title={line.product.name}>
               {`${line.product.code} — ${titleCase(line.product.name)}`}
             </span>
             <Button type="button" variant="ghost" size="sm" aria-label={`Remover produto do item ${n}`} onClick={() => onChange({ product: null })}>

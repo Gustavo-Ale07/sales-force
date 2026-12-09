@@ -31,6 +31,7 @@ import {
   erpPanelDocument,
   erpPanelCommissionLine,
   erpPanelItemSale,
+  erpPanelProductName,
   erpCommissionRule,
   erpCommissionBand,
   erpCommissionRuleGroup,
@@ -1074,7 +1075,7 @@ const managementCommission: SnapshotReplaceSpec = {
 /** ABC curve: its own entity so that its rows are never held in memory together with another large read. */
 const managementItemSales: SnapshotReplaceSpec = {
   entity: 'managementItemSales',
-  requires: ['managementItemSales'],
+  requires: ['managementItemSales', 'managementProductNames'],
   table: erpPanelItemSale,
   read: (context) =>
     mappedPlain(context.gateway.readManagementItemSales({ ...readOptions(context), config: {} }), (row) => ({
@@ -1084,6 +1085,17 @@ const managementItemSales: SnapshotReplaceSpec = {
       productCode: keyColumn('managementItemSales', 'productCode', row.productCode),
       amount: requiredDecimal('managementItemSales', 'amount', row.amount, 16, 2),
     })),
+  /**
+   * The names of the products of the item sales (the ABC tab shows them even for products outside the sellable catalog),
+   * replaced in the same transaction. A product the ERP has no description for stores nothing.
+   */
+  related: async (context, read) => {
+    const sold = new Set(read.map((row) => row['productCode']));
+    const rows = (await drain(context, context.gateway.readManagementProductNames({ ...readOptions(context), config: {} })))
+      .filter((row) => sold.has(row.productCode) && row.name.trim() !== '')
+      .map((row) => ({ productCode: keyColumn('managementItemSales', 'productCode', row.productCode), name: row.name.trim() }));
+    return { targets: [{ table: erpPanelProductName, rows }], report: { productNames: rows.length, productsSold: sold.size } };
+  },
 };
 
 export const SNAPSHOT_REPLACE_SPECS: Readonly<Record<SnapshotReplaceEntity, SnapshotReplaceSpec>> = {

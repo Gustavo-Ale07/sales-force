@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { erpPanelItemSale, erpProduct, erpProductGroup, type Database } from '@salesforce/db';
 import { and, eq, inArray, max, min, sql } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
+import { panelProductNames } from './product-names.js';
 
 export interface ItemSale {
   readonly productCode: number;
@@ -49,11 +50,18 @@ export class ProductsRepository {
 
   async products(codes: readonly number[]): Promise<Map<number, SoldProduct>> {
     if (codes.length === 0) return new Map();
-    const rows = await this.db
-      .select({ code: erpProduct.code, name: erpProduct.description, subgroup: erpProduct.groupCode })
-      .from(erpProduct)
-      .where(inArray(erpProduct.code, [...new Set(codes)]));
-    return new Map(rows.map((row) => [row.code, { name: row.name, subgroup: row.subgroup }]));
+    const [rows, names] = await Promise.all([
+      this.db
+        .select({ code: erpProduct.code, subgroup: erpProduct.groupCode })
+        .from(erpProduct)
+        .where(inArray(erpProduct.code, [...new Set(codes)])),
+      panelProductNames(this.db, codes),
+    ]);
+    const result = new Map<number, SoldProduct>();
+    for (const row of rows) result.set(row.code, { name: names.get(row.code) ?? String(row.code), subgroup: row.subgroup });
+    // Not in the catalogue mirror: the name read with the item sales (no subgroup), else the products service falls back to the code.
+    for (const [code, name] of names) if (!result.has(code)) result.set(code, { name, subgroup: null });
+    return result;
   }
 
   async groups(): Promise<Map<number, ProductGroupRow>> {

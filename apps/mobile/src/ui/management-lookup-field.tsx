@@ -46,7 +46,7 @@ function Results({ search, label, onSelect }: { search: LookupSearch; label: str
         ListEmptyComponent={found === null ? null : <Text style={styles.empty}>Nenhum resultado encontrado.</Text>}
         renderItem={({ item }) => (
           <Pressable style={styles.row} onPress={() => onSelect(item)} accessibilityRole="button" accessibilityLabel={`${label} ${item.label}`}>
-            <Text style={styles.rowText} numberOfLines={1}>{item.label}</Text>
+            <Text style={styles.rowText} numberOfLines={2}>{item.label}</Text>
           </Pressable>
         )}
       />

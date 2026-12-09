@@ -785,3 +785,13 @@ export const erpPanelItemSale = pgTable(
     check('erp_panel_item_sale_chk', sql`${t.amount} >= 0 and extract(day from ${t.month}) = 1`),
   ],
 );
+
+/** Description of every product that appears in the invoiced item sales, whether or not it is in the sellable catalog. */
+export const erpPanelProductName = pgTable(
+  'erp_panel_product_name',
+  {
+    productCode: integer('product_code').primaryKey(),
+    name: text('name').notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+);

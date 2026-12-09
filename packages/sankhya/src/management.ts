@@ -38,6 +38,12 @@ export interface ManagementItemSale {
   readonly amount: string;
 }
 
+/** Description of a product invoiced in the window (panel display only); a product without a description is not delivered. */
+export interface ManagementProductName {
+  readonly productCode: number;
+  readonly name: string;
+}
+
 /** An active commission rule with the ERP id of each band. */
 export interface ManagementCommissionRule extends CommissionRule {
   readonly bands: readonly (CommissionRuleBand & { readonly id: number })[];

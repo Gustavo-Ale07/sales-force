@@ -111,4 +111,48 @@ describe("External order (born in the ERP) read-only screen", () => {
     expect(edits).toEqual([]);
     expect(continues).toEqual([]);
   });
+
+  describe("with the flag the device holds (owner 2026-12-09)", () => {
+    const heldLine = { key: "k", productCode: 1, description: "Cabo flexível", unit: "RL", quantityText: "2", discountText: "", price: { state: "priced" as const, unitPrice: "40.0000", tableCode: 1, versionId: 1 } };
+    const heldDraft = () => draftRecord({ localId: "x", status: "synced", remoteId: "r-ext", remoteVersion: 1, sendState: "submitted", sendCode: "sent", erpNumber: 27081, external: true, estimatedTotal: "47.30", freightType: "CIF", notes: null });
+    function renderHeld(connectivity: "online" | "offline", get: () => Promise<OrderDetail>) {
+      const draft = heldDraft();
+      return renderWithModal(
+        <SaleDetailScreen localId="x" localOrders={fakeLocalOrders([draft], { open: async () => ({ draft, lines: [heldLine] }) })} connectivity={connectivity} orders={fakeOrders({ get })} onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onEdit={noop} onSyncNow={noop} />,
+      );
+    }
+
+    it("offline, before any server read: opens the read-only view with what the device holds, dashes for the rest, the stored total, no actions", async () => {
+      const get = jest.fn(async () => externalOrder());
+      await renderHeld("offline", get);
+      expect(await screen.findByTestId("external-order")).toBeTruthy();
+      expect(get).not.toHaveBeenCalled();
+      expect(screen.getByText("Frete: CIF")).toBeTruthy();
+      expect(screen.getByText("Valor do frete: —")).toBeTruthy();
+      expect(screen.getByText("Transportadora: —")).toBeTruthy();
+      expect(screen.getByText("Observações: —")).toBeTruthy();
+      expect(screen.getByText("IPI: —")).toBeTruthy();
+      expect(screen.getByText("Total: —")).toBeTruthy();
+      expect(screen.getByText(/Preço unitário: R\$\s40,00/)).toBeTruthy();
+      expect(screen.getByText(/^R\$\s47,30$/)).toBeTruthy();
+      expect(screen.queryByText("Editar")).toBeNull();
+      expect(screen.queryByText(/Continuar/)).toBeNull();
+      expect(screen.queryByText(/Excluir/)).toBeNull();
+    });
+
+    it("online, while the first server read is in flight: never flashes the normal view", async () => {
+      let release: (order: OrderDetail) => void = () => undefined;
+      const get = () => new Promise<OrderDetail>((resolve) => (release = resolve));
+      await renderHeld("online", get);
+      expect(await screen.findByTestId("external-order")).toBeTruthy();
+      expect(screen.queryByText("Editar")).toBeNull();
+      release(externalOrder());
+      await waitFor(() => expect(screen.getByText(/^R\$\s47,30$/)).toBeTruthy());
+    });
+
+    it("a server read that says the order is not external wins over the stored flag", async () => {
+      await renderHeld("online", async () => orderDetail({ id: "r-ext", status: "sent", external: false }));
+      await waitFor(() => expect(screen.queryByTestId("external-order")).toBeNull());
+    });
+  });
 });

@@ -15,8 +15,8 @@ import type { DecimalString } from './money.js';
 const AT_RISK_FROM = 3;
 const STOPPED_FROM = 7;
 const STOPPED_UNTIL = 24;
-/** Months of the "used to buy per month" average, ending at the last purchase. */
-const USUAL_WINDOW = 6;
+/** Calendar months of the "used to buy per month" window (and its divisor), ending at the month of the last purchase. */
+const USUAL_WINDOW = 12;
 
 const Decimal = BaseDecimal.clone({ precision: 40, rounding: BaseDecimal.ROUND_HALF_UP });
 
@@ -92,20 +92,42 @@ export function portfolioSituation(history: PortfolioHistory, month: string): Po
   };
 }
 
-/** Average of the months with a purchase within the six months ending at the last purchase up to `month`. */
+/**
+ * "Used to buy per month" (owner rule 2026-12-09): total bought in the 12 calendar months ending at the month of the last purchase up
+ * to `month` (that month included), divided by 12. Months without a purchase count as zero, also when the customer has less than
+ * 12 months of history.
+ */
 export function usualMonthlyPurchase(history: PortfolioHistory, month: string): DecimalString {
   const at = lastAt(history, monthIndex(month));
   const last = history[at];
   if (last === undefined) return '0.00';
   let sum = new Decimal(0);
-  let months = 0;
   for (let i = at; i >= 0; i -= 1) {
     const row = history[i];
     if (row === undefined || last.index - row.index >= USUAL_WINDOW) break;
     sum = sum.plus(row.amount);
-    months += 1;
   }
-  return sum.dividedBy(months).toFixed(2);
+  return sum.dividedBy(USUAL_WINDOW).toFixed(2);
+}
+
+const normalizedName = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * Generic registration inherited from the legacy system ("CLIENTE NAO IDENTIFICADO - LEGADO"): not a real customer, so it is in no
+ * portfolio number or list. Name rule (case and accent insensitive): contains "LEGADO" or "NAO IDENTIFICADO".
+ */
+export function isGenericLegacyCustomer(...names: readonly (string | null | undefined)[]): boolean {
+  return names.some((name) => {
+    if (name === null || name === undefined) return false;
+    const text = normalizedName(name);
+    return text.includes('LEGADO') || text.includes('NAO IDENTIFICADO');
+  });
 }
 
 export function portfolioTally(histories: Iterable<PortfolioHistory>, month: string): PortfolioTally {

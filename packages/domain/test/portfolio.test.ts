@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { portfolioHistory, portfolioSituation, portfolioTally, usualMonthlyPurchase } from '../src/portfolio.js';
+import { isGenericLegacyCustomer, portfolioHistory, portfolioSituation, portfolioTally, usualMonthlyPurchase } from '../src/portfolio.js';
 
 const history = (...rows: [string, string, number?][]) =>
   portfolioHistory(rows.map(([month, amount, documents]) => ({ month, amount, documents: documents ?? 1 })));
@@ -65,13 +65,38 @@ describe('situation at the reference month', () => {
 });
 
 describe('usual monthly purchase', () => {
-  it('averages the months with a purchase in the six months ending at the last one', () => {
-    const rows = history(['2025-12', '9000.00'], ['2026-01', '100.00'], ['2026-04', '200.00'], ['2026-06', '300.01']);
-    expect(usualMonthlyPurchase(rows, '2026-11')).toBe('200.00');
+  it('sums the 12 months ending at the month of the last purchase and divides by 12', () => {
+    // Last purchase 2026-06: window 2025-07..2026-06. 2025-06 is out. Purchases in 3 of the 12 months: 1200 + 600 + 300 = 2100 / 12.
+    const rows = history(['2025-06', '9000.00'], ['2025-12', '1200.00'], ['2026-04', '600.00'], ['2026-06', '300.00']);
+    expect(usualMonthlyPurchase(rows, '2026-11')).toBe('175.00');
+  });
+
+  it('includes the first month of the window and ignores purchases after the reference', () => {
+    const rows = history(['2025-07', '1200.00'], ['2026-06', '600.00'], ['2026-12', '99999.00']);
+    expect(usualMonthlyPurchase(rows, '2026-11')).toBe('150.00');
+  });
+
+  it('a single purchase is divided by 12, like a customer with less than 12 months of history', () => {
+    expect(usualMonthlyPurchase(history(['2026-03', '1200.00']), '2026-11')).toBe('100.00');
   });
 
   it('is zero for a customer that never bought', () => {
     expect(usualMonthlyPurchase(history(), '2026-11')).toBe('0.00');
+  });
+});
+
+describe('generic legacy customer', () => {
+  it.each(['CLIENTE NAO IDENTIFICADO - LEGADO', 'Cliente Não Identificado', 'cliente legado', '  nao   identificado '])('%s is generic', (name) => {
+    expect(isGenericLegacyCustomer(name)).toBe(true);
+  });
+
+  it.each(['PLAC INDUSTRIA LTDA', 'IDENTIFICADO COMERCIO', ''])('%s is a real customer', (name) => {
+    expect(isGenericLegacyCustomer(name)).toBe(false);
+  });
+
+  it('checks every given name and tolerates missing ones', () => {
+    expect(isGenericLegacyCustomer('Fantasia', null, 'CLIENTE LEGADO')).toBe(true);
+    expect(isGenericLegacyCustomer(null, undefined)).toBe(false);
   });
 });
 

@@ -233,8 +233,8 @@ export function Row({
     <>
       <View style={parts.line}>
         <View style={parts.rowText}>
-          <Text style={parts.rowTitle} numberOfLines={1}>{title}</Text>
-          {subtitle !== undefined && subtitle !== "" && <Text style={parts.label} numberOfLines={1}>{subtitle}</Text>}
+          <Text style={parts.rowTitle} numberOfLines={2} testID="management-row-title">{title}</Text>
+          {subtitle !== undefined && subtitle !== "" && <Text style={parts.label} numberOfLines={2} testID="management-row-subtitle">{subtitle}</Text>}
         </View>
         {(value !== undefined || detail !== undefined) && (
           <View style={parts.rowEnd}>

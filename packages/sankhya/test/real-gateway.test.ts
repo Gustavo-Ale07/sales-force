@@ -143,6 +143,7 @@ describe('capabilities and NotImplemented paths', () => {
       managementOpenCommission: 'supported',
       managementCommissionRules: 'supported',
       managementItemSales: 'supported',
+      managementProductNames: 'supported',
       externalOrders: 'supported',
       externalOrderItems: 'supported',
       ipiRates: 'supported',

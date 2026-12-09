@@ -30,6 +30,8 @@ export interface ServerOrderSummary {
   readonly origin?: "seller" | "customer_link";
   /** Owner 2026-12-03: the seller of the order (absent on an older server). */
   readonly sellerCode?: number | null;
+  /** Owner 2026-12-09: born in Sankhya (read only). Absent = born in the Force (the contract's reading). */
+  readonly external?: boolean;
 }
 
 export interface ServerOrdersSource {
@@ -164,12 +166,13 @@ export async function mergeServerOrders(
         await tx.execute(
           `INSERT INTO local_order_draft (local_id, owner_account_id, client_request_id, customer_code, customer_name, negotiation_type_code, top_code, carrier_code, freight_type, notes,
              status, remote_id, remote_version, remote_draft_number, estimated_total, created_at, updated_at, dataset_environment, dataset_id, eligibility,
-             send_state, send_code, send_error, erp_number, origin, seller_code)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, ?, ?, 'eligible', ?, ?, ?, ?, ?, ?)`,
+             send_state, send_code, send_error, erp_number, origin, seller_code, external)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, ?, ?, 'eligible', ?, ?, ?, ?, ?, ?, ?)`,
           [
             localId, ownerAccountId, `server-${summary.id}`, detail.customerCode, detail.customerName, detail.negotiationTypeCode, detail.topCode, detail.carrierCode, detail.freightType ?? null,
             detail.notes, summary.id, summary.version, detail.draftNumber, detail.estimatedTotal, summary.createdAt, summary.updatedAt, confirmed.environment, confirmed.datasetId,
             send.state, send.code, send.error, summary.erpNumber, summary.origin === "customer_link" ? "customer_link" : "seller", summary.sellerCode ?? null,
+            summary.external === true ? 1 : 0,
           ],
         );
         await writeItems(tx, localId, detail);
@@ -203,8 +206,8 @@ export async function mergeServerOrders(
       // Before `send_code` moves: the number reading compares with the state the device held.
       await applyErpNumberReading(tx, env, ownerAccountId, summary.id, { number: summary.erpNumber, status: summary.status, version: summary.version });
       await tx.execute(
-        "UPDATE local_order_draft SET send_state = ?, send_code = ?, send_error = ?, origin = ?, seller_code = COALESCE(?, seller_code), updated_at = ? WHERE local_id = ?",
-        [send.state, send.code, send.error, summary.origin === "customer_link" ? "customer_link" : "seller", summary.sellerCode ?? null, summary.updatedAt, localId],
+        "UPDATE local_order_draft SET send_state = ?, send_code = ?, send_error = ?, origin = ?, seller_code = COALESCE(?, seller_code), external = ?, updated_at = ? WHERE local_id = ?",
+        [send.state, send.code, send.error, summary.origin === "customer_link" ? "customer_link" : "seller", summary.sellerCode ?? null, summary.external === true ? 1 : 0, summary.updatedAt, localId],
       );
       return true;
     });

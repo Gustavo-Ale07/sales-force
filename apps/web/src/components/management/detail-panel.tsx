@@ -68,7 +68,7 @@ function SellerBars({ unit, rows }: { unit: ManagementDetail["unit"]; rows: Mana
     <ul aria-label="Por representante" className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
       {rows.map((row) => (
         <li key={`${row.sellerCode}-${row.name}`} className="grid grid-cols-[minmax(0,1fr)_minmax(40px,1fr)_auto] items-center gap-3">
-          <span className="truncate font-medium" title={row.name}>
+          <span className="line-clamp-2 min-w-0 break-words font-medium" title={row.name}>
             {row.name}
           </span>
           <RankBar width={max > 0 ? Math.max(0, (Number(row.value) / max) * 100) : 0} />
@@ -110,7 +110,9 @@ function ItemRow({ item }: { item: ManagementDetailItem }) {
   const content: ReactNode = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold">{title || sub}</span>
+        <span className="line-clamp-2 break-words font-semibold" title={title || sub}>
+          {title || sub}
+        </span>
         {title && sub ? <span className="block truncate text-sm text-fg-faint">{sub}</span> : null}
       </span>
       <span className="whitespace-nowrap font-semibold tabular-nums">{money(item.value)}</span>

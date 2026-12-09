@@ -311,6 +311,26 @@ describe('commission', () => {
     for (const text of sql()) expect(text).not.toMatch(FORBIDDEN);
   });
 
+  it('reads the description of each invoiced product in one window query, dropping a blank one', async () => {
+    const nameColumns = ['CODPROD', 'DESCRPROD'];
+    const { gateway, sql } = scripted([
+      [nameColumns, [[5565, '  Produto Teste A  '], [5566, '   ']]],
+      [nameColumns, []],
+      [['TOTAL'], [[2]]],
+    ]);
+    const rows = await read(gateway.readManagementProductNames({ config: { windowMonths: 2, asOf: '2026-11-20' } }));
+    expect(rows).toEqual([{ productCode: 5565, name: 'Produto Teste A' }]);
+    const [page] = sql();
+    expect(page).toContain('TRIM(P.DESCRPROD) AS DESCRPROD');
+    expect(page).toContain('TGFPRO P');
+    expect(page).toContain('SELECT DISTINCT I.CODPROD');
+    expect(page).toContain('T.ATUALFIN = 1');
+    expect(page).toContain("C.DTNEG >= TO_DATE('2026-10-01', 'YYYY-MM-DD')");
+    expect(page).toContain("C.DTNEG < TO_DATE('2026-12-01', 'YYYY-MM-DD')");
+    expect(page).toContain('ORDER BY CODPROD');
+    for (const text of sql()) expect(text).not.toMatch(FORBIDDEN);
+  });
+
   it('calls the billing function over the month total and keeps only non-zero results', async () => {
     const { gateway, sql } = scripted([
       [['CODVEND', 'MES', 'COMISSAO'], [[7, '2026-11', 12.3]]],
@@ -350,6 +370,16 @@ describe('fake gateway', () => {
     expect(check).toEqual({ checked: commission.length + open.length, mismatched: 0 });
     expect((await read(gateway.readManagementItemSales({ config: { asOf } }))).length).toBeGreaterThan(0);
     expect((await read(gateway.readManagementCommissionBilling({ config: { asOf, billingFunction: 'FN_TESTE_FAT' } }))).length).toBeGreaterThan(0);
+    // One non-blank name per product invoiced, each product once.
+    const sold = new Set((await read(gateway.readManagementItemSales({ config: { asOf } }))).map((r) => r.productCode));
+    const names = await read(gateway.readManagementProductNames({ config: { asOf } }));
+    expect(names.length).toBeGreaterThan(0);
+    expect(new Set(names.map((r) => r.productCode)).size).toBe(names.length);
+    for (const name of names) {
+      expect(sold.has(name.productCode)).toBe(true);
+      expect(name.name).toBe(name.name.trim());
+      expect(name.name).not.toBe('');
+    }
   });
 
   it('serves deterministic synthetic aggregates for the reference day', async () => {

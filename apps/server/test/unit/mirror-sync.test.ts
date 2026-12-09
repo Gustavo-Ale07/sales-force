@@ -211,6 +211,29 @@ describe('mapping', () => {
     }
   });
 
+  it('builds the product names of the ABC curve: only products sold, trimmed, never blank', async () => {
+    const gateway = new FakeGateway();
+    const spec = SNAPSHOT_REPLACE_SPECS.managementItemSales;
+    const context = { gateway, description: gateway.describe(), warn: () => undefined };
+    const sales: Record<string, unknown>[] = [];
+    for await (const batch of spec.read(context)) sales.push(...batch);
+    const related = await spec.related?.(context, sales);
+    const target = related?.targets[0];
+    expect(target?.rows.length).toBeGreaterThan(0);
+    const sold = new Set(sales.map((row) => row['productCode']));
+    const codes = (target?.rows ?? []).map((row) => row['productCode']);
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const row of target?.rows ?? []) {
+      expect(sold.has(row['productCode'])).toBe(true);
+      expect(row['name']).toEqual(expect.any(String));
+      expect(row['name']).toBe((row['name'] as string).trim());
+      expect(row['name']).not.toBe('');
+    }
+    // Names of products that are not in the item sales read are left out.
+    const few = await spec.related?.(context, sales.slice(0, 1));
+    expect(few?.targets[0]?.rows.length).toBeLessThanOrEqual(1);
+  });
+
   it('strips the tax id to digits and reports nothing when there are none', () => {
     expect(digitsOnly('12.345.678/0001-90')).toBe('12345678000190');
     expect(digitsOnly('---')).toBeNull();
@@ -252,6 +275,7 @@ describe('mapping', () => {
       readManagementOpenCommission: (o) => gateway.readManagementOpenCommission(o),
       readManagementCommissionRules: (o) => gateway.readManagementCommissionRules(o),
       readManagementItemSales: (o) => gateway.readManagementItemSales(o),
+      readManagementProductNames: (o) => gateway.readManagementProductNames(o),
       readExternalOrders: (o) => gateway.readExternalOrders(o),
       readExternalOrderItems: (o) => gateway.readExternalOrderItems(o),
       readIpiRates: (o) => gateway.readIpiRates(o),

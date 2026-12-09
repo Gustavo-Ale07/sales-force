@@ -38,6 +38,7 @@ import type {
   ManagementCommissionRule,
   ManagementCommissionRuleReadOptions,
   ManagementItemSale,
+  ManagementProductName,
   ManagementOpenCommissionReadOptions,
   ManagementCustomerProductMonth,
   ManagementPurchaseMonth,
@@ -85,6 +86,7 @@ export type ReadEntity =
   | 'managementOpenCommission'
   | 'managementCommissionRules'
   | 'managementItemSales'
+  | 'managementProductNames'
   | 'externalOrders'
   | 'externalOrderItems'
   | 'ipiRates'
@@ -123,6 +125,7 @@ export const READ_ENTITIES: readonly ReadEntity[] = [
   'managementOpenCommission',
   'managementCommissionRules',
   'managementItemSales',
+  'managementProductNames',
   'externalOrders',
   'externalOrderItems',
   'ipiRates',
@@ -265,6 +268,8 @@ export interface SankhyaReadPort {
   readManagementCommissionRules(options: ManagementCommissionRuleReadOptions): Snapshot<ManagementCommissionRule>;
   /** Ordered by `(month, sellerCode, customerCode, productCode)`. Invoiced item value, one ERP query per month. */
   readManagementItemSales(options: ManagementWindowReadOptions): Snapshot<ManagementItemSale>;
+  /** Ordered by `productCode`. Description of each product invoiced in the same window as the item sales; blank descriptions are not delivered. */
+  readManagementProductNames(options: ManagementWindowReadOptions): Snapshot<ManagementProductName>;
   /** Ordered by `(sellerCode, month)`. Commission over the month invoiced; non-zero results only; empty without a function. */
   readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions): Snapshot<ManagementCommissionBilling>;
   /** Ordered by `IpiRate.code`. IPI rates (TGFIPI) for the display estimate; read in full on every run. */

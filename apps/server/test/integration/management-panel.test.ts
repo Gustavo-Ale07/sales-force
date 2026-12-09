@@ -119,6 +119,36 @@ describe('access rule', () => {
     }
   });
 
+  it('without a login list every manager of the group gets in, a seller never reaches the panel or any commission route', async () => {
+    const closers: (() => Promise<unknown>)[] = [];
+    try {
+      const app = await startAuthApp(postgres, closers, { managementPanelLogins: null });
+      const cookies: string[] = [];
+      for (const username of ['sup', 'outro.gerente']) {
+        await createTestAccount(app.database.handle, { username, role: 'manager' }, app.clock.fn);
+        cookies.push(await loginCookie(app, username, TEST_PASSWORD));
+      }
+      for (const cookie of cookies) {
+        for (const path of ['/management/month', '/management/commission', '/management/products']) {
+          const response = await app.app.inject({ method: 'GET', url: `/api/v1${path}`, headers: { cookie } });
+          expect(response.statusCode, path).toBe(200);
+        }
+        expect((await app.app.inject({ method: 'GET', url: '/api/v1/auth/session', headers: { cookie } })).json().account.managementPanel).toBe(true);
+      }
+    } finally {
+      for (const close of closers.reverse()) await close();
+    }
+    const orderId = '01900000-0000-7000-8000-000000000001';
+    for (const who of ['seller1', 'seller2'] as const) {
+      for (const path of ['/management/commission', '/management/products', '/management/products.xlsx', `/management/orders/${orderId}/commission`, '/management/detail?card=commissionPayable']) {
+        const response = await get(who, path);
+        expect(response.status, `${who} ${path}`).toBe(403);
+        for (const marker of MARKERS) expect(response.response.body).not.toContain(marker);
+      }
+      expect((await ctx.call(who, 'POST', '/management/commission/simulate', { sellerCode: 103, lines: [{ productCode: null, gross: '100', discountPercent: '0' }], scenarios: [{ discountPercent: null }] })).status, who).toBe(403);
+    }
+  });
+
   it('marks the session of a manager only', async () => {
     expect((await get('manager', '/auth/session')).body.account.managementPanel).toBe(true);
     for (const who of ['seller1', 'admin'] as const) expect((await get(who, '/auth/session')).body.account.managementPanel).toBeUndefined();

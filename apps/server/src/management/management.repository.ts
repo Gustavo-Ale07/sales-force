@@ -4,7 +4,6 @@ import {
   erpPanelOrderBalance,
   erpPanelProductMonth,
   erpPanelSeller,
-  erpProduct,
   erpSeller,
   erpSellerGoal,
   syncState,
@@ -13,6 +12,7 @@ import {
 import type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket, SellerGoal } from '@salesforce/domain';
 import { and, eq, gt, inArray, isNotNull, isNull, lte, or, type AnyColumn } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
+import { panelProductNames } from './product-names.js';
 
 export type PanelSellerRecord = typeof erpPanelSeller.$inferSelect;
 
@@ -122,11 +122,6 @@ export class ManagementRepository {
   }
 
   async productNames(codes: readonly number[]): Promise<Map<number, string>> {
-    if (codes.length === 0) return new Map();
-    const rows = await this.db
-      .select({ code: erpProduct.code, description: erpProduct.description })
-      .from(erpProduct)
-      .where(inArray(erpProduct.code, [...codes]));
-    return new Map(rows.map((row) => [row.code, row.description]));
+    return panelProductNames(this.db, codes);
   }
 }

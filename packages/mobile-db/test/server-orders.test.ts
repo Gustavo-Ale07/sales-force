@@ -82,6 +82,28 @@ describe("mergeServerOrders", () => {
     expect(byRemote).toEqual({ "c-1": "customer_link", "s-1": "seller" });
   });
 
+  it("stores whether the server said the order was born in the ERP, and refreshes it on the next merge (external)", async () => {
+    await run([summary("x-1", { external: true }), summary("s-1")]);
+    const byRemote = async () => Object.fromEntries((await all()).rows.map((r) => [r.remoteId, r.external]));
+    expect(await byRemote()).toEqual({ "x-1": true, "s-1": false });
+    // the same order later reported as not external (never a stale "true" that hides the truth)
+    await run([summary("x-1", { external: false }), summary("s-1", { external: true })]);
+    expect(await byRemote()).toEqual({ "x-1": false, "s-1": true });
+  });
+
+  it("a row that predates the column (external NULL) is filled by the next merge, and an order made on the device stays unknown", async () => {
+    await run([summary("old-1")]);
+    await db.execute("UPDATE local_order_draft SET external = NULL");
+    expect((await all()).rows[0]?.external).toBeNull();
+    await run([summary("old-1", { external: true })]);
+    expect((await all()).rows[0]?.external).toBe(true);
+    const local = await saveOrderDraft(db, env, {
+      ownerAccountId: OWNER, customerCode: 10, customerName: "Local", negotiationTypeCode: null, topCode: null, carrierCode: null, notes: null, loadedDataset: REAL,
+      items: [{ productCode: 1, description: "P", unit: "UN", quantity: "1", discountPercent: "0", priceJson: "{}", groupCode: null, groupName: null }],
+    });
+    expect((await all()).rows.find((r) => r.localId === local)?.external).toBeNull();
+  });
+
   it("is idempotent: the same server order twice never makes a second row, nor a second detail read", async () => {
     await run([summary("s-1")]);
     await run([summary("s-1")]);

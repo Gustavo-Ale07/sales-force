@@ -209,6 +209,7 @@ import {
   type ManagementCommissionRule,
   type ManagementCommissionRuleReadOptions,
   type ManagementItemSale,
+  type ManagementProductName,
   type ManagementOpenCommissionReadOptions,
   validateManagementRuleTable,
   type ManagementCustomerProductMonth,
@@ -231,6 +232,7 @@ import {
   commissionRuleSellerSpec,
   managementCommissionSpec,
   managementItemSaleSpec,
+  managementProductNameSpec,
   managementOpenCommissionSpec,
   managementCustomerProductSpec,
   managementInvoicedSpec,
@@ -569,6 +571,13 @@ export class RealSankhyaGateway implements SankhyaGateway {
   readManagementItemSales(options: ManagementWindowReadOptions): Snapshot<ManagementItemSale> {
     const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());
     return this.#sequence(months.map((m) => managementItemSaleSpec(m.from, m.to)), options);
+  }
+  readManagementProductNames(options: ManagementWindowReadOptions): Snapshot<ManagementProductName> {
+    const months = managementMonthRanges(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso());
+    // The window always has at least one month (validated by `managementMonthRanges`).
+    const from = months[0]?.from ?? '';
+    const to = months[months.length - 1]?.to ?? '';
+    return this.#paged(managementProductNameSpec(from, to), options);
   }
   readManagementOpenCommission(options: ManagementOpenCommissionReadOptions): Snapshot<ManagementCommissionLine> {
     const commissionFunction = validateManagementFunction(options.config.commissionFunction);

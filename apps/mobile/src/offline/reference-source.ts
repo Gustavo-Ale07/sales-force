@@ -140,6 +140,7 @@ export function createReferenceSource(api: ApiClient, timing: RefreshTiming = {}
           updatedAt: order.updatedAt,
           origin: order.origin === "customer_link" ? "customer_link" : "seller",
           sellerCode: order.sellerCode,
+          external: order.external === true,
         });
       }
       if (found.length >= limit) return found.slice(0, limit);

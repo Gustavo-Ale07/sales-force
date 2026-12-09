@@ -8,6 +8,7 @@ import {
   type ManagementCommissionRule,
   type ManagementCustomerProductMonth,
   type ManagementItemSale,
+  type ManagementProductName,
   type ManagementPurchaseConfig,
   type ManagementPurchaseMonth,
   type ManagementDocument,
@@ -243,6 +244,15 @@ export function demoManagementItemSales(
   return demoManagementCustomerProducts(customers, products, config, nowIso)
     .map((row) => ({ ...row, sellerCode: sellerOf(row.customerCode) }))
     .sort((a, b) => a.month.localeCompare(b.month) || a.sellerCode - b.sellerCode || a.customerCode - b.customerCode || a.productCode - b.productCode);
+}
+
+/** The synthetic description of each product present in the item sales, one row per product. */
+export function demoManagementProductNames(products: readonly (DemoCode & { readonly description: string })[], sales: readonly ManagementItemSale[]): ManagementProductName[] {
+  const sold = new Set(sales.map((sale) => sale.productCode));
+  return products
+    .filter((product) => sold.has(product.code) && product.description.trim() !== '')
+    .map((product) => ({ productCode: product.code, name: product.description.trim() }))
+    .sort((a, b) => a.productCode - b.productCode);
 }
 
 export function demoManagementSellers(sellers: readonly (DemoCode & { readonly name: string })[]): ManagementSellerProfile[] {

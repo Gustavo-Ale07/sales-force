@@ -84,4 +84,12 @@ export const taskMigrations: readonly Migration[] = [
     name: "order_seller",
     statements: [`ALTER TABLE local_order_draft ADD COLUMN seller_code INTEGER`],
   },
+  {
+    // Owner 2026-12-09: an order born in Sankhya (`OrderSummary.external`) opens read only even offline and before any server read.
+    // Expand-only (one nullable column, no default): NULL = unknown (a row that predates the column, or an order this device made and
+    // the server did not report back yet); 0 = the server said it was born in the Force; 1 = born in the ERP. Never guessed.
+    version: 25,
+    name: "order_external",
+    statements: [`ALTER TABLE local_order_draft ADD COLUMN external INTEGER CHECK (external IN (0, 1))`],
+  },
 ];

@@ -18,6 +18,7 @@ import {
   demoManagementCommissionBilling,
   demoCommissionRules,
   demoManagementItemSales,
+  demoManagementProductNames,
   demoManagementOpenCommission,
   demoManagementCustomerProducts,
   demoManagementInvoiced,
@@ -283,6 +284,11 @@ export class FakeGateway implements SankhyaGateway {
 
   readManagementItemSales(options: ManagementWindowReadOptions) {
     return this.#snapshot('managementItemSales', demoManagementItemSales(this.#dataset.sellers, this.#dataset.customers, this.#dataset.products, options.config, new Date().toISOString()), options);
+  }
+
+  readManagementProductNames(options: ManagementWindowReadOptions) {
+    const sales = demoManagementItemSales(this.#dataset.sellers, this.#dataset.customers, this.#dataset.products, options.config, new Date().toISOString());
+    return this.#snapshot('managementProductNames', demoManagementProductNames(this.#dataset.products, sales), options);
   }
 
   readManagementCommissionBilling(options: ManagementCommissionBillingReadOptions) {

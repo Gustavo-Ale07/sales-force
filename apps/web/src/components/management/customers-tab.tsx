@@ -146,7 +146,7 @@ function CustomerCard({
           {(expanded ? list.items : list.items.slice(0, VISIBLE_CUSTOMERS)).map((item) => (
             <li key={item.customerCode} className="flex items-center gap-3 border-t border-line px-5 py-2.5 first:border-t-0">
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{titleCase(item.name)}</div>
+                <div className="line-clamp-2 break-words font-semibold">{titleCase(item.name)}</div>
                 <div className="truncate text-sm text-fg-faint">
                   {[item.city ? titleCase(item.city) : null, detail(item), item.sellerName].filter(Boolean).join(" · ")}
                 </div>

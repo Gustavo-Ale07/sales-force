@@ -4,13 +4,14 @@ import type {
   ManagementCommissionLine,
   ManagementCustomerProductMonth,
   ManagementItemSale,
+  ManagementProductName,
   ManagementPurchaseMonth,
   ManagementDocument,
   ManagementProductBucket,
   ManagementSellerConfig,
   ManagementSellerProfile,
 } from '../management.js';
-import type { EntitySpec, RowReader } from './mapping.js';
+import { discardRow, type EntitySpec, type RowReader } from './mapping.js';
 
 /**
  * Management panel queries (rules validated read-only in production, 2026-12-08, docs/sankhya-spike.md). SELECT only,
@@ -365,6 +366,29 @@ export function managementItemSaleSpec(from: string, to: string): EntitySpec<Man
       amount: row.decimal('VLR'),
     }),
     keyOf: (r) => [monthKey(r.month), r.sellerCode, r.customerCode, r.productCode],
+  };
+}
+
+/**
+ * Description (TGFPRO.DESCRPROD, the column of the catalog read) of every product invoiced in `[from, to)`, with the same
+ * invoiced-item rule as `managementItemSaleSpec`. One row per product; a blank description is not read.
+ */
+export function managementProductNameSpec(from: string, to: string): EntitySpec<ManagementProductName> {
+  const sold =
+    `SELECT DISTINCT I.CODPROD AS CODPROD FROM ${INVOICED_FROM} INNER JOIN TGFITE I ON I.NUNOTA = C.NUNOTA` +
+    ` WHERE ${invoicedWhere(from)} AND C.CODPARC > 0 AND C.DTNEG < TO_DATE('${to}', 'YYYY-MM-DD')`;
+  return {
+    entity: 'managementProductNames',
+    table: `(${sold}) D INNER JOIN TGFPRO P ON P.CODPROD = D.CODPROD`,
+    select: ['P.CODPROD AS CODPROD', 'TRIM(P.DESCRPROD) AS DESCRPROD'],
+    columns: ['CODPROD', 'DESCRPROD'],
+    where: 'TRIM(P.DESCRPROD) IS NOT NULL',
+    orderBy: 'CODPROD',
+    map: (row) => {
+      const name = row.nullableText('DESCRPROD');
+      return name === null ? discardRow('blank product description', true) : { productCode: row.int('CODPROD'), name };
+    },
+    keyOf: (r) => [r.productCode],
   };
 }
 

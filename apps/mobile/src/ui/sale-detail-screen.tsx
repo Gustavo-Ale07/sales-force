@@ -29,7 +29,7 @@ function releaseToneColor(tone: ReleaseTone): string {
 
 import { colors, spacing } from "../theme";
 import { BackLink } from "./back-link";
-import { ExternalOrderView, isExternalOrder } from "./external-order-view";
+import { ExternalOrderView, externalOrderFromLocal, isExternalOrder, type ExternalOrderData } from "./external-order-view";
 import { Icon } from "./icons";
 import { codeOfHeldMessage } from "../data/error-catalog";
 import { activeStageView, isCustomerUnavailable, isProductBlocked, saleActions, saleActionableExplanation } from "../offline/sales-status";
@@ -331,7 +331,14 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
 
   const { draft, lines } = loaded;
   // Born in the ERP (the server says so): only the ERP's data, read only. Never the editor, price review, confirm, delete or resend.
-  const externalOrder = fetched !== null && fetched.remoteId === remoteId ? fetched.external : null;
+  // Offline, or while the first server read is in flight, the flag the device holds (from the server's list) decides: what the device
+  // has with "—" for the rest. A read that came back and says "not external" wins over the stored flag.
+  const serverRead = fetched !== null && fetched.remoteId === remoteId;
+  const externalOrder: ExternalOrderData | null = serverRead
+    ? fetched.external
+    : draft.external === true
+      ? externalOrderFromLocal({ ...draft, erpNumber: erpNumberOfDraft(draft), freightType: draft.freightType ?? undefined }, lines)
+      : null;
   if (externalOrder !== null) {
     const negotiationLabel = negotiationTypes?.find((type) => type.code === externalOrder.negotiationTypeCode)?.label ?? null;
     return (

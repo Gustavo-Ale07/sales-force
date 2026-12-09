@@ -136,7 +136,7 @@ function ProductsTable({ data }: { data: Products }) {
           {rows.map((row) => (
             <TableRow key={row.productCode}>
               <th scope="row" className="border-b border-line py-2 pl-5 pr-3 text-left font-normal [tr:last-child>&]:border-b-0">
-                <span className="block font-semibold">{titleCase(row.name)}</span>
+                <span className="line-clamp-2 block break-words font-semibold">{titleCase(row.name)}</span>
                 <span className="block text-xs text-fg-faint">{row.productCode}</span>
               </th>
               <TableCell numeric className={cell}>

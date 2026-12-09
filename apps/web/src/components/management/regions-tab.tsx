@@ -315,7 +315,7 @@ function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: P
               {data.customers.map((customer) => (
                 <li key={customer.customerCode} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-semibold">{customer.name}</div>
+                    <div className="line-clamp-2 break-words font-semibold">{customer.name}</div>
                     <div className="text-sm text-fg-faint">
                       {plural(customer.orders, "pedido", "pedidos")} em {month}
                     </div>

@@ -234,11 +234,11 @@ describe("migrations v10 (order_send_request) and v11 (order_erp_stage)", () => 
     expect(columnsBefore).not.toContain("send_state");
 
     const report = await runMigrations(old, migrations);
-    expect(report).toEqual({ from: 9, to: 24, applied: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] });
+    expect(report).toEqual({ from: 9, to: 25, applied: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] });
 
     const columnsAfter = await columnsOf(old, "local_order_draft");
-    expect(columnsAfter).toEqual(expect.arrayContaining([...columnsBefore, "send_state", "send_code", "send_error", "send_attempts", "send_next_attempt_at", "send_requested_at", "erp_stage", "erp_stage_json", "erp_number", "discount_over_limit_accepted", "origin", "seller_code"]));
-    expect(columnsAfter).toHaveLength(columnsBefore.length + 13);
+    expect(columnsAfter).toEqual(expect.arrayContaining([...columnsBefore, "send_state", "send_code", "send_error", "send_attempts", "send_next_attempt_at", "send_requested_at", "erp_stage", "erp_stage_json", "erp_number", "discount_over_limit_accepted", "origin", "seller_code", "external"]));
+    expect(columnsAfter).toHaveLength(columnsBefore.length + 14);
     // old values untouched
     const [row] = (await old.query("SELECT * FROM local_order_draft")) as Record<string, unknown>[];
     for (const [key, value] of Object.entries((before as Record<string, unknown>[])[0] as Record<string, unknown>)) expect(row?.[key]).toEqual(value);
@@ -252,8 +252,27 @@ describe("migrations v10 (order_send_request) and v11 (order_erp_stage)", () => 
     expect((await getDraft(old, id))?.sendState).toBe("requested");
   });
 
-  it("is idempotent and the schema version ends at 24", async () => {
-    expect(await readSchemaVersion(db)).toBe(24);
+  it("v25 (order_external): fresh database has the nullable column; an upgrade from v24 keeps rows with external unknown (NULL); only 0/1 accepted", async () => {
+    expect((await columnsOf(db, "local_order_draft"))).toContain("external");
+    const old = openNodeDatabase();
+    await runMigrations(old, migrations.filter((m) => m.version <= 24));
+    expect(await readSchemaVersion(old)).toBe(24);
+    expect(await columnsOf(old, "local_order_draft")).not.toContain("external");
+    await confirm(old);
+    const id = await saveOrderDraft(old, env, input());
+    const before = (await old.query("SELECT * FROM local_order_draft")) as Record<string, unknown>[];
+    expect(await runMigrations(old, migrations)).toEqual({ from: 24, to: 25, applied: [25] });
+    const [row] = (await old.query("SELECT * FROM local_order_draft")) as Record<string, unknown>[];
+    for (const [key, value] of Object.entries(before[0] as Record<string, unknown>)) expect(row?.[key]).toEqual(value);
+    expect(row?.external).toBeNull();
+    expect((await getDraft(old, id))?.external).toBeNull();
+    await old.execute("UPDATE local_order_draft SET external = 1 WHERE local_id = ?", [id]);
+    expect((await getDraft(old, id))?.external).toBe(true);
+    await expect(old.execute("UPDATE local_order_draft SET external = 2 WHERE local_id = ?", [id])).rejects.toThrow();
+  });
+
+  it("is idempotent and the schema version ends at 25", async () => {
+    expect(await readSchemaVersion(db)).toBe(25);
     expect((await runMigrations(db, migrations)).applied).toEqual([]);
   });
 

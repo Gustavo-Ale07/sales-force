@@ -1354,3 +1354,10 @@ Prova contra a planilha de novembro/2026 do dono (somente agregados e cadastro d
 - Pedido nascido no Sankhya (27081): cabeçalho com `VLRFRETE`, `CIF_FOB`, `CODPARCTRANSP` (nome em `TGFPAR`), `OBSERVACAO`; itens com `VLRIPI`. Em 1.072 pedidos de 60 dias, `VLRNOTA` = itens líquidos + IPI + frete em 1.062.
 
 - A cada sincronização as regras espelhadas são comparadas com o resultado da função (`erp_commission_check`); com qualquer divergência a previsão não é mostrada.
+
+**Nomes dos produtos da curva ABC (implementado 2026-12-09; VALIDATED em produção, SELECT, 2026-12-09: 1.525 produtos vendidos na janela, 0 sem cadastro em `TGFPRO`, 0 sem descrição, maior nome com 92 caracteres; 5565 e 5485 têm descrição):**
+
+- Motivo: produtos vendidos fora do catálogo vendável (`erp_product`; ex. 5565, 5485, 5645, 5566, 5567, 3969, 2503) apareciam pelo código. Leitura `readManagementProductNames`: um registro por produto distinto dos itens faturados da janela da curva (mesma regra de nota faturada e mesmos limites `[primeiro dia do mês mais antigo, primeiro dia do mês seguinte ao atual)` de `readManagementItemSales`), com `TRIM(TGFPRO.DESCRPROD)` (a coluna do catálogo). Descrição em branco: o produto não é entregue e nada é gravado. Gravação em `erp_panel_product_name`, na mesma transação que `erp_panel_item_sale` (entidade `managementItemSales`); falha na leitura mantém as duas tabelas como estavam.
+- SQL (somente SELECT; `{FROM}`/`{TO}` = datas da janela):
+  `SELECT P.CODPROD AS CODPROD, TRIM(P.DESCRPROD) AS DESCRPROD FROM (SELECT DISTINCT I.CODPROD AS CODPROD FROM TGFCAB C INNER JOIN TGFTOP T ON T.CODTIPOPER = C.CODTIPOPER AND T.DHALTER = C.DHTIPOPER INNER JOIN TGFITE I ON I.NUNOTA = C.NUNOTA WHERE C.TIPMOV = 'V' AND T.ATUALFIN = 1 AND C.STATUSNOTA = 'L' AND NVL(C.CANCELADO, 'N') <> 'S' AND C.DTNEG >= TO_DATE('{FROM}', 'YYYY-MM-DD') AND C.CODPARC > 0 AND C.DTNEG < TO_DATE('{TO}', 'YYYY-MM-DD')) D INNER JOIN TGFPRO P ON P.CODPROD = D.CODPROD WHERE TRIM(P.DESCRPROD) IS NOT NULL ORDER BY CODPROD`
+- Tempo da leitura completa (DISTINCT sobre TGFITE na janela de 13 meses): a medir na primeira sincronização de produção.

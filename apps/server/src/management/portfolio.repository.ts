@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { erpCustomer, erpPanelPurchaseMonth, syncState, type Database } from '@salesforce/db';
-import { portfolioHistory, type PortfolioHistory, type PortfolioPurchase } from '@salesforce/domain';
+import { isGenericLegacyCustomer, portfolioHistory, type PortfolioHistory, type PortfolioPurchase } from '@salesforce/domain';
 import { and, eq, isNull, lte, type SQL } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 import { inSellerCodes } from '../platform/sql.js';
@@ -58,13 +58,16 @@ export class PortfolioRepository {
       if (list === undefined) byCustomer.set(row.customerCode, [row]);
       else list.push(row);
     }
-    return customers.map((row) => ({
-      customerCode: row.customerCode,
-      name: row.tradeName?.trim() || row.name,
-      city: row.city,
-      phone: row.phone,
-      sellerCode: row.sellerCode === 0 ? null : row.sellerCode,
-      history: portfolioHistory(byCustomer.get(row.customerCode) ?? []),
-    }));
+    // The generic legacy registration is not a customer: it never enters any portfolio number or list (single place, every reader).
+    return customers
+      .filter((row) => !isGenericLegacyCustomer(row.name, row.tradeName))
+      .map((row) => ({
+        customerCode: row.customerCode,
+        name: row.tradeName?.trim() || row.name,
+        city: row.city,
+        phone: row.phone,
+        sellerCode: row.sellerCode === 0 ? null : row.sellerCode,
+        history: portfolioHistory(byCustomer.get(row.customerCode) ?? []),
+      }));
   }
 }

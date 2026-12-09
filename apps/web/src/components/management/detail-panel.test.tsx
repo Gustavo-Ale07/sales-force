@@ -201,6 +201,18 @@ describe("Gestão: card detail panel", () => {
     expect(callsTo(calls, "GET", "/management/detail")[0]?.search.get("seller")).toBe("1");
   }, 30_000);
 
+  it("wraps long product names in up to two lines instead of truncating them", async () => {
+    const label = "FORMA REDONDA ANTIADERENTE 30CM VERDE SALVIA";
+    const product = item(1, { key: "p-1", kind: "product", label, number: null, customerCode: null, customerName: null, sellerName: null, date: null });
+    render("/gestao?detalhe=productsSold&detalheVendedor=1", {
+      "GET /management/detail": { body: detail("productsSold", { unit: "count", total: "1", bySeller: [], items: [product] }) },
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Produtos vendidos" }, wait);
+    const name = await within(dialog).findByText(/Verde Salvia/i, undefined, wait);
+    expect(name).toHaveClass("line-clamp-2");
+    expect(name).not.toHaveClass("truncate");
+  }, 30_000);
+
   it("shows Performance as a percent with the average and the months", async () => {
     const months = ["2026-05", "2026-06"].map((date, index) =>
       item(index, { key: date, kind: "month", number: null, customerCode: null, customerName: null, sellerName: null, date }),

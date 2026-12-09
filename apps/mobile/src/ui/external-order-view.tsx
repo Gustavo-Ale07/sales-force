@@ -33,13 +33,52 @@ export function isExternalOrder(order: Pick<OrderDetail, "external"> | null | un
  * lines with the ERP's price, discount and IPI, freight, carrier, notes, payment, IPI and the ERP's TOTAL (which can differ from
  * the sum of the lines). Anything the ERP did not give is "—". No input, no catalog price, no estimated IPI, no action.
  */
+type ExternalLine = Pick<OrderDetail["items"][number], "lineNo" | "productDescription" | "quantity" | "unit" | "unitListPrice" | "discountPercent" | "estimatedLineTotal"> & { erpIpiAmount?: string | null };
+
+/** What the view reads: the server's detail, or (offline, before any server read) the subset the device holds. */
+export type ExternalOrderData = Pick<OrderDetail, "customerName" | "customerCode" | "erpNumber" | "createdAt" | "updatedAt" | "topCode" | "negotiationTypeCode" | "freightType" | "notes" | "sellerCode" | "estimatedTotal"> &
+  Partial<Pick<OrderDetail, "erpStage" | "erpDocument" | "topName" | "totals">> & { items: readonly ExternalLine[] };
+
+/**
+ * The order as the device holds it, for an order the server said was born in the ERP: no ERP document (freight amount, carrier, IPI)
+ * and no per-line ERP total or IPI, so those read "—"; the total is the stored one. Never a local estimate dressed as ERP data.
+ */
+export function externalOrderFromLocal(
+  draft: { customerName: string; customerCode: number; erpNumber: number | null; createdAt: string; updatedAt: string; topCode: number | null; negotiationTypeCode: number | null; freightType: ExternalOrderData["freightType"] | undefined; notes: string | null; sellerCode?: number | null; estimatedTotal: string | null },
+  lines: readonly { description: string; unit: string; quantityText: string; discountText: string; price: { state: string; unitPrice?: string } }[],
+): ExternalOrderData {
+  return {
+    customerName: draft.customerName,
+    customerCode: draft.customerCode,
+    erpNumber: draft.erpNumber,
+    createdAt: draft.createdAt,
+    updatedAt: draft.updatedAt,
+    topCode: draft.topCode,
+    negotiationTypeCode: draft.negotiationTypeCode,
+    freightType: draft.freightType ?? null,
+    notes: draft.notes,
+    sellerCode: draft.sellerCode ?? null,
+    estimatedTotal: draft.estimatedTotal ?? "",
+    items: lines.map((line, index) => ({
+      lineNo: index + 1,
+      productDescription: line.description,
+      quantity: line.quantityText,
+      unit: line.unit,
+      unitListPrice: line.price.state !== "none" && typeof line.price.unitPrice === "string" ? line.price.unitPrice : null,
+      discountPercent: line.discountText === "" ? "0" : line.discountText,
+      estimatedLineTotal: null,
+      erpIpiAmount: null,
+    })),
+  };
+}
+
 export function ExternalOrderView({
   order,
   sellerName,
   tops,
   negotiationLabel,
 }: {
-  order: OrderDetail;
+  order: ExternalOrderData;
   sellerName?: string | null;
   tops?: DocumentTopRules | null;
   /** Payment name resolved from the configuration the device holds; absent = only the code is shown. */
@@ -52,7 +91,7 @@ export function ExternalOrderView({
   const seller = sellerName ?? (order.sellerCode === null ? null : `Vendedor ${order.sellerCode}`);
   const payment = negotiationLabel ?? (order.negotiationTypeCode === null ? null : `Código ${order.negotiationTypeCode}`);
   // The ERP's total, even when it differs from the sum of the lines; without the ERP document, only what was stored.
-  const total = document?.total ?? order.totals?.estimatedTotal ?? order.estimatedTotal ?? null;
+  const total = document?.total ?? order.totals?.estimatedTotal ?? (order.estimatedTotal === "" ? null : order.estimatedTotal) ?? null;
   const freight = order.freightType === null || order.freightType === undefined ? DASH : FREIGHT_TEXT[order.freightType];
   return (
     <View testID="external-order">

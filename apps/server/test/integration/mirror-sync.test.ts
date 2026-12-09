@@ -258,6 +258,28 @@ describe('mirror sync (RF-SNK-1/2/8 subset, WP 0.8)', () => {
     await expect(serviceFor(database, new RulesUnavailable(), () => new Date(Date.now() + 60_000)).run('managementCommission')).rejects.toThrow();
     expect(await versions()).toEqual(replaced);
 
+    // The ABC curve names are replaced together with the item sales: one trimmed, non-blank name per product sold, and a failed
+    // read of the names leaves both tables as they were.
+    expect(await count(database, 'erp_panel_product_name')).toBeGreaterThan(0);
+    expect(await mismatches(`select 1 from erp_panel_product_name where btrim(name) = '' or name <> btrim(name)`)).toEqual([]);
+    expect(
+      await mismatches(`select 1 from erp_panel_product_name n where not exists (select 1 from erp_panel_item_sale s where s.product_code = n.product_code)`),
+    ).toEqual([]);
+    const nameVersions = () =>
+      mismatches(`select (select max(synced_at) from erp_panel_item_sale) as sales, (select max(synced_at) from erp_panel_product_name) as names`);
+    const namesBefore = await nameVersions();
+    class NamesUnavailable extends FakeGateway {
+      override readManagementProductNames(): never {
+        throw new SankhyaGatewayError('unavailable', { code: 'test_unavailable', message: 'synthetic failure' });
+      }
+    }
+    await expect(serviceFor(database, new NamesUnavailable(), () => new Date(Date.now() + 60_000)).run('managementItemSales')).rejects.toThrow();
+    expect(await nameVersions()).toEqual(namesBefore);
+    await serviceFor(database, new FakeGateway(), () => new Date(Date.now() + 120_000)).run('managementItemSales');
+    const namesAfter = await nameVersions();
+    expect(namesAfter[0]?.sales).toEqual(namesAfter[0]?.names);
+    expect(namesAfter).not.toEqual(namesBefore);
+
     const kinds =() => mismatches('select kind, count(*)::int as n from erp_panel_document group by 1 order by 1');
     const before = await kinds();
     expect(before).toHaveLength(2);

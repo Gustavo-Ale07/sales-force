@@ -109,9 +109,9 @@ describe('with purchases', () => {
     expect(body.bySeller.map((row: { sellerCode: number }) => row.sellerCode).sort()).toEqual([first, second].sort());
     expect(body.bySeller[0]).toMatchObject({ sellerCode: second, activePercent: '0.0' });
     expect(body.reactivations).toMatchObject({ total: 1, value: '700.00', items: [{ customerCode: 990002, months: 8 }] });
-    expect(body.atRiskList).toMatchObject({ total: 2, value: '1200.00' });
+    expect(body.atRiskList).toMatchObject({ total: 2, value: '116.66' });
     expect(body.atRiskList.items.map((item: { customerCode: number }) => item.customerCode)).toEqual([990005, 990003]);
-    expect(body.atRiskList.items[1]).toMatchObject({ value: '200.00', months: 4 });
+    expect(body.atRiskList.items[1]).toMatchObject({ value: '33.33', months: 4 });
     expect(body.stoppedList.items.map((item: { customerCode: number }) => item.customerCode)).toEqual([990004, 990006]);
     expect(body.stoppedList.items[1].sellerName).toBeNull();
   });

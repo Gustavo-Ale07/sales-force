@@ -568,6 +568,13 @@
       "when": 1796759601471,
       "tag": "0080_external_order_document",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796817875102,
+      "tag": "0081_panel_product_name",
+      "breakpoints": true
     }
   ]
 }
