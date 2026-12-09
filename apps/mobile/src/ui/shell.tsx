@@ -788,6 +788,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
             {(salesView === "newOrder" || services === null) && (
             <View style={styles.paneActive}>
               <NewOrderScreen
+                enforceDiscountLimit={session.account.role === "seller"}
                 controlRef={orderControl}
                 repositories={repositories}
                 onUnauthenticated={expire}

@@ -23,7 +23,7 @@ export function toTransportError(error: unknown): TransportError {
   const kind: TransportErrorKind = "validation";
   const message =
     error.issues.length > 0
-      ? error.issues.map(describeIssue).join(" ")
+      ? [...new Set(error.issues.map(describeIssue))].join(" ")
       : status === 403
         ? "Seu perfil não tem permissão para esta operação."
         : "O servidor recusou este pedido. Revise os dados.";
@@ -74,7 +74,7 @@ export function toSubmitError(error: unknown): TransportError {
   if (code === "conflict" && reason !== undefined && SUBMIT_CONFLICT_REASONS.has(reason)) return refuse(reason);
   if (error.issues.length > 0) {
     if (error.issues.some((issue) => HEADER_ISSUE_CODES.has(issue.code))) return refuse("header_not_eligible", error.issues.map(describeIssue).join(" "));
-    return refuse("validation_failed", error.issues.map(describeIssue).join(" "));
+    return refuse("validation_failed", [...new Set(error.issues.map(describeIssue))].join(" "));
   }
   if (status === 404) return refuse("not_found");
   if (status === 403) return refuse("forbidden");
@@ -139,7 +139,6 @@ export function toRemoteOrder(order: OrderDetail): RemoteOrder {
     carrierCode: order.carrierCode,
     freightType: order.freightType,
     notes: order.notes,
-    ...(order.discountAboveLimitAccepted === undefined ? {} : { discountAboveLimitAccepted: order.discountAboveLimitAccepted }),
     estimatedTotal: order.estimatedTotal,
     items: order.items.map((item) => ({
       productCode: item.productCode,

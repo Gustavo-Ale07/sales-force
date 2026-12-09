@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import {
+  DISCOUNT_ABOVE_LIMIT_MESSAGE,
   decrementLineQuantity,
   discountExceedsLimit,
   discountProblemMessages,
@@ -42,9 +43,10 @@ interface CartLineProps {
   readonly onToggleSelect: (key: string) => void;
   /** Long-pressing any line enters selection mode and selects it in one gesture. */
   readonly onLongPress: (key: string) => void;
+  readonly limitMessage?: boolean;
 }
 
-function CartLine({ line, preview, onQuantityChange, onDiscountChange, onDiscountCommit, onRemove, selectionMode, selected, onToggleSelect, onLongPress }: CartLineProps) {
+function CartLine({ line, preview, onQuantityChange, onDiscountChange, onDiscountCommit, onRemove, selectionMode, selected, onToggleSelect, onLongPress, limitMessage = false }: CartLineProps) {
   const amounts = lineAmountsOf(preview);
   const noPrice = line.price.state === "none";
   const decrement = decrementLineQuantity(line);
@@ -141,6 +143,7 @@ function CartLine({ line, preview, onQuantityChange, onDiscountChange, onDiscoun
           {preview.discountProblem !== undefined && (
             <Text style={styles.error}>{discountProblemMessages[preview.discountProblem]}</Text>
           )}
+          {limitMessage && <Text style={styles.error}>{DISCOUNT_ABOVE_LIMIT_MESSAGE}</Text>}
           {line.maxDiscountPercent != null && !noPrice && (
             <Text style={[styles.limitInfo, overLimit && styles.limitInfoOver]} accessibilityLabel={`Desconto máximo ${limitText(line.maxDiscountPercent)}%`}>
               {`Máx. ${limitText(line.maxDiscountPercent)}%`}
@@ -183,6 +186,8 @@ export interface CartViewProps {
   readonly selected: ReadonlySet<string>;
   readonly onToggleSelect: (key: string) => void;
   readonly onLongPressLine: (key: string) => void;
+  /** Lines that show "Desconto acima do permitido..." (refused typing or an old value above the limit). */
+  readonly limitMessageKeys?: ReadonlySet<string>;
 }
 
 /**
@@ -190,7 +195,7 @@ export interface CartViewProps {
  * financial summary. Every number shown comes from `packages/domain` via `order-draft.ts` previews — this
  * component only renders text and forwards edits.
  */
-export function CartView({ lines, preview, onQuantityChange, onDiscountChange, onDiscountCommit, onRemove, selectionMode, selected, onToggleSelect, onLongPressLine }: CartViewProps) {
+export function CartView({ lines, preview, onQuantityChange, onDiscountChange, onDiscountCommit, onRemove, selectionMode, selected, onToggleSelect, onLongPressLine, limitMessageKeys }: CartViewProps) {
   if (lines.length === 0) {
     return (
       <View style={styles.empty}>
@@ -214,6 +219,7 @@ export function CartView({ lines, preview, onQuantityChange, onDiscountChange, o
           selected={selected.has(line.key)}
           onToggleSelect={onToggleSelect}
           onLongPress={onLongPressLine}
+          limitMessage={limitMessageKeys?.has(line.key) === true}
         />
       ))}
 

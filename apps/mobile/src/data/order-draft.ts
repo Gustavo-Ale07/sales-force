@@ -73,6 +73,14 @@ export function discountExceedsLimit(line: Pick<EditorLine, "discountText" | "ma
   return Number.isFinite(max) && Number(parsed.value) > max;
 }
 
+/** Owner rule 2026-12-09: a seller never goes above the product's maximum discount. The same text the server answers with. */
+export const DISCOUNT_ABOVE_LIMIT_MESSAGE = "Desconto acima do permitido. Fale com o time comercial.";
+
+/** Keys of the lines whose typed discount is above their limit (an old draft, or a rule that changed since). */
+export function linesAboveLimit(lines: readonly EditorLine[]): string[] {
+  return lines.filter((line) => discountExceedsLimit(line)).map((line) => line.key);
+}
+
 /** Short pt-BR text of a limit for the field info: "12" -> "12", "12.50" -> "12,5". */
 export function limitText(limit: string): string {
   const trimmed = limit.includes(".") ? limit.replace(/0+$/, "").replace(/\.$/, "") : limit;
@@ -494,6 +502,8 @@ const ITEM_PATH = /^items\[(\d+)\]/;
 
 /** "items[2]" + code -> "Item 3: ...". Unknown codes fall back to the (user-safe) server message. */
 export function describeIssue(issue: { path: string; code: string; message?: string }): string {
+  // Stale rules on the device: the server's refusal is shown with the exact owner text, never with a technical prefix.
+  if (issue.code === "discount_above_limit") return DISCOUNT_ABOVE_LIMIT_MESSAGE;
   const text = (issueMessages as Record<string, string | undefined>)[issue.code] ?? issue.message ?? "Dado inválido.";
   const match = ITEM_PATH.exec(issue.path);
   return match ? `Item ${Number(match[1]) + 1}: ${text}` : text;

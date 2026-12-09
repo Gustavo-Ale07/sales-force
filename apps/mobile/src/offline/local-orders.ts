@@ -228,7 +228,6 @@ export function createLocalOrdersPort(deps: {
         items: toDraftItems(input.lines),
         ...(input.sendRequested === undefined ? {} : { sendRequested: input.sendRequested }),
         loadedDataset: input.loadedDataset,
-        ...(input.discountOverLimitAccepted === true ? { discountOverLimitAccepted: true } : {}),
         ...(input.recovery === true ? { recovery: true } : {}),
       });
       const draft = await getDraft(db, id);

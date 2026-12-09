@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import {
   applyDiscount,
+  DISCOUNT_ABOVE_LIMIT_MESSAGE,
   discountProblemMessages,
   discountTextOf,
   groupKeyOf,
@@ -38,8 +39,8 @@ export interface BulkDiscountSheetProps {
   readonly products: ProductRepository;
   /** Lines picked in selection mode: the sheet then has no target selector and applies to them only. */
   readonly selectedKeys?: ReadonlySet<string>;
-  /** The order already carries the seller's "Sim" to a discount above a limit: no further question. */
-  readonly overLimitAccepted?: boolean;
+  /** A value above a product limit is refused (seller role, default); managers/admins pass `false`. */
+  readonly blockOverLimit?: boolean;
   /** "Desconto por grupo": no "Todos os itens" row; nothing is chosen until the seller picks a catalog group of the cart. */
   readonly groupsOnly?: boolean;
   /** Receives the lines carrying the new discount. The caller closes the sheet (it may ask a question first and leave it open). */
@@ -87,7 +88,7 @@ export function BulkDiscountSheet({
   lines,
   products,
   selectedKeys,
-  overLimitAccepted = false,
+  blockOverLimit = true,
   groupsOnly = false,
   onApply,
   onClose,
@@ -164,9 +165,10 @@ export function BulkDiscountSheet({
   function apply() {
     if (!canApply || !parsed.ok) return;
     const result = applyDiscount(lines, discountTextOf(parsed.value), match);
-    const { over, withinItems } = bulkOverLimit(lines, result.lines);
-    if (over.length > 0 && !overLimitAccepted) {
-      setConfirmation({ after: result.lines, applied: result.applied, over, within: withinItems });
+    const { over } = bulkOverLimit(lines, result.lines);
+    if (over.length > 0 && blockOverLimit) {
+      // Owner rule 2026-12-09: nothing is applied; the seller lowers the percentage.
+      setBlockedMessage(DISCOUNT_ABOVE_LIMIT_MESSAGE);
       return;
     }
     onApply(lines, result.lines, result.applied);
@@ -176,6 +178,7 @@ export function BulkDiscountSheet({
     if (confirmation === null) return;
     onApply(lines, confirmation.after, confirmation.applied);
   }
+  const [blockedMessage, setBlockedMessage] = useState<string | null>(null);
 
   const listMaxHeight = Math.round(window.height * 0.28);
   return (
@@ -308,7 +311,10 @@ export function BulkDiscountSheet({
                     <TextInput
                       style={[styles.input, problem !== null && styles.inputInvalid]}
                       value={text}
-                      onChangeText={setText}
+                      onChangeText={(next) => {
+                        setBlockedMessage(null);
+                        setText(next);
+                      }}
                       keyboardType="decimal-pad"
                       placeholder="0"
                       selectTextOnFocus
@@ -327,6 +333,7 @@ export function BulkDiscountSheet({
                   </Pressable>
                 </View>
                 {problem !== null && <Text style={styles.error}>{problem}</Text>}
+                {blockedMessage !== null && <Text style={styles.error}>{blockedMessage}</Text>}
               </ScrollView>
 
               <View style={styles.buttons}>

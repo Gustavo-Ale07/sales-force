@@ -50,8 +50,8 @@ import { SendProgressDialog } from "../components/send-progress-dialog";
 import { DuplicateAsOrderButton } from "../components/duplicate-as-order-button";
 import { DuplicateOrderButton } from "../components/duplicate-order-button";
 import { BulkDiscountDialog } from "../components/discount-dialogs";
-import { DiscountLimitDialog, type DiscountLimitPrompt } from "../components/discount-limit-dialog";
-import { classifyBulk, formatLimit, limitOf, lineExceedsLimit, sellerLimitContext, withSellerLimit } from "../lib/discount-limit";
+import { DISCOUNT_ABOVE_LIMIT_MESSAGE, classifyBulk, formatLimit, limitOf, lineExceedsLimit, sellerLimitContext, withSellerLimit } from "../lib/discount-limit";
+import { sessionQueryOptions } from "../lib/auth-client";
 import { NO_PRICE_TEXT, PriceCell } from "../components/price-cell";
 import { INITIAL_PRODUCT_FILTERS, ProductBrowser, type ProductFilters } from "../components/product-browser";
 import { OrderCommission } from "../components/management/order-commission";
@@ -63,7 +63,7 @@ import { ERP_SUBMISSION_DISABLED, convertQuote, createOrder, editOrder, replaceO
 import { errorStatus } from "../lib/http-error";
 import { useRefreshOrdersInView } from "../lib/realtime";
 import { ORDER_DETAIL_REFETCH_MS, carriersQueryOptions, myDiscountLimitsQueryOptions, productGroupsQueryOptions, orderEntryConfigurationQueryOptions, customerQueryOptions, orderQueryOptions, productQueryOptions, queryKeys } from "../lib/api-queries";
-import { useApi } from "../lib/app-context";
+import { useApi, useAppServices } from "../lib/app-context";
 import { useLoadedDataset, requireDataset } from "../lib/dataset";
 import { approvalsEnabled } from "../lib/discount-authority";
 import { describeApiError, submitConflictText } from "../lib/error-message";
@@ -259,6 +259,10 @@ export interface SentDocument {
 
 function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notice, onUnsavedChange }: EditorProps) {
   const api = useApi();
+  const { authClient } = useAppServices();
+  // Owner rule 2026-12-09: only a seller is held to the per-seller maximum discount (the server re-validates).
+  const session = useQuery(sessionQueryOptions(authClient));
+  const isSeller = session.data?.role === "seller";
   const queryClient = useQueryClient();
   const config = useQuery(orderEntryConfigurationQueryOptions(api));
   const loadedDataset = useLoadedDataset();
@@ -413,12 +417,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   // One idempotency key per distinct payload: a retry after a lost response resends the same key, an edited payload gets a new one.
   const requestIdRef = useRef<{ payload: string; id: string } | null>(null);
 
-  // Single above-limit warning per order: the mark comes from the loaded order and is sent back with every save.
-  const aboveLimitAccepted = useRef(order?.discountAboveLimitAccepted === true);
-  const [aboveLimitMark, setAboveLimitMark] = useState(order?.discountAboveLimitAccepted === true);
-
   const body = {
-    discountAboveLimitAccepted: aboveLimitMark,
     customerCode: customer?.code ?? 0,
     negotiationTypeCode,
     topCode: orderTopCode,
@@ -562,6 +561,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
     if (order) void queryClient.invalidateQueries({ queryKey: queryKeys.order(order.id) });
   };
 
+  const anyLineAboveLimit = isSeller && lines.some(lineExceedsLimit);
   const canSaveTemplate = customer !== null && lines.length > 0 && preview.valid;
   // Owner ruling 2026-11-13: lines that lost mobility or price block the sending of the SAVED document. Once the seller edits
   // the lines the list is stale (line numbers move), so the button is released and the server (authoritative) answers on save.
@@ -572,7 +572,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
     ...(dirty ? [] : sendBlocks.filter((block) => block.lineNo === index + 1).map((block) => block.message)),
     ...(saveIssuesByLine.get(index) ?? []),
   ];
-  const canSave = !readOnly && customer !== null && preview.valid && installationEnabled && !hasBlockedLines && !sendBlocked && (order === null || dirty || editing ||(order.status === "draft" && order.review === null));
+  const canSave = !readOnly && customer !== null && preview.valid && installationEnabled && !hasBlockedLines && !sendBlocked && !anyLineAboveLimit && (order === null || dirty || editing ||(order.status === "draft" && order.review === null));
   // Shared rule (site, app, server): TOP, negotiation, freight and carrier are mandatory; saving here also sends.
   const headerIssues = orderHeaderIssues({ topCode: orderTopCode, negotiationTypeCode, freightType, carrierCode: carrierChoice });
   const [headerAttempted, setHeaderAttempted] = useState(false);
@@ -594,7 +594,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   };
 
   // "Salvar e sair": saves on the server without sending; needs a customer and valid lines, not the sending-only header fields.
-  const canSaveDraft = !readOnly && customer !== null && preview.valid && !hasBlockedLines && !sendBlocked && (order === null || dirty);
+  const canSaveDraft = !readOnly && customer !== null && preview.valid && !hasBlockedLines && !sendBlocked && !anyLineAboveLimit && (order === null || dirty);
   const saveAndLeave = (proceed: (() => void) | null) => {
     if (!canSaveDraft || save.isPending) return;
     proceedRef.current = proceed;
@@ -718,30 +718,20 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
 
   /**
-   * Discount above the product's registered limit (informational, never blocks saving or sending). The first "Sim" marks the
-   * order and no other limit dialog appears for it. The mark is sent as discountAboveLimitAccepted and restored from the loaded order.
+   * Owner rule 2026-12-09: a seller cannot go above the maximum discount of a product. The field does not keep the value
+   * (it goes back to the previous one) and the line shows the message; managers and admins are not limited here.
    */
-  const limitPromptOpen = useRef(false);
   const discountPrevious = useRef(new Map<string, string>());
-  const [limitPrompt, setLimitPrompt] = useState<{ prompt: DiscountLimitPrompt; yes: () => void; no: () => void } | null>(null);
-  const askAboveLimit = (prompt: DiscountLimitPrompt, onYes: () => void, onNo: () => void) => {
-    limitPromptOpen.current = true;
-    setLimitPrompt({
-      prompt,
-      yes: () => {
-        aboveLimitAccepted.current = true;
-        setAboveLimitMark(true);
-        limitPromptOpen.current = false;
-        setLimitPrompt(null);
-        onYes();
-      },
-      no: () => {
-        limitPromptOpen.current = false;
-        setLimitPrompt(null);
-        onNo();
-      },
+  /** Lines whose typed discount was just refused (the message stays until the seller edits that field again). */
+  const [refusedKeys, setRefusedKeys] = useState<ReadonlySet<string>>(new Set());
+  const refuse = (keys: readonly string[]) => setRefusedKeys((current) => new Set([...current, ...keys]));
+  const clearRefusal = (key: string) =>
+    setRefusedKeys((current) => {
+      if (!current.has(key)) return current;
+      const next = new Set(current);
+      next.delete(key);
+      return next;
     });
-  };
   /** Lines loaded from a saved order do not carry the limit: it is looked up from the catalog (cached) when needed. */
   const withLimits = async (list: EditorLine[]): Promise<EditorLine[]> => {
     const unknown = list.filter((line) => line.maxDiscountPercent === undefined && line.price.state !== "none");
@@ -770,31 +760,43 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   /** Called when the seller leaves a line's discount field (blur or Enter). */
   const commitDiscount = async (key: string) => {
     const text = lines.find((line) => line.key === key)?.discountText;
-    if (text === undefined || limitPromptOpen.current) return;
+    if (text === undefined) return;
     const previous = discountPrevious.current.get(key) ?? "";
     if (text === previous) return;
     discountPrevious.current.set(key, text);
-    if (aboveLimitAccepted.current) return;
+    if (!isSeller) return;
     const [line] = await withLimits(lines.filter((candidate) => candidate.key === key));
-    if (!line || !lineExceedsLimit(line) || aboveLimitAccepted.current || limitPromptOpen.current) return;
-    askAboveLimit(
-      { kind: "item" },
-      () => undefined,
-      () => {
-        discountPrevious.current.set(key, previous);
-        updateLine(key, { discountText: previous });
-      },
-    );
+    if (!line || !lineExceedsLimit(line)) return;
+    discountPrevious.current.set(key, previous);
+    updateLine(key, { discountText: previous });
+    refuse([key]);
   };
   const addLine = (line: EditorLine) => setLines((current) => [...current, line]);
   const applyBulkDiscount = async (next: EditorLine[], applied: number, scope: string) => {
     const enriched = await withLimits(next);
-    const { withinNames, above } = classifyBulk(lines, enriched);
-    if (aboveLimitAccepted.current || above.length === 0) {
+    if (!isSeller) {
       onDiscountApplied(enriched, applied, scope);
       return;
     }
-    askAboveLimit({ kind: "bulk", within: withinNames, above }, () => onDiscountApplied(enriched, applied, scope), () => undefined);
+    const { above } = classifyBulk(lines, enriched);
+    if (above.length === 0) {
+      onDiscountApplied(enriched, applied, scope);
+      return;
+    }
+    // Lines above their maximum keep the discount they had; the others receive the new one.
+    const before = new Map(lines.map((line) => [line.key, line]));
+    const refused: string[] = [];
+    const kept = enriched.map((line) => {
+      const old = before.get(line.key);
+      if (old && old.discountText !== line.discountText && lineExceedsLimit(line)) {
+        refused.push(line.key);
+        return { ...line, discountText: old.discountText };
+      }
+      return line;
+    });
+    refuse(refused);
+    onDiscountApplied(kept, Math.max(0, applied - refused.length), scope);
+    toast({ title: DISCOUNT_ABOVE_LIMIT_MESSAGE, description: `${refused.length === 1 ? "1 item ficou" : `${refused.length} itens ficaram`} com o desconto anterior.`, tone: "danger" });
   };
 
   const removedBar =
@@ -1106,8 +1108,8 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                       return;
                     }
                     const added = withSellerLimit({ ...lineFromProduct(product, nextKey()), quantityText, discountText }, limitContext);
-                    if (!aboveLimitAccepted.current && !limitPromptOpen.current && lineExceedsLimit(added)) {
-                      askAboveLimit({ kind: "item" }, () => addLine(added), () => undefined);
+                    if (isSeller && lineExceedsLimit(added)) {
+                      toast({ title: DISCOUNT_ABOVE_LIMIT_MESSAGE, description: product.description, tone: "danger" });
                       return;
                     }
                     addLine(added);
@@ -1201,6 +1203,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                     const noPrice = line.price.state === "none";
                     const discountLimit = limitOf(line.maxDiscountPercent);
                     const overLimit = lineExceedsLimit(line);
+                    const limitRefused = isSeller && (overLimit || refusedKeys.has(line.key));
                     const limitHintId = `discount-limit-hint-${line.key}`;
                     const blocked = blockedLine(line);
                     return (
@@ -1257,16 +1260,19 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                             size="sm"
                             inputMode="decimal"
                             autoComplete="off"
-                            wrapperClassName={overLimit ? "w-[90px] ring-1 ring-warn" : "w-[90px]"}
+                            wrapperClassName={limitRefused ? "w-[90px] ring-1 ring-danger" : "w-[90px]"}
                             placeholder={noPrice ? "—" : "0"}
                             value={noPrice ? "" : line.discountText}
                             readOnly={readOnly}
                             disabled={noPrice}
                             title={noPrice ? "Item sem preço não recebe desconto" : undefined}
                             aria-label={`Desconto de ${line.description} (%)`}
-                            aria-invalid={discountProblem ? true : undefined}
-                            aria-describedby={[discountProblem ? discountErrorId : null, discountLimit && !noPrice ? limitHintId : null].filter(Boolean).join(" ") || undefined}
-                            onChange={(event) => updateLine(line.key, { discountText: event.target.value })}
+                            aria-invalid={discountProblem || limitRefused ? true : undefined}
+                            aria-describedby={[discountProblem ? discountErrorId : null, limitRefused ? `${discountErrorId}-limit` : null, discountLimit && !noPrice ? limitHintId : null].filter(Boolean).join(" ") || undefined}
+                            onChange={(event) => {
+                              clearRefusal(line.key);
+                              updateLine(line.key, { discountText: event.target.value });
+                            }}
                             onFocus={() => discountPrevious.current.set(line.key, line.discountText)}
                             onBlur={() => void commitDiscount(line.key)}
                             onKeyDown={(event) => {
@@ -1279,6 +1285,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                             }}
                           />
                           {discountProblem ? <FieldError id={discountErrorId}>{discountProblemMessages[discountProblem]}</FieldError> : null}
+                          {limitRefused ? <FieldError id={`${discountErrorId}-limit`}>{DISCOUNT_ABOVE_LIMIT_MESSAGE}</FieldError> : null}
                           {discountLimit && !noPrice ? (
                             <span
                               id={limitHintId}
@@ -1552,7 +1559,6 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         lines={lines}
         onApply={(next, applied) => void applyBulkDiscount(next, applied, "com desconto por grupo")}
       />
-      <DiscountLimitDialog prompt={limitPrompt?.prompt ?? null} onYes={() => limitPrompt?.yes()} onNo={() => limitPrompt?.no()} />
 
       {customer ? <CustomerFichaDialog customerCode={customer.code} open={fichaOpen} onOpenChange={setFichaOpen} /> : null}
 

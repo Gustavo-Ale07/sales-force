@@ -6,6 +6,9 @@ import { parseDiscountInput, type EditorLine } from "./order-draft";
  * Informational only: it never blocks saving or sending (the server and the discount authority decide).
  */
 
+/** Owner rule 2026-12-09: the exact text shown (and returned by the server) when a seller goes above the maximum. */
+export const DISCOUNT_ABOVE_LIMIT_MESSAGE = "Desconto acima do permitido. Fale com o time comercial.";
+
 const SCALE = 6;
 
 /** Decimal text ("12", "12.5", "12,50") to an integer scaled by 10^6, so comparisons never use floating point. */

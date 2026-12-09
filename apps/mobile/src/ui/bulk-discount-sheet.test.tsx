@@ -116,7 +116,7 @@ describe.each(CONDITIONS)("BulkDiscountSheet at %s", (_name, width, height, font
 
   it("applies at once, without a question, when nothing is above a limit or the order is already accepted", async () => {
     const onApply = jest.fn();
-    await render(<BulkDiscountSheet visible lines={lines} products={fakeProducts()} overLimitAccepted onApply={onApply} onClose={jest.fn()} />);
+    await render(<BulkDiscountSheet visible lines={lines} products={fakeProducts()} blockOverLimit={false} onApply={onApply} onClose={jest.fn()} />);
     await act(async () => {
       fireEvent.changeText(screen.getByLabelText("Desconto (%)"), "30");
     });
@@ -128,7 +128,7 @@ describe.each(CONDITIONS)("BulkDiscountSheet at %s", (_name, width, height, font
 
   it("Desconto por grupo: only the cart groups are listed, nothing is chosen at first, and the percentage applies only to the chosen group", async () => {
     const onApply = jest.fn();
-    await render(<BulkDiscountSheet visible groupsOnly lines={lines} products={fakeProducts()} overLimitAccepted onApply={onApply} onClose={jest.fn()} />);
+    await render(<BulkDiscountSheet visible groupsOnly lines={lines} products={fakeProducts()} blockOverLimit={false} onApply={onApply} onClose={jest.fn()} />);
     expect(screen.getByText("Desconto por grupo")).toBeTruthy();
     expect(screen.queryByRole("radio", { name: "Todos os itens" })).toBeNull();
     expect(screen.getByText("0 itens afetados")).toBeTruthy();

@@ -273,7 +273,8 @@ export function applyDiscount(
   return { lines: next, applied };
 }
 
-const issueMessages: Record<DraftIssueCode, string> = {
+const issueMessages: Record<DraftIssueCode, string> & Record<string, string> = {
+  discount_above_limit: "Desconto acima do permitido. Fale com o time comercial.",
   installation_not_enabled: "A instalação ainda não está habilitada para pedidos.",
   status_not_editable: "Este pedido não pode mais ser editado.",
   invalid_line_number: "Numeração de itens inválida.",

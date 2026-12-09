@@ -9,7 +9,8 @@ import { ApiRequestError } from "../data/api";
 import { codeOfHeldMessage } from "../data/error-catalog";
 import { describeDataError, type DataErrorInfo } from "../data/errors";
 import {
-  bulkOverLimit,
+  DISCOUNT_ABOVE_LIMIT_MESSAGE,
+  linesAboveLimit,
   decrementLineQuantity,
   discountExceedsLimit,
   incrementLineQuantity,
@@ -97,6 +98,8 @@ export interface NewOrderScreenProps {
   readonly onOrderUpdated?: () => void;
   /** "Salvar como recorrente": saves the cart (product + quantity) as the customer's recurring model. Online only. */
   readonly templates?: OrderTemplatesPort;
+  /** Only the seller role is limited by the discount ceiling (owner 2026-12-09); managers/admins pass `false`. */
+  readonly enforceDiscountLimit?: boolean;
 }
 
 /** What the shell can ask of the wizard. */
@@ -137,6 +140,7 @@ export function NewOrderScreen({
   onGoHome,
   onOrderUpdated,
   templates,
+  enforceDiscountLimit = true,
 }: NewOrderScreenProps) {
   const [step, setStep] = useState<Step>("customer");
   /** Step 3 shows either the catalog or the cart as its own view (never both, never a permanent panel). */
@@ -168,9 +172,8 @@ export function NewOrderScreen({
   /** The same sheet for the lines picked in selection mode. */
   const [selectedDiscountOpen, setSelectedDiscountOpen] = useState(false);
   /** The seller said "Sim" to a discount above a product limit in this session; the saved draft carries it too (`localDraft.discountOverLimitAccepted`). */
-  const [discountAccepted, setDiscountAccepted] = useState(false);
-  /** The discount field being edited and its value before the edit, so "Não" can put it back. */
-  const discountEditRef = useRef<{ key: string; before: string } | null>(null);
+  /** The line whose typed discount was just refused for being above the limit. */
+  const [rejectedKey, setRejectedKey] = useState<string | null>(null);
 
   const [config, setConfig] = useState<
     { status: "loading" } | { status: "error"; error: DataErrorInfo } | { status: "ready"; value: OrderEntryConfiguration }
@@ -553,8 +556,7 @@ export function NewOrderScreen({
     setErpEdit(false);
     setSelectionMode(false);
     setSelected(new Set());
-    setDiscountAccepted(false);
-    discountEditRef.current = null;
+    setRejectedKey(null);
     goToStep("customer");
   }
 
@@ -763,51 +765,28 @@ export function NewOrderScreen({
   }
 
   /** Marked once the seller accepted a discount above a limit (this session or a saved draft): no further question in this order. */
-  const overLimitAccepted = discountAccepted || (localDraft?.discountOverLimitAccepted ?? false) || editingOrder?.discountAboveLimitAccepted === true;
-  const latest = useRef({ lines, overLimitAccepted });
-  latest.current = { lines, overLimitAccepted };
+  const latest = useRef({ lines });
+  latest.current = { lines };
+  /** Owner rule 2026-12-09: a seller never goes above the product limit (managers/admins are not limited). */
+  const aboveLimitKeys = enforceDiscountLimit ? linesAboveLimit(lines) : [];
 
   function setDiscountText(key: string, text: string) {
-    // The first change of an edit remembers the value before it, for "Não".
-    if (discountEditRef.current?.key !== key) {
-      discountEditRef.current = { key, before: latest.current.lines.find((line) => line.key === key)?.discountText ?? "" };
-    }
-    setLines((current) => current.map((line) => (line.key === key ? { ...line, discountText: text } : line)));
-  }
-
-  const OVER_LIMIT_QUESTION = "Esse desconto é acima do liberado. Tem certeza que deseja utilizar essa %?";
-
-  /** One question, "Sim" / "Não", in the app's own dialog; resolves true on "Sim". */
-  function askOverLimit(): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
-      modal.show({
-        variant: "confirm",
-        title: OVER_LIMIT_QUESTION,
-        buttons: [
-          { label: "Sim", role: "primary", onPress: () => resolve(true) },
-          { label: "Não", role: "cancel", onPress: () => resolve(false) },
-        ],
-      });
-    });
-  }
-
-  /** The item discount field was left: asks once per order when the typed percentage is above the product limit. */
-  function commitDiscount(key: string) {
-    const edit = discountEditRef.current;
-    if (edit === null || edit.key !== key) return;
-    discountEditRef.current = null;
     const line = latest.current.lines.find((candidate) => candidate.key === key);
-    if (line === undefined || latest.current.overLimitAccepted || !discountExceedsLimit(line)) return;
-    void askOverLimit().then((yes) => {
-      if (yes) setDiscountAccepted(true);
-      else setLines((current) => current.map((candidate) => (candidate.key === key ? { ...candidate, discountText: edit.before } : candidate)));
-    });
+    // A value above the limit is never accepted: the field keeps the previous valid value and the screen says why.
+    if (enforceDiscountLimit && line !== undefined && discountExceedsLimit(line, text)) {
+      setRejectedKey(key);
+      return;
+    }
+    setRejectedKey(null);
+    setLines((current) => current.map((candidate) => (candidate.key === key ? { ...candidate, discountText: text } : candidate)));
   }
 
-  /** A bulk / group / selection apply: applies at once when nothing is above a limit (or the order is already marked); otherwise asks once. */
-  function applyBulk(before: readonly EditorLine[], after: EditorLine[], close: () => void) {
-    // The bulk sheet already asked (one bottom sheet) when something was above a limit; here only the mark is recorded.
-    if (bulkOverLimit(before, after).over.length > 0) setDiscountAccepted(true);
+  function commitDiscount(): void {
+    // Nothing to ask any more: an invalid value was never accepted into the cart.
+  }
+
+  /** A bulk / group / selection apply (the sheet already refused values above a limit). */
+  function applyBulk(_before: readonly EditorLine[], after: EditorLine[], close: () => void) {
     setLines(after);
     close();
   }
@@ -826,7 +805,6 @@ export function NewOrderScreen({
       notes: notesValue,
       lines,
       loadedDataset: config.status === "ready" ? datasetIdentityOf(config.value) : null,
-      ...(overLimitAccepted ? { discountOverLimitAccepted: true } : {}),
     });
     baselineRef.current = orderSignature(picked.code, lines);
     setChoice({});
@@ -869,6 +847,10 @@ export function NewOrderScreen({
    */
   async function saveAndExit(): Promise<boolean> {
     if (!finished && localOrders !== undefined && customer !== null && (isNewOrder || dirty)) {
+      if (aboveLimitKeys.length > 0) {
+        modal.show({ variant: "info", title: DISCOUNT_ABOVE_LIMIT_MESSAGE, buttons: [{ label: "Ok", role: "primary" }] });
+        return false;
+      }
       try {
         // Not a recovery save: this creates (or promotes the recovery to) the saved order.
         await persistLocal(localOrders, customer);
@@ -1131,7 +1113,6 @@ export function NewOrderScreen({
         ...(carrierCode === null && (editingOrder?.carrierCode ?? null) === null ? {} : { carrierCode }),
         ...(freightType === null ? {} : { freightType }),
         notes: notesValue,
-        ...(overLimitAccepted ? { discountAboveLimitAccepted: true } : {}),
         items: toRequestItems(lines),
       };
       if (editingOrder !== null && erpEdit) {
@@ -1259,7 +1240,7 @@ export function NewOrderScreen({
     );
   }
 
-  const orderable = lines.length > 0 && preview.valid && blockedLineCount === 0;
+  const orderable = lines.length > 0 && preview.valid && blockedLineCount === 0 && aboveLimitKeys.length === 0;
   const total = formatBrl(preview.ipi.grandTotalEstimated) ?? "—";
   // The cart already shows the totals block: the footer repeats the total only while the catalog is on screen (one total at a time).
   const itemsInfo = `${formatCount(lines.length)} ${lines.length === 1 ? "item" : "itens"}${productsView === "cart" && lines.length > 0 ? "" : ` · ${total}`}`;
@@ -1433,6 +1414,7 @@ export function NewOrderScreen({
               onQuantityChange={setQuantityText}
               onDiscountChange={setDiscountText}
               onDiscountCommit={commitDiscount}
+              limitMessageKeys={new Set(rejectedKey === null ? aboveLimitKeys : [...aboveLimitKeys, rejectedKey])}
               onRemove={removeLine}
               selectionMode={selectionMode}
               selected={selected}
@@ -1505,6 +1487,7 @@ export function NewOrderScreen({
         {blockedLineCount > 0 && (
           <Text style={styles.footerNotice}>{blockedItemsMessage(blockedLineCount)}</Text>
         )}
+        {aboveLimitKeys.length > 0 && <Text style={styles.footerNotice}>{DISCOUNT_ABOVE_LIMIT_MESSAGE}</Text>}
         {localDraft !== null && localDraft.kind !== "recovery" && localOrders !== undefined && !erpEdit && !saving && saleActions(localDraft).delete && (
           <Pressable style={styles.discardButton} onPress={() => void deleteOpenDraft()} accessibilityRole="button" accessibilityLabel="Excluir pedido">
             <Text style={styles.discardButtonText}>Excluir</Text>
@@ -1554,7 +1537,7 @@ export function NewOrderScreen({
         visible={bulkDiscountOpen}
         lines={lines}
         products={repositories.products}
-        overLimitAccepted={overLimitAccepted}
+        blockOverLimit={enforceDiscountLimit}
         onApply={(before, after) => applyBulk(before, after, () => setBulkDiscountOpen(false))}
         onClose={() => setBulkDiscountOpen(false)}
       />
@@ -1563,7 +1546,7 @@ export function NewOrderScreen({
         groupsOnly
         lines={lines}
         products={repositories.products}
-        overLimitAccepted={overLimitAccepted}
+        blockOverLimit={enforceDiscountLimit}
         onApply={(before, after) => applyBulk(before, after, () => setGroupDiscountOpen(false))}
         onClose={() => setGroupDiscountOpen(false)}
       />
@@ -1572,7 +1555,7 @@ export function NewOrderScreen({
         lines={lines}
         products={repositories.products}
         selectedKeys={selected}
-        overLimitAccepted={overLimitAccepted}
+        blockOverLimit={enforceDiscountLimit}
         onApply={(before, after) =>
           applyBulk(before, after, () => {
             setSelectedDiscountOpen(false);
