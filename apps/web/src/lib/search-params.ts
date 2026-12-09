@@ -37,6 +37,13 @@ export function asIntList(value: unknown, max: number): number[] | undefined {
   return codes.length > 0 ? codes.slice(0, max) : undefined;
 }
 
+/** List of values of a closed set as the router hands it over: an array, one string or a comma list. Unknown entries dropped, duplicates removed. */
+export function asOneOfList<T extends string>(value: unknown, allowed: readonly T[]): T[] | undefined {
+  const parts: unknown[] = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [value];
+  const items = [...new Set(parts.map((part) => asOneOf(typeof part === "string" ? part.trim() : part, allowed)).filter((item): item is T => item !== undefined))];
+  return items.length > 0 ? items : undefined;
+}
+
 export const PAGE_SIZES = [25, 50, 100] as const;
 
 export function asPageSize(value: unknown): number {

@@ -347,23 +347,39 @@ function commissionRuleMemberSpec(ruleTable: string, suffix: 'GRP' | 'VEN', colu
 export const commissionRuleGroupSpec = (ruleTable: string) => commissionRuleMemberSpec(ruleTable, 'GRP', 'CODGRUPOPROD');
 export const commissionRuleSellerSpec = (ruleTable: string) => commissionRuleMemberSpec(ruleTable, 'VEN', 'CODVEND');
 
-/** One month `[from, to)` of invoiced item value per seller of the note, customer and product (ABC curve). */
+/**
+ * One month `[from, to)` of invoiced item value per seller of the note, customer and product (ABC curve).
+ *
+ * The month of the panel (Faturado) is the note value (VLRNOTA - VLRIPI): it carries what the items do not (freight in the header,
+ * the ICMS the operation relieves). So the value of each item is its share of the note value (item / sum of the items of the note),
+ * in cents, and the cent that rounding leaves goes to the first item: the products of a note always add up to the note, and the
+ * curve of a month to the invoiced of the month.
+ */
 export function managementItemSaleSpec(from: string, to: string): EntitySpec<ManagementItemSale> {
-  const monthExpression = "TO_CHAR(C.DTNEG, 'YYYY-MM')";
+  const itemValue = `(${ITEM_VALUE})`;
+  const shared =
+    `SELECT C.NUNOTA AS NUNOTA, C.DTNEG AS DTNEG, NVL(C.CODVEND, 0) AS CODVEND, C.CODPARC AS CODPARC, I.CODPROD AS CODPROD, ` +
+    `${itemValue} AS ITEM, ROUND(${NOTE_VALUE}, 2) AS NOTA, SUM(${itemValue}) OVER (PARTITION BY C.NUNOTA) AS SOMA, ` +
+    `ROW_NUMBER() OVER (PARTITION BY C.NUNOTA ORDER BY I.SEQUENCIA) AS POS FROM ${INVOICED_FROM} INNER JOIN TGFITE I ON I.NUNOTA = C.NUNOTA ` +
+    `WHERE ${invoicedWhere(from)} AND C.CODPARC > 0 AND C.DTNEG < TO_DATE('${to}', 'YYYY-MM-DD')`;
+  const share = `SELECT S.*, ROUND(CASE WHEN S.SOMA = 0 THEN S.ITEM ELSE S.ITEM * S.NOTA / S.SOMA END, 2) AS PARTE FROM (${shared}) S`;
+  const inner =
+    `SELECT P.NUNOTA AS NUNOTA, P.DTNEG AS DTNEG, P.CODVEND AS CODVEND, P.CODPARC AS CODPARC, P.CODPROD AS CODPROD, ` +
+    `P.PARTE + CASE WHEN P.POS = 1 THEN P.NOTA - SUM(P.PARTE) OVER (PARTITION BY P.NUNOTA) ELSE 0 END AS VALOR FROM (${share}) P`;
+  const monthExpression = "TO_CHAR(DTNEG, 'YYYY-MM')";
   return {
     entity: 'managementItemSales',
-    table: `${INVOICED_FROM} INNER JOIN TGFITE I ON I.NUNOTA = C.NUNOTA`,
-    select: [`${monthExpression} AS MES`, 'NVL(C.CODVEND, 0) AS CODVEND', 'C.CODPARC AS CODPARC', 'I.CODPROD AS CODPROD', `${cents(ITEM_VALUE)} AS VLR`],
+    table: `(${inner}) X`,
+    select: [`${monthExpression} AS MES`, 'CODVEND', 'CODPARC', 'CODPROD', 'ROUND(SUM(VALOR), 2) AS VLR'],
     columns: ['MES', 'CODVEND', 'CODPARC', 'CODPROD', 'VLR'],
-    where: `${invoicedWhere(from)} AND C.CODPARC > 0 AND C.DTNEG < TO_DATE('${to}', 'YYYY-MM-DD')`,
-    groupBy: `${monthExpression}, NVL(C.CODVEND, 0), C.CODPARC, I.CODPROD`,
+    groupBy: `${monthExpression}, CODVEND, CODPARC, CODPROD`,
     orderBy: 'MES, CODVEND, CODPARC, CODPROD',
     map: (row) => ({
       month: month(row, 'MES'),
       sellerCode: row.int('CODVEND'),
       customerCode: row.int('CODPARC'),
       productCode: row.int('CODPROD'),
-      amount: row.decimal('VLR'),
+      amount: row.signedDecimal('VLR'),
     }),
     keyOf: (r) => [monthKey(r.month), r.sellerCode, r.customerCode, r.productCode],
   };

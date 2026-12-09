@@ -122,7 +122,21 @@ export type DraftIssueCode = z.infer<typeof DraftIssueCodeSchema>;
 export const OrderSortSchema = named(
   'OrderSort',
   // `nunota` / `-nunota`: by the Sankhya number (`erpNumber`); orders without one come last in both directions, ties by draft number.
-  z.enum(['updatedAt', '-updatedAt', 'draftNumber', '-draftNumber', 'nunota', '-nunota']),
+  z.enum([
+    'updatedAt',
+    '-updatedAt',
+    'draftNumber',
+    '-draftNumber',
+    'nunota',
+    '-nunota',
+    // Customer name (A-Z), creation date, and the situation in the order of the flow (not alphabetical): the whole list, on the server.
+    'customer',
+    '-customer',
+    'createdAt',
+    '-createdAt',
+    'stage',
+    '-stage',
+  ]),
 );
 
 /**
@@ -142,6 +156,16 @@ export const MAX_ORDER_IDS_FILTER = 100;
 
 /** Stage codes of the order following Sankhya (same list as the domain `ORDER_STAGE_CODES`; a test keeps them aligned). */
 export const OrderStageCodeSchema = z.enum(['sent_to_force', 'send_error', 'quotation', 'received', 'in_review', 'financial_check', 'in_dispatch', 'in_invoicing', 'invoiced', 'barred']);
+
+const ORDER_STATUS_VALUES = ['draft', 'awaiting_approval', 'approved', 'approval_rejected', 'queued', 'sent', 'rejected', 'unknown'] as const;
+const ORDER_STAGE_QUERY_VALUES = ['sent_to_force', 'send_error', 'quotation', 'received', 'in_review', 'financial_check', 'in_dispatch', 'in_invoicing', 'invoiced', 'barred', 'awaiting_release'] as const;
+
+/** Comma-separated values of a closed set (`?stages=received,invoiced`): one plain string on the wire; duplicates dropped, order kept. */
+const queryEnumList = <const T extends readonly [string, ...string[]]>(values: T, max: number) =>
+  z
+    .string()
+    .transform((value) => [...new Set(value.split(','))])
+    .pipe(z.array(z.enum(values)).min(1).max(max));
 
 export const OrdersQuerySchema = z.object({
   search: querySearch().optional(),
@@ -181,6 +205,10 @@ export const OrdersQuerySchema = z.object({
    * that is the stages `in_review` and `financial_check`, inside the caller's scope (a manager sees the whole team).
    */
   stage: z.union([OrderStageCodeSchema, z.literal('awaiting_release')]).optional(),
+  /** Several delivery statuses at once ("Não enviados"); combines with the other filters. */
+  statuses: queryEnumList(ORDER_STATUS_VALUES, ORDER_STATUS_VALUES.length).optional(),
+  /** Several Sankhya stages at once ("Enviados"); `awaiting_release` allowed. An order matches when it matches any of them. */
+  stages: queryEnumList(ORDER_STAGE_QUERY_VALUES, ORDER_STAGE_QUERY_VALUES.length).optional(),
   sort: OrderSortSchema.default('-updatedAt'),
   ...paginationQueryShape,
 });

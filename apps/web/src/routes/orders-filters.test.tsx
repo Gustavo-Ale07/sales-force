@@ -248,8 +248,8 @@ describe("Vendas: filtros comerciais", () => {
     const { user, calls, router } = renderApp("/pedidos", { handlers: handlers(), role: "manager" });
     await screen.findAllByText("Comercial Alfa Ltda");
     await chooseInSheet(user, ["Pedidos", "Enviados"], ["Situação", "Aguardando liberação"]);
-    await waitFor(() => expect(lastOrdersCall(calls)?.get("stage")).toBe("awaiting_release"));
-    expect(router.state.location.search).toMatchObject({ stage: "awaiting_release", group: "sent" });
+    await waitFor(() => expect(lastOrdersCall(calls)?.get("stages")).toBe("awaiting_release"));
+    expect(router.state.location.search).toMatchObject({ stages: ["awaiting_release"], group: "sent" });
   });
 
   it("combined filters: every one goes to the API together, page resets to 1 and 'Limpar filtros' clears them all", async () => {
@@ -260,7 +260,7 @@ describe("Vendas: filtros comerciais", () => {
     expect(lastOrdersCall(calls)?.get("page")).toBe("3");
 
     await chooseInSheet(user, ["Pedidos", "Não enviados"], ["Situação", "Salvo"]);
-    await waitFor(() => expect(lastOrdersCall(calls)?.get("status")).toBe("draft"));
+    await waitFor(() => expect(lastOrdersCall(calls)?.get("statuses")).toBe("draft"));
     expect(lastOrdersCall(calls)?.get("page")).toBe("1");
 
     const combined = await openSheet(user);
@@ -274,7 +274,7 @@ describe("Vendas: filtros comerciais", () => {
 
     await waitFor(() => {
       const search = lastOrdersCall(calls);
-      expect(search?.get("status")).toBe("draft");
+      expect(search?.get("statuses")).toBe("draft");
       expect(search?.get("from")).toBe("2026-03-01");
       expect(search?.get("productCodes")).toBe("12");
       expect(search?.get("customerCode")).toBe("1002");
@@ -302,7 +302,7 @@ describe("Vendas: filtros comerciais", () => {
     await screen.findAllByText("Comercial Alfa Ltda");
     const search = callsTo(calls, "GET", "/orders")[0]!.search;
     expect(search.get("search")).toBe("12");
-    expect(search.get("status")).toBe("draft");
+    expect(search.get("statuses")).toBe("draft");
     expect(search.get("customerCode")).toBe("1002");
     expect(search.get("from")).toBe("2026-03-01");
     expect(search.get("to")).toBe("2026-03-31");
@@ -331,10 +331,10 @@ describe("Vendas: filtros comerciais", () => {
     await user.click(screen.getByRole("button", { name: "Próxima página" }));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("page")).toBe("2"));
     const search = lastOrdersCall(calls);
-    expect(search?.get("status")).toBe("draft");
+    expect(search?.get("statuses")).toBe("draft");
     expect(search?.get("from")).toBe("2026-03-01");
     expect(search?.get("productCodes")).toBe("12");
-    expect(router.state.location.search).toMatchObject({ page: 2, status: "draft", from: "2026-03-01", products: [12] });
+    expect(router.state.location.search).toMatchObject({ page: 2, statuses: ["draft"], from: "2026-03-01", products: [12] });
   });
 
   it("empty result with filters: says nothing was found and offers to clear them", async () => {
@@ -389,5 +389,83 @@ describe("parsing of the Vendas URL", () => {
     expect(parseOrdersSearch({ products: [12, 34], productMatch: "all" })).toEqual({ products: [12, 34], productMatch: "all" });
     expect(parseOrdersSearch({ products: [12, 34], productMatch: "any" })).toEqual({ products: [12, 34] });
     expect(parseOrdersSearch({ products: Array.from({ length: MAX_ORDER_PRODUCTS + 3 }, (_, i) => i + 1) }).products).toHaveLength(MAX_ORDER_PRODUCTS);
+  });
+});
+
+describe("Vendas: ordenação pelos cabeçalhos", () => {
+  it.each([
+    ["Cliente", "customer"],
+    ["Data", "createdAt"],
+    ["Situação", "stage"],
+  ])("clicar em %s ordena por %s e o segundo clique inverte", async (header, field) => {
+    const { user, calls, router } = renderApp("/pedidos", { handlers: handlers() });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    await user.click(screen.getByRole("button", { name: header }));
+    await waitFor(() => expect(lastOrdersCall(calls)?.get("sort")).toBe(field));
+    expect(router.state.location.search).toMatchObject({ sort: field });
+    await user.click(screen.getByRole("button", { name: header }));
+    await waitFor(() => expect(lastOrdersCall(calls)?.get("sort")).toBe(`-${field}`));
+    expect(router.state.location.search).toMatchObject({ sort: `-${field}` });
+  });
+
+  it("aceita os novos valores de ordenação na URL e descarta os desconhecidos", () => {
+    for (const sort of ["customer", "-customer", "createdAt", "-createdAt", "stage", "-stage"]) expect(parseOrdersSearch({ sort }).sort).toBe(sort);
+    expect(parseOrdersSearch({ sort: "-bogus" })).not.toHaveProperty("sort");
+  });
+
+  it("voltar de outra tela mantém ordenação e situações escolhidas", async () => {
+    const { router, calls } = renderApp("/pedidos?group=unsent&statuses=%5B%22draft%22%2C%22queued%22%5D&sort=-stage", { handlers: handlers() });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    expect(lastOrdersCall(calls)?.get("statuses")).toBe("draft,queued");
+    expect(lastOrdersCall(calls)?.get("sort")).toBe("-stage");
+    await router.navigate({ to: "/clientes" });
+    router.history.back();
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ group: "unsent", statuses: ["draft", "queued"], sort: "-stage" }));
+  });
+});
+
+describe("Vendas: Situação com várias escolhas", () => {
+  it("vários não enviados vão como statuses e ficam na URL; a página volta a 1", async () => {
+    const { user, calls, router } = renderApp("/pedidos?page=3", { handlers: handlers({ "GET /orders": { body: { ...ordersPage([orderListItem()], 195), page: 3, pageSize: 25 } } }) });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    await chooseInSheet(user, ["Pedidos", "Não enviados"]);
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole("combobox", { name: "Situação" }));
+    await user.click(await screen.findByRole("option", { name: "Salvo" }));
+    await user.click(await screen.findByRole("option", { name: "Aguardando envio" }));
+    await user.keyboard("{Escape}");
+    await user.click(applyButton(sheet));
+    await waitFor(() => expect(lastOrdersCall(calls)?.get("statuses")).toBe("draft,queued"));
+    expect(lastOrdersCall(calls)?.get("page")).toBe("1");
+    expect(lastOrdersCall(calls)?.has("status")).toBe(false);
+    expect(router.state.location.search).toMatchObject({ group: "unsent", statuses: ["draft", "queued"] });
+  });
+
+  it("vários enviados vão como stages, incluindo awaiting_release", async () => {
+    const { user, calls, router } = renderApp("/pedidos", { handlers: handlers() });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    await chooseInSheet(user, ["Pedidos", "Enviados"]);
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole("combobox", { name: "Situação" }));
+    await user.click(await screen.findByRole("option", { name: "Aguardando liberação" }));
+    await user.click(await screen.findByRole("option", { name: "Faturado" }));
+    await user.keyboard("{Escape}");
+    await user.click(applyButton(sheet));
+    await waitFor(() => expect(lastOrdersCall(calls)?.get("stages")).toBe("awaiting_release,invoiced"));
+    expect(router.state.location.search).toMatchObject({ group: "sent", stages: ["awaiting_release", "invoiced"] });
+  });
+
+  it("os parâmetros antigos status e stage continuam valendo, lidos como lista de um item", () => {
+    expect(parseOrdersSearch({ status: "draft" })).toEqual({ group: "unsent", statuses: ["draft"] });
+    expect(parseOrdersSearch({ stage: "invoiced" })).toEqual({ group: "sent", stages: ["invoiced"] });
+    expect(parseOrdersSearch({ statuses: ["draft", "bogus", "queued"] }).statuses).toEqual(["draft", "queued"]);
+    expect(parseOrdersSearch({ stages: "received,invoiced" }).stages).toEqual(["received", "invoiced"]);
+  });
+
+  it("um link com status antigo manda statuses à API e conta como filtro", async () => {
+    const { calls } = renderApp("/pedidos?status=draft", { handlers: handlers() });
+    await screen.findAllByText("Comercial Alfa Ltda");
+    expect(lastOrdersCall(calls)?.get("statuses")).toBe("draft");
+    expect(screen.getByRole("button", { name: "Filtro · 2" })).toBeInTheDocument();
   });
 });

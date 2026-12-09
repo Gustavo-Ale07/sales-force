@@ -51,13 +51,15 @@ import { useSearchBox } from "../lib/use-search-box";
 import { isOrderDeletable } from "@salesforce/domain";
 
 
-function sortDirection(sort: OrdersSearch["sort"], field: "updatedAt" | "nunota"): SortDirection | null {
+type SortField = "updatedAt" | "nunota" | "customer" | "createdAt" | "stage";
+
+function sortDirection(sort: OrdersSearch["sort"], field: SortField): SortDirection | null {
   if (sort === field) return "asc";
   if (sort === `-${field}`) return "desc";
   return null;
 }
 
-function toggleSort(sort: OrdersSearch["sort"], field: "updatedAt" | "nunota"): ApiSchema<"OrderSort"> {
+function toggleSort(sort: OrdersSearch["sort"], field: SortField): ApiSchema<"OrderSort"> {
   return sort === field ? (`-${field}` as ApiSchema<"OrderSort">) : field;
 }
 
@@ -148,10 +150,13 @@ function ItemPreview({ names, total }: { names: readonly string[]; total: number
 export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPageProps) {
   const api = useApi();
   const referenceOf = useOrderReference();
-  const { products, sellerCode: _sellerCode, sellerCodes: _sellerCodes, ...rest } = params;
-  const stageFilter = params.stage;
+  const { products, sellerCode: _sellerCode, sellerCodes: _sellerCodes, statuses, stages, ...rest } = params;
+  const pickedStatuses = statuses ?? [];
+  const pickedStages = stages ?? [];
   const apiParams: OrdersParams = {
     ...rest,
+    ...(pickedStatuses.length > 0 ? { statuses: pickedStatuses.join(",") } : {}),
+    ...(pickedStages.length > 0 ? { stages: pickedStages.join(",") } : {}),
     ...(products ? { productCodes: products.join(",") } : {}),
     ...sellerQueryOf(params),
     page: params.page ?? 1,
@@ -185,14 +190,14 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
   const [customMode, setCustomMode] = useState(false);
   const preset: PeriodPreset = customMode ? "custom" : detected;
   const hasFilters =
-    params.search !== undefined || params.status !== undefined || stageFilter !== undefined || params.customerCode !== undefined || pickedSellers.length > 0 || hasPeriod || selectedProducts.length > 0 || params.productSearch !== undefined;
+    params.search !== undefined || pickedStatuses.length > 0 || pickedStages.length > 0 || params.customerCode !== undefined || pickedSellers.length > 0 || hasPeriod || selectedProducts.length > 0 || params.productSearch !== undefined;
   const clearAll = () => onSearchChange(compact({ group: params.group, sort: params.sort, pageSize: params.pageSize }));
   const sheetSections: FilterSheetSection[] = [
     { key: "group", label: "Pedidos", mode: "single", options: GROUP_OPTIONS },
     {
       key: "situation",
       label: "Situação",
-      mode: "single",
+      mode: "multiple",
       options: (draft) => {
         const picked = draft.group?.[0] ?? "all";
         if (picked === "all") return [];
@@ -302,7 +307,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
     productSearch: params.productSearch === undefined ? [] : [params.productSearch],
     group: [group],
     situation:
-      group === "all" ? [] : group === "sent" ? (stageFilter === undefined ? [] : [stageFilter]) : params.status === undefined ? [] : [params.status],
+      group === "all" ? [] : group === "sent" ? pickedStages : pickedStatuses,
     seller: pickedSellers.map(String),
     period: [preset],
     match: [params.productMatch ?? "any"],
@@ -310,14 +315,16 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
   // The default view (Todos, todo o período, qualquer produto) is not a filter.
   const sheetCount =
     (group === "all" ? 0 : 1) +
-    (params.status !== undefined || stageFilter !== undefined ? 1 : 0) +
+    (pickedStatuses.length > 0 || pickedStages.length > 0 ? 1 : 0) +
     (preset === "all" ? 0 : 1) +
     (pickedSellers.length > 0 ? 1 : 0) +
     (params.customerCode !== undefined ? 1 : 0) +
     (selectedProducts.length > 0 || params.productSearch !== undefined ? 1 : 0);
   const applySheet = (next: FilterSheetValues) => {
     const nextGroup: "sent" | "unsent" | "all" = next.group?.[0] === "sent" ? "sent" : next.group?.[0] === "unsent" ? "unsent" : "all";
-    const situation = next.situation?.[0];
+    const situation = next.situation ?? [];
+    const nextStatuses = nextGroup === "unsent" ? situation.filter((value): value is (typeof ORDER_STATUSES)[number] => asOneOf(value, ORDER_STATUSES) !== undefined) : [];
+    const nextStages = nextGroup === "sent" ? situation.filter((value): value is (typeof ORDER_STAGE_FILTERS)[number] => asOneOf(value, ORDER_STAGE_FILTERS) !== undefined) : [];
     const nextSellers = withSellers ? (next.seller ?? []).map(Number) : pickedSellers;
     const nextPreset = (next.period?.[0] ?? "all") as PeriodPreset;
     setCustomMode(nextPreset === "custom");
@@ -330,8 +337,8 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
         ...params,
         page: undefined,
         group: nextGroup === "all" ? undefined : nextGroup,
-        status: nextGroup === "unsent" ? asOneOf(situation ?? "", ORDER_STATUSES) : undefined,
-        stage: nextGroup === "sent" ? asOneOf(situation ?? "", ORDER_STAGE_FILTERS) : undefined,
+        statuses: nextStatuses.length > 0 ? nextStatuses : undefined,
+        stages: nextStages.length > 0 ? nextStages : undefined,
         sellerCode: nextSellers.length === 1 ? nextSellers[0] : undefined,
         sellerCodes: nextSellers.length > 1 ? nextSellers : undefined,
         from: range.from,
@@ -384,9 +391,15 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
               >
                 Pedido
               </SortableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Data</TableHead>
-              <TableHead>Situação</TableHead>
+              <SortableHead direction={sortDirection(currentSort, "customer")} onSort={() => change({ sort: toggleSort(currentSort, "customer") })}>
+                Cliente
+              </SortableHead>
+              <SortableHead direction={sortDirection(currentSort, "createdAt")} onSort={() => change({ sort: toggleSort(currentSort, "createdAt") })}>
+                Data
+              </SortableHead>
+              <SortableHead direction={sortDirection(currentSort, "stage")} onSort={() => change({ sort: toggleSort(currentSort, "stage") })}>
+                Situação
+              </SortableHead>
               <TableHead numeric>Itens</TableHead>
               <TableHead numeric>Total</TableHead>
               <SortableHead

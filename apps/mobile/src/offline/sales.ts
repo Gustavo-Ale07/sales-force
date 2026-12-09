@@ -3,6 +3,7 @@ import {
   getDraftItems,
   queryDrafts,
   type DraftFilter,
+  type DraftSort,
   type DraftRecord,
   type DatasetIdentity,
   type DraftStatus,
@@ -38,6 +39,8 @@ export interface SalesFilters {
   readonly productMatch?: "any" | "all";
   /** Sellers of the order (owner 2026-12-03; only a manager's device holds more than one seller). Absent/empty = every seller. */
   readonly sellers?: readonly { readonly code: number; readonly name: string }[];
+  /** List order (inside the same Filtro); absent = most recently updated first. */
+  readonly sort?: DraftSort;
 }
 
 export const EMPTY_SALES_FILTERS: Omit<SalesFilters, "group"> = { statuses: [], stages: [], customer: null, period: "all", customFrom: null, customTo: null };
@@ -157,7 +160,7 @@ export async function listSales(
   dataset: DatasetIdentity | null,
 ): Promise<Page<SalesRow>> {
   const offset = (request.page - 1) * request.pageSize;
-  const { rows, total } = await queryDrafts(db, filterOf(ownerAccountId, filters, request.search, now, dataset), { limit: request.pageSize, offset });
+  const { rows, total } = await queryDrafts(db, filterOf(ownerAccountId, filters, request.search, now, dataset), { limit: request.pageSize, offset }, filters.sort);
   const items: SalesRow[] = [];
   for (const draft of rows) items.push({ draft, value: await valueOf(db, draft) });
   return { items, page: request.page, pageSize: request.pageSize, total };

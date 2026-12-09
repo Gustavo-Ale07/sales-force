@@ -1,0 +1,105 @@
+# Full test suite on every push, in parallel jobs, so no release depends on one machine (owner 2026-12-09).
+# CI only: no secrets, no deploy, no Sankhya (fake gateway). The staging deploy workflow (deploy-staging.yml) is separate and untouched.
+# The server integration suite (Testcontainers, one PostgreSQL per file) is split into shards that run at the same time.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push of the same ref replaces the run in progress (a test run is cheap to repeat; nothing is published here).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+
+jobs:
+  static:
+    name: static (build, types, lint, contracts, boundaries)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # actions/checkout v6.1.0 and actions/setup-node v6.5.0 (same pinned commits as deploy-staging.yml)
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm --filter @salesforce/contracts run openapi:check
+      - run: node packages/domain/scripts/check-boundaries.mjs
+
+  packages:
+    name: packages and clients (domain, contracts, sankhya, mobile-db, web, mobile, server unit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Packages
+        run: |
+          pnpm --filter @salesforce/domain run test
+          pnpm --filter @salesforce/contracts run test
+          pnpm --filter @salesforce/sankhya run test
+          pnpm --filter @salesforce/mobile-db run test
+      - name: Server unit
+        run: pnpm --filter @salesforce/server exec vitest run test/unit
+      - name: Web
+        run: pnpm --filter @salesforce/web exec vitest run --testTimeout=30000
+      - name: Mobile
+        run: pnpm --filter @salesforce/mobile exec jest --maxWorkers=2
+
+  db:
+    name: db (migrations, constraints, roles - Testcontainers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm --filter @salesforce/db run test
+
+  server-integration:
+    name: server integration (shard ${{ matrix.shard }}/8)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Server integration (Testcontainers, PostgreSQL 17)
+        run: pnpm --filter @salesforce/server exec vitest run test/integration --shard=${{ matrix.shard }}/8

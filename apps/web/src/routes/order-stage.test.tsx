@@ -240,8 +240,8 @@ describe("Situação no Sankhya: lista de pedidos", () => {
         orderListItem({ id: THIRD, draftNumber: 14, status: "sent", erpNumber: 5003, erpStage: null }),
         orderListItem({ id: "0190a000-0000-7000-8000-0000000000dd", draftNumber: 15, customerName: "Cliente Rascunhado", status: "draft" }),
       ];
-      const wanted = request.search.get("stage");
-      return { body: ordersPage(wanted ? all.filter((order) => order.erpStage?.stage === wanted) : all) };
+      const wanted = request.search.get("stages")?.split(",");
+      return { body: ordersPage(wanted ? all.filter((order) => order.erpStage?.stage !== undefined && wanted.includes(order.erpStage.stage)) : all) };
     },
     "GET /customers": { body: customersPage([customer()]) },
   });
@@ -302,7 +302,7 @@ describe("Situação no Sankhya: lista de pedidos", () => {
   it("the 'Situação no Sankhya' filter offers every stage, narrows the list, keeps `stage` in the URL and clears it in the Filtro sheet", async () => {
     const { user, router, calls } = renderApp("/pedidos?group=sent", { handlers: list() });
     await screen.findByText("Pedido nº 5001");
-    expect(callsTo(calls, "GET", "/orders")[0]?.search.has("stage")).toBe(false);
+    expect(callsTo(calls, "GET", "/orders")[0]?.search.has("stages")).toBe(false);
     await user.click(screen.getByRole("button", { name: "Filtro · 1" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
     const group = within(sheet).getByRole("group", { name: "Situação" });
@@ -315,8 +315,8 @@ describe("Situação no Sankhya: lista de pedidos", () => {
     await waitFor(() => expect(screen.queryByText("Pedido nº 5001")).toBeNull());
     expect(screen.getByText("Pedido nº 5002")).toBeInTheDocument();
     expect(screen.queryByText("Pedido nº 5003")).toBeNull();
-    expect(router.state.location.search).toMatchObject({ stage: "invoiced" });
-    expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("stage")).toBe("invoiced");
+    expect(router.state.location.search).toMatchObject({ stages: ["invoiced"] });
+    expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("stages")).toBe("invoiced");
     await user.click(screen.getByRole("button", { name: "Filtro · 2" }));
     const again = await screen.findByRole("dialog", { name: "Filtro" });
     await user.click(within(again).getByRole("button", { name: "Limpar" }));
@@ -367,7 +367,7 @@ describe("Situação no Sankhya: lista de pedidos", () => {
 
 describe("parseOrdersSearch: stage", () => {
   it("accepts every known stage", () => {
-    for (const code of ORDER_STAGE_FILTERS) expect(parseOrdersSearch({ stage: code }).stage).toBe(code);
+    for (const code of ORDER_STAGE_FILTERS) expect(parseOrdersSearch({ stage: code }).stages).toEqual([code]);
   });
 
   it("covers every stage the domain names", () => {
@@ -376,12 +376,12 @@ describe("parseOrdersSearch: stage", () => {
     expect(ORDER_STAGE_FILTERS).toContain("awaiting_release");
   });
 
-  it.each([["bogus"], [""], [7], [null], [true], [["invoiced"]], ["INVOICED"]])("drops the invalid value %j", (value) => {
-    expect(parseOrdersSearch({ stage: value })).not.toHaveProperty("stage");
+  it.each([["bogus"], [""], [7], [null], [true], ["INVOICED"]])("drops the invalid value %j", (value) => {
+    expect(parseOrdersSearch({ stage: value })).not.toHaveProperty("stages");
   });
 
   it("keeps the other filters when the stage is invalid", () => {
-    expect(parseOrdersSearch({ stage: "x", status: "sent", search: "abc" })).toEqual({ group: "sent", status: "sent", search: "abc" });
+    expect(parseOrdersSearch({ stage: "x", status: "sent", search: "abc" })).toEqual({ group: "sent", statuses: ["sent"], search: "abc" });
   });
 });
 

@@ -158,3 +158,48 @@ describe("queryDrafts — paging and order", () => {
     expect([...first.rows, ...second.rows, ...third.rows].map((r) => r.customerCode)).toEqual([7, 6, 5, 4, 3, 2, 1]);
   });
 });
+
+describe("queryDrafts — sort", () => {
+  async function stage(id: string, erpStage: string | null): Promise<void> {
+    await db.execute("UPDATE local_order_draft SET erp_stage = ? WHERE local_id = ?", [erpStage, id]);
+  }
+  const names = async (sort: Parameters<typeof queryDrafts>[3]) => (await queryDrafts(db, { ownerAccountId: OWNER }, page, sort)).rows.map((r) => r.customerName);
+
+  it("sorts by Sankhya number with orders without a number last, in both directions", async () => {
+    await draft(1, "Ana", "synced", { remoteNumber: 1, sankhyaNumber: 300, at: "2026-09-30T10:00:00.000Z" });
+    await draft(2, "Bia", "pending_sync", { at: "2026-09-30T11:00:00.000Z" });
+    await draft(3, "Caio", "synced", { remoteNumber: 3, sankhyaNumber: 100, at: "2026-09-30T12:00:00.000Z" });
+    expect(await names({ field: "nunota", descending: false })).toEqual(["Caio", "Ana", "Bia"]);
+    expect(await names({ field: "nunota", descending: true })).toEqual(["Ana", "Caio", "Bia"]);
+  });
+
+  it("sorts by customer name ignoring case", async () => {
+    await draft(1, "bia", "pending_sync");
+    await draft(2, "Ana", "pending_sync");
+    await draft(3, "Caio", "pending_sync");
+    expect(await names({ field: "customer", descending: false })).toEqual(["Ana", "bia", "Caio"]);
+    expect(await names({ field: "customer", descending: true })).toEqual(["Caio", "bia", "Ana"]);
+  });
+
+  it("sorts by creation and by update date", async () => {
+    const a = await draft(1, "Ana", "pending_sync", { at: "2026-09-01T10:00:00.000Z" });
+    await draft(2, "Bia", "pending_sync", { at: "2026-09-02T10:00:00.000Z" });
+    await db.execute("UPDATE local_order_draft SET updated_at = ? WHERE local_id = ?", ["2026-10-01T10:00:00.000Z", a]);
+    expect(await names({ field: "createdAt", descending: false })).toEqual(["Ana", "Bia"]);
+    expect(await names({ field: "createdAt", descending: true })).toEqual(["Bia", "Ana"]);
+    expect(await names({ field: "updatedAt", descending: true })).toEqual(["Ana", "Bia"]);
+    expect(await names(undefined)).toEqual(["Ana", "Bia"]);
+  });
+
+  it("sorts by the Sankhya flow (not alphabetically) and keeps orders without a stage last", async () => {
+    const a = await draft(1, "Ana", "synced", { remoteNumber: 1 });
+    const b = await draft(2, "Bia", "synced", { remoteNumber: 2 });
+    const c = await draft(3, "Caio", "synced", { remoteNumber: 3 });
+    await draft(4, "Dora", "pending_sync");
+    await stage(a, "invoiced");
+    await stage(b, "received");
+    await stage(c, "financial_check");
+    expect(await names({ field: "stage", descending: false })).toEqual(["Bia", "Caio", "Ana", "Dora"]);
+    expect(await names({ field: "stage", descending: true })).toEqual(["Ana", "Caio", "Bia", "Dora"]);
+  });
+});

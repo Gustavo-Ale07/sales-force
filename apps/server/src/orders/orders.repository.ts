@@ -44,8 +44,24 @@ export interface OrderListFilter {
   readonly sellerCodes?: readonly number[] | undefined;
   /** Stage following Sankhya, same classification as the list chip (see `stageCondition`). */
   readonly stage?: OrderStageCode | 'awaiting_release' | undefined;
-  readonly sort: 'updatedAt' | '-updatedAt' | 'draftNumber' | '-draftNumber' | 'nunota' | '-nunota';
+  /** Several delivery statuses / several stages: an order matches any of them. Each combines with the other filters. */
+  readonly statuses?: readonly string[] | undefined;
+  readonly stages?: readonly (OrderStageCode | 'awaiting_release')[] | undefined;
+  readonly sort: OrderListSort;
 }
+
+export type OrderListSort = 'updatedAt' | '-updatedAt' | 'draftNumber' | '-draftNumber' | 'nunota' | '-nunota' | 'customer' | '-customer' | 'createdAt' | '-createdAt' | 'stage' | '-stage';
+
+/**
+ * Position of the situation the list shows, in the order of the flow: what has not left yet (delivery statuses), then the Sankhya
+ * stages Recebido, Em revisão, Conferência financeira, Na expedição, No faturamento, Faturado, then barred. The situation is the
+ * stage when the order is sent and has one, the delivery status otherwise (same rule as the list chip).
+ */
+const STAGE_FLOW_RANK = sql`(case when ${salesOrder.status} = 'sent' and ${salesOrderErpStage.stage} is not null then (case ${salesOrderErpStage.stage}
+  when 'quotation' then 20 when 'received' then 21 when 'in_review' then 22 when 'financial_check' then 23
+  when 'in_dispatch' then 24 when 'in_invoicing' then 25 when 'invoiced' then 26 when 'barred' then 27 else 19 end)
+  else (case ${salesOrder.status} when 'draft' then 0 when 'awaiting_approval' then 1 when 'approved' then 2 when 'approval_rejected' then 3
+  when 'queued' then 4 when 'rejected' then 5 when 'unknown' then 6 else 7 end) end)`;
 
 /** Statuses of each sales tab: what has not left yet, and what already did (owner 2026-11-25: the delivery being verified, "Conferindo envio", is still not sent). */
 export const ORDER_GROUP_STATUSES = {
@@ -448,6 +464,8 @@ export class OrdersRepository {
       productCondition(filter.productCodes, filter.productMatch),
       productTextCondition(filter.productSearch),
       stageCondition(filter.stage),
+      filter.statuses === undefined ? undefined : inArray(salesOrder.status, [...filter.statuses]),
+      filter.stages === undefined ? undefined : or(...filter.stages.map((stage) => stageCondition(stage))),
       searchCondition,
     );
     const previewFirst = matchingLinesFirst(filter.productCodes);
@@ -457,7 +475,13 @@ export class OrdersRepository {
     const order =
       filter.sort === 'updatedAt' || filter.sort === '-updatedAt'
         ? [direction(salesOrder.updatedAt), direction(salesOrder.draftNumber)]
-        : filter.sort === 'nunota' || filter.sort === '-nunota'
+        : filter.sort === 'createdAt' || filter.sort === '-createdAt'
+          ? [direction(salesOrder.createdAt), direction(salesOrder.draftNumber)]
+          : filter.sort === 'customer' || filter.sort === '-customer'
+            ? [sql`${erpCustomer.name} ${sql.raw(direction === desc ? 'desc' : 'asc')} nulls last`, direction(salesOrder.draftNumber)]
+            : filter.sort === 'stage' || filter.sort === '-stage'
+              ? [sql`${STAGE_FLOW_RANK} ${sql.raw(direction === desc ? 'desc' : 'asc')}`, desc(salesOrder.updatedAt), direction(salesOrder.draftNumber)]
+              : filter.sort === 'nunota' || filter.sort === '-nunota'
           ? [sql`${salesOrder.erpNumber} ${sql.raw(direction === desc ? 'desc' : 'asc')} nulls last`, direction(salesOrder.draftNumber)]
           : [direction(salesOrder.draftNumber)];
 

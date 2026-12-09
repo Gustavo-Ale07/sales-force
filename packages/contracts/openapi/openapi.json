@@ -6002,6 +6002,22 @@
             }
           },
           {
+            "name": "statuses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -17679,7 +17695,13 @@
           "draftNumber",
           "-draftNumber",
           "nunota",
-          "-nunota"
+          "-nunota",
+          "customer",
+          "-customer",
+          "createdAt",
+          "-createdAt",
+          "stage",
+          "-stage"
         ]
       },
       "OrderStatus": {

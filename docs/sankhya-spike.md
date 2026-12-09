@@ -1355,6 +1355,11 @@ Prova contra a planilha de novembro/2026 do dono (somente agregados e cadastro d
 
 - A cada sincronização as regras espelhadas são comparadas com o resultado da função (`erp_commission_check`); com qualquer divergência a previsão não é mostrada.
 
+**Curva ABC fecha com o faturado (implementado e validado 2026-12-09, SELECT em produção):**
+
+- Achado: o valor da nota (`VLRNOTA - VLRIPI`, base do Faturado) difere da soma dos itens (`VLRTOT - VLRDESC`) em 30 notas de ago a dez/2026. TOP 1124: cabeçalho menor que os itens (ICMS desonerado; ex. nota 56397, 2.476,42 contra 2.771,82). TOP 1101: frete no cabeçalho (ex. 718,59 de itens e 818,59 de nota). Nenhum campo de desconto de cabeçalho explica; não foi preciso entendê-lo para fechar a conta.
+- Regra adotada em `managementItemSaleSpec`: item = valor do item x valor da nota / soma dos itens da nota (arredondado a centavos), com a sobra de centavos no primeiro item (`SEQUENCIA`). Nota com soma de itens zero leva o valor da nota inteiro no primeiro item. Notas sem cliente (`CODPARC` 0) continuam fora da curva (nenhuma hoje).
+- Resultado, leitura única em produção (curva menos faturado por mês): 2026-08, 09, 10, 11 e 12 todos 0,00 (dezembro 571.780,90 nos dois).
 **Nomes dos produtos da curva ABC (implementado 2026-12-09; VALIDATED em produção, SELECT, 2026-12-09: 1.525 produtos vendidos na janela, 0 sem cadastro em `TGFPRO`, 0 sem descrição, maior nome com 92 caracteres; 5565 e 5485 têm descrição):**
 
 - Motivo: produtos vendidos fora do catálogo vendável (`erp_product`; ex. 5565, 5485, 5645, 5566, 5567, 3969, 2503) apareciam pelo código. Leitura `readManagementProductNames`: um registro por produto distinto dos itens faturados da janela da curva (mesma regra de nota faturada e mesmos limites `[primeiro dia do mês mais antigo, primeiro dia do mês seguinte ao atual)` de `readManagementItemSales`), com `TRIM(TGFPRO.DESCRPROD)` (a coluna do catálogo). Descrição em branco: o produto não é entregue e nada é gravado. Gravação em `erp_panel_product_name`, na mesma transação que `erp_panel_item_sale` (entidade `managementItemSales`); falha na leitura mantém as duas tabelas como estavam.

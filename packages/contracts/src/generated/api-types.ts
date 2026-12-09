@@ -3521,7 +3521,7 @@ export interface components {
             customerBlock: "customer_unavailable" | "customer_inactive" | "customer_blocked" | "customer_without_seller";
         };
         /** @enum {string} */
-        OrderSort: "updatedAt" | "-updatedAt" | "draftNumber" | "-draftNumber" | "nunota" | "-nunota";
+        OrderSort: "updatedAt" | "-updatedAt" | "draftNumber" | "-draftNumber" | "nunota" | "-nunota" | "customer" | "-customer" | "createdAt" | "-createdAt" | "stage" | "-stage";
         /** @enum {string} */
         OrderStatus: "draft" | "awaiting_approval" | "approved" | "approval_rejected" | "queued" | "sent" | "rejected" | "unknown";
         OrderStatusDisplay: {
@@ -8336,6 +8336,8 @@ export interface operations {
                 productSearch?: string;
                 ids?: string;
                 stage?: ("sent_to_force" | "send_error" | "quotation" | "received" | "in_review" | "financial_check" | "in_dispatch" | "in_invoicing" | "invoiced" | "barred") | "awaiting_release";
+                statuses?: string;
+                stages?: string;
                 sort?: components["schemas"]["OrderSort"];
                 page?: number;
                 pageSize?: number;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import type { DraftStatus } from "@salesforce/mobile-db";
+import { DEFAULT_DRAFT_SORT, type DraftSort, type DraftSortField, type DraftStatus } from "@salesforce/mobile-db";
 import type { CustomerListItem, CustomerRepository, ProductRepository } from "../data/ports";
 import { EMPTY_SALES_FILTERS, brDateToIso, isoToBrDate, type SalesFilters, type SalesGroupFilter, type SalesPeriod } from "../offline/sales";
 import { STAGE_FILTER_OPTIONS } from "../offline/erp-stage";
@@ -27,6 +27,19 @@ const GROUP_OPTIONS: ReadonlyArray<{ value: SalesGroupFilter; label: string }> =
   { value: "unsent", label: "Não enviados" },
   { value: "sent", label: "Enviados" },
 ];
+
+const SORT_FIELD_OPTIONS: ReadonlyArray<{ value: DraftSortField; label: string }> = [
+  { value: "nunota", label: "Pedido" },
+  { value: "customer", label: "Cliente" },
+  { value: "createdAt", label: "Data" },
+  { value: "stage", label: "Situação" },
+  { value: "updatedAt", label: "Atualizado em" },
+];
+const SORT_DIRECTION_OPTIONS: ReadonlyArray<{ value: "asc" | "desc"; label: string }> = [
+  { value: "asc", label: "Crescente" },
+  { value: "desc", label: "Decrescente" },
+];
+const sortOf = (filters: SalesFilters): DraftSort => filters.sort ?? DEFAULT_DRAFT_SORT;
 
 const MAX_PRODUCTS = 20;
 const DATE_FIELD_OPTIONS = [
@@ -74,10 +87,9 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
   const pickSellers = (codes: number[]) =>
     setDraft({ ...draft, sellers: codes.map((code) => pickedSellers.find((picked) => picked.code === code) ?? sellerOptions.find((seller) => seller.code === code)).filter((seller): seller is { code: number; name: string } => seller !== undefined) });
   const pickGroup = (next: SalesGroupFilter) => setDraft((current) => (current.group === next ? current : { ...current, group: next, statuses: [], stages: [] }));
-  const statusOptions = [
-    { value: "all", label: "Todos" },
-    ...UNSENT_FILTER_STATUSES.map((status) => ({ value: status as string, label: saleBadge({ status, remoteId: null }).label })),
-  ];
+  // The multi-select works on numeric codes: the position (1-based) in the fixed option lists.
+  const statusChoices = UNSENT_FILTER_STATUSES.map((status, index) => ({ code: index + 1, label: saleBadge({ status, remoteId: null }).label }));
+  const stageChoices = STAGE_FILTER_OPTIONS.map((option, index) => ({ code: index + 1, label: option.label }));
   const fromInvalid = draft.period === "custom" && fromText.trim() !== "" && brDateToIso(fromText) === null;
   const toInvalid = draft.period === "custom" && toText.trim() !== "" && brDateToIso(toText) === null;
 
@@ -95,21 +107,37 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <Options label="Pedidos" options={GROUP_OPTIONS} value={group} onSelect={pickGroup} />
         {group === "unsent" && (
-          <Options
-            label="Situação"
-            options={statusOptions}
-            value={draft.statuses.length === 0 ? "all" : (draft.statuses[0] as string)}
-            onSelect={(value) => setDraft({ ...draft, statuses: value === "all" ? [] : [value as DraftStatus] })}
-          />
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Situação</Text>
+            <SearchSelectField
+              emptyLabel="Situação"
+              searchLabel="Pesquisar situação"
+              optionPrefix="Situação"
+              options={statusChoices}
+              selectedCode={null}
+              onSelect={() => undefined}
+              plainUpTo={20}
+              multi={{ selectedCodes: draft.statuses.map((status) => UNSENT_FILTER_STATUSES.indexOf(status) + 1).filter((code) => code > 0), onChange: (codes) => setDraft({ ...draft, statuses: codes.map((code) => UNSENT_FILTER_STATUSES[code - 1]).filter((status): status is DraftStatus => status !== undefined) }) }}
+            />
+          </View>
         )}
         {group === "sent" && (
-          <Options
-            label="Situação no Sankhya"
-            options={[{ value: "all", label: "Todas" }, ...STAGE_FILTER_OPTIONS.map((option) => ({ value: option.value as string, label: option.label }))]}
-            value={(draft.stages ?? []).length === 0 ? "all" : (draft.stages ?? [])[0] as string}
-            onSelect={(value) => setDraft({ ...draft, stages: value === "all" ? [] : [value] })}
-          />
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Situação no Sankhya</Text>
+            <SearchSelectField
+              emptyLabel="Situação no Sankhya"
+              searchLabel="Pesquisar situação"
+              optionPrefix="Situação no Sankhya"
+              options={stageChoices}
+              selectedCode={null}
+              onSelect={() => undefined}
+              plainUpTo={20}
+              multi={{ selectedCodes: (draft.stages ?? []).map((stage) => STAGE_FILTER_OPTIONS.findIndex((option) => option.value === stage) + 1).filter((code) => code > 0), onChange: (codes) => setDraft({ ...draft, stages: codes.map((code) => STAGE_FILTER_OPTIONS[code - 1]?.value).filter((stage): stage is NonNullable<typeof stage> => stage !== undefined) }) }}
+            />
+          </View>
         )}
+        <Options label="Ordenar por" options={SORT_FIELD_OPTIONS} value={sortOf(draft).field} onSelect={(field) => setDraft({ ...draft, sort: { field, descending: sortOf(draft).descending } })} />
+        <Options label="Ordem" options={SORT_DIRECTION_OPTIONS} value={sortOf(draft).descending ? "desc" : "asc"} onSelect={(direction) => setDraft({ ...draft, sort: { field: sortOf(draft).field, descending: direction === "desc" } })} />
         {sellerOptions.length > 1 && (
           <View style={styles.group}>
             <Text style={styles.groupTitle}>Vendedor</Text>

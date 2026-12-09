@@ -53,6 +53,35 @@ export interface DraftFilter {
   readonly text?: string;
 }
 
+/** Sort of the sales list (same keys as the server's `sort`, without the sign): the direction is separate. */
+export type DraftSortField = "nunota" | "customer" | "createdAt" | "stage" | "updatedAt";
+export interface DraftSort {
+  readonly field: DraftSortField;
+  readonly descending: boolean;
+}
+export const DEFAULT_DRAFT_SORT: DraftSort = { field: "updatedAt", descending: true };
+
+/** Flow order of the Sankhya stages (Recebido ... Faturado); an order without a known flow stage sorts last in either direction. */
+const STAGE_FLOW_SQL = "CASE d.erp_stage WHEN 'received' THEN 1 WHEN 'in_review' THEN 2 WHEN 'financial_check' THEN 3 WHEN 'in_dispatch' THEN 4 WHEN 'in_invoicing' THEN 5 WHEN 'invoiced' THEN 6 END";
+const NUNOTA_SQL = "COALESCE(d.erp_number, CAST(json_extract(d.erp_stage_json, '$.nunota') AS INTEGER))";
+
+export function orderBySql(sort: DraftSort = DEFAULT_DRAFT_SORT): string {
+  const dir = sort.descending ? "DESC" : "ASC";
+  const tail = "d.updated_at DESC, d.local_id";
+  switch (sort.field) {
+    case "nunota":
+      return `(${NUNOTA_SQL} IS NULL), ${NUNOTA_SQL} ${dir}, ${tail}`;
+    case "stage":
+      return `(${STAGE_FLOW_SQL} IS NULL), ${STAGE_FLOW_SQL} ${dir}, ${tail}`;
+    case "customer":
+      return `lower(d.customer_name) ${dir}, ${tail}`;
+    case "createdAt":
+      return `d.created_at ${dir}, d.local_id`;
+    case "updatedAt":
+      return `d.updated_at ${dir}, d.local_id`;
+  }
+}
+
 function marks(values: readonly unknown[]): string {
   return values.map(() => "?").join(", ");
 }
@@ -145,11 +174,11 @@ export interface DraftRows {
 }
 
 /** One page of the seller's orders, newest update first. */
-export async function queryDrafts(db: SqlExecutor, filter: DraftFilter, page: { limit: number; offset: number }): Promise<DraftRows> {
+export async function queryDrafts(db: SqlExecutor, filter: DraftFilter, page: { limit: number; offset: number }, sort: DraftSort = DEFAULT_DRAFT_SORT): Promise<DraftRows> {
   const { sql, params } = whereOf(filter);
   const count = await db.query<SqlRow>(`SELECT count(*) AS n FROM local_order_draft d WHERE ${sql}`, params);
   const rows = await db.query<SqlRow>(
-    `SELECT ${DRAFT_COLUMNS} FROM local_order_draft d WHERE ${sql} ORDER BY d.updated_at DESC, d.local_id LIMIT ? OFFSET ?`,
+    `SELECT ${DRAFT_COLUMNS} FROM local_order_draft d WHERE ${sql} ORDER BY ${orderBySql(sort)} LIMIT ? OFFSET ?`,
     [...params, page.limit, page.offset],
   );
   return { rows: rows.map(toDraft), total: Number(count[0]?.n ?? 0) };

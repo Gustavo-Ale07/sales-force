@@ -257,6 +257,8 @@ export class OrdersService {
         createdByAccountId: query.mine === true ? user.accountId : undefined,
         sellerCodes: sellerFilterOf(query.sellerCode, query.sellerCodes),
         stage: query.stage,
+        statuses: query.statuses,
+        stages: query.stages,
         sort: query.sort,
       },
       { page: query.page, pageSize: query.pageSize },

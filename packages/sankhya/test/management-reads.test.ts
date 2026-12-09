@@ -305,7 +305,14 @@ describe('commission', () => {
     const rows = await read(gateway.readManagementItemSales({ config: { windowMonths: 1 } }));
     expect(rows).toEqual([{ month: '2026-11', sellerCode: 7, customerCode: 10, productCode: 5, amount: '7.25' }]);
     const [page] = sql();
-    expect(page).toContain('GREATEST(ROUND(SUM(NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0)), 2), 0) AS VLR');
+    // The value of each note is the note value (VLRNOTA - VLRIPI), spread over its items by their share, in cents; the cent left by
+    // the rounding goes to the first item. So the products of a month add up to the invoiced of the month.
+    expect(page).toContain('ROUND(NVL(C.VLRNOTA, 0) - NVL(C.VLRIPI, 0), 2) AS NOTA');
+    expect(page).toContain('SUM((NVL(I.VLRTOT, 0) - NVL(I.VLRDESC, 0))) OVER (PARTITION BY C.NUNOTA) AS SOMA');
+    expect(page).toContain('ROW_NUMBER() OVER (PARTITION BY C.NUNOTA ORDER BY I.SEQUENCIA) AS POS');
+    expect(page).toContain('S.ITEM * S.NOTA / S.SOMA');
+    expect(page).toContain('P.NOTA - SUM(P.PARTE) OVER (PARTITION BY P.NUNOTA)');
+    expect(page).toContain('ROUND(SUM(VALOR), 2) AS VLR');
     expect(page).toContain('T.ATUALFIN = 1');
     expect(page).toContain('ORDER BY MES, CODVEND, CODPARC, CODPROD');
     for (const text of sql()) expect(text).not.toMatch(FORBIDDEN);

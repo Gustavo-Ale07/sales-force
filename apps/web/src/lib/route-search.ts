@@ -1,5 +1,5 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
-import { asDate, asInt, asIntList, asOneOf, asPageSize, asString, compact } from "./search-params";
+import { asDate, asInt, asIntList, asOneOf, asOneOfList, asPageSize, asString, compact } from "./search-params";
 
 /**
  * URL search parameters of the list screens. Kept apart from the screens so the router can validate the
@@ -55,15 +55,16 @@ export function parseCustomersSearch(raw: Record<string, unknown>): CustomersSea
 
 export interface OrdersSearch {
   search?: string;
-  status?: ApiSchema<"OrderStatus">;
+  /** Delivery statuses ("Não enviados"), several allowed; the legacy `status` link param is read into it. */
+  statuses?: ApiSchema<"OrderStatus">[];
   /** Sales tab: `sent` (Enviados), `unsent` (Não enviados) or, when absent, every order (Todos). */
   group?: "sent" | "unsent";
   customerCode?: number;
   /** Seller filter of Vendas (manager and admin; owner 2026-12-03): one seller as sellerCode, two or more as sellerCodes. */
   sellerCode?: number;
   sellerCodes?: number[];
-  /** Stage in Sankhya; applied by the API (`stage`), so total and pagination follow it. */
-  stage?: (typeof ORDER_STAGE_FILTERS)[number];
+  /** Stages in Sankhya ("Enviados"), several allowed; applied by the API (`stages`), so total and pagination follow it. The legacy `stage` link param is read into it. */
+  stages?: (typeof ORDER_STAGE_FILTERS)[number][];
   /** Period, inclusive, as `YYYY-MM-DD` calendar dates. */
   from?: string;
   to?: string;
@@ -90,7 +91,7 @@ export const SENT_ORDER_STAGES = ["awaiting_release" as const, ...ORDER_STAGE_FI
 export const MAX_ORDER_PRODUCTS = 20;
 export const ORDER_DATE_FIELDS = ["createdAt", "updatedAt"] as const;
 export const ORDER_PRODUCT_MATCHES = ["any", "all"] as const;
-export const ORDER_SORTS = ["updatedAt", "-updatedAt", "draftNumber", "-draftNumber", "nunota", "-nunota"] as const;
+export const ORDER_SORTS = ["updatedAt", "-updatedAt", "draftNumber", "-draftNumber", "nunota", "-nunota", "customer", "-customer", "createdAt", "-createdAt", "stage", "-stage"] as const;
 
 export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
   const page = asInt(raw.page, 1);
@@ -100,22 +101,23 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
   const products = asIntList(raw.products, MAX_ORDER_PRODUCTS);
   const dateField = asOneOf(raw.dateField, ORDER_DATE_FIELDS);
   const productMatch = asOneOf(raw.productMatch, ORDER_PRODUCT_MATCHES);
-  const status = asOneOf(raw.status, ORDER_STATUSES);
-  const stage = asOneOf(raw.stage, ORDER_STAGE_FILTERS);
+  // Older links carry one `status`/`stage`; they are read as a one-item list.
+  const statuses = asOneOfList(raw.statuses ?? raw.status, ORDER_STATUSES);
+  const stages = asOneOfList(raw.stages ?? raw.stage, ORDER_STAGE_FILTERS);
   // A link that names a sent status or a Sankhya stage lands on "Enviados"; one that names a not-sent status (or delivery stage)
   // or `group=unsent` on "Não enviados", as before; otherwise "Todos".
   const sent =
     raw.group === "sent" ||
-    (status !== undefined && !(UNSENT_ORDER_STATUSES as readonly string[]).includes(status)) ||
-    (stage !== undefined && stage !== "sent_to_force" && stage !== "send_error");
-  const unsent = raw.group === "unsent" || status !== undefined || stage !== undefined;
+    (statuses !== undefined && statuses.some((status) => !(UNSENT_ORDER_STATUSES as readonly string[]).includes(status))) ||
+    (stages !== undefined && stages.some((stage) => stage !== "sent_to_force" && stage !== "send_error"));
+  const unsent = raw.group === "unsent" || statuses !== undefined || stages !== undefined;
   return compact({
     search: asString(raw.search),
     group: sent ? ("sent" as const) : unsent ? ("unsent" as const) : undefined,
-    status,
+    statuses,
     customerCode: asInt(raw.customerCode, 0),
     ...sellersOf(raw),
-    stage,
+    stages,
     from,
     // An inverted period would be rejected by the API: keep the start and drop the impossible end.
     to: from !== undefined && to !== undefined && to < from ? undefined : to,

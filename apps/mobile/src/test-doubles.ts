@@ -263,6 +263,8 @@ export function fakeLocalOrders(drafts: DraftRecord[] = [], overrides: Partial<L
     list: async () => state.drafts,
     listSales: async (filters, request) => {
       const all = matching(filters, request.search);
+      // Only the customer sort is mirrored here (the SQL sort is tested in packages/mobile-db).
+      if (filters.sort?.field === "customer") all.sort((a, b) => a.customerName.localeCompare(b.customerName) * (filters.sort?.descending === true ? -1 : 1));
       const start = (request.page - 1) * request.pageSize;
       return { items: all.slice(start, start + request.pageSize).map((draft) => ({ draft, value: valueOf(draft) })), page: request.page, pageSize: request.pageSize, total: all.length };
     },
