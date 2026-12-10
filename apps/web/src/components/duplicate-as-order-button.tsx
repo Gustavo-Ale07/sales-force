@@ -1,3 +1,4 @@
+import { MinimumOrderDialog, minimumWarningOf } from "./minimum-order-dialog";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { Alert, Button, toast } from "@salesforce/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -35,10 +36,10 @@ export function DuplicateAsOrderButton({ order, disabled }: DuplicateAsOrderButt
   const requestId = useRef<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (accepted: boolean) => {
       const expectedDataset = requireDataset(loadedDataset);
       if (!requestId.current) requestId.current = newUuid();
-      return duplicateAsOrder(api, order.id, { clientRequestId: requestId.current, expectedDataset });
+      return duplicateAsOrder(api, order.id, { clientRequestId: requestId.current, expectedDataset, belowMinimumAccepted: accepted });
     },
     onError: (error) => {
       const status = errorStatus(error);
@@ -59,7 +60,8 @@ export function DuplicateAsOrderButton({ order, disabled }: DuplicateAsOrderButt
     },
   });
 
-  const failure = mutation.isError ? describeDuplicateAsOrderError(mutation.error) : null;
+  const minimumWarning = mutation.isError ? minimumWarningOf(mutation.error) : null;
+  const failure = mutation.isError && minimumWarning === null ? describeDuplicateAsOrderError(mutation.error) : null;
   return (
     <>
       <Button
@@ -68,10 +70,11 @@ export function DuplicateAsOrderButton({ order, disabled }: DuplicateAsOrderButt
         loading={mutation.isPending}
         disabled={disabled || mutation.isPending || order.items.length === 0}
         title={disabled ? "Salve as alterações antes de duplicar como pedido" : undefined}
-        onClick={() => mutation.mutate()}
+        onClick={() => mutation.mutate(false)}
       >
         Duplicar como pedido
       </Button>
+      <MinimumOrderDialog message={minimumWarning} onConfirm={() => mutation.mutate(true)} onCancel={() => mutation.reset()} />
       {failure ? (
         <div className="basis-full">
           <Alert tone="danger" title={failure.title} onDismiss={() => mutation.reset()}>

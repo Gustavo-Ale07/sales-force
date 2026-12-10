@@ -169,7 +169,37 @@ describe("SaleDetailScreen Transformar em pedido", () => {
     fireEvent.press(await screen.findByRole("button", { name: "Transformar em pedido" }));
     expect(await screen.findByRole("button", { name: "Operação PEDIDO DE VENDA" })).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Operação PEDIDO DE VENDA - ZFM" }));
-    await waitFor(() => expect(convert).toHaveBeenCalledWith("r-x", { clientRequestId: expect.any(String), expectedVersion: 3, expectedDataset: { environment: "prod", datasetId: "d1" }, topCode: 2209 }));
+    await waitFor(() => expect(convert).toHaveBeenCalledWith("r-x", { clientRequestId: expect.any(String), expectedVersion: 3, expectedDataset: { environment: "prod", datasetId: "d1" }, topCode: 2209, belowMinimumAccepted: false }));
+  });
+
+  const MESSAGE = "Pedido mínimo de R$ 5.000,00.";
+  const convertTo = async (convert: jest.Mock) => {
+    await show(fakeOrders({ getEntryConfiguration: async () => config, get: async () => quoteDetail, convert }));
+    fireEvent.press(await screen.findByRole("button", { name: "Transformar em pedido" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Operação PEDIDO DE VENDA" }));
+  };
+
+  it("minimum order set to warn: asks with the value and converts only once confirmed", async () => {
+    const convert = jest.fn(async (_id: string, request: { belowMinimumAccepted?: boolean }) => {
+      if (request.belowMinimumAccepted !== true) throw new ApiRequestError({ status: 409, code: "conflict", reason: "minimum_order_warning", message: MESSAGE });
+      return orderDetail({ id: "r-x", topCode: 1001 });
+    });
+    await convertTo(convert);
+    expect(await screen.findByText(MESSAGE)).toBeTruthy();
+    expect(convert).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByRole("button", { name: "Seguir assim mesmo" }));
+    await waitFor(() => expect(convert.mock.calls.map(([, request]) => request.belowMinimumAccepted)).toEqual([false, true]));
+  });
+
+  it("minimum order set to block: shows the value and does not offer to go on", async () => {
+    const convert = jest.fn(async () => {
+      throw new ApiRequestError({ status: 400, code: "validation_failed", message: MESSAGE, issues: [{ path: "items", code: "minimum_order" }] });
+    });
+    await convertTo(convert);
+    expect(await screen.findByText(MESSAGE)).toBeTruthy();
+    expect(screen.getByText("Pedido mínimo")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Seguir assim mesmo" })).toBeNull();
+    expect(convert).toHaveBeenCalledTimes(1);
   });
 
   it("27018 -> 27019: the accepted conversion drops the old number before the new one exists, then shows the new one", async () => {

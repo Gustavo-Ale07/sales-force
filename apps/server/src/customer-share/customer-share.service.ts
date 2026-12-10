@@ -210,6 +210,8 @@ export class CustomerShareService {
         ownerAccountId: link.createdByAccountId,
         items: body.items.map((item) => ({ productCode: item.productCode, quantity: item.quantity })),
         notes,
+        ownerRole: await this.links.roleOf(link.createdByAccountId),
+        belowMinimumAccepted: body.belowMinimumAccepted,
         claim: (tx) => this.links.claimUse(link.id, now, tx),
         afterInsert: async (tx, order) => {
           await this.links.setOrder(link.id, order.id, tx);
@@ -239,6 +241,10 @@ export class CustomerShareService {
         },
       });
     } catch (error) {
+      // The public contract has no 409: the question about the minimum goes as an issue the page recognizes.
+      if (error instanceof AppError && error.code === 'conflict' && error.details?.['reason'] === 'minimum_order_warning') {
+        throw new AppError('validation_failed', { details: { issues: [{ path: 'items', code: 'minimum_order_warning', message: error.message }] } });
+      }
       if (error instanceof AppError && error.code === 'validation_failed') {
         const issues = (error.details?.issues ?? []).map(toShareIssue);
         throw new AppError('validation_failed', { details: { issues } });

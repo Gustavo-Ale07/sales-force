@@ -167,7 +167,7 @@ describe("/p/<token> (public customer page)", () => {
     expect(await screen.findByText("Pedido enviado")).toBeInTheDocument();
     const post = calls.find((call) => call.url.endsWith("/order"));
     expect(post?.init?.credentials).toBe("omit");
-    expect(JSON.parse(String(post?.init?.body))).toEqual({ items: [{ productCode: 10, quantity: "4" }], notes: "Entregar pela manhã" });
+    expect(JSON.parse(String(post?.init?.body))).toEqual({ items: [{ productCode: 10, quantity: "4" }], notes: "Entregar pela manhã", belowMinimumAccepted: false });
   });
 
   it("blocks the send while a quantity is off the step", async () => {

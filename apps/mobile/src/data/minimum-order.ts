@@ -1,4 +1,5 @@
 import { checkMinimumOrder, isIpiFreeTopRules, minimumOrderOutcome, type MinimumOrderAction, type SellerMinimumOrderRule } from "@salesforce/domain";
+import { ApiRequestError } from "./api";
 import { previewDraft, type EditorLine } from "./order-draft";
 import type { OrderEntryConfiguration } from "./ports";
 
@@ -6,6 +7,16 @@ import type { OrderEntryConfiguration } from "./ports";
 export interface CachedMinimumOrder {
   readonly negotiationAction: MinimumOrderAction;
   readonly rule: SellerMinimumOrderRule | null;
+}
+
+/** The question the server asks before creating a document below a minimum that only warns; `null` for any other failure. */
+export function minimumWarningOf(error: unknown): string | null {
+  return error instanceof ApiRequestError && error.status === 409 && error.reason === "minimum_order_warning" ? error.message : null;
+}
+
+/** The server's refusal of a minimum set to block, with the owner's text and the value; `null` for any other failure. */
+export function minimumRefusalOf(error: unknown): string | null {
+  return error instanceof ApiRequestError && error.issues.some((issue) => issue.code === "minimum_order") ? error.message : null;
 }
 
 /** The same check the site and the server make, from the cached rules and negotiation types (works offline). */

@@ -4,7 +4,8 @@ import type { DraftRecord } from "@salesforce/mobile-db";
 import type { OrderDetail } from "@salesforce/contracts";
 import { isIpiFreeTopRules } from "@salesforce/domain";
 import type { ConnectivityState } from "../connectivity/connectivity";
-import { minimumOrderOf } from "../data/minimum-order";
+import { minimumOrderOf, minimumRefusalOf, minimumWarningOf } from "../data/minimum-order";
+import { askMinimum } from "./ask-minimum";
 import { DISCOUNT_ABOVE_LIMIT_MESSAGE, lineAmountsOf, linesAboveLimit, previewDraft, type EditorLine } from "../data/order-draft";
 import { describeConvertFailure, topLabel } from "../data/order-header";
 import { newClientRequestId } from "../lib/uuid";
@@ -419,7 +420,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
     open();
   }
 
-  async function convertQuote(topCode: number) {
+  async function convertQuote(topCode: number, belowMinimumAccepted = false) {
     if (duplicating || orders?.convert === undefined || draft.remoteId === null || fetched === null) return;
     setDuplicating(true);
     try {
@@ -434,7 +435,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       }
       const key = `${draft.remoteId}:${fetched.version}:${topCode}`;
       if (convertRequest.current?.key !== key) convertRequest.current = { key, id: newClientRequestId() };
-      const converted = await orders.convert(draft.remoteId, { clientRequestId: convertRequest.current.id, expectedVersion: fetched.version, expectedDataset, topCode });
+      const converted = await orders.convert(draft.remoteId, { clientRequestId: convertRequest.current.id, expectedVersion: fetched.version, expectedDataset, topCode, belowMinimumAccepted });
       convertRequest.current = null;
       // Best-effort: the conversion was accepted; a failed local note is corrected by the next read.
       await localOrders.noteReplacement?.(converted).catch(() => undefined);
@@ -444,7 +445,12 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       const failure = describeConvertFailure(error);
       const status = (error as { status?: number }).status;
       if (typeof status === "number" && status >= 400 && status < 500 && status !== 429) convertRequest.current = null;
-      modal.show({ variant: "error", title: failure.title, message: failure.message });
+      const warning = minimumWarningOf(error);
+      const refusal = minimumRefusalOf(error);
+      // "Avisar": the server created nothing and asks; converting again carries the seller's confirmation.
+      if (warning !== null) void askMinimum(modal, { action: "warn", message: warning }).then((ok) => (ok ? convertQuote(topCode, true) : undefined));
+      else if (refusal !== null) modal.show({ variant: "error", title: "Pedido mínimo", message: refusal });
+      else modal.show({ variant: "error", title: failure.title, message: failure.message });
     } finally {
       setDuplicating(false);
     }

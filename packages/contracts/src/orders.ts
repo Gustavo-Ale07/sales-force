@@ -591,6 +591,8 @@ export const CreateOrderRequestSchema = named(
     clientRequestId: UuidSchema,
     expectedDataset: expectedDatasetField,
     ...orderDraftFields,
+    /** Minimum order that only warns: `false` = ask before creating, `true` = the user confirmed; absent = never ask. */
+    belowMinimumAccepted: z.boolean().optional(),
   }),
 );
 export type CreateOrderRequest = z.infer<typeof CreateOrderRequestSchema>;
@@ -633,6 +635,8 @@ export const ConvertQuoteRequestSchema = named(
     expectedVersion: z.number().int().min(1),
     expectedDataset: expectedDatasetField,
     topCode: codeInt(),
+    /** Minimum order that only warns: `false` = ask before creating, `true` = the user confirmed; absent = never ask. */
+    belowMinimumAccepted: z.boolean().optional(),
   }),
 );
 export type ConvertQuoteRequest = z.infer<typeof ConvertQuoteRequestSchema>;
@@ -643,7 +647,12 @@ export type ConvertQuoteRequest = z.infer<typeof ConvertQuoteRequestSchema>;
  */
 export const RepeatLastOrderRequestSchema = named(
   'RepeatLastOrderRequest',
-  z.strictObject({ clientRequestId: UuidSchema, expectedDataset: expectedDatasetField }),
+  z.strictObject({
+    clientRequestId: UuidSchema,
+    expectedDataset: expectedDatasetField,
+    /** Minimum order that only warns: `false` = ask before creating, `true` = the user confirmed; absent = never ask. */
+    belowMinimumAccepted: z.boolean().optional(),
+  }),
 );
 export type RepeatLastOrderRequest = z.infer<typeof RepeatLastOrderRequestSchema>;
 
@@ -653,6 +662,11 @@ export type RepeatLastOrderRequest = z.infer<typeof RepeatLastOrderRequestSchema
  */
 export const DuplicateAsOrderRequestSchema = named(
   'DuplicateAsOrderRequest',
-  z.strictObject({ clientRequestId: UuidSchema, expectedDataset: expectedDatasetField }),
+  z.strictObject({
+    clientRequestId: UuidSchema,
+    expectedDataset: expectedDatasetField,
+    /** Minimum order that only warns: `false` = ask before creating, `true` = the user confirmed; absent = never ask. */
+    belowMinimumAccepted: z.boolean().optional(),
+  }),
 );
 export type DuplicateAsOrderRequest = z.infer<typeof DuplicateAsOrderRequestSchema>;

@@ -95,6 +95,9 @@ export interface CustomerLinkOrderInput {
   readonly linkId: string;
   /** The account that generated the link: owner of the draft. */
   readonly ownerAccountId: string;
+  /** Its profile: the minimum order limits links made by sellers. */
+  readonly ownerRole: CurrentUser['role'];
+  readonly belowMinimumAccepted?: boolean | undefined;
   readonly items: readonly { readonly productCode: number; readonly quantity: string }[];
   readonly notes: string | null;
   readonly claim: (tx: Executor) => Promise<boolean>;
@@ -337,7 +340,7 @@ export class OrdersService {
     const carrierCode = (await this.resolveCarrier(body.carrierCode)) ?? null;
     const draft = await this.buildValid(context, customer, body);
     await this.assertWithinSellerDiscountLimit(user, customer.sellerCode, body.items);
-    await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: customer.sellerCode, negotiationTypeCode: body.negotiationTypeCode, topCode }, draft.draft.items);
+    await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: customer.sellerCode, negotiationTypeCode: body.negotiationTypeCode, topCode, belowMinimumAccepted: body.belowMinimumAccepted }, draft.draft.items);
     const at = this.clock();
 
     const created = await this.orders.transaction(async (tx) => {
@@ -419,6 +422,13 @@ export class OrdersService {
       });
     }
     const top = resolveOrderTopCode(undefined, configuration.sales);
+    // Checked before the link is claimed: a refusal or a question leaves the link usable. No negotiation type yet: the seller rule applies.
+    await this.assertMeetsMinimumOrder(
+      { role: input.ownerRole },
+      configuration,
+      { sellerCode: customer.sellerCode, negotiationTypeCode: null, topCode: top.ok ? top.value : null, belowMinimumAccepted: input.belowMinimumAccepted },
+      outcome.draft.items,
+    );
     const at = this.clock();
     const origin = datasetOriginForConfigurationSource(configuration.source.kind);
     return this.orders.transaction(async (tx) => {
@@ -546,6 +556,7 @@ export class OrdersService {
       {
         clientRequestId: body.clientRequestId,
         expectedDataset: body.expectedDataset,
+        belowMinimumAccepted: body.belowMinimumAccepted,
         customerCode: customer.code,
         negotiationTypeCode: null,
         // The latest order's freight, or the customer's last choice when that order had none (the seller can change it).
@@ -631,6 +642,7 @@ export class OrdersService {
       {
         clientRequestId: body.clientRequestId,
         expectedDataset: body.expectedDataset,
+        belowMinimumAccepted: body.belowMinimumAccepted,
         customerCode: customer.code,
         topCode: targetTop,
         carrierCode: source.carrierCode !== null && (await this.mirror.carrierIsActive(source.carrierCode)) ? source.carrierCode : null,
@@ -962,7 +974,7 @@ export class OrdersService {
     if (!local(current)) {
       // Already in Sankhya (or refused after a send): same rules, same command and same worker as Editar, with the new TOP.
       const items = await this.orders.itemsOf(id);
-      await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: current.sellerCode, negotiationTypeCode: current.negotiationTypeCode, topCode: targetTop }, items);
+      await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: current.sellerCode, negotiationTypeCode: current.negotiationTypeCode, topCode: targetTop, belowMinimumAccepted: body.belowMinimumAccepted }, items);
       return this.edit(user, id, {
         clientRequestId: body.clientRequestId,
         expectedVersion: body.expectedVersion,
@@ -989,7 +1001,7 @@ export class OrdersService {
     const headerIssues = headerEligibilityIssues({ topCode: targetTop, negotiationTypeCode: current.negotiationTypeCode }, context.configuration);
     if (headerIssues.length > 0) throw headerNotEligibleError(headerIssues);
     // Converting saves a new document: the minimum order applies against the target operation (its IPI).
-    await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: current.sellerCode, negotiationTypeCode: current.negotiationTypeCode, topCode: targetTop }, await this.orders.itemsOf(id));
+    await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: current.sellerCode, negotiationTypeCode: current.negotiationTypeCode, topCode: targetTop, belowMinimumAccepted: body.belowMinimumAccepted }, await this.orders.itemsOf(id));
     const at = this.clock();
     const updated = await this.orders.transaction(async (tx) => {
       const locked = await this.orders.findById(id, tx, true);
@@ -1292,12 +1304,18 @@ export class OrdersService {
 
   /**
    * Owner 2026-12-10: below a minimum set to BLOCK, a seller can neither save nor send (negotiation type and seller rule).
-   * WARN is a confirmation on the device and never refuses here. Total = net items plus IPI, as Sankhya compares it.
+   * WARN refuses only to ask for a confirmation (`belowMinimumAccepted: false`). Total = net items plus IPI, as Sankhya compares it.
    */
   private async assertMeetsMinimumOrder(
-    user: CurrentUser,
+    user: Pick<CurrentUser, 'role'>,
     configuration: InstallationConfiguration,
-    order: { readonly sellerCode: number | null; readonly negotiationTypeCode: number | null; readonly topCode: number | null; readonly erpIpiAmount?: string | null },
+    order: {
+      readonly sellerCode: number | null;
+      readonly negotiationTypeCode: number | null;
+      readonly topCode: number | null;
+      readonly erpIpiAmount?: string | null;
+      readonly belowMinimumAccepted?: boolean | undefined;
+    },
     items: readonly { readonly productCode: number; readonly estimatedLineTotal: string | null }[],
   ): Promise<void> {
     if (user.role !== 'seller') return;
@@ -1308,7 +1326,12 @@ export class OrdersService {
     const total = listGrandTotal(items, ipiLookup, ipiOverrideOf(order.erpIpiAmount ?? null, isIpiFreeTop(configuration.sales, order.topCode)));
     const issues = checkMinimumOrder({ total, negotiationMinimum, negotiationAction: await this.minimumOrders.negotiationAction(), sellerRule });
     const outcome = minimumOrderOutcome(issues);
-    if (outcome === null || outcome.action !== 'block') return;
+    if (outcome === null) return;
+    if (outcome.action === 'warn') {
+      // Only a client that asks to be asked (`false`) gets the question; saving and sending confirm on the device.
+      if (order.belowMinimumAccepted !== false) return;
+      throw new AppError('conflict', { message: outcome.message, details: { reason: 'minimum_order_warning' } });
+    }
     throw new AppError('validation_failed', {
       message: outcome.message,
       details: { issues: issues.filter((issue) => issue.action === 'block').map((issue) => ({ path: 'items', code: 'minimum_order', message: issue.message })) },

@@ -1,3 +1,4 @@
+import { MinimumOrderDialog, minimumWarningOf } from "./minimum-order-dialog";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { Alert, Button, toast } from "@salesforce/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -84,7 +85,7 @@ export function DuplicateOrderButton({ order, disabled }: DuplicateOrderButtonPr
   const [sentItems, setSentItems] = useState<OrderDetail["items"]>([]);
 
   const mutation = useMutation({
-    mutationFn: (skipCodes: ReadonlySet<number>) => {
+    mutationFn: ({ skipCodes, accepted }: { skipCodes: ReadonlySet<number>; accepted: boolean }) => {
       const expectedDataset = requireDataset(loadedDataset);
       const itemsToCopy = order.items.filter((item) => !skipCodes.has(item.productCode));
       setSentItems(itemsToCopy);
@@ -96,7 +97,7 @@ export function DuplicateOrderButton({ order, disabled }: DuplicateOrderButtonPr
       };
       const payload = JSON.stringify(body);
       if (requestId.current?.payload !== payload) requestId.current = { payload, id: newUuid() };
-      return createOrder(api, { clientRequestId: requestId.current.id, expectedDataset, ...body });
+      return createOrder(api, { clientRequestId: requestId.current.id, expectedDataset, ...body, belowMinimumAccepted: accepted });
     },
     onError: (error) => {
       const status = errorStatus(error);
@@ -121,12 +122,13 @@ export function DuplicateOrderButton({ order, disabled }: DuplicateOrderButtonPr
     },
   });
 
+  const minimumWarning = mutation.isError ? minimumWarningOf(mutation.error) : null;
   const blocked = mutation.isError ? unavailableLineIndexes(mutation.error) : [];
   // The failing error refers to the items of the attempt that was sent, which are `sentItems`.
   const blockedItems = blocked.flatMap((index) => (sentItems[index] ? [sentItems[index]] : []));
   const canDropBlocked = blockedItems.length > 0 && blockedItems.length < sentItems.length;
   const customerRefusal = mutation.isError ? customerRefusalText(mutation.error) : null;
-  const failure = mutation.isError
+  const failure = mutation.isError && minimumWarning === null
     ? customerRefusal
       ? { title: "Cliente indisponível para novos pedidos", description: customerRefusal, correlationId: errorCorrelation(mutation.error) }
       : describeApiError(mutation.error, "Não foi possível duplicar o pedido")
@@ -147,10 +149,16 @@ export function DuplicateOrderButton({ order, disabled }: DuplicateOrderButtonPr
               ? "Salve as alterações antes de duplicar o pedido"
               : undefined
         }
-        onClick={() => mutation.mutate(new Set())}
+        onClick={() => mutation.mutate({ skipCodes: new Set(), accepted: false })}
       >
         Duplicar pedido
       </Button>
+      <MinimumOrderDialog
+        message={minimumWarning}
+        // The same items as the attempt that was asked about.
+        onConfirm={() => mutation.mutate({ skipCodes: mutation.variables?.skipCodes ?? new Set(), accepted: true })}
+        onCancel={() => mutation.reset()}
+      />
       {mutation.isError && failure ? (
         <div className="basis-full">
           <Alert
@@ -161,7 +169,7 @@ export function DuplicateOrderButton({ order, disabled }: DuplicateOrderButtonPr
               canDropBlocked ? (
                 <Button
                   size="sm"
-                  onClick={() => mutation.mutate(skipAfterRefusal(order.items, sentItems, blockedItems))}
+                  onClick={() => mutation.mutate({ skipCodes: skipAfterRefusal(order.items, sentItems, blockedItems), accepted: false })}
                 >
                   Duplicar sem esses itens
                 </Button>

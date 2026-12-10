@@ -1,3 +1,4 @@
+import { askMinimum } from "./ask-minimum";
 import { minimumOrderOf, type CachedMinimumOrder } from "../data/minimum-order";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { DatasetChangedError, DatasetUnavailableError, type ConfirmOutcome, type DraftRecord } from "@salesforce/mobile-db";
@@ -813,21 +814,7 @@ export function NewOrderScreen({
 
   /** True when the order may go on: reaches the minimums, or the seller confirms a warning. A block only informs. */
   function passMinimum(): Promise<boolean> {
-    if (minimum === null) return Promise.resolve(true);
-    return new Promise<boolean>((resolve) => {
-      if (minimum.action === "block") {
-        modal.show({ variant: "info", title: minimum.message, buttons: [{ label: "Ok", role: "primary", onPress: () => resolve(false) }] });
-        return;
-      }
-      modal.show({
-        variant: "confirm",
-        title: minimum.message,
-        buttons: [
-          { label: "Seguir assim mesmo", role: "primary", onPress: () => resolve(true) },
-          { label: "Voltar", role: "cancel", onPress: () => resolve(false) },
-        ],
-      });
-    });
+    return minimum === null ? Promise.resolve(true) : askMinimum(modal, minimum);
   }
 
   function setDiscountText(key: string, text: string) {

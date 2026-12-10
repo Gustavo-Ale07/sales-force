@@ -1,3 +1,4 @@
+import { MinimumOrderDialog } from "../components/minimum-order-dialog";
 import { Button, Dialog, DialogContent, Skeleton, Textarea, cn, formatMoney, titleCase } from "@salesforce/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -233,8 +234,9 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
     });
   }, []);
 
+  const [minimumQuestion, setMinimumQuestion] = useState<string | null>(null);
   const submit = useMutation({
-    mutationFn: () => sendShareOrder(token, toShareItems(view), notes),
+    mutationFn: (accepted: boolean) => sendShareOrder(token, toShareItems(view), notes, accepted),
     onSuccess: () => {
       setCart(new Map());
       onSent();
@@ -242,6 +244,9 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
     onError: (error: ApiRequestError) => {
       if (error.status === 404) return onInvalid();
       if (error.status === 400 && error.issues.length > 0) {
+        const minimum = (error.issues as ShareIssue[]).find((issue) => issue.code === "minimum_order" || issue.code === "minimum_order_warning");
+        if (minimum?.code === "minimum_order_warning") return setMinimumQuestion(minimum.message ?? "");
+        if (minimum) return setPopup({ title: "Pedido mínimo", message: minimum.message ?? "" });
         const sentLines = view.lines.filter((line) => line.quantity !== null);
         const bad = new Set<number>();
         const items: { name: string; message: string }[] = [];
@@ -339,6 +344,14 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
         </div>
       ) : null}
 
+      <MinimumOrderDialog
+        message={minimumQuestion}
+        onCancel={() => setMinimumQuestion(null)}
+        onConfirm={() => {
+          setMinimumQuestion(null);
+          submit.mutate(true);
+        }}
+      />
       <Dialog open={reviewing} onOpenChange={setReviewing}>
         <DialogContent
           title="Pedido"
@@ -353,7 +366,7 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
                 className="min-h-12 rounded-full"
                 disabled={!canSend}
                 loading={submit.isPending}
-                onClick={() => submit.mutate()}
+                onClick={() => submit.mutate(false)}
               >
                 Enviar pedido
               </Button>

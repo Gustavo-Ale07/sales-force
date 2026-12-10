@@ -2352,6 +2352,7 @@ export interface components {
             expectedVersion: number;
             expectedDataset: components["schemas"]["DatasetIdentity"];
             topCode: number;
+            belowMinimumAccepted?: boolean;
         };
         CreateCustomerRequest: {
             /** Format: uuid */
@@ -2403,6 +2404,7 @@ export interface components {
             negotiationTypeCode: number | null;
             notes: string | null;
             items: components["schemas"]["OrderItemInput"][];
+            belowMinimumAccepted?: boolean;
         };
         CreateOrderTemplateRequest: {
             /** Format: uuid */
@@ -2680,6 +2682,7 @@ export interface components {
             /** Format: uuid */
             clientRequestId: string;
             expectedDataset: components["schemas"]["DatasetIdentity"];
+            belowMinimumAccepted?: boolean;
         };
         EditOrderRequest: {
             /** Format: uuid */
@@ -3956,6 +3959,7 @@ export interface components {
             /** Format: uuid */
             clientRequestId: string;
             expectedDataset: components["schemas"]["DatasetIdentity"];
+            belowMinimumAccepted?: boolean;
         };
         RepeatLastOrderResponse: {
             order: components["schemas"]["OrderDetail"];
@@ -4112,6 +4116,7 @@ export interface components {
                 quantity: components["schemas"]["DecimalString"];
             }[];
             notes?: string;
+            belowMinimumAccepted?: boolean;
         };
         SubmitShareOrderResponse: {
             /** @constant */

@@ -64,9 +64,9 @@ export function stripControlChars(text: string): string {
   return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "");
 }
 
-export async function sendShareOrder(token: string, items: { productCode: number; quantity: string }[], notes: string): Promise<void> {
+export async function sendShareOrder(token: string, items: { productCode: number; quantity: string }[], notes: string, belowMinimumAccepted = false): Promise<void> {
   const trimmed = stripControlChars(notes).trim();
-  await shareFetch(token, "/order", { method: "POST", body: { items, ...(trimmed === "" ? {} : { notes: trimmed }) } });
+  await shareFetch(token, "/order", { method: "POST", body: { items, ...(trimmed === "" ? {} : { notes: trimmed }), belowMinimumAccepted } });
 }
 
 /* ---------- cart ---------- */

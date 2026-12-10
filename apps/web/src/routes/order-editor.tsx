@@ -1,3 +1,4 @@
+import { MinimumOrderDialog, minimumWarningOf } from "../components/minimum-order-dialog";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import {
   Alert,
@@ -534,9 +535,9 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
 
   const [convertOpen, setConvertOpen] = useState(false);
   const convert = useMutation({
-    mutationFn: async (topCode: number) => {
+    mutationFn: async ({ topCode, accepted }: { topCode: number; accepted: boolean }) => {
       if (!order) throw new Error("O orçamento precisa estar salvo antes da conversão.");
-      return convertQuote(api, order.id, { clientRequestId: newUuid(), expectedVersion: order.version, expectedDataset: requireDataset(loadedDataset), topCode });
+      return convertQuote(api, order.id, { clientRequestId: newUuid(), expectedVersion: order.version, expectedDataset: requireDataset(loadedDataset), topCode, belowMinimumAccepted: accepted });
     },
     onSuccess: async (converted) => {
       queryClient.setQueryData(queryKeys.order(converted.id), converted);
@@ -545,6 +546,8 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       toast({ title: "Orçamento transformado em pedido", description: orderReference(converted, "order"), tone: "success" });
     },
     onError: (error) => {
+      // A question, not a failure: the dialog below asks it.
+      if (minimumWarningOf(error) !== null) return;
       const code = error instanceof ApiRequestError ? error.code : undefined;
       const text: Record<string, string> = {
         not_a_quotation: "Este documento já é um pedido. Recarregue a página.",
@@ -554,7 +557,9 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         erp_submission_disabled: SUBMIT_DISABLED_MESSAGE,
         validation_failed: "Este tipo de operação não está disponível para transformar. Escolha outro.",
       };
-      const description = (code && text[code]) || describeApiError(error, "Não foi possível transformar em pedido").description;
+      // The minimum order refusal carries the owner's text with the value: shown as it is.
+      const minimumRefusal = error instanceof ApiRequestError && error.issues.some((issue) => issue.code === "minimum_order") ? error.message : null;
+      const description = minimumRefusal || (code && text[code]) || describeApiError(error, "Não foi possível transformar em pedido").description;
       if (code === "version_conflict" || code === "not_a_quotation" || code === "not_editable_in_erp" || code === "dataset_mismatch") reload();
       toast({ title: "Não foi possível transformar em pedido", description, tone: "danger" });
     },
@@ -907,7 +912,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                           className="flex h-11 items-center rounded-sm px-2.5 text-left text-sm hover:bg-accent-weak focus-visible:bg-accent-weak"
                           onClick={() => {
                             setConvertOpen(false);
-                            convert.mutate(target.code);
+                            convert.mutate({ topCode: target.code, accepted: false });
                           }}
                         >
                           <span className="min-w-0 flex-1 truncate">{target.name}</span>
@@ -1536,29 +1541,22 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         <SaveTemplateDialog open={savingTemplate} onOpenChange={setSavingTemplate} customer={customer} items={toRequestItems(lines)} />
       ) : null}
 
-      <Dialog open={minimumPrompt !== null} onOpenChange={(open) => !open && setMinimumPrompt(null)}>
-        <DialogContent
-          title="Pedido abaixo do mínimo"
-          description={minimum?.message ?? ""}
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button variant="secondary">Voltar</Button>
-              </DialogClose>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  const mode = minimumPrompt?.mode ?? "confirm";
-                  setMinimumPrompt(null);
-                  save.mutate(mode);
-                }}
-              >
-                Seguir assim mesmo
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
+      <MinimumOrderDialog
+        message={minimumPrompt !== null ? (minimum?.message ?? "") : null}
+        onCancel={() => setMinimumPrompt(null)}
+        onConfirm={() => {
+          const mode = minimumPrompt?.mode ?? "confirm";
+          setMinimumPrompt(null);
+          save.mutate(mode);
+        }}
+      />
+      <MinimumOrderDialog
+        message={convert.isError ? minimumWarningOf(convert.error) : null}
+        onCancel={() => convert.reset()}
+        onConfirm={() => {
+          if (convert.variables) convert.mutate({ topCode: convert.variables.topCode, accepted: true });
+        }}
+      />
 
       <Dialog open={pendingCustomer !== null} onOpenChange={(open) => !open && setPendingCustomer(null)}>
         <DialogContent

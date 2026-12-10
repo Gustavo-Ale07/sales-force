@@ -70,7 +70,9 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
 };
 
 /** Draft-builder issue (`items[n].field`) to the public shape: path `items[n]` and a message naming the item. */
-export function toShareIssue(issue: { readonly path: string; readonly code: string }): { path: string; code: string; message: string } {
+export function toShareIssue(issue: { readonly path: string; readonly code: string; readonly message?: string }): { path: string; code: string; message: string } {
+  // The minimum order message is the owner's text with the value: shown as it is.
+  if (issue.code === 'minimum_order' && issue.message !== undefined) return { path: issue.path, code: issue.code, message: issue.message };
   const match = /^items\[(\d+)\]/.exec(issue.path);
   const index = match?.[1] === undefined ? null : Number(match[1]);
   const text = ISSUE_TEXT[issue.code] ?? 'item inválido';

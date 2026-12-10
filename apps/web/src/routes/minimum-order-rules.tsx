@@ -93,7 +93,6 @@ export function MinimumOrderRulesPage() {
           </FormField>
         </div>
       ) : null}
-      <p className="mb-3 text-sm text-muted">O valor da negociação vem do Sankhya. A regra &quot;{DEFAULT_RULE_LABEL}&quot; vale para quem não tem regra própria. Gerentes não são limitados.</p>
       <Card>
         {query.isPending ? (
           <div aria-busy="true" className="p-3">

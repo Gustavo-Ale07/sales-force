@@ -42,7 +42,7 @@ describe("Cliente: Repetir último pedido", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/pedidos/${ORDER_ID}`));
 
     const [request] = callsTo(calls, "POST", "/customers/1001/orders/repeat-last");
-    expect(Object.keys(request?.body as object).sort()).toEqual(["clientRequestId", "expectedDataset"]);
+    expect(Object.keys(request?.body as object).sort()).toEqual(["belowMinimumAccepted", "clientRequestId", "expectedDataset"]);
       expect((request?.body as { expectedDataset: unknown }).expectedDataset).toEqual(testDataset);
     expect((request?.body as { clientRequestId: string }).clientRequestId).toMatch(UUID);
 

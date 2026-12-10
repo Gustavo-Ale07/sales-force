@@ -91,7 +91,6 @@ export function SellerDiscountRulesPage({ embedded = false }: { embedded?: boole
           </Select>
         </FormField>
       </div>
-      <p className="mb-3 text-sm text-muted">A regra &quot;{DEFAULT_RULE_LABEL}&quot; só vale para produto sem desconto máximo no cadastro, quando o representante não tem regra própria. Gerentes não são limitados.</p>
       <Card>
         {query.isPending ? (
           <div aria-busy="true" className="p-3">

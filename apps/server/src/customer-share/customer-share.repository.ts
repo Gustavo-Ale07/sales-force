@@ -1,3 +1,4 @@
+import type { AccountRole } from '@salesforce/domain';
 import { Inject, Injectable } from '@nestjs/common';
 import { account, accountSellerLink, customerShareLink, type CustomerShareLinkRow, type Database } from '@salesforce/db';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
@@ -79,6 +80,12 @@ export class CustomerShareRepository {
       .where(and(eq(accountSellerLink.accountId, accountId), eq(accountSellerLink.sellerCode, customerSellerCode)))
       .limit(1);
     return link !== undefined;
+  }
+
+  /** Profile of the account that made the link (it exists: the caller already checked it still reaches the customer). */
+  async roleOf(accountId: string): Promise<AccountRole> {
+    const [row] = await this.db.select({ role: account.role }).from(account).where(eq(account.id, accountId)).limit(1);
+    return (row?.role ?? 'seller') as AccountRole;
   }
 
   async findById(id: string): Promise<CustomerShareLinkRow | null> {

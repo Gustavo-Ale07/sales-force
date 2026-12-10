@@ -1,3 +1,4 @@
+import { passesCopyMinimum } from "./ask-minimum";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useConnectivity } from "../connectivity/use-connectivity";
@@ -562,6 +563,14 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
             }
           }),
         );
+        const passes = await passesCopyMinimum({
+          isSeller: session?.account.role === "seller",
+          lines,
+          modal: modalApi,
+          configuration: () => repositories.orders.getEntryConfiguration(),
+          rules: async () => (await local.minimumOrderRules?.()) ?? null,
+        });
+        if (!passes) return;
         setStartRequest({ nonce: Date.now(), customer: { code: opened.draft.customerCode, name: opened.draft.customerName }, lines });
         setSalesView("newOrder");
         selectTab("sales");

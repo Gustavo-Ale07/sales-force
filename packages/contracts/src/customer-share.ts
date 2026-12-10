@@ -110,6 +110,8 @@ export const SubmitShareOrderRequestSchema = named(
     items: z.array(ShareOrderItemSchema).min(1).max(SHARE_ORDER_MAX_ITEMS),
     /** Plain text, trimmed; never interpreted. */
     notes: z.string().max(SHARE_ORDER_NOTES_MAX_LENGTH).transform((value) => stripNotesControlChars(value).trim()).optional(),
+    /** Minimum order that only warns: `false` = ask before creating, `true` = the user confirmed; absent = never ask. */
+    belowMinimumAccepted: z.boolean().optional(),
   }),
 );
 export type SubmitShareOrderRequest = z.infer<typeof SubmitShareOrderRequestSchema>;

@@ -11136,6 +11136,9 @@
           "topCode": {
             "type": "integer",
             "minimum": 0
+          },
+          "belowMinimumAccepted": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11408,6 +11411,9 @@
             "items": {
               "$ref": "#/components/schemas/OrderItemInput"
             }
+          },
+          "belowMinimumAccepted": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12920,6 +12926,9 @@
           },
           "expectedDataset": {
             "$ref": "#/components/schemas/DatasetIdentity"
+          },
+          "belowMinimumAccepted": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -19782,6 +19791,9 @@
           },
           "expectedDataset": {
             "$ref": "#/components/schemas/DatasetIdentity"
+          },
+          "belowMinimumAccepted": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -20632,6 +20644,9 @@
           "notes": {
             "type": "string",
             "maxLength": 500
+          },
+          "belowMinimumAccepted": {
+            "type": "boolean"
           }
         },
         "required": [

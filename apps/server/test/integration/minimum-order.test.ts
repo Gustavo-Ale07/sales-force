@@ -3,6 +3,8 @@ import { DEMO_CONFIGURATION, getDemoDataset } from '@salesforce/sankhya';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { minimumOrderRule, forceConfig } from '@salesforce/db';
 import { startCommercialApp, type CommercialApp, type Who } from '../helpers/commercial-app.js';
+import { NO_SERVER_CODE } from '../helpers/auth-app.js';
+import { TEST_ORIGIN } from '../helpers/auth.js';
 import { closeAllThenStop, startPostgres, type TestPostgres } from '../helpers/postgres.js';
 
 let postgres: TestPostgres;
@@ -102,5 +104,96 @@ describe('minimum order', () => {
     expect(replaced.body.message).toBe('Pedido mínimo de R$ 100.000,00.');
     const sent = await app.call('seller1', 'POST', `/orders/${draft.body.id}/submit`);
     expect(sent.body.message).toBe('Pedido mínimo de R$ 100.000,00.');
+  });
+});
+
+/** Owner 2026-12-10: converting, duplicating, repeating and the customer link check the minimum when the document is created. */
+describe('minimum order when a document is created from another', () => {
+  const MESSAGE = 'Pedido mínimo de R$ 100.000,00.';
+  const dataset = async () => (await app.call('seller1', 'GET', '/order-entry/configuration')).body.dataset;
+  const quotation = async () => {
+    const created = await app.call('seller1', 'POST', '/orders', { ...body(), topCode: 9001 });
+    expect(created.status).toBe(201);
+    return created.body as { id: string; version: number };
+  };
+
+  type Send = (accepted: boolean | undefined) => Promise<{ status: number; body: { message?: string; details?: { reason?: string } } }>;
+  const field = (accepted: boolean | undefined) => (accepted === undefined ? {} : { belowMinimumAccepted: accepted });
+  const paths: Record<string, () => Promise<Send>> = {
+    convert: async () => {
+      const source = await quotation();
+      const expectedDataset = await dataset();
+      return (accepted) =>
+        app.call('seller1', 'POST', `/orders/${source.id}/convert`, { clientRequestId: randomUUID(), expectedVersion: source.version, expectedDataset, topCode: 9000, ...field(accepted) });
+    },
+    duplicate: async () => {
+      const source = await quotation();
+      const expectedDataset = await dataset();
+      return (accepted) => app.call('seller1', 'POST', `/orders/${source.id}/duplicate-as-order`, { clientRequestId: randomUUID(), expectedDataset, ...field(accepted) });
+    },
+    repeat: async () => {
+      await quotation();
+      const expectedDataset = await dataset();
+      return (accepted) => app.call('seller1', 'POST', `/customers/${customer}/orders/repeat-last`, { clientRequestId: randomUUID(), expectedDataset, ...field(accepted) });
+    },
+  };
+
+  describe.each(Object.keys(paths))('%s', (name) => {
+    it('warn: asks only the client that wants to be asked, and goes on once confirmed', async () => {
+      const send = await paths[name]!();
+      await rule(0, '100000', 'warn');
+      const asked = await send(false);
+      expect(asked.status).toBe(409);
+      expect(asked.body.details?.reason).toBe('minimum_order_warning');
+      expect(asked.body.message).toBe(MESSAGE);
+      expect((await send(true)).status).toBeLessThan(300);
+    });
+
+    it('block: refuses, confirmed or not', async () => {
+      const send = await paths[name]!();
+      await rule(0, '100000', 'block');
+      for (const accepted of [false, true, undefined]) {
+        const refused = await send(accepted);
+        expect(refused.status).toBe(400);
+        expect(refused.body.message).toBe(MESSAGE);
+      }
+    });
+  });
+
+  describe('customer link', () => {
+    const open = async () => {
+      await app.database.handle.pool.query("delete from sales_order where origin = 'customer_link'");
+      await app.database.handle.pool.query('delete from customer_share_link');
+      await app.database.handle.pool.query('delete from auth_throttle');
+      const created = await app.call('seller1', 'POST', `/customers/${customer}/share-links`);
+      expect(created.status).toBe(201);
+      const url = `/api/v1/public/share/${created.body.token as string}`;
+      const headers = { 'x-server-code': NO_SERVER_CODE, origin: TEST_ORIGIN, 'content-type': 'application/json' };
+      const page = JSON.parse((await app.app.inject({ method: 'GET', url, headers: { 'x-server-code': NO_SERVER_CODE } })).body);
+      const items = [{ productCode: page.items[0].code as number, quantity: '1' }];
+      return async (accepted?: boolean) => {
+        const response = await app.app.inject({ method: 'POST', url: `${url}/order`, headers, payload: JSON.stringify({ items, ...field(accepted) }) });
+        return { status: response.statusCode, body: JSON.parse(response.body) };
+      };
+    };
+
+    it('warn: asks the customer first, keeps the link, and receives the order once confirmed', async () => {
+      const send = await open();
+      await rule(0, '100000', 'warn');
+      const asked = await send(false);
+      expect(asked.status).toBe(400);
+      expect(asked.body.details.issues).toEqual([{ path: 'items', code: 'minimum_order_warning', message: MESSAGE }]);
+      expect((await send(true)).body).toEqual({ received: true });
+    });
+
+    it('block: refuses with the message and leaves the link usable', async () => {
+      const send = await open();
+      await rule(0, '100000', 'block');
+      const refused = await send(true);
+      expect(refused.status).toBe(400);
+      expect(refused.body.details.issues).toEqual([{ path: 'items', code: 'minimum_order', message: MESSAGE }]);
+      await app.database.handle.db.delete(minimumOrderRule);
+      expect((await send(false)).body).toEqual({ received: true });
+    });
   });
 });

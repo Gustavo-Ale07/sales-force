@@ -209,7 +209,7 @@ describe("Duplicar como pedido (D-B)", () => {
     await user.click(await screen.findByRole("button", { name: "Duplicar como pedido" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/pedidos/${NEW_ID}`));
     const body = callsTo(calls, "POST", `/orders/${ORDER_ID}/duplicate-as-order`)[0]?.body as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(["clientRequestId", "expectedDataset"]);
+    expect(Object.keys(body).sort()).toEqual(["belowMinimumAccepted", "clientRequestId", "expectedDataset"]);
     expect(await screen.findByText(/Código 3003: Produto sem preço para este cliente/)).toBeInTheDocument();
   });
 

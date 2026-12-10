@@ -1,3 +1,5 @@
+import { portfolioHistory } from '@salesforce/domain';
+import type { PortfolioRepository } from '../../src/management/portfolio.repository.js';
 import type { CustomerScope } from '@salesforce/domain';
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../src/http/app-error.js';
@@ -60,9 +62,6 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
     async syncedAt() {
       return synced ? new Date('2026-11-26T10:00:00Z') : null;
     },
-    async portfolioMemberCodes() {
-      return members === null ? null : new Set(members);
-    },
     async positivationSyncedAt() {
       return positivationSynced ? new Date('2026-11-26T03:30:00Z') : null;
     },
@@ -79,7 +78,20 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
       return orders;
     },
   } as unknown as GoalsRepository;
-  const service = new GoalsService(policy, mirror, goals, () => NOW);
+  // The management panel's reader: a member bought this month; `members` null = the purchases were never read.
+  const portfolio = {
+    async syncedAt() {
+      return members === null ? null : new Date('2026-11-26T03:00:00Z');
+    },
+    async customers(sellerCodes: readonly number[] | null) {
+      const live = await mirror.portfolioCustomers(sellerCodes === null ? { kind: 'all' } : { kind: 'sellers', sellerCodes: [...sellerCodes] });
+      return live.map((customer) => ({
+        ...customer,
+        history: portfolioHistory(members?.includes(customer.customerCode) ? [{ month: '2026-11-01', amount: '1', documents: 1 }] : []),
+      }));
+    },
+  } as unknown as PortfolioRepository;
+  const service = new GoalsService(policy, mirror, goals, portfolio, () => NOW);
   return { service, seen };
 }
 
