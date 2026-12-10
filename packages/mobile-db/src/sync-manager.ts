@@ -16,7 +16,7 @@ import {
   settleConfirmedCustomers,
   type CustomerRegistrationTransport,
 } from "./pending-customers";
-import { META_KEYS, cachedPriceTableCodes, clearProductGroups, countPriceRows, deleteMeta, getMeta, replaceCustomers, replacePriceExceptions, replacePriceTableNames, replacePriceTables, replaceProductGroups, replaceProducts, setMeta, type CustomerLike, type PriceExceptionRecord, type PriceOrigin, type PriceTableSnapshot, type ProductGroupsFetch, type ProductLike, type SellerDiscountLimits } from "./reference-cache";
+import { META_KEYS, cachedPriceTableCodes, clearProductGroups, countPriceRows, deleteMeta, getMeta, replaceCustomers, replacePriceExceptions, replacePriceTableNames, replacePriceTables, replaceProductGroups, replaceProducts, setMeta, type CustomerLike, type PriceExceptionRecord, type PriceOrigin, type PriceTableSnapshot, type ProductGroupsFetch, type ProductLike, type SellerDiscountLimits, type MinimumOrderRules } from "./reference-cache";
 
 /**
  * Where the reference data comes from. The server stays authoritative and delivers only what the actor's scope
@@ -47,6 +47,8 @@ export interface ReferenceSource extends OrderStatusSource, ServerOrdersSource {
   fetchProductGroups?(): Promise<ProductGroupsFetch>;
   /** The seller's own discount rules (`GET /discount-limits/mine`). Optional and best-effort: a failure keeps the previous rules. */
   fetchDiscountLimits?(): Promise<SellerDiscountLimits>;
+  /** Minimum order rules (`GET /minimum-order/mine`). Optional and best-effort, like the discount rules. */
+  fetchMinimumOrder?(): Promise<MinimumOrderRules>;
   /** Table the server resolves the catalog (no customer) against, for the list's "origin of the prices". Best-effort like carriers. */
   fetchPricesOrigin?(): Promise<PriceOrigin>;
   /** ERP address lists of the new-customer form (`GET /cities`, `/neighborhoods`, `/streets`). Best-effort like carriers: a failure keeps the previous list. */
@@ -229,6 +231,14 @@ export async function pullReferenceData(
       discountLimits = null;
     }
   }
+  let minimumOrder: MinimumOrderRules | null = null;
+  if (source.fetchMinimumOrder !== undefined) {
+    try {
+      minimumOrder = await source.fetchMinimumOrder();
+    } catch {
+      minimumOrder = null;
+    }
+  }
   let pricesOrigin: PriceOrigin | null = null;
   if (source.fetchPricesOrigin !== undefined) {
     try {
@@ -278,6 +288,8 @@ export async function pullReferenceData(
     // Another account or dataset never keeps the previous seller's rules when they cannot be refreshed.
     if (discountLimits !== null) await setMeta(tx, META_KEYS.sellerDiscountLimits, JSON.stringify(discountLimits), now);
     else if (!sameOwnerAndDataset) await deleteMeta(tx, META_KEYS.sellerDiscountLimits);
+    if (minimumOrder !== null) await setMeta(tx, META_KEYS.minimumOrderRules, JSON.stringify(minimumOrder), now);
+    else if (!sameOwnerAndDataset) await deleteMeta(tx, META_KEYS.minimumOrderRules);
     // Tables whose read FAILED keep their previous prices (same account and dataset only); the rest not read are dropped.
     // Version prices (negative keys, PRICEVER-1) stay when the exceptions could not be read this time (same account and dataset only).
     const keepTables = sameOwnerAndDataset

@@ -185,7 +185,7 @@ export function describeProblem(error: unknown): Problem {
     if (error.code === "customer_ineligible" && known(error.reason) !== null) return make(error.reason!, (ERROR_CATALOG as Record<string, ProblemText>)[error.reason!]!, details);
     if (error.code === "conflict" && known(error.reason) !== null) return make(error.reason!, (ERROR_CATALOG as Record<string, ProblemText>)[error.reason!]!, details);
     if (error.issues.length > 0) {
-      return make("validation_failed", { ...ERROR_CATALOG.validation_failed, title: "Corrija os itens", message: error.issues.map(describeIssue).join("\n") }, details);
+      return make("validation_failed", { ...ERROR_CATALOG.validation_failed, title: error.issues.every((issue) => issue.code === "minimum_order") ? "Pedido mínimo" : "Corrija os itens", message: error.issues.map(describeIssue).join("\n") }, details);
     }
     const byCode = known(error.code);
     if (byCode !== null) return make(error.code!, byCode, details);

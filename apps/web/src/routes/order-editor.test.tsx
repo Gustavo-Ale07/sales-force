@@ -1165,7 +1165,35 @@ describe("Rascunho existente", () => {
     renderApp(`/pedidos/${ORDER_ID}`, { role, handlers: existing(failed) });
     expect(await screen.findByText("O Sankhya não confirmou o pedido")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryAllByRole("button", { name: "Reenviar" })).toHaveLength(resends ? 1 : 0));
-    expect(screen.queryByRole("button", { name: "Confirmar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirmar pedido" })).not.toBeInTheDocument();
+  });
+
+  it.each(["seller", "manager"] as const)("minimum order set to block: the %s", async (role) => {
+    const handlers = { ...existing(orderDetail()), "GET /minimum-order/mine": { body: { negotiationAction: "warn", rule: { minimumValue: "1000000", action: "block" } } } };
+    renderApp(`/pedidos/${ORDER_ID}`, { role, handlers });
+    const confirm = await screen.findByRole("button", { name: "Confirmar pedido" });
+    if (role === "seller") {
+      expect(await screen.findByText("Pedido mínimo de R$ 1.000.000,00.")).toBeInTheDocument();
+      expect(confirm).toBeDisabled();
+    } else {
+      await waitFor(() => expect(confirm).toBeEnabled());
+      expect(screen.queryByText("Pedido mínimo de R$ 1.000.000,00.")).not.toBeInTheDocument();
+    }
+  });
+
+  it("minimum order set to warn: the seller confirms the message and then it saves", async () => {
+    const handlers = {
+      ...existing(orderDetail()),
+      "GET /minimum-order/mine": { body: { negotiationAction: "warn", rule: { minimumValue: "1000000", action: "warn" } } },
+      "POST /orders/:id/submit": { body: orderDetail({ status: "queued" }) },
+    };
+    const { user, calls } = renderApp(`/pedidos/${ORDER_ID}`, { role: "seller", handlers });
+    expect(await screen.findByText("Pedido mínimo de R$ 1.000.000,00.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pedido abaixo do mínimo" });
+    expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Seguir assim mesmo" }));
+    await waitFor(() => expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(1));
   });
 
   it("a rejected delivery shows only the Precisa de correção badge: no explanatory alert, no Reenviar", async () => {

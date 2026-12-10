@@ -16,10 +16,13 @@ export const forceConfig = pgTable(
     maxDaysWithoutSync: integer('max_days_without_sync').notNull().default(7),
     /** Price table of a new customer when the seller picks none (must exist in the ERP price-table mirror). */
     defaultPriceTableCode: integer('default_price_table_code').notNull().default(5),
+    /** Below the negotiation type's own minimum: refuse (`block`) or ask (`warn`). Starts as `warn`. */
+    negotiationMinimumAction: text('negotiation_minimum_action').notNull().default('warn'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => account.id),
   },
   (t) => [
+    check('force_config_negotiation_action_chk', sql`${t.negotiationMinimumAction} in ('block', 'warn')`),
     check('force_config_singleton_chk', sql`${t.id} = 1`),
     check('force_config_max_days_chk', sql`${t.maxDaysWithoutSync} between 1 and 60`),
     check('force_config_price_table_chk', sql`${t.defaultPriceTableCode} >= 0`),
@@ -57,5 +60,26 @@ export const sellerDiscountRule = pgTable(
     uniqueIndex('seller_discount_rule_target_uidx').on(t.sellerCode, t.targetKind, sql`coalesce(${t.targetCode}, 0)`),
     // Serves: the seller's own rules (sync of the app, order revalidation) and the manager's filter by seller.
     index('seller_discount_rule_seller_idx').on(t.sellerCode),
+  ],
+);
+
+/** Minimum order value per seller (owner 2026-12-10). `seller_code` 0 = "Todos os representantes". */
+export const minimumOrderRule = pgTable(
+  'minimum_order_rule',
+  {
+    /** UUIDv7 generated outside PostgreSQL (DATA-1). */
+    id: uuid('id').primaryKey(),
+    sellerCode: integer('seller_code').notNull(),
+    minimumValue: numeric('minimum_value', { precision: 14, scale: 2 }).notNull(),
+    action: text('action').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => account.id),
+  },
+  (t) => [
+    check('minimum_order_rule_seller_chk', sql`${t.sellerCode} >= 0`),
+    check('minimum_order_rule_value_chk', sql`${t.minimumValue} > 0`),
+    check('minimum_order_rule_action_chk', sql`${t.action} in ('block', 'warn')`),
+    uniqueIndex('minimum_order_rule_seller_uidx').on(t.sellerCode),
   ],
 );

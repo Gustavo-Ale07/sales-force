@@ -62,7 +62,7 @@ import { ApiRequestError } from "../lib/api";
 import { ERP_SUBMISSION_DISABLED, convertQuote, createOrder, editOrder, replaceOrder, submitOrder, verifyOrderDelivery } from "../lib/api-mutations";
 import { errorStatus } from "../lib/http-error";
 import { useRefreshOrdersInView } from "../lib/realtime";
-import { ORDER_DETAIL_REFETCH_MS, carriersQueryOptions, myDiscountLimitsQueryOptions, productGroupsQueryOptions, orderEntryConfigurationQueryOptions, customerQueryOptions, orderQueryOptions, productQueryOptions, queryKeys } from "../lib/api-queries";
+import { ORDER_DETAIL_REFETCH_MS, carriersQueryOptions, myDiscountLimitsQueryOptions, myMinimumOrderQueryOptions, productGroupsQueryOptions, orderEntryConfigurationQueryOptions, customerQueryOptions, orderQueryOptions, productQueryOptions, queryKeys } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
 import { useLoadedDataset, requireDataset } from "../lib/dataset";
 import { approvalsEnabled } from "../lib/discount-authority";
@@ -87,7 +87,7 @@ import {
   type EditorLine,
 } from "../lib/order-draft";
 
-import { documentKindOf, isIpiFreeTopRules, documentVocabulary, isOrderDeletable, ORDER_HEADER_ISSUE_LABEL, orderHeaderIssues, type DocumentKind, type OrderHeaderIssueCode, UNCONFIRMED_DELIVERY_CODE } from "@salesforce/domain";
+import { documentKindOf, isIpiFreeTopRules, documentVocabulary, isOrderDeletable, ORDER_HEADER_ISSUE_LABEL, orderHeaderIssues, type DocumentKind, type OrderHeaderIssueCode, UNCONFIRMED_DELIVERY_CODE, checkMinimumOrder, minimumOrderOutcome } from "@salesforce/domain";
 
 /** DOM ids of the mandatory header fields, so the first empty one can be focused. */
 const HEADER_FIELD_ID: Record<OrderHeaderIssueCode, string> = {
@@ -565,6 +565,21 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   };
 
   const anyLineAboveLimit = isSeller && lines.some(lineExceedsLimit);
+  // Minimum order (owner 2026-12-10): the negotiation type's own and the seller's rule, against net items plus IPI; sellers only.
+  const myMinimum = useQuery({ ...myMinimumOrderQueryOptions(api), enabled: isSeller });
+  const minimum =
+    isSeller && !readOnly && preview.valid && lines.length > 0
+      ? minimumOrderOutcome(
+          checkMinimumOrder({
+            total: preview.ipi.grandTotalEstimated,
+            negotiationMinimum: config.data?.sales.negotiationTypes.find((type) => type.code === negotiationTypeCode)?.minimumOrderValue ?? null,
+            negotiationAction: myMinimum.data?.negotiationAction ?? "warn",
+            sellerRule: myMinimum.data?.rule ?? null,
+          }),
+        )
+      : null;
+  const minimumBlocked = minimum?.action === "block";
+  const [minimumPrompt, setMinimumPrompt] = useState<{ mode: "confirm" | "draft" } | null>(null);
   const canSaveTemplate = customer !== null && lines.length > 0 && preview.valid;
   // Owner ruling 2026-11-13: lines that lost mobility or price block the sending of the SAVED document. Once the seller edits
   // the lines the list is stale (line numbers move), so the button is released and the server (authoritative) answers on save.
@@ -575,7 +590,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
     ...(dirty ? [] : sendBlocks.filter((block) => block.lineNo === index + 1).map((block) => block.message)),
     ...(saveIssuesByLine.get(index) ?? []),
   ];
-  const canSave = !readOnly && customer !== null && preview.valid && installationEnabled && !hasBlockedLines && !sendBlocked && !anyLineAboveLimit && (order === null || dirty || editing ||(order.status === "draft" && order.review === null));
+  const canSave = !readOnly && customer !== null && preview.valid && installationEnabled && !hasBlockedLines && !sendBlocked && !anyLineAboveLimit && !minimumBlocked && (order === null || dirty || editing ||(order.status === "draft" && order.review === null));
   // Shared rule (site, app, server): TOP, negotiation, freight and carrier are mandatory; saving here also sends.
   const headerIssues = orderHeaderIssues({ topCode: orderTopCode, negotiationTypeCode, freightType, carrierCode: carrierChoice });
   const [headerAttempted, setHeaderAttempted] = useState(false);
@@ -593,14 +608,22 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       element?.focus({ preventScroll: true });
       return;
     }
+    if (minimum !== null) {
+      setMinimumPrompt({ mode: "confirm" });
+      return;
+    }
     save.mutate("confirm");
   };
 
   // "Salvar e sair": saves on the server without sending; needs a customer and valid lines, not the sending-only header fields.
-  const canSaveDraft = !readOnly && customer !== null && preview.valid && !hasBlockedLines && !sendBlocked && !anyLineAboveLimit && (order === null || dirty);
+  const canSaveDraft = !readOnly && customer !== null && preview.valid && !hasBlockedLines && !sendBlocked && !anyLineAboveLimit && !minimumBlocked && (order === null || dirty);
   const saveAndLeave = (proceed: (() => void) | null) => {
     if (!canSaveDraft || save.isPending) return;
     proceedRef.current = proceed;
+    if (minimum !== null) {
+      setMinimumPrompt({ mode: "draft" });
+      return;
+    }
     save.mutate("draft");
   };
 
@@ -1440,6 +1463,11 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               Envio bloqueado: {sendBlocks.length === 1 ? "1 item" : `${sendBlocks.length} itens`} sem mobilidade ou sem preço. Remova-os para enviar.
             </p>
           ) : null}
+          {minimum !== null ? (
+            <p className={`m-0 w-full text-xs sm:w-auto ${minimumBlocked ? "text-danger" : "text-fg-muted"}`} role="status" data-testid="minimum-order-reason">
+              {minimum.message}
+            </p>
+          ) : null}
           {!readOnly && hasBlockedLines ? (
             <p className="m-0 w-full text-xs text-danger sm:w-auto" role="status" data-testid="save-blocked-reason">
               Remova os itens sem preço para salvar.
@@ -1507,6 +1535,30 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       {customer ? (
         <SaveTemplateDialog open={savingTemplate} onOpenChange={setSavingTemplate} customer={customer} items={toRequestItems(lines)} />
       ) : null}
+
+      <Dialog open={minimumPrompt !== null} onOpenChange={(open) => !open && setMinimumPrompt(null)}>
+        <DialogContent
+          title="Pedido abaixo do mínimo"
+          description={minimum?.message ?? ""}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button variant="secondary">Voltar</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const mode = minimumPrompt?.mode ?? "confirm";
+                  setMinimumPrompt(null);
+                  save.mutate(mode);
+                }}
+              >
+                Seguir assim mesmo
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
 
       <Dialog open={pendingCustomer !== null} onOpenChange={(open) => !open && setPendingCustomer(null)}>
         <DialogContent

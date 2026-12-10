@@ -188,6 +188,8 @@ export const NegotiationTypeSchema = named(
     label: z.string().min(1).max(200),
     /** `false` = not for selling (a return type): never listed, never usable on a draft. Absent = sellable (D-B). */
     sellable: z.boolean().optional(),
+    /** Minimum sale value of the negotiation type in the ERP. Absent = no minimum. */
+    minimumOrderValue: z.string().regex(/^\d+(\.\d+)?$/).optional(),
   }),
 );
 

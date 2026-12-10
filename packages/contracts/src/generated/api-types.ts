@@ -438,6 +438,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/minimum-order/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The minimum order rules that apply to the caller (offline sync)
+         * @description The seller reads only its own rule (or the default one); a manager or admin has no seller rule.
+         */
+        get: operations["getMyMinimumOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/minimum-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Minimum order rules and the negotiation minimum action (admin and manager) */
+        get: operations["getMinimumOrderSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/minimum-order/negotiation-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Block or warn below the negotiation minimum (admin and manager, audited) */
+        put: operations["updateMinimumOrderAction"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/minimum-order/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a minimum order rule (admin and manager, audited)
+         * @description 409 when the seller (0 = all) already has a rule; 400 for an unknown seller.
+         */
+        post: operations["createMinimumOrderRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/minimum-order/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a minimum order rule (admin and manager, audited) */
+        put: operations["updateMinimumOrderRule"];
+        post?: never;
+        /** Delete a minimum order rule (admin and manager, audited) */
+        delete: operations["deleteMinimumOrderRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/server-code/check": {
         parameters: {
             query?: never;
@@ -2294,6 +2386,11 @@ export interface components {
             customerCode: number | null;
             originKey: string;
         };
+        CreateMinimumOrderRuleRequest: {
+            sellerCode: number;
+            minimumValue: string;
+            action: components["schemas"]["MinimumOrderAction"];
+        };
         CreateOrderRequest: {
             /** Format: uuid */
             clientRequestId: string;
@@ -3135,6 +3232,21 @@ export interface components {
             kind: "percent";
             value: components["schemas"]["DecimalString"];
         };
+        /** @enum {string} */
+        MinimumOrderAction: "block" | "warn";
+        MinimumOrderRuleRecord: {
+            /** Format: uuid */
+            id: string;
+            sellerCode: number;
+            sellerName: string | null;
+            minimumValue: string;
+            action: components["schemas"]["MinimumOrderAction"];
+            updatedAt: components["schemas"]["IsoTimestamp"];
+        };
+        MinimumOrderSettings: {
+            negotiationAction: components["schemas"]["MinimumOrderAction"];
+            items: components["schemas"]["MinimumOrderRuleRecord"][];
+        };
         MobilityFilter: {
             sourceField: string;
             allowedValues: string[];
@@ -3148,6 +3260,13 @@ export interface components {
         MyDiscountLimitsResponse: {
             sellerCode: number | null;
             rules: components["schemas"]["SellerDiscountRule"][];
+        };
+        MyMinimumOrderResponse: {
+            negotiationAction: components["schemas"]["MinimumOrderAction"];
+            rule: {
+                minimumValue: string;
+                action: components["schemas"]["MinimumOrderAction"];
+            } | null;
         };
         MyPortfolio: {
             month: string;
@@ -3174,6 +3293,7 @@ export interface components {
             code: number;
             label: string;
             sellable?: boolean;
+            minimumOrderValue?: string;
         };
         Neighborhood: {
             code: number;
@@ -4126,6 +4246,13 @@ export interface components {
         UpdateForceSettingsRequest: {
             maxDaysWithoutSync: number;
             defaultPriceTableCode: number;
+        };
+        UpdateMinimumOrderActionRequest: {
+            negotiationAction: components["schemas"]["MinimumOrderAction"];
+        };
+        UpdateMinimumOrderRuleRequest: {
+            minimumValue: string;
+            action: components["schemas"]["MinimumOrderAction"];
         };
         UpdateSellerDiscountRuleRequest: {
             maxPercent: string;
@@ -5605,6 +5732,302 @@ export interface operations {
             };
             /** @description Sem permissão para este recurso */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMyMinimumOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pedido mínimo do usuário */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyMinimumOrderResponse"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMinimumOrderSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Regras de pedido mínimo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumOrderSettings"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateMinimumOrderAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMinimumOrderActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Regras de pedido mínimo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumOrderSettings"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createMinimumOrderRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMinimumOrderRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Regra criada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumOrderRuleRecord"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflito de estado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateMinimumOrderRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMinimumOrderRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Regra atualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumOrderRuleRecord"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteMinimumOrderRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Regra excluída */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

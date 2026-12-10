@@ -375,6 +375,7 @@ export function overlayConfigurationFacts(input: {
         code: row.code,
         label: label === undefined || label === '' ? String(row.code) : label,
         ...(sellable === undefined ? {} : { sellable }),
+        ...(row.minimumValue && Number(row.minimumValue) > 0 ? { minimumOrderValue: row.minimumValue } : {}),
       };
     });
   const negotiationSummaryBase = {

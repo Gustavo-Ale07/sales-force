@@ -59,6 +59,22 @@ export function updateForceSettings(api: ApiClient, body: ApiSchema<"UpdateForce
   return callApi(() => api.PUT("/force-config", { body }));
 }
 
+export function updateMinimumOrderAction(api: ApiClient, negotiationAction: ApiSchema<"UpdateMinimumOrderActionRequest">["negotiationAction"]) {
+  return callApi(() => api.PUT("/minimum-order/negotiation-action", { body: { negotiationAction } }));
+}
+
+export function createMinimumOrderRule(api: ApiClient, body: ApiSchema<"CreateMinimumOrderRuleRequest">) {
+  return callApi(() => api.POST("/minimum-order/rules", { body }));
+}
+
+export function updateMinimumOrderRule(api: ApiClient, id: string, body: ApiSchema<"UpdateMinimumOrderRuleRequest">) {
+  return callApi(() => api.PUT("/minimum-order/rules/{id}", { params: { path: { id } }, body }));
+}
+
+export function deleteMinimumOrderRule(api: ApiClient, id: string) {
+  return callApi(() => api.DELETE("/minimum-order/rules/{id}", { params: { path: { id } } }));
+}
+
 export function createSellerDiscountRule(api: ApiClient, body: ApiSchema<"CreateSellerDiscountRuleRequest">) {
   return callApi(() => api.POST("/seller-discount-rules", { body }));
 }

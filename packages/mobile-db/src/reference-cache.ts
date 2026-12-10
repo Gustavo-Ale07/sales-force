@@ -504,6 +504,24 @@ export async function readSellerDiscountLimits(tx: SqlExecutor): Promise<SellerD
   }
 }
 
+/** What `GET /minimum-order/mine` delivers: the negotiation minimum action and the signed-in seller's rule. */
+export interface MinimumOrderRules {
+  readonly negotiationAction: "block" | "warn";
+  readonly rule: { readonly minimumValue: string; readonly action: "block" | "warn" } | null;
+}
+
+/** `null` when the device never received them. */
+export async function readMinimumOrderRules(tx: SqlExecutor): Promise<MinimumOrderRules | null> {
+  const raw = await getMeta(tx, META_KEYS.minimumOrderRules);
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw) as MinimumOrderRules;
+    return parsed.negotiationAction === "block" || parsed.negotiationAction === "warn" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The cached group tree, or `null` when the device never received one (callers fall back to the flat list). */
 export async function listProductGroupTree(tx: SqlExecutor): Promise<ProductGroupsFetch | null> {
   const flag = await getMeta(tx, META_KEYS.productGroupsHierarchical);
@@ -584,6 +602,8 @@ export const META_KEYS = {
   priceTableNames: "cache.prices_origin.table_names",
   /** JSON `SellerDiscountLimits` of the signed-in seller (own rules only), refreshed with every pull. */
   sellerDiscountLimits: "cache.seller_discount_limits",
+  /** JSON `MinimumOrderRules`, refreshed with every pull. */
+  minimumOrderRules: "cache.minimum_order_rules",
   /** JSON `{items: PriceExceptionRecord[], serverTime}` (PRICEVER-1), refreshed with every pull. */
   priceExceptions: "cache.price_exceptions",
   productGroupsHierarchical: "cache.product_groups.hierarchical",

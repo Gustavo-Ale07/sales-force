@@ -20,7 +20,7 @@ const handlers = {
 
 describe("parameterTabsFor", () => {
   it("offers Metas, Descontos and Geral to manager and administrator, nothing to others", () => {
-    for (const role of ["admin", "manager"]) expect(parameterTabsFor(role).map((tab) => tab.label)).toEqual(["Metas", "Descontos", "Geral"]);
+    for (const role of ["admin", "manager"]) expect(parameterTabsFor(role).map((tab) => tab.label)).toEqual(["Metas", "Descontos", "Pedido mínimo", "Geral"]);
     expect(parameterTabsFor("seller")).toEqual([]);
   });
 });

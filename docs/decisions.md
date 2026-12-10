@@ -1230,4 +1230,12 @@ Complemento 2026-12-09 (owner): o painel "Gestão" na produção deixa de ser s�
 - **Sandbox (2026-12-10):** produto com `DESCMAX` 12 enviado a 15%: o Sankhya **gravou** com `PERCDESC` 15, sem recusa e sem registro em `TSILIB` até a consulta; a nota ficou `STATUSNOTA` A, então o comportamento na confirmação segue em aberto.
 - **Envio sem resposta (SNK-4, owner 2026-12-10):** timeout, 408, qualquer 5xx (o gateway responde 502/503/504 com o Sankhya ainda gravando), conexão cortada e worker parado no meio do envio **nunca reenviam sozinhos**: por 10 minutos só conferem pelo identificador de origem; sem a nota, a entrega para em falha para decisão manual, e o reenvio manual procura o identificador antes. Motivo: no Sandbox um 504 gerou três pedidos iguais.
 - **Quem reenvia o envio não confirmado (owner 2026-12-10):** pedido parado em "O Sankhya não confirmou o pedido" só é reenviado por gerente (ou administrador), no site e no app. O vendedor vê o aviso e não envia, não salva por cima nem edita; o servidor recusa com 409 `resend_requires_manager`. Excluir e duplicar o pedido continuam como antes.
+
+### 3.52 Pedido mínimo (owner 2026-12-10, APPROVED)
+
+- **Duas fontes:** a venda mínima do tipo de negociação no Sankhya (`TGFTPV.VENDAMIN`, lida junto dos tipos de negociação) e a regra do Force em Parâmetros > Pedido mínimo (representante ou "Todos os representantes", valor, Bloquear ou Avisar). Uma opção única decide Bloquear ou Avisar para o mínimo da negociação. O pedido precisa atingir os dois.
+- **Total comparado:** itens com desconto mais IPI estimado, sem frete (o Force não envia valor de frete). É o valor da nota que o Sankhya compara: as liberações de venda mínima (evento 13) já registradas no Sandbox mostram o total com IPI.
+- **Comportamento:** vale para vendedor, em pedido e orçamento; gerente não é bloqueado nem avisado. Bloquear impede salvar e enviar (site, app e servidor); Avisar pede confirmação no site e no app, e o servidor não recusa. Rascunho antigo abre normalmente. O app usa as regras e os tipos sincronizados (sem internet).
+- **Partida:** tudo como "Avisar" e sem regra de representante.
+- **Fora do escopo:** venda mínima por região e por cidade de entrega do Sankhya não é lida.
 - **Conferência na produção (2026-12-10, só leitura, autorizada):** nenhuma nota com o campo de origem do Force preenchido e, entre as notas excluídas dos clientes de teste, nenhum par do mesmo pedido além de orçamento e pedido convertido; nenhum duplicado a tratar (a tabela de excluídas não guarda o campo de origem).

@@ -5,12 +5,24 @@ import {
   erpProductGroup,
   erpSeller,
   forceConfig,
+  minimumOrderRule,
   sellerDiscountRule,
   type Database,
 } from '@salesforce/db';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { AuditWriter } from '../iam/audit.service.js';
 import { DATABASE } from '../platform/tokens.js';
+
+export type MinimumAction = 'block' | 'warn';
+
+export interface MinimumOrderRuleRow {
+  readonly id: string;
+  readonly sellerCode: number;
+  readonly sellerName: string | null;
+  readonly minimumValue: string;
+  readonly action: MinimumAction;
+  readonly updatedAt: Date;
+}
 
 export type ForceConfigTx = Pick<Database, 'select' | 'insert' | 'update' | 'delete'> & AuditWriter;
 type Reader = Pick<Database, 'select'>;
@@ -62,6 +74,72 @@ export class ForceConfigRepository {
       .insert(forceConfig)
       .values({ id: 1, ...values, updatedAt: now, updatedBy: actorAccountId })
       .onConflictDoUpdate({ target: forceConfig.id, set: { ...values, updatedAt: now, updatedBy: actorAccountId } });
+  }
+
+  /* ---------- minimum order (owner 2026-12-10) ---------- */
+
+  /** What happens below the negotiation type's own minimum; `warn` when the settings row is missing. */
+  async negotiationMinimumAction(reader: Reader = this.db): Promise<MinimumAction> {
+    const [row] = await reader.select({ action: forceConfig.negotiationMinimumAction }).from(forceConfig).where(eq(forceConfig.id, 1));
+    return row?.action === 'block' ? 'block' : 'warn';
+  }
+
+  async saveNegotiationMinimumAction(action: MinimumAction, actorAccountId: string, now: Date, writer: Pick<Database, 'insert'> = this.db): Promise<void> {
+    await writer
+      .insert(forceConfig)
+      .values({ id: 1, negotiationMinimumAction: action, updatedAt: now, updatedBy: actorAccountId })
+      .onConflictDoUpdate({ target: forceConfig.id, set: { negotiationMinimumAction: action, updatedAt: now, updatedBy: actorAccountId } });
+  }
+
+  async minimumOrderRules(where?: { readonly id?: string; readonly sellerCodes?: readonly number[] }, reader: Reader = this.db): Promise<MinimumOrderRuleRow[]> {
+    const rows = await reader
+      .select({
+        id: minimumOrderRule.id,
+        sellerCode: minimumOrderRule.sellerCode,
+        sellerName: erpSeller.name,
+        minimumValue: minimumOrderRule.minimumValue,
+        action: minimumOrderRule.action,
+        updatedAt: minimumOrderRule.updatedAt,
+      })
+      .from(minimumOrderRule)
+      .leftJoin(erpSeller, eq(erpSeller.code, minimumOrderRule.sellerCode))
+      .where(
+        and(
+          where?.id === undefined ? undefined : eq(minimumOrderRule.id, where.id),
+          where?.sellerCodes === undefined ? undefined : inArray(minimumOrderRule.sellerCode, [...where.sellerCodes]),
+        ),
+      )
+      .orderBy(asc(minimumOrderRule.sellerCode));
+    return rows.map((row) => ({ ...row, action: row.action === 'block' ? 'block' : 'warn' }));
+  }
+
+  /** False when the seller already has a rule. */
+  async insertMinimumOrderRule(
+    values: { readonly id: string; readonly sellerCode: number; readonly minimumValue: string; readonly action: MinimumAction },
+    actorAccountId: string,
+    now: Date,
+    writer: Pick<Database, 'insert'> = this.db,
+  ): Promise<boolean> {
+    const rows = await writer
+      .insert(minimumOrderRule)
+      .values({ ...values, createdAt: now, updatedAt: now, updatedBy: actorAccountId })
+      .onConflictDoNothing()
+      .returning({ id: minimumOrderRule.id });
+    return rows.length > 0;
+  }
+
+  async updateMinimumOrderRule(
+    id: string,
+    values: { readonly minimumValue: string; readonly action: MinimumAction },
+    actorAccountId: string,
+    now: Date,
+    writer: Pick<Database, 'update'> = this.db,
+  ): Promise<void> {
+    await writer.update(minimumOrderRule).set({ ...values, updatedAt: now, updatedBy: actorAccountId }).where(eq(minimumOrderRule.id, id));
+  }
+
+  async deleteMinimumOrderRule(id: string, writer: Pick<Database, 'delete'> = this.db): Promise<void> {
+    await writer.delete(minimumOrderRule).where(eq(minimumOrderRule.id, id));
   }
 
   /** The price table exists in the ERP mirror (active, live). */

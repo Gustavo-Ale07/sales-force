@@ -121,6 +121,8 @@ export interface NegotiationTypeRow {
   /** AD_VENDA: reported only. */
   readonly sale: boolean | null;
   readonly changedAt: string | null;
+  /** VENDAMIN: minimum sale value of the type; absent or zero = none. */
+  readonly minimumValue?: string | null;
 }
 
 /** Q6: `TGFNTA`. */

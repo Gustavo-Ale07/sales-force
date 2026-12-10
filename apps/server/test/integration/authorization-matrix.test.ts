@@ -38,6 +38,12 @@ const MATRIX: Readonly<Record<string, Readonly<Record<AccountRole, Expectation>>
   deleteSellerDiscountRule: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   // Per-seller limits: manager and admin manage; the seller reads only its own rules (offline sync).
   getMyDiscountLimits: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  getMyMinimumOrder: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  getMinimumOrderSettings: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  updateMinimumOrderAction: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  createMinimumOrderRule: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  updateMinimumOrderRule: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  deleteMinimumOrderRule: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   // Minimal order-entry slice: every role that can create an order needs it (unlike getConfiguration above).
   getOrderEntryConfiguration: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   // D-AB B3: any operational profile may ask for fresh data; the technical role has no commercial screens.

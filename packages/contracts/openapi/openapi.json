@@ -1873,6 +1873,359 @@
         }
       }
     },
+    "/minimum-order/mine": {
+      "get": {
+        "operationId": "getMyMinimumOrder",
+        "tags": [
+          "configuration"
+        ],
+        "summary": "The minimum order rules that apply to the caller (offline sync)",
+        "description": "The seller reads only its own rule (or the default one); a manager or admin has no seller rule.",
+        "responses": {
+          "200": {
+            "description": "Pedido mínimo do usuário",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyMinimumOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/minimum-order": {
+      "get": {
+        "operationId": "getMinimumOrderSettings",
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Minimum order rules and the negotiation minimum action (admin and manager)",
+        "responses": {
+          "200": {
+            "description": "Regras de pedido mínimo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumOrderSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/minimum-order/negotiation-action": {
+      "put": {
+        "operationId": "updateMinimumOrderAction",
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Block or warn below the negotiation minimum (admin and manager, audited)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMinimumOrderActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Regras de pedido mínimo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumOrderSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/minimum-order/rules": {
+      "post": {
+        "operationId": "createMinimumOrderRule",
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Create a minimum order rule (admin and manager, audited)",
+        "description": "409 when the seller (0 = all) already has a rule; 400 for an unknown seller.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMinimumOrderRuleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Regra criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumOrderRuleRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de estado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/minimum-order/rules/{id}": {
+      "put": {
+        "operationId": "updateMinimumOrderRule",
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Change a minimum order rule (admin and manager, audited)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMinimumOrderRuleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Regra atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumOrderRuleRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMinimumOrderRule",
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Delete a minimum order rule (admin and manager, audited)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Regra excluída"
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/server-code/check": {
       "get": {
         "operationId": "checkServerCode",
@@ -10955,6 +11308,28 @@
         ],
         "additionalProperties": false
       },
+      "CreateMinimumOrderRuleRequest": {
+        "type": "object",
+        "properties": {
+          "sellerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minimumValue": {
+            "type": "string",
+            "pattern": "^\\d{1,9}(\\.\\d{1,2})?$"
+          },
+          "action": {
+            "$ref": "#/components/schemas/MinimumOrderAction"
+          }
+        },
+        "required": [
+          "sellerCode",
+          "minimumValue",
+          "action"
+        ],
+        "additionalProperties": false
+      },
       "CreateOrderRequest": {
         "type": "object",
         "properties": {
@@ -15522,6 +15897,70 @@
           }
         ]
       },
+      "MinimumOrderAction": {
+        "type": "string",
+        "enum": [
+          "block",
+          "warn"
+        ]
+      },
+      "MinimumOrderRuleRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "sellerCode": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sellerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "minimumValue": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/components/schemas/MinimumOrderAction"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/IsoTimestamp"
+          }
+        },
+        "required": [
+          "id",
+          "sellerCode",
+          "sellerName",
+          "minimumValue",
+          "action",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "MinimumOrderSettings": {
+        "type": "object",
+        "properties": {
+          "negotiationAction": {
+            "$ref": "#/components/schemas/MinimumOrderAction"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MinimumOrderRuleRecord"
+            }
+          }
+        },
+        "required": [
+          "negotiationAction",
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "MobilityFilter": {
         "type": "object",
         "properties": {
@@ -15591,6 +16030,42 @@
         "required": [
           "sellerCode",
           "rules"
+        ],
+        "additionalProperties": false
+      },
+      "MyMinimumOrderResponse": {
+        "type": "object",
+        "properties": {
+          "negotiationAction": {
+            "$ref": "#/components/schemas/MinimumOrderAction"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minimumValue": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "$ref": "#/components/schemas/MinimumOrderAction"
+                  }
+                },
+                "required": [
+                  "minimumValue",
+                  "action"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "negotiationAction",
+          "rule"
         ],
         "additionalProperties": false
       },
@@ -15726,6 +16201,10 @@
           },
           "sellable": {
             "type": "boolean"
+          },
+          "minimumOrderValue": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d+)?$"
           }
         },
         "required": [
@@ -20913,6 +21392,35 @@
         "required": [
           "maxDaysWithoutSync",
           "defaultPriceTableCode"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateMinimumOrderActionRequest": {
+        "type": "object",
+        "properties": {
+          "negotiationAction": {
+            "$ref": "#/components/schemas/MinimumOrderAction"
+          }
+        },
+        "required": [
+          "negotiationAction"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateMinimumOrderRuleRequest": {
+        "type": "object",
+        "properties": {
+          "minimumValue": {
+            "type": "string",
+            "pattern": "^\\d{1,9}(\\.\\d{1,2})?$"
+          },
+          "action": {
+            "$ref": "#/components/schemas/MinimumOrderAction"
+          }
+        },
+        "required": [
+          "minimumValue",
+          "action"
         ],
         "additionalProperties": false
       },

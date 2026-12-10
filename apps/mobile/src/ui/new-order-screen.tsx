@@ -1,3 +1,4 @@
+import { minimumOrderOf, type CachedMinimumOrder } from "../data/minimum-order";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { DatasetChangedError, DatasetUnavailableError, type ConfirmOutcome, type DraftRecord } from "@salesforce/mobile-db";
 import { ORDER_HEADER_ISSUE_LABEL, isIpiFreeTopRules, orderHeaderIssues, type OrderHeaderIssueCode } from "@salesforce/domain";
@@ -549,6 +550,17 @@ export function NewOrderScreen({
     };
   }, [repositories.orders]);
 
+  const [minimumRules, setMinimumRules] = useState<CachedMinimumOrder | null>(null);
+  // Re-read when the cart goes from empty to filled: a synchronization may have brought new rules.
+  const emptyCart = lines.length === 0;
+  useEffect(() => {
+    let active = true;
+    void localOrders?.minimumOrderRules?.().then((found) => (active ? setMinimumRules(found) : undefined)).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [localOrders, emptyCart]);
+
   const ipiTop = topCode ?? (config.status === "ready" ? config.value.sales.orderTops.defaultTopCode : null);
   const ipiFree = config.status === "ready" && isIpiFreeTopRules(config.value.sales.orderTops.rules, ipiTop);
   const preview = useMemo(() => previewDraft(lines, { ipiFree }), [lines, ipiFree]);
@@ -793,6 +805,30 @@ export function NewOrderScreen({
   latest.current = { lines };
   /** Owner rule 2026-12-09: a seller never goes above the product limit (managers/admins are not limited). */
   const aboveLimitKeys = enforceDiscountLimit ? linesAboveLimit(lines) : [];
+  // Minimum order (owner 2026-12-10): sellers only (`enforceDiscountLimit` is the seller role), from the cached rules, so it works offline.
+  const minimum = enforceDiscountLimit
+    ? minimumOrderOf({ lines, topCode: ipiTop, negotiationTypeCode, sales: config.status === "ready" ? config.value.sales : null, cached: minimumRules })
+    : null;
+  const minimumBlocked = minimum?.action === "block";
+
+  /** True when the order may go on: reaches the minimums, or the seller confirms a warning. A block only informs. */
+  function passMinimum(): Promise<boolean> {
+    if (minimum === null) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      if (minimum.action === "block") {
+        modal.show({ variant: "info", title: minimum.message, buttons: [{ label: "Ok", role: "primary", onPress: () => resolve(false) }] });
+        return;
+      }
+      modal.show({
+        variant: "confirm",
+        title: minimum.message,
+        buttons: [
+          { label: "Seguir assim mesmo", role: "primary", onPress: () => resolve(true) },
+          { label: "Voltar", role: "cancel", onPress: () => resolve(false) },
+        ],
+      });
+    });
+  }
 
   function setDiscountText(key: string, text: string) {
     const line = latest.current.lines.find((candidate) => candidate.key === key);
@@ -874,6 +910,7 @@ export function NewOrderScreen({
         modal.show({ variant: "info", title: DISCOUNT_ABOVE_LIMIT_MESSAGE, buttons: [{ label: "Ok", role: "primary" }] });
         return false;
       }
+      if (!(await passMinimum())) return false;
       try {
         // Not a recovery save: this creates (or promotes the recovery to) the saved order.
         await persistLocal(localOrders, customer);
@@ -1263,7 +1300,7 @@ export function NewOrderScreen({
     );
   }
 
-  const orderable = lines.length > 0 && preview.valid && blockedLineCount === 0 && aboveLimitKeys.length === 0;
+  const orderable = lines.length > 0 && preview.valid && blockedLineCount === 0 && aboveLimitKeys.length === 0 && !minimumBlocked;
   const total = formatBrl(preview.ipi.grandTotalEstimated) ?? "—";
   // The cart already shows the totals block: the footer repeats the total only while the catalog is on screen (one total at a time).
   const itemsInfo = `${formatCount(lines.length)} ${lines.length === 1 ? "item" : "itens"}${productsView === "cart" && lines.length > 0 ? "" : ` · ${total}`}`;
@@ -1510,6 +1547,7 @@ export function NewOrderScreen({
           <Text style={styles.footerNotice}>{blockedItemsMessage(blockedLineCount)}</Text>
         )}
         {aboveLimitKeys.length > 0 && <Text style={styles.footerNotice}>{DISCOUNT_ABOVE_LIMIT_MESSAGE}</Text>}
+        {minimum !== null && <Text style={styles.footerNotice}>{minimum.message}</Text>}
         {localDraft !== null && localDraft.kind !== "recovery" && localOrders !== undefined && !erpEdit && !saving && saleActions(localDraft).delete && (
           <Pressable style={styles.discardButton} onPress={() => void deleteOpenDraft()} accessibilityRole="button" accessibilityLabel="Excluir pedido">
             <Text style={styles.discardButtonText}>Excluir</Text>
@@ -1536,14 +1574,14 @@ export function NewOrderScreen({
         localOrders !== undefined && !erpEdit ? (
           <WizardFooter
             onBack={goBack}
-            onNext={() => void confirmOrder()}
+            onNext={() => void passMinimum().then((ok) => (ok ? confirmOrder() : undefined))}
             nextLabel={saveLabel}
             nextDisabled={!orderable || saving}
             busy={saving}
             {...(onExit === undefined ? {} : { secondaryLabel: "Salvar e sair", onSecondary: () => void saveAndExit() })}
           />
         ) : (
-          <WizardFooter onBack={goBack} onNext={() => void save()} nextLabel={saveLabel} nextDisabled={!orderable || saving} busy={saving} />
+          <WizardFooter onBack={goBack} onNext={() => void passMinimum().then((ok) => (ok ? save() : undefined))} nextLabel={saveLabel} nextDisabled={!orderable || saving} busy={saving} />
         )
       ) : (
         <WizardFooter

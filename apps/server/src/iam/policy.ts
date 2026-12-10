@@ -70,6 +70,12 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   createSellerDiscountRule: { roles: ['admin', 'manager'] },
   updateSellerDiscountRule: { roles: ['admin', 'manager'] },
   deleteSellerDiscountRule: { roles: ['admin', 'manager'] },
+  getMyMinimumOrder: { roles: ['seller', 'manager', 'admin'] },
+  getMinimumOrderSettings: { roles: ['admin', 'manager'] },
+  updateMinimumOrderAction: { roles: ['admin', 'manager'] },
+  createMinimumOrderRule: { roles: ['admin', 'manager'] },
+  updateMinimumOrderRule: { roles: ['admin', 'manager'] },
+  deleteMinimumOrderRule: { roles: ['admin', 'manager'] },
   // D-AR: creating a customer in the Force: seller, manager and admin (never `technical`). Which seller owns the
   // customer is decided per request (prepareCustomerRegistration), not by this table.
   createCustomer: { roles: EVERY_ROLE },

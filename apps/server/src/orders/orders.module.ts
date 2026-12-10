@@ -3,6 +3,7 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { ConfigurationModule } from '../configuration/configuration.module.js';
 import { CustomersModule } from '../customers/customers.module.js';
 import { MirrorModule } from '../mirror/mirror.module.js';
+import { MinimumOrderModule } from '../force-config/minimum-order.module.js';
 import { SellerDiscountLimitsModule } from '../seller-discount-limits/seller-discount-limits.module.js';
 import { ApprovalsController } from './approvals.controller.js';
 import { ApprovalsRepository } from './approvals.repository.js';
@@ -21,7 +22,7 @@ import { OrderPriceReviewService } from './price-review.service.js';
  * is disabled (SNK-4, SNK-6), so this module never enqueues a Sankhya write.
  */
 @Module({
-  imports: [MirrorModule, CustomersModule, CatalogModule, ConfigurationModule, SellerDiscountLimitsModule],
+  imports: [MirrorModule, CustomersModule, CatalogModule, ConfigurationModule, SellerDiscountLimitsModule, MinimumOrderModule],
   controllers: [OrdersController, ApprovalsController, ReleaseQueueController],
   providers: [OrdersRepository, OrdersService, OrderPriceReviewService, DraftBuilder, ApprovalsRepository, ApprovalsService, ReleaseQueueRepository, ReleaseQueueService],
   exports: [OrdersService, DraftBuilder],

@@ -28,7 +28,7 @@ import {
   type OrderTransport,
   type QuarantinedDraftDetail,
   type QuarantinedDraftRecord,
-  type SqlDatabase,
+  type SqlDatabase, readMinimumOrderRules, type MinimumOrderRules
 } from "@salesforce/mobile-db";
 import { getCachedProduct } from "@salesforce/mobile-db";
 import type { IpiRef } from "@salesforce/domain";
@@ -82,6 +82,8 @@ export interface LocalOrdersPort {
   /** One draft with its stored state, or `null` (used by the sale detail). */
   get(localId: string): Promise<DraftRecord | null>;
   open(localId: string): Promise<OpenedLocalDraft | null>;
+  /** The minimum order rules kept on this device (offline); null before the first sync that brought them. */
+  minimumOrderRules?(): Promise<MinimumOrderRules | null>;
   discard(localId: string): Promise<void>;
   /** After the SERVER deleted the draft this device had sent: drops the local copy (never used without the server's OK). */
   purgeAfterServerDelete(localId: string): Promise<void>;
@@ -263,6 +265,7 @@ export function createLocalOrdersPort(deps: {
       const draft = await getDraft(db, localId);
       return draft !== null && draft.ownerAccountId === ownerAccountId ? draft : null;
     },
+    minimumOrderRules: () => readMinimumOrderRules(db),
     async open(localId) {
       const draft = await getDraft(db, localId);
       if (draft === null || draft.ownerAccountId !== ownerAccountId) return null;

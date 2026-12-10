@@ -39,6 +39,7 @@ export * from './tasks.js';
 export * from './notifications.js';
 export * from './device.js';
 export * from './seller-discount-limit.js';
+export * from './minimum-order.js';
 export * from './force-config.js';
 export * from './price-review.js';
 export * from './goals.js';

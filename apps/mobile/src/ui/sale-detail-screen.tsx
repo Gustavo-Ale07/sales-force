@@ -4,6 +4,7 @@ import type { DraftRecord } from "@salesforce/mobile-db";
 import type { OrderDetail } from "@salesforce/contracts";
 import { isIpiFreeTopRules } from "@salesforce/domain";
 import type { ConnectivityState } from "../connectivity/connectivity";
+import { minimumOrderOf } from "../data/minimum-order";
 import { DISCOUNT_ABOVE_LIMIT_MESSAGE, lineAmountsOf, linesAboveLimit, previewDraft, type EditorLine } from "../data/order-draft";
 import { describeConvertFailure, topLabel } from "../data/order-header";
 import { newClientRequestId } from "../lib/uuid";
@@ -262,7 +263,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   /** "Confirmar" / "Tentar de novo": asks for the send, delivers it now and shows the outcome like the wizard does. Never creates a second note: the order id is the origin. */
   const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(false);
-  const tryConfirm = useCallback(async () => {
+  const tryConfirm = useCallback(async (minimumAccepted = false) => {
     if (confirmingRef.current) return;
     confirmingRef.current = true;
     setConfirming(true);
@@ -271,6 +272,25 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       if (opened !== null && linesAboveLimit(opened.lines).length > 0) {
         modal.show({ variant: "info", title: DISCOUNT_ABOVE_LIMIT_MESSAGE, buttons: [{ label: "Editar pedido", role: "primary", onPress: () => onContinue(localId) }, { label: "Fechar", role: "cancel" }] });
         return;
+      }
+      // Minimum order (sellers): a block leads to the editor; a warning is confirmed before the send.
+      if (enforceDiscountLimit && !minimumAccepted) {
+        const current = await localOrders.open(localId);
+        const sales = (await orders?.getEntryConfiguration?.().catch(() => null))?.sales ?? null;
+        const found = current === null ? null : minimumOrderOf({ lines: current.lines, topCode: current.draft.topCode ?? null, negotiationTypeCode: current.draft.negotiationTypeCode, sales, cached: (await localOrders.minimumOrderRules?.()) ?? null });
+        if (found !== null) {
+          modal.show({
+            variant: found.action === "block" ? "info" : "confirm",
+            title: found.message,
+            buttons: [
+              found.action === "block"
+                ? { label: "Editar pedido", role: "primary", onPress: () => onContinue(localId) }
+                : { label: "Seguir assim mesmo", role: "primary", onPress: () => void tryConfirm(true) },
+              { label: "Fechar", role: "cancel" },
+            ],
+          });
+          return;
+        }
       }
       await localOrders.requestSend(localId);
       const outcome = (await localOrders.confirm?.(localId)) ?? { kind: "queued" as const };
@@ -292,7 +312,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       onChanged();
       setReloads((n) => n + 1);
     }
-  }, [localOrders, localId, errors, modal, onChanged, onContinue, enforceDiscountLimit]);
+  }, [localOrders, localId, orders, errors, modal, onChanged, onContinue, enforceDiscountLimit]);
 
   // A held order (customer or product no longer sellable) says so once when opened, with the way out.
   const heldCode = loaded === null || !(isCustomerUnavailable(loaded.draft) || isProductBlocked(loaded.draft)) ? null : codeOfHeldMessage(loaded.draft.lastError);

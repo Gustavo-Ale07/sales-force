@@ -144,3 +144,29 @@ describe("Descontos por representante", () => {
     expect(await within(dialog).findByText(/Já existe uma regra/)).toBeInTheDocument();
   });
 });
+
+describe("Pedido mínimo", () => {
+  const settingsBody = { negotiationAction: "warn", items: [] };
+
+  it("changes the negotiation action and creates the default rule with a pt-BR amount", async () => {
+    const { user, calls } = renderApp("/parametros?aba=pedido-minimo", {
+      role: "manager",
+      handlers: {
+        ...shellData,
+        "GET /sellers": { body: sellers },
+        "GET /minimum-order": { body: settingsBody },
+        "PUT /minimum-order/negotiation-action": { body: { ...settingsBody, negotiationAction: "block" } },
+        "POST /minimum-order/rules": { status: 201, body: { id: "00000000-0000-7000-8000-000000000901", sellerCode: 0, sellerName: null, minimumValue: "2500", action: "warn", updatedAt: "2026-12-10T12:00:00.000Z" } },
+      },
+    });
+    await user.selectOptions(await screen.findByLabelText("Ao não atingir a venda mínima da negociação"), "block");
+    await waitFor(() => expect(callsTo(calls, "PUT", "/minimum-order/negotiation-action")[0]?.body).toEqual({ negotiationAction: "block" }));
+    await user.click(screen.getByRole("button", { name: "Nova regra" }));
+    const dialog = await screen.findByRole("dialog", { name: "Nova regra" });
+    await user.click(within(dialog).getByRole("combobox", { name: /Representante/ }));
+    await user.click(await screen.findByRole("option", { name: /Todos os representantes/ }));
+    await user.type(within(dialog).getByLabelText(/Valor mínimo/), "2.500,00");
+    await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(callsTo(calls, "POST", "/minimum-order/rules")[0]?.body).toEqual({ sellerCode: 0, minimumValue: "2500.00", action: "warn" }));
+  }, 20000);
+});

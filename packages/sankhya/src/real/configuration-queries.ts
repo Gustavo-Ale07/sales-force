@@ -164,11 +164,11 @@ const Q4: ConfigQueryDef<TopGroupRow> = {
   }),
 };
 
-const Q5_COLUMNS = ['CODTIPVENDA', 'DESCRTIPVENDA', 'ATIVO', 'AD_MOBILIDADE', 'AD_VENDA', 'DHALTER'];
+const Q5_COLUMNS = ['CODTIPVENDA', 'DESCRTIPVENDA', 'ATIVO', 'AD_MOBILIDADE', 'AD_VENDA', 'DHALTER', 'VENDAMIN'];
 const Q5: ConfigQueryDef<NegotiationTypeRow> = {
   id: 'Q5',
   sql:
-    "SELECT P.CODTIPVENDA, P.DESCRTIPVENDA, P.ATIVO, P.AD_MOBILIDADE, P.AD_VENDA, TO_CHAR(P.DHALTER, 'YYYY-MM-DD HH24:MI:SS') DHALTER FROM TGFTPV P WHERE P.DHALTER = (SELECT MAX(P2.DHALTER) FROM TGFTPV P2 WHERE P2.CODTIPVENDA = P.CODTIPVENDA) ORDER BY P.CODTIPVENDA",
+    "SELECT P.CODTIPVENDA, P.DESCRTIPVENDA, P.ATIVO, P.AD_MOBILIDADE, P.AD_VENDA, TO_CHAR(P.DHALTER, 'YYYY-MM-DD HH24:MI:SS') DHALTER, P.VENDAMIN FROM TGFTPV P WHERE P.DHALTER = (SELECT MAX(P2.DHALTER) FROM TGFTPV P2 WHERE P2.CODTIPVENDA = P.CODTIPVENDA) ORDER BY P.CODTIPVENDA",
   columns: Q5_COLUMNS,
   source: { tables: ['TGFTPV'], columns: Q5_COLUMNS, filter: 'current version (MAX(DHALTER)); AD_MOBILIDADE is read, the server keeps only S' },
   map: (row) => ({
@@ -178,6 +178,7 @@ const Q5: ConfigQueryDef<NegotiationTypeRow> = {
     mobile: row.nullableFlag('AD_MOBILIDADE'),
     sale: row.nullableFlag('AD_VENDA'),
     changedAt: row.nullableText('DHALTER'),
+    minimumValue: row.nullableDecimal('VENDAMIN'),
   }),
 };
 

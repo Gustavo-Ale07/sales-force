@@ -29,7 +29,7 @@ export function toConfigurationSummary(configuration: InstallationConfiguration)
       quotationTopCode: configuration.sales.quotationTopCode,
       ...codeListsOf(configuration.sales),
       defaultNegotiationTypeCode: configuration.sales.defaultNegotiationTypeCode,
-      negotiationTypes: sellableNegotiationTypes(configuration.sales).map((type) => ({ code: type.code, label: type.label })),
+      negotiationTypes: sellableNegotiationTypes(configuration.sales).map((type) => ({ code: type.code, label: type.label, ...(type.minimumOrderValue === undefined ? {} : { minimumOrderValue: type.minimumOrderValue }) })),
       orderBehavior: {
         allowDraftWithoutPrice: configuration.sales.orderBehavior.allowDraftWithoutPrice,
         ...(configuration.sales.orderBehavior.decimalQuantities === undefined
@@ -100,7 +100,7 @@ export function toOrderEntryConfiguration(
     },
     sales: {
       defaultNegotiationTypeCode: configuration.sales.defaultNegotiationTypeCode,
-      negotiationTypes: sellableNegotiationTypes(configuration.sales).map((type) => ({ code: type.code, label: type.label })),
+      negotiationTypes: sellableNegotiationTypes(configuration.sales).map((type) => ({ code: type.code, label: type.label, ...(type.minimumOrderValue === undefined ? {} : { minimumOrderValue: type.minimumOrderValue }) })),
       orderBehavior: { allowDraftWithoutPrice: configuration.sales.orderBehavior.allowDraftWithoutPrice },
       discountAuthorityMode: discountAuthorityModeOf(configuration.sales.discountAuthority),
       orderTops: {

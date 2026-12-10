@@ -26,6 +26,7 @@ export const queryKeys = {
   discountLimits: ["discount-limits"] as const,
   forceSettings: ["force-config"] as const,
   sellerDiscountRules: ["seller-discount-rules"] as const,
+  minimumOrder: ["minimum-order"] as const,
   myDiscountLimits: ["my-discount-limits"] as const,
   approvals: (page: number, pageSize: number) => ["approvals", "list", page, pageSize] as const,
   approvalsAll: ["approvals"] as const,
@@ -94,6 +95,22 @@ export function forceSettingsQueryOptions(api: ApiClient) {
   return queryOptions({
     queryKey: queryKeys.forceSettings,
     queryFn: () => callApi(() => api.GET("/force-config")),
+  });
+}
+
+/** Minimum order rules (admin and manager). */
+export function minimumOrderSettingsQueryOptions(api: ApiClient) {
+  return queryOptions({
+    queryKey: [...queryKeys.minimumOrder, "settings"] as const,
+    queryFn: () => callApi(() => api.GET("/minimum-order")),
+  });
+}
+
+/** What applies to the caller (the order editor checks it before saving). */
+export function myMinimumOrderQueryOptions(api: ApiClient) {
+  return queryOptions({
+    queryKey: [...queryKeys.minimumOrder, "mine"] as const,
+    queryFn: () => callApi(() => api.GET("/minimum-order/mine")),
   });
 }
 

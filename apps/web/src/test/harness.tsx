@@ -112,6 +112,7 @@ export function renderApp(initialPath: string, options: RenderOptions = {}) {
   const { handlers = {}, signedIn = true, role, config, authClient: customAuth, gcTime = 0, prepare } = options;
   const mock = createMockApi({
     "GET /discount-limits/mine": { body: { sellerCode: null, rules: [] } },
+    "GET /minimum-order/mine": { body: { negotiationAction: "warn", rule: null } },
     "GET /auth/session": session(signedIn, role),
     "GET /ready": { body: ready },
     "GET /configuration": { body: configuration },
