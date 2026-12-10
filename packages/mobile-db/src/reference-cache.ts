@@ -504,10 +504,12 @@ export async function readSellerDiscountLimits(tx: SqlExecutor): Promise<SellerD
   }
 }
 
-/** What `GET /minimum-order/mine` delivers: the negotiation minimum action and the signed-in seller's rule. */
+/** What `GET /minimum-order/mine` delivers: the negotiation minimum action, the signed-in seller's rule and the place rules. */
 export interface MinimumOrderRules {
   readonly negotiationAction: "block" | "warn";
   readonly rule: { readonly minimumValue: string; readonly action: "block" | "warn" } | null;
+  /** State (`city` null) and city rules; absent in what an older version stored. */
+  readonly places?: readonly { readonly state: string; readonly city: string | null; readonly minimumValue: string; readonly action: "block" | "warn" }[];
 }
 
 /** `null` when the device never received them. */

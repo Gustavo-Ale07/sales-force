@@ -2,6 +2,8 @@ import { useMemo, useRef } from "react";
 import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import type { OrderHeaderIssueCode } from "@salesforce/domain";
 import { sortByLabel } from "../data/option-search";
+import { negotiationOptions } from "../data/minimum-order";
+import type { EditorLine } from "../data/order-draft";
 import { TOP_FALLBACK_LABEL, newDocumentTop, sellableNegotiationTypes, topOptions } from "../data/order-header";
 import type { Carrier, OrderEntryConfiguration } from "../data/ports";
 import { colors, spacing } from "../theme";
@@ -12,6 +14,9 @@ export interface OrderHeaderOptionsProps {
   /** The order's current TOP; `null` = none chosen, the server applies the default order TOP (D-A). */
   readonly topCode: number | null;
   readonly negotiationTypeCode: number | null;
+  /** The order so far, for the negotiation types that need a minimum value; `isSeller` false = never limited. */
+  readonly lines?: readonly EditorLine[];
+  readonly isSeller?: boolean;
   readonly onTopChange: (code: number) => void;
   readonly onNegotiationChange: (code: number) => void;
   /** Mandatory carrier. `null` list = still loading; empty = nothing to choose from (offline with no stored list). */
@@ -43,7 +48,7 @@ const LIST_PLAIN_MAX = 6;
  * Negotiation step fields: TOP (D-A), negotiation type (D-B: only the sellable ones), freight and carrier. Type, TOP (when there
  * are many) and carrier are searchable selection fields; freight is a simple choice. What is eligible is decided by the server.
  */
-export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopChange, onNegotiationChange, carriers, carrierCode, onCarrierChange, freightType, onFreightChange, missing = [], showMissing = false, onFieldOffset }: OrderHeaderOptionsProps) {
+export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopChange, onNegotiationChange, carriers, carrierCode, onCarrierChange, freightType, onFreightChange, missing = [], showMissing = false, onFieldOffset, lines = [], isSeller = false }: OrderHeaderOptionsProps) {
   const boxY = useRef(0);
   const isMissing = (code: OrderHeaderIssueCode) => showMissing && missing.includes(code);
   const groupProps = (code: OrderHeaderIssueCode) => ({
@@ -60,6 +65,7 @@ export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopC
   const negotiations = useMemo(() => sellableNegotiationTypes(sales.negotiationTypes), [sales.negotiationTypes]);
   const carrierOptions = useMemo(() => sortByLabel((carriers ?? []).map((carrier) => ({ code: carrier.code, label: carrier.name }))), [carriers]);
   const currentTop = topCode ?? newDocumentTop(sales.orderTops);
+  const negotiationChoices = negotiationOptions({ types: negotiations, lines, topCode: currentTop, sales, isSeller });
   return (
     <View
       style={styles.box}
@@ -89,7 +95,7 @@ export function OrderHeaderOptions({ sales, topCode, negotiationTypeCode, onTopC
           {caption("Tipo de negociação", "missing_negotiation_type")}
           <SearchSelectField
             emptyLabel="Escolher tipo de negociação"
-            options={negotiations}
+            options={negotiationChoices}
             selectedCode={negotiationTypeCode !== null && negotiations.some((type) => type.code === negotiationTypeCode) ? negotiationTypeCode : null}
             onSelect={onNegotiationChange}
             memoryKey="negotiation"

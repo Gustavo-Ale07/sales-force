@@ -156,7 +156,7 @@ describe("Pedido mínimo", () => {
         "GET /sellers": { body: sellers },
         "GET /minimum-order": { body: settingsBody },
         "PUT /minimum-order/negotiation-action": { body: { ...settingsBody, negotiationAction: "block" } },
-        "POST /minimum-order/rules": { status: 201, body: { id: "00000000-0000-7000-8000-000000000901", sellerCode: 0, sellerName: null, minimumValue: "2500", action: "warn", updatedAt: "2026-12-10T12:00:00.000Z" } },
+        "POST /minimum-order/rules": { status: 201, body: { id: "00000000-0000-7000-8000-000000000901", scope: "seller", sellerCode: 0, sellerName: null, state: null, city: null, minimumValue: "2500", action: "warn", updatedAt: "2026-12-10T12:00:00.000Z" } },
       },
     });
     await user.selectOptions(await screen.findByLabelText("Ao não atingir a venda mínima da negociação"), "block");
@@ -167,6 +167,30 @@ describe("Pedido mínimo", () => {
     await user.click(await screen.findByRole("option", { name: /Todos os representantes/ }));
     await user.type(within(dialog).getByLabelText(/Valor mínimo/), "2.500,00");
     await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
-    await waitFor(() => expect(callsTo(calls, "POST", "/minimum-order/rules")[0]?.body).toEqual({ sellerCode: 0, minimumValue: "2500.00", action: "warn" }));
+    await waitFor(() => expect(callsTo(calls, "POST", "/minimum-order/rules")[0]?.body).toEqual({ scope: "seller", sellerCode: 0, minimumValue: "2500.00", action: "warn" }));
+  }, 20000);
+
+  it("creates a city rule choosing the state and then the city", async () => {
+    const { user, calls } = renderApp("/parametros?aba=pedido-minimo", {
+      role: "manager",
+      handlers: {
+        ...shellData,
+        "GET /sellers": { body: sellers },
+        "GET /cities": { body: { items: [{ code: 1, name: "TERESINA", uf: "PI", ibge: null }, { code: 2, name: "CAXIAS", uf: "MA", ibge: null }] } },
+        "GET /minimum-order": { body: settingsBody },
+        "POST /minimum-order/rules": { status: 201, body: { id: "00000000-0000-7000-8000-000000000902", scope: "city", sellerCode: null, sellerName: null, state: "PI", city: "TERESINA", minimumValue: "900", action: "block", updatedAt: "2026-12-10T12:00:00.000Z" } },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Nova regra" }));
+    const dialog = await screen.findByRole("dialog", { name: "Nova regra" });
+    await user.selectOptions(within(dialog).getByLabelText("Regra por"), "city");
+    await user.click(within(dialog).getByRole("combobox", { name: /Estado/ }));
+    await user.click(await screen.findByRole("option", { name: "PI" }));
+    await user.click(within(dialog).getByRole("combobox", { name: /Cidade/ }));
+    await user.click(await screen.findByRole("option", { name: /Teresina/ }));
+    await user.type(within(dialog).getByLabelText(/Valor mínimo/), "900");
+    await user.selectOptions(within(dialog).getByLabelText("Ao não atingir"), "block");
+    await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(callsTo(calls, "POST", "/minimum-order/rules")[0]?.body).toEqual({ scope: "city", state: "PI", city: "TERESINA", minimumValue: "900", action: "block" }));
   }, 20000);
 });

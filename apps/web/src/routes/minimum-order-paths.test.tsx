@@ -9,7 +9,7 @@ import { apiError, callsTo, renderApp, type Handler, type Handlers, type MockReq
  * shows the message and creates nothing.
  */
 
-const MESSAGE = "Pedido mínimo de R$ 5.000,00.";
+const MESSAGE = "Pedido mínimo de R$ 5.000,00 do representante.";
 
 const accepted = (call: MockRequest | undefined) => (call?.body as { belowMinimumAccepted?: boolean }).belowMinimumAccepted;
 

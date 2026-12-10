@@ -1173,11 +1173,35 @@ describe("Rascunho existente", () => {
     renderApp(`/pedidos/${ORDER_ID}`, { role, handlers });
     const confirm = await screen.findByRole("button", { name: "Confirmar pedido" });
     if (role === "seller") {
-      expect(await screen.findByText("Pedido mínimo de R$ 1.000.000,00.")).toBeInTheDocument();
+      expect(await screen.findByText("Pedido mínimo de R$ 1.000.000,00 do representante.")).toBeInTheDocument();
       expect(confirm).toBeDisabled();
     } else {
       await waitFor(() => expect(confirm).toBeEnabled());
-      expect(screen.queryByText("Pedido mínimo de R$ 1.000.000,00.")).not.toBeInTheDocument();
+      expect(screen.queryByText("Pedido mínimo de R$ 1.000.000,00 do representante.")).not.toBeInTheDocument();
+    }
+  });
+
+  it.each(["seller", "manager"] as const)("a negotiation below its minimum is listed disabled for the %s", async (role) => {
+    const configured = orderEntryConfiguration;
+    const handlers = {
+      ...existing(orderDetail()),
+      "GET /order-entry/configuration": {
+        body: {
+          ...configured,
+          sales: { ...configured.sales, negotiationTypes: [...configured.sales.negotiationTypes, { code: 77, label: "Prazo longo", minimumOrderValue: "1000000" }] },
+        },
+      },
+      "GET /minimum-order/mine": { body: { negotiationAction: "warn", rule: null } },
+    };
+    const { user } = renderApp(`/pedidos/${ORDER_ID}`, { role, handlers });
+    await screen.findByRole("button", { name: "Confirmar pedido" });
+    await user.click(screen.getByRole("combobox", { name: /Tipo de negocia/ }));
+    const option = await screen.findByRole("option", { name: /Prazo longo/ });
+    if (role === "seller") {
+      expect(option).toHaveAttribute("aria-disabled", "true");
+      expect(option).toHaveTextContent("a partir de R$ 1.000.000,00");
+    } else {
+      expect(option).not.toHaveAttribute("aria-disabled");
     }
   });
 
@@ -1188,7 +1212,7 @@ describe("Rascunho existente", () => {
       "POST /orders/:id/submit": { body: orderDetail({ status: "queued" }) },
     };
     const { user, calls } = renderApp(`/pedidos/${ORDER_ID}`, { role: "seller", handlers });
-    expect(await screen.findByText("Pedido mínimo de R$ 1.000.000,00.")).toBeInTheDocument();
+    expect(await screen.findByText("Pedido mínimo de R$ 1.000.000,00 do representante.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
     const dialog = await screen.findByRole("dialog", { name: "Pedido abaixo do mínimo" });
     expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(0);

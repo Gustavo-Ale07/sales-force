@@ -1239,3 +1239,11 @@ Complemento 2026-12-09 (owner): o painel "Gestão" na produção deixa de ser s�
 - **Partida:** tudo como "Avisar" e sem regra de representante.
 - **Fora do escopo:** venda mínima por região e por cidade de entrega do Sankhya não é lida.
 - **Conferência na produção (2026-12-10, só leitura, autorizada):** nenhuma nota com o campo de origem do Force preenchido e, entre as notas excluídas dos clientes de teste, nenhum par do mesmo pedido além de orçamento e pedido convertido; nenhum duplicado a tratar (a tabela de excluídas não guarda o campo de origem).
+
+### 3.53 Negociação pelo valor, mínimo por cidade/estado, saldo do mês anterior e comparativos (owner 2026-12-10, APPROVED)
+
+- **Negociação liberada pelo valor:** para o vendedor, um tipo com venda mínima aparece desabilitado, com "a partir de R$ ...", enquanto o total (itens com desconto mais IPI) não atinge o mínimo. O que já está escolhido não é retirado: vale a opção Bloquear/Avisar da §3.52. Gerente não é limitado. Um tipo só chega ao Force com `TGFTPV.AD_MOBILIDADE = S` e `ATIVO = S` na versão atual.
+- **Mínimo por lugar:** além de representante, há regra por estado e por cidade (UF e nome do cadastro do cliente), cada uma com valor e Bloquear/Avisar; a da cidade vence a do estado; lugar sem regra não tem mínimo. O pedido precisa atingir negociação, representante e lugar, e a mensagem diz qual faltou. Substitui, para as regras do Force, o "fora do escopo" da §3.52 sobre cidade; o mínimo por região/cidade de entrega do Sankhya continua não lido. Não há opção Região: nenhum cliente desta instalação tem região cadastrada.
+- **Saldo do mês anterior (Gestão):** pedidos feitos no mês anterior que não foram faturados dentro dele (pedido inteiro, pelo valor sem IPI), fixo durante o mês seguinte. Substitui a leitura anterior (faturado no mês a partir de pedidos de meses anteriores). Pedido encerrado sem nota não é trazido pelo espelho e sai do saldo.
+- **Comparativos:** sem dado no período comparado, o cartão, a linha ou a coluna não aparece.
+- **Base de clientes:** a Positivação do Início e a carteira da Gestão usam a mesma leitura.

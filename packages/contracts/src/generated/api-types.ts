@@ -2388,7 +2388,10 @@ export interface components {
             originKey: string;
         };
         CreateMinimumOrderRuleRequest: {
-            sellerCode: number;
+            scope?: components["schemas"]["MinimumOrderScope"];
+            sellerCode?: number;
+            state?: string;
+            city?: string;
             minimumValue: string;
             action: components["schemas"]["MinimumOrderAction"];
         };
@@ -3240,12 +3243,17 @@ export interface components {
         MinimumOrderRuleRecord: {
             /** Format: uuid */
             id: string;
-            sellerCode: number;
+            scope: components["schemas"]["MinimumOrderScope"];
+            sellerCode: number | null;
             sellerName: string | null;
+            state: string | null;
+            city: string | null;
             minimumValue: string;
             action: components["schemas"]["MinimumOrderAction"];
             updatedAt: components["schemas"]["IsoTimestamp"];
         };
+        /** @enum {string} */
+        MinimumOrderScope: "seller" | "state" | "city";
         MinimumOrderSettings: {
             negotiationAction: components["schemas"]["MinimumOrderAction"];
             items: components["schemas"]["MinimumOrderRuleRecord"][];
@@ -3270,6 +3278,12 @@ export interface components {
                 minimumValue: string;
                 action: components["schemas"]["MinimumOrderAction"];
             } | null;
+            places: {
+                state: string;
+                city: string | null;
+                minimumValue: string;
+                action: components["schemas"]["MinimumOrderAction"];
+            }[];
         };
         MyPortfolio: {
             month: string;

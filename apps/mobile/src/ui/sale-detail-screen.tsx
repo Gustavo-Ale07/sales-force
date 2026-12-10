@@ -4,7 +4,7 @@ import type { DraftRecord } from "@salesforce/mobile-db";
 import type { OrderDetail } from "@salesforce/contracts";
 import { isIpiFreeTopRules } from "@salesforce/domain";
 import type { ConnectivityState } from "../connectivity/connectivity";
-import { minimumOrderOf, minimumRefusalOf, minimumWarningOf } from "../data/minimum-order";
+import { minimumOrderOf, minimumRefusalOf, minimumWarningOf, placeOfCustomer } from "../data/minimum-order";
 import { askMinimum } from "./ask-minimum";
 import { DISCOUNT_ABOVE_LIMIT_MESSAGE, lineAmountsOf, linesAboveLimit, previewDraft, type EditorLine } from "../data/order-draft";
 import { describeConvertFailure, topLabel } from "../data/order-header";
@@ -278,7 +278,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       if (enforceDiscountLimit && !minimumAccepted) {
         const current = await localOrders.open(localId);
         const sales = (await orders?.getEntryConfiguration?.().catch(() => null))?.sales ?? null;
-        const found = current === null ? null : minimumOrderOf({ lines: current.lines, topCode: current.draft.topCode ?? null, negotiationTypeCode: current.draft.negotiationTypeCode, sales, cached: (await localOrders.minimumOrderRules?.()) ?? null });
+        const found = current === null ? null : minimumOrderOf({ lines: current.lines, topCode: current.draft.topCode ?? null, negotiationTypeCode: current.draft.negotiationTypeCode, sales, cached: (await localOrders.minimumOrderRules?.()) ?? null, place: await placeOfCustomer(customers, current.draft.customerCode) });
         if (found !== null) {
           modal.show({
             variant: found.action === "block" ? "info" : "confirm",
@@ -313,7 +313,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       onChanged();
       setReloads((n) => n + 1);
     }
-  }, [localOrders, localId, orders, errors, modal, onChanged, onContinue, enforceDiscountLimit]);
+  }, [localOrders, localId, orders, errors, modal, onChanged, onContinue, enforceDiscountLimit, customers]);
 
   // A held order (customer or product no longer sellable) says so once when opened, with the way out.
   const heldCode = loaded === null || !(isCustomerUnavailable(loaded.draft) || isProductBlocked(loaded.draft)) ? null : codeOfHeldMessage(loaded.draft.lastError);

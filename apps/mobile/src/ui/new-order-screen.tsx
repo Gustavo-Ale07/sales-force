@@ -1,5 +1,6 @@
 import { askMinimum } from "./ask-minimum";
-import { minimumOrderOf, type CachedMinimumOrder } from "../data/minimum-order";
+import type { CustomerPlace } from "@salesforce/domain";
+import { minimumOrderOf, placeOfCustomer, type CachedMinimumOrder } from "../data/minimum-order";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { DatasetChangedError, DatasetUnavailableError, type ConfirmOutcome, type DraftRecord } from "@salesforce/mobile-db";
 import { ORDER_HEADER_ISSUE_LABEL, isIpiFreeTopRules, orderHeaderIssues, type OrderHeaderIssueCode } from "@salesforce/domain";
@@ -804,11 +805,24 @@ export function NewOrderScreen({
   /** Marked once the seller accepted a discount above a limit (this session or a saved draft): no further question in this order. */
   const latest = useRef({ lines });
   latest.current = { lines };
+  // The city and state rules follow the customer of the order, from the copy on this device (works offline).
+  const [customerPlace, setCustomerPlace] = useState<{ readonly code: number; readonly place: CustomerPlace | null } | null>(null);
+  const placeCode = customer?.code ?? null;
+  useEffect(() => {
+    if (placeCode === null) return;
+    let active = true;
+    void placeOfCustomer(repositories.customers, placeCode).then((place) => {
+      if (active) setCustomerPlace({ code: placeCode, place });
+    });
+    return () => {
+      active = false;
+    };
+  }, [placeCode, repositories.customers]);
   /** Owner rule 2026-12-09: a seller never goes above the product limit (managers/admins are not limited). */
   const aboveLimitKeys = enforceDiscountLimit ? linesAboveLimit(lines) : [];
   // Minimum order (owner 2026-12-10): sellers only (`enforceDiscountLimit` is the seller role), from the cached rules, so it works offline.
   const minimum = enforceDiscountLimit
-    ? minimumOrderOf({ lines, topCode: ipiTop, negotiationTypeCode, sales: config.status === "ready" ? config.value.sales : null, cached: minimumRules })
+    ? minimumOrderOf({ lines, topCode: ipiTop, negotiationTypeCode, sales: config.status === "ready" ? config.value.sales : null, cached: minimumRules, place: customerPlace?.code === customer?.code ? (customerPlace?.place ?? null) : null })
     : null;
   const minimumBlocked = minimum?.action === "block";
 
@@ -1339,6 +1353,8 @@ export function NewOrderScreen({
             sales={config.value.sales}
             topCode={topCode}
             negotiationTypeCode={negotiationTypeCode}
+            lines={lines}
+            isSeller={enforceDiscountLimit}
             onTopChange={(code) => setChoice((current) => ({ ...current, top: code }))}
             onNegotiationChange={(code) => setChoice((current) => ({ ...current, negotiation: code }))}
             carriers={carriers}

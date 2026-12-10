@@ -11314,9 +11314,21 @@
       "CreateMinimumOrderRuleRequest": {
         "type": "object",
         "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/MinimumOrderScope"
+          },
           "sellerCode": {
             "type": "integer",
             "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
           },
           "minimumValue": {
             "type": "string",
@@ -11327,7 +11339,6 @@
           }
         },
         "required": [
-          "sellerCode",
           "minimumValue",
           "action"
         ],
@@ -15921,11 +15932,33 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
+          "scope": {
+            "$ref": "#/components/schemas/MinimumOrderScope"
+          },
           "sellerCode": {
-            "type": "integer",
-            "minimum": 0
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sellerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
             "type": [
               "string",
               "null"
@@ -15943,13 +15976,24 @@
         },
         "required": [
           "id",
+          "scope",
           "sellerCode",
           "sellerName",
+          "state",
+          "city",
           "minimumValue",
           "action",
           "updatedAt"
         ],
         "additionalProperties": false
+      },
+      "MinimumOrderScope": {
+        "type": "string",
+        "enum": [
+          "seller",
+          "state",
+          "city"
+        ]
       },
       "MinimumOrderSettings": {
         "type": "object",
@@ -16070,11 +16114,42 @@
                 "type": "null"
               }
             ]
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "city": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "minimumValue": {
+                  "type": "string"
+                },
+                "action": {
+                  "$ref": "#/components/schemas/MinimumOrderAction"
+                }
+              },
+              "required": [
+                "state",
+                "city",
+                "minimumValue",
+                "action"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
           "negotiationAction",
-          "rule"
+          "rule",
+          "places"
         ],
         "additionalProperties": false
       },

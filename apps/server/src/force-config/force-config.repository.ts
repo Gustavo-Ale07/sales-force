@@ -1,15 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  erpPriceTable,
-  erpProduct,
-  erpProductGroup,
-  erpSeller,
-  forceConfig,
-  minimumOrderRule,
-  sellerDiscountRule,
-  type Database,
-} from '@salesforce/db';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { erpPriceTable, erpProduct, erpProductGroup, erpSeller, forceConfig, minimumOrderRule, sellerDiscountRule, type Database, erpCity, erpCustomer } from '@salesforce/db';
+import { and, asc, eq, inArray, isNull, sql, ne } from 'drizzle-orm';
 import type { AuditWriter } from '../iam/audit.service.js';
 import { DATABASE } from '../platform/tokens.js';
 
@@ -17,8 +8,11 @@ export type MinimumAction = 'block' | 'warn';
 
 export interface MinimumOrderRuleRow {
   readonly id: string;
-  readonly sellerCode: number;
+  readonly scope: 'seller' | 'state' | 'city';
+  readonly sellerCode: number | null;
   readonly sellerName: string | null;
+  readonly state: string | null;
+  readonly city: string | null;
   readonly minimumValue: string;
   readonly action: MinimumAction;
   readonly updatedAt: Date;
@@ -91,12 +85,16 @@ export class ForceConfigRepository {
       .onConflictDoUpdate({ target: forceConfig.id, set: { negotiationMinimumAction: action, updatedAt: now, updatedBy: actorAccountId } });
   }
 
-  async minimumOrderRules(where?: { readonly id?: string; readonly sellerCodes?: readonly number[] }, reader: Reader = this.db): Promise<MinimumOrderRuleRow[]> {
+  /** Seller rules first (the default one before the others), then the states and the cities. */
+  async minimumOrderRules(where?: { readonly id?: string; readonly sellerCodes?: readonly number[]; readonly places?: boolean }, reader: Reader = this.db): Promise<MinimumOrderRuleRow[]> {
     const rows = await reader
       .select({
         id: minimumOrderRule.id,
+        scope: minimumOrderRule.scope,
         sellerCode: minimumOrderRule.sellerCode,
         sellerName: erpSeller.name,
+        state: minimumOrderRule.state,
+        city: minimumOrderRule.city,
         minimumValue: minimumOrderRule.minimumValue,
         action: minimumOrderRule.action,
         updatedAt: minimumOrderRule.updatedAt,
@@ -107,15 +105,38 @@ export class ForceConfigRepository {
         and(
           where?.id === undefined ? undefined : eq(minimumOrderRule.id, where.id),
           where?.sellerCodes === undefined ? undefined : inArray(minimumOrderRule.sellerCode, [...where.sellerCodes]),
+          where?.places === true ? ne(minimumOrderRule.scope, 'seller') : undefined,
         ),
       )
-      .orderBy(asc(minimumOrderRule.sellerCode));
-    return rows.map((row) => ({ ...row, action: row.action === 'block' ? 'block' : 'warn' }));
+      // 'seller' < 'state' < 'city' is not alphabetical: order by the state/city columns, which are empty for sellers.
+      .orderBy(sql`${minimumOrderRule.state} nulls first`, sql`${minimumOrderRule.city} nulls first`, asc(minimumOrderRule.sellerCode));
+    return rows.map((row) => ({
+      ...row,
+      scope: row.scope === 'state' || row.scope === 'city' ? row.scope : 'seller',
+      action: row.action === 'block' ? 'block' : 'warn',
+    }));
   }
 
-  /** False when the seller already has a rule. */
+  /** The city as the ERP writes it, or null when the state has no such city (`city` null: whether the state exists). */
+  async findPlace(state: string, city: string | null): Promise<{ readonly state: string; readonly city: string | null } | null> {
+    const rows = await this.db
+      .select({ name: erpCity.name })
+      .from(erpCity)
+      .where(and(eq(erpCity.uf, state), city === null ? undefined : eq(erpCity.name, city), isNull(erpCity.deletedAt)))
+      .limit(1);
+    const found = rows[0];
+    return found === undefined ? null : { state, city: city === null ? null : found.name };
+  }
+
+  /** Where the customer of an order is, for the state and city rules. */
+  async customerPlace(customerCode: number): Promise<{ readonly state: string | null; readonly city: string | null } | null> {
+    const rows = await this.db.select({ state: erpCustomer.state, city: erpCustomer.city }).from(erpCustomer).where(eq(erpCustomer.code, customerCode)).limit(1);
+    return rows[0] ?? null;
+  }
+
+  /** False when the seller, state or city already has a rule. */
   async insertMinimumOrderRule(
-    values: { readonly id: string; readonly sellerCode: number; readonly minimumValue: string; readonly action: MinimumAction },
+    values: { readonly id: string; readonly scope: 'seller' | 'state' | 'city'; readonly sellerCode: number | null; readonly state: string | null; readonly city: string | null; readonly minimumValue: string; readonly action: MinimumAction },
     actorAccountId: string,
     now: Date,
     writer: Pick<Database, 'insert'> = this.db,

@@ -1,3 +1,4 @@
+import type { CustomerPlace } from "@salesforce/domain";
 import { minimumOrderOf, type CachedMinimumOrder } from "../data/minimum-order";
 import type { EditorLine } from "../data/order-draft";
 import type { OrderEntryConfiguration } from "../data/ports";
@@ -34,9 +35,11 @@ export async function passesCopyMinimum(input: {
   readonly modal: Parameters<typeof askMinimum>[0];
   readonly configuration: () => Promise<OrderEntryConfiguration | null>;
   readonly rules: () => Promise<CachedMinimumOrder | null>;
+  /** City and state of the customer of the copy. */
+  readonly place?: () => Promise<CustomerPlace | null>;
 }): Promise<boolean> {
   if (!input.isSeller) return true;
   const sales = (await input.configuration().catch(() => null))?.sales ?? null;
-  const minimum = minimumOrderOf({ lines: input.lines, topCode: null, negotiationTypeCode: null, sales, cached: await input.rules() });
+  const minimum = minimumOrderOf({ lines: input.lines, topCode: null, negotiationTypeCode: null, sales, cached: await input.rules(), place: (await input.place?.()) ?? null });
   return minimum === null || askMinimum(input.modal, minimum);
 }

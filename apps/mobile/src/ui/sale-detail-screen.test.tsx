@@ -172,7 +172,7 @@ describe("SaleDetailScreen Transformar em pedido", () => {
     await waitFor(() => expect(convert).toHaveBeenCalledWith("r-x", { clientRequestId: expect.any(String), expectedVersion: 3, expectedDataset: { environment: "prod", datasetId: "d1" }, topCode: 2209, belowMinimumAccepted: false }));
   });
 
-  const MESSAGE = "Pedido mínimo de R$ 5.000,00.";
+  const MESSAGE = "Pedido mínimo de R$ 5.000,00 do representante.";
   const convertTo = async (convert: jest.Mock) => {
     await show(fakeOrders({ getEntryConfiguration: async () => config, get: async () => quoteDetail, convert }));
     fireEvent.press(await screen.findByRole("button", { name: "Transformar em pedido" }));

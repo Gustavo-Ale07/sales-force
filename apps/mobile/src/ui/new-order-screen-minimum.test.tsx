@@ -21,7 +21,7 @@ const items = [product(4158, { description: "Produto 4158", listPrice: priced })
 const products: ProductRepository = fakeProducts({ list: async () => pageOf(items), get: async () => items[0]! });
 const customers: CustomerRepository = { list: async () => pageOf([customer(10, { name: "Padaria Central" })]) };
 
-const MESSAGE = "Pedido mínimo de R$ 100,00.";
+const MESSAGE = "Pedido mínimo de R$ 100,00 do representante.";
 const rules = (action: "block" | "warn") => async () => ({ negotiationAction: "warn" as const, rule: { minimumValue: "100", action } });
 
 /** One unit of R$ 10,00 in the cart, at the summary step; the rules come from the device cache (the same path with or without internet). */
@@ -53,15 +53,18 @@ describe("minimum order on the app (owner 2026-12-10)", () => {
     expect(save.mock.calls.filter(([input]) => input.sendRequested === true)).toHaveLength(0);
   });
 
-  it("the negotiation minimum applies without a seller rule; a manager passes", async () => {
+  it.each([true, false])("a negotiation with minimum is listed disabled with the value until the order reaches it (seller: %s)", async (seller) => {
     const configured = orderEntryConfiguration();
     const withMinimum = {
       ...configured,
-      sales: { ...configured.sales, negotiationTypes: configured.sales.negotiationTypes.map((type) => ({ ...type, minimumOrderValue: "100" })) },
+      sales: { ...configured.sales, negotiationTypes: [...configured.sales.negotiationTypes, { code: 5, label: "30 dias", minimumOrderValue: "100" }] },
     };
     const orders = fakeOrders({ getEntryConfiguration: async () => withMinimum });
-    await summary({ localOrders: fakeLocalOrders([]) }, orders);
-    expect(screen.getByText("Pedido mínimo de R$ 100,00 para esta negociação.")).toBeTruthy();
+    await render(withModal(<NewOrderScreen repositories={{ customers, products, orders }} onUnauthenticated={jest.fn()} enforceDiscountLimit={seller} />));
+    await pressAndSettle(await screen.findByText("Padaria Central"));
+    await pressAndSettle(await screen.findByLabelText("Escolher tipo de negociação"));
+    const option = await screen.findByLabelText(seller ? "Negociação 30 dias, a partir de R$ 100,00" : "Negociação 30 dias");
+    expect(option.props.accessibilityState?.disabled === true).toBe(seller);
   });
 
   it("does not warn nor block a manager", async () => {

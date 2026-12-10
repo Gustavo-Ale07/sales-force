@@ -27,10 +27,11 @@ import { Plus } from "lucide-react";
 import { useState, type ComponentProps, type FormEvent } from "react";
 import { QueryError } from "../components/query-error";
 import { createMinimumOrderRule, deleteMinimumOrderRule, updateMinimumOrderAction, updateMinimumOrderRule } from "../lib/api-mutations";
-import { minimumOrderSettingsQueryOptions, queryKeys, sellersQueryOptions } from "../lib/api-queries";
+import { citiesQueryOptions, minimumOrderSettingsQueryOptions, queryKeys, sellersQueryOptions } from "../lib/api-queries";
 import { useApi } from "../lib/app-context";
 import { DEFAULT_RULE_LABEL, DEFAULT_RULE_SELLER_CODE } from "../lib/discount-rules";
 import { describeApiError } from "../lib/error-message";
+import { titleCase } from "@salesforce/ui";
 import { errorStatus } from "../lib/http-error";
 
 type Rule = ApiSchema<"MinimumOrderRuleRecord">;
@@ -38,7 +39,16 @@ type Dialogue = { kind: "create" } | { kind: "edit"; rule: Rule } | { kind: "del
 
 const ACTION_LABELS: Record<MinimumOrderAction, string> = { block: "Bloquear", warn: "Avisar" };
 
-const sellerLabel = (rule: Rule): string => (rule.sellerCode === DEFAULT_RULE_SELLER_CODE ? DEFAULT_RULE_LABEL : (rule.sellerName ?? String(rule.sellerCode)));
+type Scope = Rule["scope"];
+
+const SCOPE_LABELS: Record<Scope, string> = { seller: "Representante", city: "Cidade", state: "Estado" };
+
+/** Whom a rule applies to, as the table and the dialogs show it. */
+function targetLabel(rule: Rule): string {
+  if (rule.scope === "city") return `Cidade: ${titleCase(rule.city ?? "")}/${rule.state ?? ""}`;
+  if (rule.scope === "state") return `Estado: ${rule.state ?? ""}`;
+  return rule.sellerCode === DEFAULT_RULE_SELLER_CODE ? DEFAULT_RULE_LABEL : (rule.sellerName ?? String(rule.sellerCode));
+}
 
 /** "2.500,00" or "2500.5" -> "2500.00" / "2500.5"; null when it is not an amount above zero with up to two decimals. */
 export function parseMoneyText(text: string): string | null {
@@ -104,10 +114,10 @@ export function MinimumOrderRulesPage() {
           <EmptyState title="Nenhuma regra" />
         ) : (
           <Table label="Regras de pedido mínimo">
-            <TableCaption>Regras de pedido mínimo por representante</TableCaption>
+            <TableCaption>Regras de pedido mínimo</TableCaption>
             <TableHeader>
               <TableRow>
-                <TableHead>Representante</TableHead>
+                <TableHead>Regra para</TableHead>
                 <TableHead>Valor mínimo</TableHead>
                 <TableHead>Ao não atingir</TableHead>
                 <TableHead>Ações</TableHead>
@@ -116,7 +126,7 @@ export function MinimumOrderRulesPage() {
             <TableBody>
               {query.data.items.map((rule) => (
                 <TableRow key={rule.id}>
-                  <TableCell>{sellerLabel(rule)}</TableCell>
+                  <TableCell>{targetLabel(rule)}</TableCell>
                   <TableCell>{formatMinimumValue(rule.minimumValue)}</TableCell>
                   <TableCell>{ACTION_LABELS[rule.action]}</TableCell>
                   <TableCell>
@@ -148,18 +158,28 @@ function RuleBody({ rule, onClose }: { rule?: Rule; onClose: () => void }) {
   const api = useApi();
   const invalidate = useSettingsInvalidation();
   const sellers = useQuery(sellersQueryOptions(api));
+  const cities = useQuery(citiesQueryOptions(api));
+  const [scope, setScope] = useState<Scope>("seller");
   const [seller, setSeller] = useState<string | null>(null);
+  const [state, setState] = useState<string | null>(null);
+  const [city, setCity] = useState<string | null>(null);
   const [value, setValue] = useState(rule ? rule.minimumValue.replace(".", ",") : "");
   const [action, setAction] = useState<MinimumOrderAction>(rule?.action ?? "warn");
   const [showProblems, setShowProblems] = useState(false);
   const amount = parseMoneyText(value);
-  const sellerMissing = rule === undefined && seller === null;
+  const sellerMissing = rule === undefined && scope === "seller" && seller === null;
+  const stateMissing = rule === undefined && scope !== "seller" && state === null;
+  const cityMissing = rule === undefined && scope === "city" && city === null;
+  const targetMissing = sellerMissing || stateMissing || cityMissing;
   const title = rule ? "Editar regra" : "Nova regra";
 
   const save = useMutation({
     mutationFn: () => {
       const body = { minimumValue: amount ?? "", action };
-      return rule ? updateMinimumOrderRule(api, rule.id, body) : createMinimumOrderRule(api, { sellerCode: Number(seller), ...body });
+      if (rule) return updateMinimumOrderRule(api, rule.id, body);
+      const target =
+        scope === "seller" ? { sellerCode: Number(seller) } : { state: state ?? "", ...(scope === "city" ? { city: city ?? "" } : {}) };
+      return createMinimumOrderRule(api, { scope, ...target, ...body });
     },
     onSuccess: async () => {
       await invalidate();
@@ -167,23 +187,27 @@ function RuleBody({ rule, onClose }: { rule?: Rule; onClose: () => void }) {
       onClose();
     },
   });
-  const failure = !save.isError ? null : errorStatus(save.error) === 409 ? { title: "Este representante já tem uma regra", description: undefined } : describeApiError(save.error, "Não foi possível salvar a regra");
+  const failure = !save.isError ? null : errorStatus(save.error) === 409 ? { title: `Já existe uma regra para ${scope === "city" ? "esta cidade" : scope === "state" ? "este estado" : "este representante"}`, description: undefined } : describeApiError(save.error, "Não foi possível salvar a regra");
 
   const sellerOptions = [
     { value: String(DEFAULT_RULE_SELLER_CODE), label: DEFAULT_RULE_LABEL, description: "Regra padrão" },
     ...(sellers.data?.items ?? []).map((item) => ({ value: String(item.code), label: item.name, description: String(item.code) })),
   ];
 
+  const cityItems = cities.data?.items ?? [];
+  const stateOptions = [...new Set(cityItems.map((item) => item.uf))].sort().map((uf) => ({ value: uf, label: uf }));
+  const cityOptions = cityItems.filter((item) => item.uf === state).map((item) => ({ value: item.name, label: titleCase(item.name) }));
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setShowProblems(true);
-    if (!sellerMissing && amount !== null && !save.isPending) save.mutate();
+    if (!targetMissing && amount !== null && !save.isPending) save.mutate();
   };
 
   return (
     <DialogContent
       title={title}
-      description={rule ? sellerLabel(rule) : undefined}
+      description={rule ? targetLabel(rule) : undefined}
       className="max-w-lg"
       footer={
         <>
@@ -203,9 +227,42 @@ function RuleBody({ rule, onClose }: { rule?: Rule; onClose: () => void }) {
           </Alert>
         ) : null}
         {rule ? null : (
-          <FormField label="Representante" required error={showProblems && sellerMissing ? "Escolha o representante." : undefined}>
-            {(controlProps) => <Combobox {...controlProps} options={sellerOptions} value={seller} loading={sellers.isPending} onValueChange={setSeller} />}
-          </FormField>
+          <>
+            <FormField label="Regra por">
+              <Select size="md" value={scope} onChange={(event) => setScope(event.target.value as Scope)}>
+                {(Object.keys(SCOPE_LABELS) as Scope[]).map((value) => (
+                  <option key={value} value={value}>
+                    {SCOPE_LABELS[value]}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+            {scope === "seller" ? (
+              <FormField label="Representante" required error={showProblems && sellerMissing ? "Escolha o representante." : undefined}>
+                {(controlProps) => <Combobox {...controlProps} options={sellerOptions} value={seller} loading={sellers.isPending} onValueChange={setSeller} />}
+              </FormField>
+            ) : (
+              <FormField label="Estado" required error={showProblems && stateMissing ? "Escolha o estado." : undefined}>
+                {(controlProps) => (
+                  <Combobox
+                    {...controlProps}
+                    options={stateOptions}
+                    value={state}
+                    loading={cities.isPending}
+                    onValueChange={(next) => {
+                      setState(next);
+                      setCity(null);
+                    }}
+                  />
+                )}
+              </FormField>
+            )}
+            {scope === "city" ? (
+              <FormField label="Cidade" required error={showProblems && cityMissing ? "Escolha a cidade." : undefined}>
+                {(controlProps) => <Combobox {...controlProps} options={cityOptions} value={city} disabled={state === null} loading={cities.isPending} onValueChange={setCity} />}
+              </FormField>
+            ) : null}
+          </>
         )}
         <FormField label="Valor mínimo (R$)" required error={showProblems && amount === null ? "Informe um valor maior que zero." : undefined}>
           <Input size="md" inputMode="decimal" autoComplete="off" value={value} onChange={(event) => setValue(event.target.value)} />
@@ -233,7 +290,7 @@ function DeleteBody({ rule, onClose }: { rule: Rule; onClose: () => void }) {
   return (
     <DialogContent
       title="Excluir regra"
-      description={`${sellerLabel(rule)} - ${formatMinimumValue(rule.minimumValue)}`}
+      description={`${targetLabel(rule)} - ${formatMinimumValue(rule.minimumValue)}`}
       className="max-w-lg"
       footer={
         <>

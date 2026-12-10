@@ -69,7 +69,11 @@ export const minimumOrderRule = pgTable(
   {
     /** UUIDv7 generated outside PostgreSQL (DATA-1). */
     id: uuid('id').primaryKey(),
-    sellerCode: integer('seller_code').notNull(),
+    /** 'seller' | 'state' | 'city' (owner 2026-12-10). A place rule holds the UF and, for a city, its name. */
+    scope: text('scope').notNull().default('seller'),
+    sellerCode: integer('seller_code'),
+    state: text('state'),
+    city: text('city'),
     minimumValue: numeric('minimum_value', { precision: 14, scale: 2 }).notNull(),
     action: text('action').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -80,6 +84,14 @@ export const minimumOrderRule = pgTable(
     check('minimum_order_rule_seller_chk', sql`${t.sellerCode} >= 0`),
     check('minimum_order_rule_value_chk', sql`${t.minimumValue} > 0`),
     check('minimum_order_rule_action_chk', sql`${t.action} in ('block', 'warn')`),
+    check(
+      'minimum_order_rule_scope_chk',
+      sql`(${t.scope} = 'seller' and ${t.sellerCode} is not null and ${t.state} is null and ${t.city} is null)
+        or (${t.scope} = 'state' and ${t.sellerCode} is null and ${t.state} is not null and ${t.city} is null)
+        or (${t.scope} = 'city' and ${t.sellerCode} is null and ${t.state} is not null and ${t.city} is not null)`,
+    ),
     uniqueIndex('minimum_order_rule_seller_uidx').on(t.sellerCode),
+    uniqueIndex('minimum_order_rule_state_uidx').on(t.state).where(sql`${t.scope} = 'state'`),
+    uniqueIndex('minimum_order_rule_city_uidx').on(t.state, t.city).where(sql`${t.scope} = 'city'`),
   ],
 );

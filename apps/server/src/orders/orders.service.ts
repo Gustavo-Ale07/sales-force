@@ -340,7 +340,7 @@ export class OrdersService {
     const carrierCode = (await this.resolveCarrier(body.carrierCode)) ?? null;
     const draft = await this.buildValid(context, customer, body);
     await this.assertWithinSellerDiscountLimit(user, customer.sellerCode, body.items);
-    await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: customer.sellerCode, negotiationTypeCode: body.negotiationTypeCode, topCode, belowMinimumAccepted: body.belowMinimumAccepted }, draft.draft.items);
+    await this.assertMeetsMinimumOrder(user, context.configuration, { customerCode: customer.code, sellerCode: customer.sellerCode, negotiationTypeCode: body.negotiationTypeCode, topCode, belowMinimumAccepted: body.belowMinimumAccepted }, draft.draft.items);
     const at = this.clock();
 
     const created = await this.orders.transaction(async (tx) => {
@@ -426,7 +426,7 @@ export class OrdersService {
     await this.assertMeetsMinimumOrder(
       { role: input.ownerRole },
       configuration,
-      { sellerCode: customer.sellerCode, negotiationTypeCode: null, topCode: top.ok ? top.value : null, belowMinimumAccepted: input.belowMinimumAccepted },
+      { customerCode: customer.code, sellerCode: customer.sellerCode, negotiationTypeCode: null, topCode: top.ok ? top.value : null, belowMinimumAccepted: input.belowMinimumAccepted },
       outcome.draft.items,
     );
     const at = this.clock();
@@ -722,7 +722,7 @@ export class OrdersService {
     const requestedCarrier = await this.resolveCarrier(body.carrierCode);
     const draft = await this.buildValid(context, customer, body);
     await this.assertWithinSellerDiscountLimit(user, customer.sellerCode, body.items);
-    await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: customer.sellerCode, negotiationTypeCode: body.negotiationTypeCode, topCode: requestedTop === undefined ? current.topCode : requestedTop }, draft.draft.items);
+    await this.assertMeetsMinimumOrder(user, context.configuration, { customerCode: customer.code, sellerCode: customer.sellerCode, negotiationTypeCode: body.negotiationTypeCode, topCode: requestedTop === undefined ? current.topCode : requestedTop }, draft.draft.items);
     const at = this.clock();
 
     const updated = await this.orders.transaction(async (tx) => {
@@ -823,7 +823,7 @@ export class OrdersService {
     const requestedCarrier = await this.resolveCarrier(body.carrierCode);
     const draft = await this.buildValid(context, customer, body);
     await this.assertWithinSellerDiscountLimit(user, customer.sellerCode, body.items);
-    await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: customer.sellerCode, negotiationTypeCode: body.negotiationTypeCode, topCode: requestedTop === undefined ? current.topCode : requestedTop }, draft.draft.items);
+    await this.assertMeetsMinimumOrder(user, context.configuration, { customerCode: customer.code, sellerCode: customer.sellerCode, negotiationTypeCode: body.negotiationTypeCode, topCode: requestedTop === undefined ? current.topCode : requestedTop }, draft.draft.items);
     const topCode = requestedTop === undefined ? current.topCode : requestedTop;
     const carrierCode = requestedCarrier === undefined ? current.carrierCode : requestedCarrier;
     const freightType = body.freightType === undefined ? current.freightType : body.freightType;
@@ -974,7 +974,7 @@ export class OrdersService {
     if (!local(current)) {
       // Already in Sankhya (or refused after a send): same rules, same command and same worker as Editar, with the new TOP.
       const items = await this.orders.itemsOf(id);
-      await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: current.sellerCode, negotiationTypeCode: current.negotiationTypeCode, topCode: targetTop, belowMinimumAccepted: body.belowMinimumAccepted }, items);
+      await this.assertMeetsMinimumOrder(user, context.configuration, { customerCode: current.customerCode, sellerCode: current.sellerCode, negotiationTypeCode: current.negotiationTypeCode, topCode: targetTop, belowMinimumAccepted: body.belowMinimumAccepted }, items);
       return this.edit(user, id, {
         clientRequestId: body.clientRequestId,
         expectedVersion: body.expectedVersion,
@@ -1001,7 +1001,7 @@ export class OrdersService {
     const headerIssues = headerEligibilityIssues({ topCode: targetTop, negotiationTypeCode: current.negotiationTypeCode }, context.configuration);
     if (headerIssues.length > 0) throw headerNotEligibleError(headerIssues);
     // Converting saves a new document: the minimum order applies against the target operation (its IPI).
-    await this.assertMeetsMinimumOrder(user, context.configuration, { sellerCode: current.sellerCode, negotiationTypeCode: current.negotiationTypeCode, topCode: targetTop, belowMinimumAccepted: body.belowMinimumAccepted }, await this.orders.itemsOf(id));
+    await this.assertMeetsMinimumOrder(user, context.configuration, { customerCode: current.customerCode, sellerCode: current.sellerCode, negotiationTypeCode: current.negotiationTypeCode, topCode: targetTop, belowMinimumAccepted: body.belowMinimumAccepted }, await this.orders.itemsOf(id));
     const at = this.clock();
     const updated = await this.orders.transaction(async (tx) => {
       const locked = await this.orders.findById(id, tx, true);
@@ -1303,13 +1303,14 @@ export class OrdersService {
   }
 
   /**
-   * Owner 2026-12-10: below a minimum set to BLOCK, a seller can neither save nor send (negotiation type and seller rule).
+   * Owner 2026-12-10: below a minimum set to BLOCK, a seller can neither save nor send (negotiation type, seller rule and the city or state of the customer).
    * WARN refuses only to ask for a confirmation (`belowMinimumAccepted: false`). Total = net items plus IPI, as Sankhya compares it.
    */
   private async assertMeetsMinimumOrder(
     user: Pick<CurrentUser, 'role'>,
     configuration: InstallationConfiguration,
     order: {
+      readonly customerCode: number | null;
       readonly sellerCode: number | null;
       readonly negotiationTypeCode: number | null;
       readonly topCode: number | null;
@@ -1321,10 +1322,11 @@ export class OrdersService {
     if (user.role !== 'seller') return;
     const negotiationMinimum = configuration.sales.negotiationTypes.find((type) => type.code === order.negotiationTypeCode)?.minimumOrderValue ?? null;
     const sellerRule = await this.minimumOrders.ruleOf(order.sellerCode);
-    if (negotiationMinimum === null && sellerRule === null) return;
+    const placeRule = order.customerCode === null ? null : await this.minimumOrders.placeRuleOfCustomer(order.customerCode);
+    if (negotiationMinimum === null && sellerRule === null && placeRule === null) return;
     const ipiLookup = await this.mirror.ipiLookup(items.map((item) => item.productCode));
     const total = listGrandTotal(items, ipiLookup, ipiOverrideOf(order.erpIpiAmount ?? null, isIpiFreeTop(configuration.sales, order.topCode)));
-    const issues = checkMinimumOrder({ total, negotiationMinimum, negotiationAction: await this.minimumOrders.negotiationAction(), sellerRule });
+    const issues = checkMinimumOrder({ total, negotiationMinimum, negotiationAction: await this.minimumOrders.negotiationAction(), sellerRule, placeRule });
     const outcome = minimumOrderOutcome(issues);
     if (outcome === null) return;
     if (outcome.action === 'warn') {

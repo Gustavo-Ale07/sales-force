@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DEMO_CONFIGURATION, getDemoDataset } from '@salesforce/sankhya';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { minimumOrderRule, forceConfig } from '@salesforce/db';
+import { minimumOrderRule, forceConfig, erpCity, erpCustomer } from '@salesforce/db';
+import { eq } from 'drizzle-orm';
 import { startCommercialApp, type CommercialApp, type Who } from '../helpers/commercial-app.js';
 import { NO_SERVER_CODE } from '../helpers/auth-app.js';
 import { TEST_ORIGIN } from '../helpers/auth.js';
@@ -56,7 +57,7 @@ const ownSellerCode = async (): Promise<number> => (await app.call('seller1', 'G
 
 describe('minimum order', () => {
   it('starts as warn with no seller rule; only admin and manager configure it', async () => {
-    expect((await app.call('seller1', 'GET', '/minimum-order/mine')).body).toEqual({ negotiationAction: 'warn', rule: null });
+    expect((await app.call('seller1', 'GET', '/minimum-order/mine')).body).toEqual({ negotiationAction: 'warn', rule: null, places: [] });
     expect((await app.call('seller1', 'GET', '/minimum-order')).status).toBe(403);
     expect((await app.call('seller1', 'POST', '/minimum-order/rules', { sellerCode: 0, minimumValue: '10', action: 'block' })).status).toBe(403);
     expect((await rule(0, '10', 'block')).status).toBe(201);
@@ -80,13 +81,13 @@ describe('minimum order', () => {
   it('the seller rule wins over "Todos os representantes", and both minimums add up in one message', async () => {
     const seller = await ownSellerCode();
     await rule(0, '999999', 'block');
-    expect((await create('seller1')).body.message).toBe('Pedido mínimo de R$ 999.999,00.');
+    expect((await create('seller1')).body.message).toBe('Pedido mínimo de R$ 999.999,00 do representante.');
     expect((await rule(seller, '1', 'block')).status).toBe(201);
     expect((await create('seller1')).status).toBe(201);
     await app.database.handle.db.delete(minimumOrderRule);
     await rule(seller, '50000', 'block');
     await blockNegotiation();
-    expect((await create('seller1', 2)).body.message).toBe(`${NEGOTIATION_MESSAGE} Pedido mínimo de R$ 50.000,00.`);
+    expect((await create('seller1', 2)).body.message).toBe(`${NEGOTIATION_MESSAGE} Pedido mínimo de R$ 50.000,00 do representante.`);
   });
 
   it('an old draft below the minimum opens, but cannot be saved nor sent', async () => {
@@ -101,15 +102,15 @@ describe('minimum order', () => {
       expectedVersion: draft.body.version,
       expectedDataset: dataset,
     });
-    expect(replaced.body.message).toBe('Pedido mínimo de R$ 100.000,00.');
+    expect(replaced.body.message).toBe('Pedido mínimo de R$ 100.000,00 do representante.');
     const sent = await app.call('seller1', 'POST', `/orders/${draft.body.id}/submit`);
-    expect(sent.body.message).toBe('Pedido mínimo de R$ 100.000,00.');
+    expect(sent.body.message).toBe('Pedido mínimo de R$ 100.000,00 do representante.');
   });
 });
 
 /** Owner 2026-12-10: converting, duplicating, repeating and the customer link check the minimum when the document is created. */
 describe('minimum order when a document is created from another', () => {
-  const MESSAGE = 'Pedido mínimo de R$ 100.000,00.';
+  const MESSAGE = 'Pedido mínimo de R$ 100.000,00 do representante.';
   const dataset = async () => (await app.call('seller1', 'GET', '/order-entry/configuration')).body.dataset;
   const quotation = async () => {
     const created = await app.call('seller1', 'POST', '/orders', { ...body(), topCode: 9001 });
@@ -195,5 +196,41 @@ describe('minimum order when a document is created from another', () => {
       await app.database.handle.db.delete(minimumOrderRule);
       expect((await send(false)).body).toEqual({ received: true });
     });
+  });
+});
+
+describe('minimum order by city and state', () => {
+  beforeAll(async () => {
+    const db = app.database.handle.db;
+    // The demo customers have no address: one city of the registry is given to the one used here.
+    await db.insert(erpCity).values({ code: 900001, name: 'CIDADE MARCADOR', uf: 'ZZ', contentHash: 'x', syncedAt: new Date() }).onConflictDoNothing();
+    await db.update(erpCustomer).set({ city: 'CIDADE MARCADOR', state: 'ZZ' }).where(eq(erpCustomer.code, customer));
+  });
+
+  const placeOfTheCustomer = async (): Promise<{ state: string; city: string }> => (await app.call('seller1', 'GET', `/customers/${customer}`)).body.registry;
+  const place = (values: { scope: 'state' | 'city'; state: string; city?: string; minimumValue: string; action: 'block' | 'warn' }) =>
+    app.call('manager', 'POST', '/minimum-order/rules', values);
+
+  it('takes one rule per state and per city of the mirrored registry', async () => {
+    const { state, city } = await placeOfTheCustomer();
+    expect((await place({ scope: 'state', state, minimumValue: '10', action: 'warn' })).status).toBe(201);
+    expect((await place({ scope: 'state', state, minimumValue: '20', action: 'warn' })).status).toBe(409);
+    const created = await place({ scope: 'city', state, city, minimumValue: '30', action: 'block' });
+    expect(created.body).toMatchObject({ scope: 'city', sellerCode: null, state, city });
+    expect((await place({ scope: 'city', state, city, minimumValue: '40', action: 'warn' })).status).toBe(409);
+    expect((await place({ scope: 'city', state, city: 'CIDADE QUE NAO EXISTE', minimumValue: '1', action: 'warn' })).status).toBe(400);
+    expect((await app.call('manager', 'POST', '/minimum-order/rules', { minimumValue: '1', action: 'warn' })).status).toBe(400);
+    expect((await app.call('seller1', 'GET', '/minimum-order/mine')).body.places).toHaveLength(2);
+    expect((await app.call('manager', 'GET', '/minimum-order/mine')).body.places).toEqual([]);
+  });
+
+  it('blocks a seller by the city rule, which wins over the state; the manager is not limited', async () => {
+    const { state, city } = await placeOfTheCustomer();
+    await place({ scope: 'state', state, minimumValue: '1', action: 'block' });
+    await place({ scope: 'city', state, city, minimumValue: '500000', action: 'block' });
+    const refused = await create('seller1');
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(refused.body.message).toMatch(/^Pedido mínimo de R\$ 500\.000,00 para a cidade de .+\/[A-Z]{2}\.$/);
+    expect((await create('manager')).status).toBe(201);
   });
 });

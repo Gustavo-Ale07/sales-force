@@ -1,6 +1,10 @@
 import { foldText } from "./seller-search";
 
 export interface SearchOption {
+  /** Listed but not choosable. */
+  readonly disabled?: boolean;
+  /** Short text beside the label (why it is disabled). */
+  readonly hint?: string;
   readonly code: number;
   readonly label: string;
 }

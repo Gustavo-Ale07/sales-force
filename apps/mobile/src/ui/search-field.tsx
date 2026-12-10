@@ -143,7 +143,8 @@ export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackL
                 const on = multi === undefined ? item.code === selectedCode : multiSet.has(item.code);
                 return (
                   <Pressable
-                    style={[styles.row, on && styles.rowOn]}
+                    style={[styles.row, on && styles.rowOn, item.disabled === true && styles.rowDisabled]}
+                    disabled={item.disabled === true}
                     onPress={() => {
                       if (multi !== undefined) {
                         multi.onChange(on ? multiCodes.filter((code) => code !== item.code) : [...multiCodes, item.code]);
@@ -154,10 +155,11 @@ export function SearchSelectField({ emptyLabel, options, selectedCode, fallbackL
                       close();
                     }}
                     accessibilityRole={multi === undefined ? "button" : "checkbox"}
-                    accessibilityLabel={`${optionPrefix} ${item.label}`}
-                    accessibilityState={multi === undefined ? { selected: on } : { checked: on }}
+                    accessibilityLabel={`${optionPrefix} ${item.label}${item.hint === undefined ? "" : `, ${item.hint}`}`}
+                    accessibilityState={multi === undefined ? { selected: on, disabled: item.disabled === true } : { checked: on }}
                   >
-                    <Text style={[styles.rowText, on && styles.rowTextOn]} numberOfLines={1}>{item.label}</Text>
+                    <Text style={[styles.rowText, on && styles.rowTextOn, item.disabled === true && styles.rowTextDisabled]} numberOfLines={1}>{item.label}</Text>
+                    {item.hint !== undefined && <Text style={[styles.rowHint, on && styles.rowTextOn]} numberOfLines={1}>{item.hint}</Text>}
                     {on && <Icon name="check" color={colors.onNavy} size={18} />}
                   </Pressable>
                 );
@@ -190,6 +192,9 @@ const styles = StyleSheet.create({
   rowOn: { backgroundColor: colors.navy, borderColor: colors.navy },
   rowText: { flex: 1, fontSize: 15, fontWeight: "600", color: colors.navy },
   rowTextOn: { color: colors.onNavy },
+  rowDisabled: { backgroundColor: colors.background },
+  rowTextDisabled: { color: colors.textMuted },
+  rowHint: { marginLeft: spacing.sm, fontSize: 13, color: colors.textMuted },
   done: { minHeight: control.height, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: colors.navy },
   doneText: { color: colors.onNavy, fontWeight: "700", fontSize: 15 },
   empty: { textAlign: "center", color: colors.text, fontSize: 16, fontWeight: "700", paddingVertical: spacing.xl },

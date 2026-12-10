@@ -88,7 +88,7 @@ import {
   type EditorLine,
 } from "../lib/order-draft";
 
-import { documentKindOf, isIpiFreeTopRules, documentVocabulary, isOrderDeletable, ORDER_HEADER_ISSUE_LABEL, orderHeaderIssues, type DocumentKind, type OrderHeaderIssueCode, UNCONFIRMED_DELIVERY_CODE, checkMinimumOrder, minimumOrderOutcome } from "@salesforce/domain";
+import { documentKindOf, isIpiFreeTopRules, documentVocabulary, isOrderDeletable, ORDER_HEADER_ISSUE_LABEL, orderHeaderIssues, type DocumentKind, type OrderHeaderIssueCode, UNCONFIRMED_DELIVERY_CODE, checkMinimumOrder, negotiationLockHint, placeRuleOf, minimumOrderOutcome } from "@salesforce/domain";
 
 /** DOM ids of the mandatory header fields, so the first empty one can be focused. */
 const HEADER_FIELD_ID: Record<OrderHeaderIssueCode, string> = {
@@ -572,6 +572,8 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   const anyLineAboveLimit = isSeller && lines.some(lineExceedsLimit);
   // Minimum order (owner 2026-12-10): the negotiation type's own and the seller's rule, against net items plus IPI; sellers only.
   const myMinimum = useQuery({ ...myMinimumOrderQueryOptions(api), enabled: isSeller });
+  // The city and state rules follow the customer of the order.
+  const customerRegistry = useQuery({ ...customerQueryOptions(api, customer?.code ?? 0), enabled: isSeller && customer !== null }).data?.registry;
   const minimum =
     isSeller && !readOnly && preview.valid && lines.length > 0
       ? minimumOrderOutcome(
@@ -580,6 +582,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
             negotiationMinimum: config.data?.sales.negotiationTypes.find((type) => type.code === negotiationTypeCode)?.minimumOrderValue ?? null,
             negotiationAction: myMinimum.data?.negotiationAction ?? "warn",
             sellerRule: myMinimum.data?.rule ?? null,
+            placeRule: placeRuleOf(myMinimum.data?.places ?? [], customerRegistry ?? null),
           }),
         )
       : null;
@@ -1035,7 +1038,11 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                 rememberKey="negotiation"
                 placeholder="Escolher tipo de negociação"
                 searchLabel="Pesquisar tipo de negociação"
-                options={negotiationTypes.map((type) => ({ value: String(type.code), label: type.label }))}
+                options={negotiationTypes.map((type) => {
+                  // Sellers only: below its minimum the type is listed, disabled, with the value (owner 2026-12-10).
+                  const hint = isSeller && preview.valid ? negotiationLockHint(lines.length === 0 ? "0" : preview.ipi.grandTotalEstimated, type.minimumOrderValue ?? null) : null;
+                  return { value: String(type.code), label: type.label, ...(hint === null ? {} : { disabled: true, hint }) };
+                })}
                 value={negotiationTypeCode === null ? null : String(negotiationTypeCode)}
                 onValueChange={(next) => setNegotiationChoice(Number(next))}
               />

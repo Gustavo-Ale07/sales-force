@@ -1,4 +1,5 @@
 import { passesCopyMinimum } from "./ask-minimum";
+import { placeOfCustomer } from "../data/minimum-order";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useConnectivity } from "../connectivity/use-connectivity";
@@ -569,6 +570,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           modal: modalApi,
           configuration: () => repositories.orders.getEntryConfiguration(),
           rules: async () => (await local.minimumOrderRules?.()) ?? null,
+          place: () => placeOfCustomer(repositories.customers, opened.draft.customerCode),
         });
         if (!passes) return;
         setStartRequest({ nonce: Date.now(), customer: { code: opened.draft.customerCode, name: opened.draft.customerName }, lines });

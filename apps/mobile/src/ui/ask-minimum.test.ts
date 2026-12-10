@@ -23,7 +23,7 @@ async function copy(action: "warn" | "block", options: { isSeller?: boolean; pre
 }
 
 describe("passesCopyMinimum", () => {
-  const MESSAGE = "Pedido mínimo de R$ 100,00.";
+  const MESSAGE = "Pedido mínimo de R$ 100,00 do representante.";
 
   it("warn: asks, and the copy is made only when confirmed", async () => {
     expect(await copy("warn", { press: "Seguir assim mesmo" })).toEqual({ result: true, shown: [{ title: MESSAGE, buttons: ["Seguir assim mesmo", "Voltar"] }] });

@@ -11,6 +11,10 @@ export interface SearchSelectOption {
   label: string;
   /** Extra text the search also matches (the code is always matched through `value`). */
   searchText?: string;
+  /** Listed but not choosable. */
+  disabled?: boolean;
+  /** Short text beside the label (why it is disabled, for instance). */
+  hint?: string;
 }
 
 export interface SearchSelectProps {
@@ -128,6 +132,7 @@ export function SearchSelect({
   }, []);
 
   const choose = (option: SearchSelectOption) => {
+    if (option.disabled === true) return;
     if (multiple) {
       onValuesChange?.(values.includes(option.value) ? values.filter((entry) => entry !== option.value) : [...values, option.value]);
       return;
@@ -265,10 +270,12 @@ export function SearchSelect({
                     role="option"
                     tabIndex={-1}
                     aria-selected={isSelected(option.value)}
+                    aria-disabled={option.disabled === true || undefined}
                     aria-posinset={index + 1}
                     aria-setsize={rows.length}
                     className={cn(
-                      "absolute inset-x-0 flex cursor-pointer items-center justify-between gap-3 rounded-sm px-2.5 text-sm",
+                      "absolute inset-x-0 flex items-center justify-between gap-3 rounded-sm px-2.5 text-sm",
+                      option.disabled === true ? "cursor-not-allowed text-fg-faint" : "cursor-pointer",
                       index === activeIndex && "bg-accent-weak",
                     )}
                     style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
@@ -277,6 +284,7 @@ export function SearchSelect({
                     onClick={() => choose(option)}
                   >
                     <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                    {option.hint ? <span className="shrink-0 whitespace-nowrap text-xs text-fg-faint">{option.hint}</span> : null}
                     {isSelected(option.value) ? <Check size={14} aria-hidden="true" className="shrink-0 text-accent" /> : null}
                   </div>
                 );
