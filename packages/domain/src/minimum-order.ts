@@ -1,6 +1,6 @@
 /**
  * Minimum order value (owner 2026-12-10), one rule for site, app and server. Two independent sources: the negotiation type
- * (Sankhya `TGFTPV.VENDAMIN`) and the seller rule kept in the Force. The compared total is the one Sankhya uses for its own
+ * (the ERP's minimum sale) and the seller rule kept in the Force. The compared total is the one Sankhya uses for its own
  * minimum sale: the note value, i.e. net items (after discount) plus IPI; the Force sends no freight amount.
  */
 import { compareDecimalStrings, type DecimalString } from './money.js';

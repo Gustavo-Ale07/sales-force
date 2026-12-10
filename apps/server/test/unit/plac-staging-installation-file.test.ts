@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DEMO_ACCOUNTS } from '@salesforce/sankhya';
 import { describe, expect, it } from 'vitest';
@@ -6,9 +6,11 @@ import { bootstrapConfigurationProblems } from '../../src/configuration/bootstra
 import { validateInstallationConfiguration } from '../../src/configuration/validate.js';
 
 const FILE = resolve(import.meta.dirname, '../../../../.claude/work/PLAC_STAGING_INSTALLATION.json');
-const raw: unknown = JSON.parse(readFileSync(FILE, 'utf8'));
+// The file is private and not in the public repository: the checks run where it exists (the developer's machine).
+const present = existsSync(FILE);
+const raw: unknown = present ? JSON.parse(readFileSync(FILE, 'utf8')) : null;
 
-describe('PLAC staging base file (.claude/work/PLAC_STAGING_INSTALLATION.json)', () => {
+describe.skipIf(!present)('PLAC staging base file (.claude/work/PLAC_STAGING_INSTALLATION.json)', () => {
   it('passes the config-bootstrap validator (schema + consistency rules) and its guard', () => {
     const result = validateInstallationConfiguration(raw);
     expect(result).toMatchObject({ ok: true });

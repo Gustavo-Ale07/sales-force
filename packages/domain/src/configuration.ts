@@ -63,7 +63,7 @@ export interface NegotiationType {
    * a draft cannot use it. Absent means sellable (D-B).
    */
   readonly sellable?: boolean;
-  /** Minimum sale value of the negotiation type in Sankhya (`TGFTPV.VENDAMIN`), money as text. Absent = no minimum. */
+  /** Minimum sale value of the negotiation type in the ERP, money as text. Absent = no minimum. */
   readonly minimumOrderValue?: string;
 }
 

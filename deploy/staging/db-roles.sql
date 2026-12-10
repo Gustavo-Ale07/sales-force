@@ -77,6 +77,7 @@
 --   force_config                          S I U       -              force-config.repository: installation parameters (days without sync, default price table), single row
 --   server_code                           S I D       -              server-code.repository: SHA-256 of the X-Server-Code secret, one active row (rotation = delete + insert in one transaction)
 --   seller_discount_rule                  S I U D     -              force-config.repository: per-seller discount ceilings edited on the site
+--   minimum_order_rule                    S I U D     -              force-config.repository: per-seller minimum order values edited on the site
 --   activity_task                         S I U       S U            tasks.repository (api); the notification sweep reads due tasks and flags the reminder sent (worker S U)
 --   notification                          S I U       S I U          api marks as read and inserts the "Pedido do cliente" notice of a customer-link order (SHARE-1, same transaction); the notification sweep creates and pushes them (worker S I U)
 --   customer_share_link                   S I U       -              customer-share.repository (SHARE-1): link of a customer order page; only the SHA-256 of the token is stored; UPDATE = first open, use, revoke; never deleted
@@ -285,6 +286,7 @@ BEGIN
       ('force_config',                    'force_api',    'SELECT, INSERT, UPDATE'),
       ('server_code',                     'force_api',    'SELECT, INSERT, DELETE'),
       ('seller_discount_rule',            'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
+      ('minimum_order_rule',              'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
       ('activity_task',                   'force_api',    'SELECT, INSERT, UPDATE'),
       ('notification',                    'force_api',    'SELECT, INSERT, UPDATE'),
       ('customer_share_link',             'force_api',    'SELECT, INSERT, UPDATE'),

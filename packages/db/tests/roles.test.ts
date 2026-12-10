@@ -68,6 +68,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   force_config: { api: SIU, worker: [] },
   server_code: { api: ['SELECT', 'INSERT', 'DELETE'], worker: [] },
   seller_discount_rule: { api: SIUD, worker: [] },
+  minimum_order_rule: { api: SIUD, worker: [] },
   activity_task: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: ['SELECT', 'UPDATE'] },
   customer_share_link: { api: SIU, worker: [] },
   customer_price_version: { api: SIUD, worker: S },
