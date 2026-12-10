@@ -172,7 +172,7 @@ describe('figures', () => {
       region: null,
       supervisor: { code: 101, name: 'Chefe Marcador' },
       group: { code: 2, name: 'Grupo Marcador' },
-      figures: { goal: '1000000.00', week: '918273.00', invoiced: '918273.00', openOrders: '918.27', total: '919191.27', previousBalance: '273.00', monthSales: '918918.27', missing: '80808.73', attainedPercent: '91.9' },
+      figures: { goal: '1000000.00', week: '918273.00', invoiced: '918273.00', openOrders: '918.27', total: '919191.27', previousBalance: '5000.00', monthSales: '914191.27', missing: '80808.73', attainedPercent: '91.4' },
     });
     expect(body.total).toMatchObject({ goal: '1000000.00', invoiced: '918373.00', total: '919291.27' });
     expect(body.groups).toHaveLength(1);

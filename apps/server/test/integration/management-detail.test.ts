@@ -40,7 +40,7 @@ const ORDERS: Doc[] = [
   { id: 601, seller: 103, customer: 9001, amount: '400.40' },
   { id: 602, seller: 107, customer: 9005, amount: '60.00', month: '2026-08-01' },
   // Billed within September: no longer open.
-  { id: 603, seller: 107, customer: 9005, amount: '999.00', month: '2026-08-01', billed: SEPTEMBER },
+  { id: 502, seller: 103, customer: 9002, amount: '200.20', month: '2026-08-01', billed: SEPTEMBER },
 ];
 const NOTES = [
   { nunota: 1, seller: 103, customer: 9001, rate: '3.00', promo: false, commission: '30.00' },
@@ -259,7 +259,7 @@ describe('month cards', () => {
       orderId: null,
     });
     expect((await detail('invoicedWeek')).items.map((item) => item.number)).toEqual([30, 20]);
-    expect((await detail('previousBalance')).items.map((item) => [item.number, item.value])).toEqual([[502, '200.20']]);
+    expect((await detail('previousBalance')).items.map((item) => [item.number, item.value])).toEqual([[502, '200.20'], [602, '60.00']]);
     // An order shows its ERP single number, as in "Vendas".
     expect((await detail('openOrders')).items.map((item) => item.number)).toEqual([601, 602]);
     const sales = await detail('monthSales');

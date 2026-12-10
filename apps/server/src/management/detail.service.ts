@@ -224,7 +224,7 @@ export class DetailService {
     }));
     const figures = this.figures(
       panel,
-      card === 'openOrders' ? { sales: [], orders: orderBalancesFromDocuments(rows) } : { sales: invoicedWeeksFromDocuments(rows), orders: [] },
+      card === 'openOrders' || card === 'previousBalance' ? { sales: [], orders: orderBalancesFromDocuments(rows) } : { sales: invoicedWeeksFromDocuments(rows), orders: [] },
     );
     return { total: figures.total[FIGURE_OF[card]], bySeller: figures.bySeller(FIGURE_OF[card]) };
   }
@@ -260,21 +260,23 @@ export class DetailService {
   }
 
   private async documents(panel: Panel, card: DocumentCard, query: ManagementDetailQuery): Promise<Body> {
-    const orders = card === 'openOrders';
+    // The balance lists the previous month's orders that were not invoiced inside it, like the open orders list.
+    const orders = card === 'openOrders' || card === 'previousBalance';
+    const orderMonth = card === 'previousBalance' ? shiftMonth(panel.month, -1) : panel.month;
     let documents: PanelDocument[] = [];
     const regional = query.uf !== undefined || query.scope === 'region';
-    if (regional) {
+    if (regional && card !== 'previousBalance') {
       documents = await this.areaInvoices(panel, query);
     } else if ((await this.management.syncedAt()) !== null) {
       const keeps = keeper(panel, query.seller);
-      const read = orders ? await this.repository.openOrders(panel.month) : await this.repository.invoices(panel.month);
+      const read = orders ? await this.repository.openOrders(orderMonth) : await this.repository.invoices(panel.month);
       documents = read.filter((document) => keeps(document.sellerCode));
     }
     const weekStart = this.weekStart(panel);
     if (card === 'invoicedWeek') documents = documents.filter((document) => document.weekStart === weekStart);
-    if (card === 'previousBalance') documents = documents.filter((document) => document.fromEarlier);
+    if (card === 'previousBalance') documents = documents.filter((document) => document.month.slice(0, 7) === orderMonth);
 
-    const { total, bySeller } = regional ? this.areaSum(panel, query.uf ?? '', documents) : this.summed(panel, card, documents);
+    const { total, bySeller } = regional && card !== 'previousBalance' ? this.areaSum(panel, query.uf ?? '', documents) : this.summed(panel, card, documents);
 
     const [names, ids] = await Promise.all([
       this.repository.customerNames(documents.map((document) => document.customerCode)),
@@ -290,7 +292,7 @@ export class DetailService {
           key: `${document.kind}-${document.nunota}`,
           kind: 'document' as const,
           // An order is identified as in "Vendas" (its ERP single number); an invoice by its note number.
-          number: card === 'previousBalance' || orders ? (document.orderNunota ?? document.nunota) : document.number,
+          number: orders ? (document.orderNunota ?? document.nunota) : document.number,
           customerCode: document.customerCode,
           customerName: names.get(document.customerCode) ?? `Cliente ${document.customerCode}`,
           sellerName: sellerName(panel, document.sellerCode),

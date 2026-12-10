@@ -47,7 +47,7 @@ describe('management calendar', () => {
 describe('management month figures', () => {
   const data: ManagementData = {
     sales: [
-      sale(10, '2026-11', '2026-11-02', '600.10', '100'),
+      sale(10, '2026-11', '2026-11-02', '600.10', '999'),
       sale(10, '2026-11', '2026-11-30', '39.90'),
       sale(10, '2026-10', '2026-10-05', '999'),
       sale(20, '2026-11', '2026-11-30', '50'),
@@ -56,7 +56,8 @@ describe('management month figures', () => {
       order(10, '2026-11', null, '100'),
       order(10, '2026-09', '2026-12', '60'),
       // Billed inside the month: not open at its end.
-      order(10, '2026-10', '2026-11', '500'),
+      order(10, '2026-10', '2026-11', '100'),
+      order(10, '2026-10', '2026-10', '300'),
       // Placed after the month.
       order(10, '2026-12', null, '7000'),
       order(40, '2025-01', null, '5'),
@@ -102,6 +103,14 @@ describe('management month figures', () => {
   it('totals the given rows; the goal is the sum of the non-null goals', () => {
     expect(managementTotal(rows)).toMatchObject({ goal: '1200.00', invoiced: '690.00', openOrders: '165.00', total: '855.00', previousBalance: '100.00', monthSales: '755.00', missing: '345.00' });
     expect(managementTotal(rows.filter((r) => r.sellerCode === 20))).toMatchObject({ goal: null, missing: null });
+  });
+
+  it('previous balance: orders of the previous month not invoiced inside it, fixed whatever happens to them later', () => {
+    const balanceOf = (billedMonth: string | null) =>
+      managementMonthRows({ sales: [], orders: [order(1, '2026-11', billedMonth, '20')], goals: [] }, '2026-12', '2026-12-10')[0]?.figures.previousBalance;
+    expect(balanceOf(null)).toBe('20.00');
+    expect(balanceOf('2026-12')).toBe('20.00');
+    expect(balanceOf('2026-11')).toBeUndefined();
   });
 
   it('never reports a negative missing value', () => {

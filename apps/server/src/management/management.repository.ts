@@ -9,6 +9,7 @@ import {
   syncState,
   type Database,
 } from '@salesforce/db';
+import { shiftMonth } from '@salesforce/domain';
 import type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket, SellerGoal } from '@salesforce/domain';
 import { and, eq, gt, inArray, isNotNull, isNull, lte, or, type AnyColumn } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
@@ -61,7 +62,7 @@ export class ManagementRepository {
     }));
   }
 
-  /** Orders open at the end of the month, or every balance of one seller. */
+  /** Orders open at the end of the month or of the one before it (the previous balance), or every balance of one seller. */
   async orders(filter: { month: string } | { sellerCode: number }): Promise<ManagementOrderBalance[]> {
     const table = erpPanelOrderBalance;
     const rows = await this.db
@@ -69,7 +70,7 @@ export class ManagementRepository {
       .from(table)
       .where(
         'month' in filter
-          ? openAtMonth(table.orderMonth, table.billedMonth, filter.month)
+          ? or(openAtMonth(table.orderMonth, table.billedMonth, filter.month), openAtMonth(table.orderMonth, table.billedMonth, shiftMonth(filter.month, -1)))
           : eq(table.sellerCode, filter.sellerCode),
       );
     return rows.map((row) => ({

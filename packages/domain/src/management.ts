@@ -194,10 +194,15 @@ function rawByMonth(data: ManagementData, month: string, weekStart: string, goal
     if (sale.month !== month) continue;
     const raw = rawOf(sale.sellerCode);
     raw.invoiced = raw.invoiced.plus(sale.invoiced);
-    raw.previousBalance = raw.previousBalance.plus(sale.invoicedFromEarlier);
     if (sale.weekStart === weekStart) raw.week = raw.week.plus(sale.invoiced);
   }
+  const previous = shiftMonth(month, -1);
   for (const order of data.orders) {
+    // Balance of the previous month (owner 2026-12-10): its orders not invoiced inside it. Fixed during the whole month.
+    if (order.orderMonth === previous && openAt(order, previous)) {
+      const raw = rawOf(order.sellerCode);
+      raw.previousBalance = raw.previousBalance.plus(order.amount);
+    }
     if (!openAt(order, month)) continue;
     const raw = rawOf(order.sellerCode);
     raw.openOrders = raw.openOrders.plus(order.amount);
