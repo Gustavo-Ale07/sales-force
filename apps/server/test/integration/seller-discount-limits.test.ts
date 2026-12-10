@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { auditLog, erpProductGroup, sellerDiscountRule } from '@salesforce/db';
+import { auditLog, erpProduct, erpProductGroup, sellerDiscountRule } from '@salesforce/db';
 import { MyDiscountLimitsResponseSchema } from '@salesforce/contracts';
 import { getDemoDataset } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
@@ -133,14 +133,20 @@ describe("the seller limit is a gate: save, replace and send (owner 2026-12-09)"
     expect((await ctx.call("manager", "POST", "/orders", order("50"))).status).toBe(201);
   });
 
-  it("the default rule (Todos os representantes) applies to a seller without a general rule of its own, and the own rule beats it", async () => {
+  it("the default rule (Todos os representantes) only applies to a product without its own ceiling, after the seller general rule", async () => {
+    const setCeiling = (value: string | null) => ctx.database.handle.db.update(erpProduct).set({ maxDiscountPercent: value }).where(eq(erpProduct.code, productCode));
     await setRules([rule(0, "none", null, "5")]);
+    expect((await ctx.call("seller1", "GET", "/discount-limits/mine")).body.rules).toEqual([{ kind: "default", code: null, percent: "5" }]);
+    await setCeiling(null);
     expect((await ctx.call("seller1", "POST", "/orders", order("5"))).status).toBe(201);
     expect((await ctx.call("seller1", "POST", "/orders", order("6"))).body.message).toBe(MESSAGE);
-    expect((await ctx.call("seller1", "GET", "/discount-limits/mine")).body.rules).toEqual([{ kind: "general", code: null, percent: "5" }]);
+    await setCeiling("2");
+    expect((await ctx.call("seller1", "POST", "/orders", order("2"))).status).toBe(201);
+    expect((await ctx.call("seller1", "POST", "/orders", order("3"))).body.message).toBe(MESSAGE);
     await setRules([rule(0, "none", null, "5"), rule(SELLER_1, "none", null, "8")]);
     expect((await ctx.call("seller1", "POST", "/orders", order("8"))).status).toBe(201);
     expect((await ctx.call("seller1", "POST", "/orders", order("9"))).body.message).toBe(MESSAGE);
+    await setCeiling(null);
   });
 
   it("the product rule beats the group rule, which beats the general rule, which beats the default", async () => {

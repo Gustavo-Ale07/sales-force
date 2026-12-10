@@ -3881,7 +3881,7 @@ export interface components {
             active: boolean;
         };
         /** @enum {string} */
-        SellerDiscountKind: "general" | "group" | "subgroup" | "product";
+        SellerDiscountKind: "general" | "group" | "subgroup" | "product" | "default";
         SellerDiscountRule: {
             kind: components["schemas"]["SellerDiscountKind"];
             code: number | null;

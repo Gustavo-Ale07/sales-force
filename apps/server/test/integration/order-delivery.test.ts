@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AuditService } from '../../src/iam/audit.service.js';
 import { requeueDeliveredOrder, ResendRefused } from '../../src/integration/order-resend.js';
 import { enqueueOrderEdit, type OrderEditSnapshot } from '../../src/orders/order-edit.js';
-import { enqueueOrderDelivery, requestDeliveryVerification } from '../../src/orders/order-erp-delivery.js';
+import { enqueueOrderDelivery, requestDeliveryVerification, requeueRejectedDelivery } from '../../src/orders/order-erp-delivery.js';
 import { MAX_DELIVERY_ATTEMPTS } from '../../src/integration/order-delivery.policy.js';
 import {
   OrderDeliveryService,
@@ -522,7 +522,7 @@ describe('live delivery', () => {
     expect(await w.order(orderId)).toMatchObject({ status: 'unknown', erpNumber: null });
     expect(w.book.orders).toHaveLength(1);
     expect((await w.service.runDue()).processed).toBe(0);
-    w.advance(31_000);
+    w.advance(61_000);
     await w.service.runDue();
     expect(w.book.count('include')).toBe(1);
     expect(w.book.orders).toHaveLength(1);
@@ -597,6 +597,62 @@ describe('live delivery', () => {
     expect((await w.service.runDue()).processed).toBe(0);
   });
 
+  it.each([
+    ["HTTP 502", err("unavailable", "http_502")],
+    ["HTTP 503", err("unavailable", "http_503")],
+    ["HTTP 504", err("unavailable", "http_504")],
+    ["a cut connection", err("unavailable", "network_error")],
+    ["HTTP 500", err("temporary", "http_500")],
+  ])("after %s on the include, a note that only appears minutes later is adopted and a second one is never created", async (_label, failure) => {
+    const w = await world();
+    // The gateway gave up but Sankhya is still creating the note (observed in the Sandbox: three copies of one order).
+    w.book.script("include", { kind: "created_then_error", error: failure });
+    const { orderId, outboxId } = await w.seed();
+    await w.service.runDue();
+    expect((await w.outbox(outboxId)).payload).toMatchObject({ reconcileSince: new Date(START).toISOString() });
+    w.hideFinds(4);
+    for (let i = 0; i < 5; i += 1) {
+      w.advance(60_000);
+      await w.service.runDue();
+    }
+    expect(w.book.count("include")).toBe(1);
+    expect(w.book.orders).toHaveLength(1);
+    expect(await w.order(orderId)).toMatchObject({ status: "sent", erpNumber: w.book.orders[0]?.erpOrderNumber });
+  });
+
+  it("after a 504, a note that never appears ends in failure for a manual decision; the resend looks the origin id up before including", async () => {
+    const w = await world();
+    w.book.script("include", { kind: "error", error: err("unavailable", "http_504") });
+    const { orderId, outboxId } = await w.seed();
+    await w.service.runDue();
+    for (let i = 0; i < 12; i += 1) {
+      w.advance(60_000);
+      await w.service.runDue();
+    }
+    expect(await w.outbox(outboxId)).toMatchObject({ status: "rejected", nextAttemptAt: null });
+    expect(w.book.count("include")).toBe(1);
+    const findsBefore = w.book.count("find");
+    await w.database.handle.db.transaction(async (tx) => requeueRejectedDelivery(tx, await w.order(orderId), new Date(START + 3_600_000)));
+    w.advance(3_600_000);
+    await w.service.runDue();
+    expect(w.book.count("find")).toBeGreaterThan(findsBefore);
+    expect(w.book.count("include")).toBe(2);
+    expect(w.book.orders).toHaveLength(1);
+    expect((await w.order(orderId)).status).toBe("sent");
+  });
+
+  it("a worker that stopped in the middle of the include only verifies afterwards", async () => {
+    const w = await world();
+    const { outboxId } = await w.seed();
+    await w.database.handle.db
+      .update(integrationOutbox)
+      .set({ status: "processing", lastStep: "sending", attemptCount: 1, updatedAt: new Date(START - 3_600_000) })
+      .where(eq(integrationOutbox.id, outboxId));
+    await w.service.runDue();
+    expect(w.book.count("include")).toBe(0);
+    expect((await w.outbox(outboxId)).status).toBe("unknown");
+  });
+
   it('K2: three notes with the same origin id (live case NUNOTA 2495-2497): none adopted, nothing included, the delivery fails as ambiguous_origin with the numbers logged and audited', async () => {
     const w = await world();
     w.book.script('include', { kind: 'created_then_error', error: err('temporary', 'timeout') });
@@ -638,9 +694,9 @@ describe('live delivery', () => {
     await expect(requeueDeliveredOrder(w.database.handle, audit, orderId, new Date(0))).rejects.toMatchObject({ reason: 'ambiguous_origin' });
   });
 
-  it('a failed include that created nothing is retried once with the same origin id and the frozen header', async () => {
+  it('an include the ERP refused to take (rate limit) is retried once with the same origin id and the frozen header', async () => {
     const w = await world();
-    w.book.script('include', { kind: 'error', error: err('temporary') });
+    w.book.script('include', { kind: 'error', error: err('rate_limit') });
     const { orderId } = await w.seed();
     await w.service.runDue();
     await w.setConfiguration(configuration(1000));

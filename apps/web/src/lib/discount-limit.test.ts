@@ -46,7 +46,7 @@ describe("withSellerLimit (same domain resolver as the server and the app)", () 
   });
 
   it("product > nearest group > general > ERP, and the ERP ceiling is kept for recomputation", () => {
-    const ctx = (rules: { kind: "general" | "group" | "product"; code: number | null; percent: string }[]) => sellerLimitContext(rules, groups);
+    const ctx = (rules: { kind: "general" | "group" | "product" | "default"; code: number | null; percent: string }[]) => sellerLimitContext(rules, groups);
     expect(withSellerLimit(grouped("5", 11), ctx([{ kind: "group", code: 10, percent: "20" }]))?.maxDiscountPercent).toBe("20");
     expect(withSellerLimit(grouped("5", 11), ctx([{ kind: "group", code: 10, percent: "20" }, { kind: "group", code: 11, percent: "15" }]))?.maxDiscountPercent).toBe("15");
     expect(withSellerLimit(grouped("5", 11), ctx([{ kind: "product", code: 1, percent: "3" }, { kind: "group", code: 10, percent: "20" }]))?.maxDiscountPercent).toBe("3");
@@ -58,5 +58,14 @@ describe("withSellerLimit (same domain resolver as the server and the app)", () 
   it("a line whose ceiling is not known yet is left alone", () => {
     const unknown = grouped(undefined, 11);
     expect(withSellerLimit(unknown, sellerLimitContext([{ kind: "general", code: null, percent: "7" }], groups))).toBe(unknown);
+  });
+});
+
+describe("default rule on the site (owner 2026-12-10)", () => {
+  it("applies only to a product without its own ceiling", () => {
+    const rules = sellerLimitContext([{ kind: "default", code: null, percent: "8" }], []);
+    const line = (maxDiscountPercent: string | null) => ({ key: "a", productCode: 1, maxDiscountPercent }) as unknown as EditorLine;
+    expect(withSellerLimit(line("5"), rules).maxDiscountPercent).toBe("5");
+    expect(withSellerLimit(line(null), rules).maxDiscountPercent).toBe("8");
   });
 });

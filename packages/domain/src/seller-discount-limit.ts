@@ -6,10 +6,11 @@ import { compareDecimalStrings, isDecimalString, normalizeDecimalString, type De
  * margin is read or returned (P-20).
  *
  * Resolution, innermost first: product rule > rule of the nearest ancestor group of the product (child before parent,
- * any depth) > seller general rule > the product's own ERP ceiling > no limit.
+ * any depth) > seller general rule > the product's own ERP ceiling > the default rule "Todos os representantes" (only when the product
+ * has no ceiling; owner 2026-12-10) > no limit.
  */
 
-export type SellerDiscountRuleKind = 'general' | 'group' | 'subgroup' | 'product';
+export type SellerDiscountRuleKind = 'general' | 'group' | 'subgroup' | 'product' | 'default';
 
 export interface SellerDiscountRule {
   readonly kind: SellerDiscountRuleKind;
@@ -21,11 +22,12 @@ export interface SellerDiscountRule {
 
 export interface SellerDiscountRuleIndex {
   readonly general: DecimalString | null;
+  readonly fallback: DecimalString | null;
   readonly groups: ReadonlyMap<number, DecimalString>;
   readonly products: ReadonlyMap<number, DecimalString>;
 }
 
-export type SellerDiscountLimitSource = 'product' | 'group' | 'general' | 'erp_product' | 'none';
+export type SellerDiscountLimitSource = 'product' | 'group' | 'general' | 'erp_product' | 'default' | 'none';
 
 export interface ResolvedSellerDiscountLimit {
   readonly limit: DecimalString | null;
@@ -36,6 +38,7 @@ export interface ResolvedSellerDiscountLimit {
 
 export function indexSellerDiscountRules(rules: readonly SellerDiscountRule[]): SellerDiscountRuleIndex {
   let general: DecimalString | null = null;
+  let fallback: DecimalString | null = null;
   const groups = new Map<number, DecimalString>();
   const products = new Map<number, DecimalString>();
   const subgroupCodes = new Set<number>();
@@ -43,13 +46,14 @@ export function indexSellerDiscountRules(rules: readonly SellerDiscountRule[]): 
     if (!isDecimalString(rule.percent)) continue;
     const percent = normalizeDecimalString(rule.percent);
     if (rule.kind === 'general') general = percent;
+    else if (rule.kind === 'default') fallback = percent;
     else if (rule.code !== null && rule.kind === 'group' && !subgroupCodes.has(rule.code)) groups.set(rule.code, percent);
     else if (rule.code !== null && rule.kind === 'subgroup') {
       subgroupCodes.add(rule.code);
       groups.set(rule.code, percent);
     } else if (rule.code !== null && rule.kind === 'product') products.set(rule.code, percent);
   }
-  return { general, groups, products };
+  return { general, fallback, groups, products };
 }
 
 export interface ResolveSellerDiscountLimitInput {
@@ -83,6 +87,7 @@ export function resolveSellerDiscountLimit(input: ResolveSellerDiscountLimitInpu
   if (typeof erp === 'string' && erp.trim() !== '' && isDecimalString(erp.trim())) {
     return { limit: normalizeDecimalString(erp.trim()), source: 'erp_product' };
   }
+  if (input.rules.fallback !== null) return { limit: input.rules.fallback, source: 'default' };
   return { limit: null, source: 'none' };
 }
 

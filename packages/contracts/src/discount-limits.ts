@@ -39,7 +39,7 @@ export type UpdateDiscountLimitsRequest = z.infer<typeof UpdateDiscountLimitsReq
 /** An ERP percentage: 0 to 100, up to four decimals. */
 const ErpPercentSchema = z.string().regex(/^(100(\.0+)?|\d{1,2}(\.\d{1,4})?)$/);
 
-export const SellerDiscountKindSchema = named('SellerDiscountKind', z.enum(['general', 'group', 'subgroup', 'product']));
+export const SellerDiscountKindSchema = named('SellerDiscountKind', z.enum(['general', 'group', 'subgroup', 'product', 'default']));
 export type SellerDiscountKind = z.infer<typeof SellerDiscountKindSchema>;
 
 /** A rule as the client resolves it: `code` is the group or product code, `null` for the general rule. */

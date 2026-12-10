@@ -489,7 +489,7 @@ export async function clearProductGroups(tx: SqlExecutor): Promise<void> {
 /** The signed-in seller's own discount rules as `GET /discount-limits/mine` delivers them. `percent` is a decimal string. */
 export interface SellerDiscountLimits {
   readonly sellerCode: number | null;
-  readonly rules: readonly { readonly kind: "general" | "group" | "subgroup" | "product"; readonly code: number | null; readonly percent: string }[];
+  readonly rules: readonly { readonly kind: "general" | "group" | "subgroup" | "product" | "default"; readonly code: number | null; readonly percent: string }[];
 }
 
 /** The seller's cached discount rules; `null` when the device never received them (the product ceiling alone applies). */

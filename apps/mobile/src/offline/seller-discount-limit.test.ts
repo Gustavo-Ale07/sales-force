@@ -22,7 +22,7 @@ beforeEach(() => {
   rulesOf.mockReset();
 });
 
-async function limitOf(rules: { kind: "general" | "group" | "product"; code: number | null; percent: string }[], item: ProductListItem) {
+async function limitOf(rules: { kind: "general" | "group" | "product" | "default"; code: number | null; percent: string }[], item: ProductListItem) {
   rulesOf.mockResolvedValue({ sellerCode: 103, rules });
   return (await sellerLimitApplier(db))(item).maxDiscountPercent;
 }
@@ -58,5 +58,14 @@ describe("seller discount limit on the device (same domain resolver as the serve
 
   it("zero is a real limit", async () => {
     expect(await limitOf([{ kind: "general", code: null, percent: "0" }], product({}))).toBe("0");
+  });
+});
+
+describe("default rule on the device (owner 2026-12-10)", () => {
+  const fallback = [{ kind: "default" as const, code: null, percent: "8" }];
+
+  it("applies only to a product without its own ceiling, offline from the cache", async () => {
+    expect(await limitOf(fallback, product({}))).toBe("5");
+    expect(await limitOf(fallback, product({ maxDiscountPercent: null }))).toBe("8");
   });
 });

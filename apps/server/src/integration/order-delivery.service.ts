@@ -21,6 +21,7 @@ import {
   type SankhyaOrderReadPort,
   type SankhyaWritePort,
   type WrittenOrder,
+  type SankhyaErrorKind,
 } from '@salesforce/sankhya';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, like, lt, lte, sql } from 'drizzle-orm';
 import { validateInstallationConfiguration } from '../configuration/validate.js';
@@ -36,6 +37,7 @@ import {
   RECONCILE_INTERVAL_MS,
   RECONCILE_WINDOW_MS,
   STALE_PROCESSING_MS,
+  includeOutcomeIsUnknown,
   STUCK_ESCALATE_AFTER_MS,
   STUCK_REVIVE_AFTER_MS,
   decideFailure,
@@ -304,7 +306,7 @@ export class OrderDeliveryService {
     const cutoff = new Date(now.getTime() - STALE_PROCESSING_MS);
     return this.database.transaction(async (tx) => {
       const stale = await tx
-        .select({ id: integrationOutbox.id, aggregateId: integrationOutbox.aggregateId })
+        .select({ id: integrationOutbox.id, aggregateId: integrationOutbox.aggregateId, lastStep: integrationOutbox.lastStep })
         .from(integrationOutbox)
         .where(
           and(
@@ -325,6 +327,8 @@ export class OrderDeliveryService {
             lastErrorClass: 'interrupted',
             lastErrorMessage: 'The worker stopped during the attempt; the order will be verified by origin id before any resend.',
             updatedAt: now,
+            // Stopped in the middle of the include (a restart, a deploy): the note may still be on its way, so only verify.
+            ...(item.lastStep === 'sending' ? { payload: sql`${integrationOutbox.payload} || ${JSON.stringify({ reconcileSince: now.toISOString() })}::jsonb` } : {}),
           })
           .where(eq(integrationOutbox.id, item.id));
         await this.setOrderStatus(tx, item.aggregateId, ['queued'], 'unknown', now);
@@ -541,8 +545,8 @@ export class OrderDeliveryService {
         await this.finishRejected(row, order, 'permanent', 'ambiguous_origin', error.message, false, { erpOrderNumbers: error.erpOrderNumbers.join(',') });
         return;
       }
-      if (phase === 'include' && isSankhyaGatewayError(error) && error.code === 'timeout') {
-        await this.startReconciling(row, order, describeError(error));
+      if (phase === 'include' && erpNumber === null && includeOutcomeIsUnknown(error)) {
+        await this.startReconciling(row, order, describeError(error), isSankhyaGatewayError(error) ? { errorClass: error.kind, errorCode: error.code } : { errorClass: 'temporary', errorCode: 'unclassified' });
         return;
       }
       const outcome = decideFailure(error, {
@@ -581,8 +585,8 @@ export class OrderDeliveryService {
     await this.database.update(salesOrder).set({ erpIpiAmount: normalizeDecimalString(written.ipiAmount), updatedAt: this.deps.now() }).where(eq(salesOrder.id, orderId));
   }
 
-  /** G2: the include timed out. Marks when (once), and the next attempts verify by origin every minute. */
-  private async startReconciling(row: OutboxRow, order: OrderRow, message: string): Promise<void> {
+  /** G2: the include got no usable answer. Marks when (once), and the next attempts verify by origin every minute. */
+  private async startReconciling(row: OutboxRow, order: OrderRow, message: string, cause: { readonly errorClass: SankhyaErrorKind; readonly errorCode: string }): Promise<void> {
     const at = this.deps.now();
     if (parseReconcileSince(row.payload) === null) {
       await this.database
@@ -593,7 +597,7 @@ export class OrderDeliveryService {
     await this.applyOutcome(
       row,
       order,
-      { kind: 'retry', status: 'unknown', delayMs: RECONCILE_INTERVAL_MS, consumesAttempt: true, errorClass: 'temporary', errorCode: 'timeout' },
+      { kind: 'retry', status: 'unknown', delayMs: RECONCILE_INTERVAL_MS, consumesAttempt: true, ...cause },
       message,
       null,
       'include',
@@ -611,11 +615,11 @@ export class OrderDeliveryService {
         nextAttemptAt: new Date(at.getTime() + RECONCILE_INTERVAL_MS),
         lastStep: 'waiting_retry',
         lastErrorClass: 'reconciling',
-        lastErrorMessage: maskStoredError('include_timeout: the include timed out; waiting for the order to appear in the ERP (verified by origin id).').slice(0, MESSAGE_MAX),
+        lastErrorMessage: maskStoredError('include_timeout: the include got no answer; waiting for the order to appear in the ERP (verified by origin id).').slice(0, MESSAGE_MAX),
         updatedAt: at,
       })
       .where(eq(integrationOutbox.id, row.id));
-    this.deps.logger.info({ outboxId: row.id, orderId: order.id }, 'order not in the ERP yet after an include timeout: verified again, not resent');
+    this.deps.logger.info({ outboxId: row.id, orderId: order.id }, 'order not in the ERP yet after an unanswered include: verified again, not resent');
   }
 
   /** M3: the budget ran out mid-attempt. The attempt is not counted, the row goes back to pending and the next attempt verifies by origin (SNK-4). */

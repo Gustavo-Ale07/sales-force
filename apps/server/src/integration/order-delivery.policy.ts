@@ -30,6 +30,17 @@ export const STUCK_ESCALATE_AFTER_MS = 30 * 60_000;
 export const STUCK_REVIVE_AFTER_MS = 15 * 60_000;
 
 /** +-20% jitter so many retries never fall in the same second. `random` is injectable for tests. */
+/**
+ * True when the answer to an include proves nothing about the note: our own timeout, a cut connection, any 5xx/408 (the ERP
+ * gateway answers 502/503/504 while Sankhya is still creating the note, observed in the Sandbox 2026-12-10: three copies of
+ * one order) or an unclassified failure. The delivery then only VERIFIES by origin id; it never includes again by itself.
+ * A definitive answer (validation, permanent, rate limit) or a failure of the login (`auth_*`, nothing was sent) is not.
+ */
+export function includeOutcomeIsUnknown(error: unknown): boolean {
+  if (!isSankhyaGatewayError(error)) return true;
+  return (error.kind === 'unavailable' || error.kind === 'temporary') && !error.code.startsWith('auth_');
+}
+
 export function withJitter(delayMs: number, random: () => number = Math.random): number {
   return Math.max(0, Math.round(delayMs * (0.8 + random() * 0.4)));
 }

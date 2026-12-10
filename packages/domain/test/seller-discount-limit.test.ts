@@ -120,3 +120,18 @@ describe('discountExceedsLimit', () => {
     expect(discountExceedsLimit('0.01', '0')).toBe(true);
   });
 });
+
+describe("default rule \"Todos os representantes\" (owner 2026-12-10)", () => {
+  const rules = indexSellerDiscountRules([{ kind: "default", code: null, percent: "8" }]);
+  const resolve = (erpMaxPercent: string | null, index = rules) => resolveSellerDiscountLimit({ productCode: 1, groupCode: null, erpMaxPercent, rules: index, parentOf: () => null });
+
+  it("applies only to a product without its own ceiling", () => {
+    expect(resolve("2")).toEqual({ limit: "2", source: "erp_product" });
+    expect(resolve(null)).toEqual({ limit: "8", source: "default" });
+  });
+
+  it("the seller general rule still comes before the product ceiling", () => {
+    const own = indexSellerDiscountRules([{ kind: "general", code: null, percent: "20" }, { kind: "default", code: null, percent: "8" }]);
+    expect(resolve("2", own)).toEqual({ limit: "20", source: "general" });
+  });
+});

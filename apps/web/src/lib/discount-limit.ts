@@ -78,7 +78,7 @@ export interface SellerLimitContext {
 }
 
 export function sellerLimitContext(
-  rules: readonly { kind: "general" | "group" | "subgroup" | "product"; code: number | null; percent: string }[],
+  rules: readonly { kind: "general" | "group" | "subgroup" | "product" | "default"; code: number | null; percent: string }[],
   groups: readonly { code: number; parentCode: number | null }[],
 ): SellerLimitContext | null {
   if (rules.length === 0) return null;
@@ -86,7 +86,7 @@ export function sellerLimitContext(
   return { rules: indexSellerDiscountRules(rules), parentOf: (code) => parents.get(code) ?? null };
 }
 
-/** Replaces the line ceiling by the resolved one (product > nearest group > general > ERP ceiling). Lines whose ceiling is not known yet stay as they are. */
+/** Replaces the line ceiling by the resolved one (product > nearest group > general > ERP ceiling > default). Lines whose ceiling is not known yet stay as they are. */
 export function withSellerLimit(line: EditorLine, context: SellerLimitContext | null): EditorLine {
   if (context === null || line.maxDiscountPercent === undefined) return line;
   const erp = line.erpMaxDiscountPercent !== undefined ? line.erpMaxDiscountPercent : line.maxDiscountPercent;

@@ -58,9 +58,10 @@ export async function requeueRejectedDelivery(tx: Executor, order: OrderRow, at:
     .limit(1)
     .for('update');
   if (outbox === undefined || outbox.status !== 'rejected' || outbox.originId === null) return null;
+  // The manual decision to send again closes the previous verify-only window; the worker still looks the origin id up first.
   await tx
     .update(integrationOutbox)
-    .set({ status: 'pending', nextAttemptAt: at, lastStep: 'verifying_origin', lastErrorClass: null, lastErrorMessage: null, updatedAt: at })
+    .set({ status: 'pending', nextAttemptAt: at, lastStep: 'verifying_origin', lastErrorClass: null, lastErrorMessage: null, updatedAt: at, payload: sql`${integrationOutbox.payload} - 'reconcileSince'` })
     .where(eq(integrationOutbox.id, outbox.id));
   const [row] = await tx
     .update(salesOrder)
