@@ -148,12 +148,13 @@ describe("Gestão: representative cards", () => {
 });
 
 describe("Gestão: Performance without a percent", () => {
-  it("shows the card with a dash and does not open it", async () => {
+  it("does not show the card: there is nothing to compare with", async () => {
     const management = port();
     management.seller.mockResolvedValue({ ...sellerDetail, performance: { level: null, percent: null } });
     await open(management, "Representantes");
     await fireEvent.press(screen.getByRole("button", { name: "Abrir Adriana" }));
-    await screen.findByText("Performance");
+    await screen.findByText("Produtos vendidos");
+    expect(screen.queryByText("Performance")).toBeNull();
     expect(screen.queryByRole("button", { name: "Detalhar Performance" })).toBeNull();
   });
 });

@@ -225,8 +225,9 @@ describe("Gestão: Representantes", () => {
     expect(screen.getByRole("img", { name: /Vendas por mês de Bruno em 2026/ })).toBeInTheDocument();
     expect(screen.getByText("contra jun a ago")).toBeInTheDocument();
     expect(screen.getByText("contra dez a mai")).toBeInTheDocument();
-    expect(screen.getByText("contra 2025")).toBeInTheDocument();
-    expect(screen.getAllByText("R$ 345 mil")).toHaveLength(3);
+    // The year has nothing to compare with: it is not shown.
+    expect(screen.queryByText("contra 2025")).not.toBeInTheDocument();
+    expect(screen.getAllByText("R$ 345 mil")).toHaveLength(2);
     expect(screen.getByText("28.400")).toBeInTheDocument();
     expect(screen.queryByText("Carteira")).not.toBeInTheDocument();
     expect(screen.queryByText("Clientes atendidos")).not.toBeInTheDocument();

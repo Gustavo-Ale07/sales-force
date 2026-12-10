@@ -55,10 +55,12 @@ export function EvolutionChart({ evolution, name }: { evolution: Evolution; name
   const step = axisStep(max);
   const top = step * 4;
   const y = (value: string): number => Math.round((BOTTOM - (Math.min(top, Math.max(0, Number(value))) / top) * (BOTTOM - TOP)) * 10) / 10;
+  // Without a single month of the previous year there is no comparison: no legend, line or column for it.
+  const compared = months.some((entry) => entry.previous !== null);
   const current = runs(months, "current", y);
   const points = current.flat();
   const last = points[points.length - 1];
-  const label = `Vendas por mês de ${name} em ${year}, comparadas com ${previousYear} e com o objetivo, em reais`;
+  const label = `Vendas por mês de ${name} em ${year}, comparadas ${compared ? `com ${previousYear} e ` : ""}com o objetivo, em reais`;
 
   return (
     <Card aria-label="Evolução" className="flex flex-col gap-4 p-6">
@@ -66,7 +68,7 @@ export function EvolutionChart({ evolution, name }: { evolution: Evolution; name
         <h2 className="m-0 flex-1 text-[15px] font-semibold">Evolução</h2>
         <div className="flex flex-wrap items-center gap-4 text-sm text-fg-muted">
           <Key className="border-t-2 border-accent" label={year} />
-          <Key className="border-t-[1.5px] border-dashed border-line-strong" label={previousYear} />
+          {compared ? <Key className="border-t-[1.5px] border-dashed border-line-strong" label={previousYear} /> : null}
           <Key className="border-t border-dashed border-[var(--sf-red)]" label="Objetivo" />
           <span className="text-fg-faint">R$ mil</span>
         </div>
@@ -130,7 +132,7 @@ export function EvolutionChart({ evolution, name }: { evolution: Evolution; name
           <tr>
             <th scope="col">Mês</th>
             <th scope="col">{year}</th>
-            <th scope="col">{previousYear}</th>
+            {compared ? <th scope="col">{previousYear}</th> : null}
             <th scope="col">Objetivo</th>
           </tr>
         </thead>
@@ -139,7 +141,7 @@ export function EvolutionChart({ evolution, name }: { evolution: Evolution; name
             <tr key={entry.month}>
               <th scope="row">{monthTitle(entry.month)}</th>
               <td>{amountCell(entry.current)}</td>
-              <td>{amountCell(entry.previous)}</td>
+              {compared ? <td>{amountCell(entry.previous)}</td> : null}
               <td>{amountCell(entry.goal)}</td>
             </tr>
           ))}

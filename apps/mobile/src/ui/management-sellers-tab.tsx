@@ -38,13 +38,14 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
           value={moneyText(figures.monthSales)}
           detail={figures.attainedPercent === null ? "—" : `${percentText(figures.attainedPercent)} do objetivo`}
         />
-        <Kpi
-          // Without a percent the server has no detail to give (total "" and no average): the card does not open.
-          {...(performance.percent === null ? {} : { target: { card: "performance" as const, seller: sellerCode } })}
-          label="Performance"
-          value={performance.level === null ? "—" : PERFORMANCE[performance.level]}
-          {...(performance.percent === null ? {} : { detail: `${variationText(performance.percent)} média de 6 meses` })}
-        />
+        {performance.percent === null ? null : (
+          <Kpi
+            target={{ card: "performance", seller: sellerCode }}
+            label="Performance"
+            value={performance.level === null ? "—" : PERFORMANCE[performance.level]}
+            detail={`${variationText(performance.percent)} média de 6 meses`}
+          />
+        )}
       </KpiRow>
       <KpiRow>
         {portfolio != null && (
@@ -62,23 +63,28 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
           {...(detail.productCountDelta === null ? {} : { detail: `${deltaText(detail.productCountDelta)} ${against}` })}
         />
       </KpiRow>
-      <ListCard title="Comparativos">
-        {(
-          [
-            ["Trimestre", comparisons.quarter],
-            ["Semestre", comparisons.semester],
-            ["Ano", comparisons.year],
-          ] as const
-        ).map(([label, comparison]) => (
-          <Row
-            key={label}
-            title={label}
-            subtitle={`contra ${shortMonth(comparison.againstFrom)}/${comparison.againstFrom.slice(0, 4)} a ${shortMonth(comparison.againstTo)}/${comparison.againstTo.slice(0, 4)}`}
-            value={moneyText(comparison.value)}
-            detail={variationText(comparison.percent)}
-          />
-        ))}
-      </ListCard>
+      {[comparisons.quarter, comparisons.semester, comparisons.year].every((comparison) => comparison.percent === null) ? null : (
+        <ListCard title="Comparativos">
+          {(
+            [
+              ["Trimestre", comparisons.quarter],
+              ["Semestre", comparisons.semester],
+              ["Ano", comparisons.year],
+            ] as const
+          )
+            // A comparison without data is not shown at all.
+            .filter(([, comparison]) => comparison.percent !== null)
+            .map(([label, comparison]) => (
+              <Row
+                key={label}
+                title={label}
+                subtitle={`contra ${shortMonth(comparison.againstFrom)}/${comparison.againstFrom.slice(0, 4)} a ${shortMonth(comparison.againstTo)}/${comparison.againstTo.slice(0, 4)}`}
+                value={moneyText(comparison.value)}
+                detail={variationText(comparison.percent)}
+              />
+            ))}
+        </ListCard>
+      )}
       <ListCard title="Produtos">
         <ShortList items={detail.topProducts} label="Produtos" render={(product) => <Row key={product.productCode} title={product.name} value={moneyText(product.value)} />} />
       </ListCard>

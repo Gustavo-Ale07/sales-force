@@ -88,7 +88,9 @@ function Comparisons({ comparisons }: { comparisons: ManagementSellerDetail["com
     { title: "Trimestre", sub: againstMonths(quarter.againstFrom, quarter.againstTo), data: quarter },
     { title: "Semestre", sub: againstMonths(semester.againstFrom, semester.againstTo), data: semester },
     { title: "Ano", sub: `contra ${year.againstTo.slice(0, 4)}`, data: year },
-  ];
+    // A comparison without data (the ERP does not cover the period) is not shown at all.
+  ].filter(({ data }) => data.percent !== null);
+  if (lines.length === 0) return null;
   return (
     <Card aria-label="Comparativos" className="flex flex-col gap-3 p-6">
       <h2 className="m-0 text-[15px] font-semibold">Comparativos</h2>
@@ -186,30 +188,29 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
           tone="success"
           icon={<TrendingUp size={15} aria-hidden="true" />}
         />
-        <StatTile
-          label={
-            <>
-              Performance
-              {/* Without a percent there is nothing behind the card. */}
-              {performance.percent === null ? null : (
+        {performance.percent === null ? null : (
+          <StatTile
+            label={
+              <>
+                Performance
                 <CardHit
                   label="Performance"
                   value={performance.level === null ? NONE : LEVELS[performance.level]}
                   onOpen={() => open({ detalhe: "performance", detalheVendedor: sellerCode })}
                 />
-              )}
-            </>
-          }
-          value={performance.level === null ? NONE : LEVELS[performance.level]}
-          hint={
-            <span className="flex items-center gap-1.5">
-              <PercentDelta value={performance.percent} />
-              média de 6 meses
-            </span>
-          }
-          tone="success"
-          icon={<Activity size={15} aria-hidden="true" />}
-        />
+              </>
+            }
+            value={performance.level === null ? NONE : LEVELS[performance.level]}
+            hint={
+              <span className="flex items-center gap-1.5">
+                <PercentDelta value={performance.percent} />
+                média de 6 meses
+              </span>
+            }
+            tone="success"
+            icon={<Activity size={15} aria-hidden="true" />}
+          />
+        )}
         {portfolio ? (
           <StatTile
             role="group"
