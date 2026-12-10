@@ -1,10 +1,11 @@
-import type { DocumentKind } from "@salesforce/domain";
+import { UNCONFIRMED_DELIVERY_CODE, type DocumentKind } from "@salesforce/domain";
 import { Button, FullScreenLoading } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { submitOrder } from "../lib/api-mutations";
 import { orderQueryOptions, queryKeys } from "../lib/api-queries";
-import { useApi } from "../lib/app-context";
+import { useApi, useAppServices } from "../lib/app-context";
+import { sessionQueryOptions } from "../lib/auth-client";
 import { describeApiError } from "../lib/error-message";
 import { SEND_POLL_MS, SEND_WAIT_MS, sendOutcomeOf } from "../lib/send-outcome";
 import { erpNoteDiverged } from "../lib/labels";
@@ -67,6 +68,8 @@ export function SendProgressDialog({ orderId, kind, reference, onClose, onDelete
     },
   });
 
+  const { authClient } = useAppServices();
+  const isSeller = useQuery(sessionQueryOptions(authClient)).data?.role === "seller";
   const order = query.data;
   const outcome = order ? sendOutcomeOf(order, kind, timedOut) : { phase: "sending", title: "Enviando ao Sankhya…", detail: null, final: false };
   const busy = !outcome.final || resend.isPending;
@@ -97,7 +100,7 @@ export function SendProgressDialog({ orderId, kind, reference, onClose, onDelete
                   <Button variant="danger-outline" className="border-[#fca5a5] bg-transparent text-[#fca5a5] hover:bg-white/10" onClick={() => setDeleting(true)}>
                     Excluir
                   </Button>
-                  {order?.erpDelivery?.errorCode === "ambiguous_origin" || erpNoteDiverged(order) ? null : (
+                  {order?.erpDelivery?.errorCode === "ambiguous_origin" || erpNoteDiverged(order) || (isSeller && order?.erpDelivery?.errorCode === UNCONFIRMED_DELIVERY_CODE) ? null : (
                   <Button variant="secondary" className="border-white/50 bg-transparent text-white hover:bg-white/10" loading={resend.isPending} onClick={() => resend.mutate()}>
                     Reenviar
                   </Button>

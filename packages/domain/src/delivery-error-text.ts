@@ -31,10 +31,19 @@ const DELIVERY_CODE_LABELS: Readonly<Record<string, string>> = {
   ipi_divergence: 'O Sankhya calculou um IPI diferente da estimativa do Force',
   total_divergence: 'O total da nota no Sankhya difere do total do Force (itens líquidos + IPI)',
   order_not_deliverable: 'O pedido não estava em situação de envio',
-  include_timeout_unconfirmed: 'O Sankhya não confirmou o pedido. Confira no Sankhya antes de reenviar',
+  include_timeout_unconfirmed: 'O Sankhya não confirmou o pedido. O gerente deve conferir no Sankhya antes de reenviar',
   erp_permission_denied: 'O usuário de integração do Force não tem permissão para gravar pedidos no Sankhya. Avise o TI; depois reenvie o pedido',
   ambiguous_origin: 'Há mais de uma nota com este pedido no Sankhya. Peça à TI para conferir.',
 };
+
+/** A delivery that got no answer and never showed up in Sankhya: only a manager may send it again (a copy could be created). */
+export const UNCONFIRMED_DELIVERY_CODE = 'include_timeout_unconfirmed';
+export const RESEND_NEEDS_MANAGER_MESSAGE = 'O Sankhya não confirmou o pedido. Só o gerente pode reenviar, depois de conferir no Sankhya.';
+
+/** The app keeps only the text of the failure on the device; both wordings start the same way. */
+export function isUnconfirmedDeliveryText(text: string | null | undefined): boolean {
+  return text?.startsWith('O Sankhya não confirmou o pedido') ?? false;
+}
 
 export function deliveryErrorText(delivery: DeliveryErrorInput | null | undefined): string | null {
   if (!delivery) return null;

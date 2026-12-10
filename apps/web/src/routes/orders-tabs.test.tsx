@@ -18,7 +18,7 @@ describe("Vendas: abas Não enviados / Enviados", () => {
       await user.click(await screen.findByRole("option", { name: option }));
     };
     expect(within(sheet).getByRole("combobox", { name: "Pedidos" })).toHaveTextContent("Todos");
-    expect(within(sheet).queryByRole("combobox", { name: "Situação" })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole("combobox", { name: "Situação" })).toBeInTheDocument();
     await pick("Pedidos", "Não enviados");
     await pick("Situação", "Salvo");
     await pick("Pedidos", "Enviados");

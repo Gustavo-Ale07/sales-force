@@ -68,6 +68,7 @@ export const ERROR_CATALOG = {
   awaiting_approval: { title: "Aguardando aprovação", message: "O desconto precisa da aprovação de um gestor. O pedido segue depois da aprovação.", action: "none" },
   needs_manager_approval: { title: "Precisa de aprovação", message: "O desconto deste pedido precisa da aprovação de um gestor antes do envio.", action: "none" },
   edit_before_resubmitting: { title: "Desconto reprovado", message: "O desconto foi reprovado. Edite o pedido antes de enviá-lo de novo.", action: "none" },
+  resend_requires_manager: { title: "Só o gerente pode reenviar", message: "O Sankhya não confirmou o pedido. Só o gerente pode reenviar, depois de conferir no Sankhya.", action: "none" },
   approval_required_before_resend: { title: "Desconto exige aprovação", message: "O desconto deste pedido agora exige aprovação. Exclua o pedido e faça um novo.", action: "none" },
   header_not_eligible: { title: "Operação indisponível", message: "O tipo de operação ou a condição de negociação deste pedido não está mais disponível. Edite o pedido e confirme de novo.", action: "edit_header" },
   invalid_status: { title: "Pedido não pode ser enviado", message: "A situação deste pedido não permite o envio.", action: "reload" },

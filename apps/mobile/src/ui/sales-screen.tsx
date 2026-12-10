@@ -27,9 +27,9 @@ import { OverlayPanel, Underlay } from "./overlay-layer";
  * A sale the seller edits straight from the list: "Salvo no aparelho" and "Precisa de correção" open the wizard at the Summary.
  * Every other state (waiting, sent, error, conflict, price review) opens its detail, which explains it and offers the way out.
  */
-export function isEditableSale(draft: SalesRow["draft"]): boolean {
+export function isEditableSale(draft: SalesRow["draft"], seller = false): boolean {
   const label = saleBadge(draft).label;
-  return (label === "Salvo no aparelho" || label === "Precisa de correção") && saleActions(draft).continue;
+  return (label === "Salvo no aparelho" || label === "Precisa de correção") && saleActions(draft, { seller }).continue;
 }
 
 export function describeSaleMeta(draft: SalesRow["draft"], tops?: DocumentTopRules | null): string {
@@ -37,9 +37,9 @@ export function describeSaleMeta(draft: SalesRow["draft"], tops?: DocumentTopRul
   return `${number} · ${formatCount(draft.itemCount)} ${draft.itemCount === 1 ? "item" : "itens"} · ${formatDateTime(draft.createdAt)}`;
 }
 
-export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName, tops }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null; tops?: DocumentTopRules | null }) {
+export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName, tops, seller }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null; tops?: DocumentTopRules | null; seller?: boolean }) {
   const { draft, value } = row;
-  const editable = isEditableSale(draft);
+  const editable = isEditableSale(draft, seller === true);
   const saved = saleBadge(draft).label === "Salvo no aparelho";
   return (
     <Pressable
@@ -216,7 +216,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
           header={header}
           hideCount
           keyOf={(row) => row.draft.localId}
-          renderItem={(row) => <SaleRowView row={row} onOpen={openSale} tops={tops} sellerName={row.draft.sellerCode == null ? null : (sellerNames.get(row.draft.sellerCode) ?? null)} />}
+          renderItem={(row) => <SaleRowView row={row} onOpen={openSale} seller={enforceDiscountLimit} tops={tops} sellerName={row.draft.sellerCode == null ? null : (sellerNames.get(row.draft.sellerCode) ?? null)} />}
           searchLabel="Buscar venda"
           searchPlaceholder="Buscar"
           emptyText={filters.group === "all" ? "Nenhuma venda." : unsent ? "Nenhuma venda pendente." : "Nenhuma venda enviada ainda."}

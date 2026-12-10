@@ -87,7 +87,7 @@ import {
   type EditorLine,
 } from "../lib/order-draft";
 
-import { documentKindOf, isIpiFreeTopRules, documentVocabulary, isOrderDeletable, ORDER_HEADER_ISSUE_LABEL, orderHeaderIssues, type DocumentKind, type OrderHeaderIssueCode } from "@salesforce/domain";
+import { documentKindOf, isIpiFreeTopRules, documentVocabulary, isOrderDeletable, ORDER_HEADER_ISSUE_LABEL, orderHeaderIssues, type DocumentKind, type OrderHeaderIssueCode, UNCONFIRMED_DELIVERY_CODE } from "@salesforce/domain";
 
 /** DOM ids of the mandatory header fields, so the first empty one can be focused. */
 const HEADER_FIELD_ID: Record<OrderHeaderIssueCode, string> = {
@@ -267,7 +267,10 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   const config = useQuery(orderEntryConfigurationQueryOptions(api));
   const loadedDataset = useLoadedDataset();
 
-  const baseReadOnly = order !== null && (!EDITABLE_STATUSES.has(order.status) || (order.status === "rejected" && order.erpNumber !== null));
+  // A delivery Sankhya never confirmed: only a manager sends it again (the server refuses the seller too).
+  const unconfirmed = order?.status === "rejected" && order.erpDelivery?.errorCode === UNCONFIRMED_DELIVERY_CODE;
+  const resendLocked = unconfirmed && isSeller;
+  const baseReadOnly = order !== null && (!EDITABLE_STATUSES.has(order.status) || (order.status === "rejected" && order.erpNumber !== null) || resendLocked);
   // EDIT-1: "Editar" unlocks this editor for an order already in Sankhya; confirming calls editOrder, never replaceOrder.
   const [editing, setEditing] = useState(false);
   const readOnly = baseReadOnly && !editing;
@@ -891,7 +894,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
                   </PopoverContent>
                 </Popover>
               ) : null}
-              {order.canEdit === true && !editing ? (
+              {order.canEdit === true && !editing && !resendLocked ? (
                 <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
                   Editar
                 </Button>
@@ -933,6 +936,11 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         </Alert>
       ) : null}
       {save.isError ? <FailureAlert failure={describeSaveFailure(save.error)} onReload={order ? reload : undefined} /> : null}
+      {unconfirmed ? (
+        <Alert tone="warning" title="O Sankhya não confirmou o pedido">
+          {isSeller ? "Só o gerente pode reenviar, depois de conferir no Sankhya." : "Confira no Sankhya antes de reenviar."}
+        </Alert>
+      ) : null}
       {approvalsOn && order?.approval && (order.status === "approval_rejected" || order.status === "approved" || order.status === "awaiting_approval") ? (
         <Alert
           tone={order.status === "approval_rejected" ? "danger" : order.status === "approved" ? "info" : "warning"}
@@ -1490,7 +1498,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               loading={save.isPending && save.variables !== "draft"}
               disabled={!canSave}
             >
-              {vocab.save}
+              {unconfirmed ? "Reenviar" : vocab.save}
             </Button>
           ) : null}
         </div>

@@ -1157,6 +1157,17 @@ describe("Rascunho existente", () => {
     expect(await screen.findByText("Carregando pedido…")).toBeInTheDocument();
   });
 
+  it.each([
+    ["seller", false],
+    ["manager", true],
+  ] as const)("a delivery Sankhya never confirmed: the %s sees the warning; Reenviar shown = %s", async (role, resends) => {
+    const failed = orderDetail({ status: "rejected", erpDelivery: { errorClass: "unavailable", errorCode: "include_timeout_unconfirmed" } });
+    renderApp(`/pedidos/${ORDER_ID}`, { role, handlers: existing(failed) });
+    expect(await screen.findByText("O Sankhya não confirmou o pedido")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryAllByRole("button", { name: "Reenviar" })).toHaveLength(resends ? 1 : 0));
+    expect(screen.queryByRole("button", { name: "Confirmar" })).not.toBeInTheDocument();
+  });
+
   it("a rejected delivery shows only the Precisa de correção badge: no explanatory alert, no Reenviar", async () => {
     const failed = orderDetail({ status: "rejected", erpDelivery: { errorClass: "validation", errorCode: "environment_mismatch" } });
     renderApp(`/pedidos/${ORDER_ID}`, { handlers: existing(failed) });

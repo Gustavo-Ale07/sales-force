@@ -1,3 +1,4 @@
+import { isUnconfirmedDeliveryText } from "@salesforce/domain";
 import { erpStageViewOf } from "./erp-stage";
 import { CUSTOMER_UNAVAILABLE_MESSAGE, LEGACY_CUSTOMER_UNAVAILABLE_MESSAGE, isCustomerUnavailableMessage, PRODUCT_BLOCK_MESSAGES, type DraftRecord, isConfirmedLocked, draftErpNumber, type SalesGroup } from "@salesforce/mobile-db";
 
@@ -156,7 +157,15 @@ export interface SaleActions {
  * What the seller may do with an order. A synced order is never edited or removed from here (no explicit rule for it
  * exists); a copy of it can be made. The database still refuses an unsafe delete on its own.
  */
-export function saleActions(draft: Pick<DraftRecord, "status" | "remoteId"> & Partial<Pick<DraftRecord, "lastError" | "erpNumber" | "erpStage">> & SendView): SaleActions {
+/** The server took the order, Sankhya never confirmed it and it has no number: sending again needs a manager. */
+export function isResendUnconfirmed(draft: Partial<Pick<DraftRecord, "sendError">> & SendView): boolean {
+  return draft.sendState === "submitted" && draft.sendCode === "rejected" && isUnconfirmedDeliveryText(draft.sendError);
+}
+
+export function saleActions(
+  draft: Pick<DraftRecord, "status" | "remoteId"> & Partial<Pick<DraftRecord, "lastError" | "erpNumber" | "erpStage" | "sendError">> & SendView,
+  viewer: { readonly seller?: boolean } = {},
+): SaleActions {
   const held = draft.remoteId !== null;
   // A sent order (queued/sent/unknown on the server) is read-only: no edit, no delete, no second send. A refused send, or an order
   // waiting for / rejected in the discount approval, goes back to the seller for editing. A plain saved order can be sent from the detail.
@@ -165,8 +174,10 @@ export function saleActions(draft: Pick<DraftRecord, "status" | "remoteId"> & Pa
   const sentToErp = draft.sendState === "submitted" && sendPhaseOf(draft) !== "awaiting_approval" && sendPhaseOf(draft) !== "approval_rejected" && !(sendPhaseOf(draft) === "rejected" && !hasErpNumber);
   // Editable: "Salvo no aparelho" and "Precisa de correção" (and held orders). Blocked: "Aguardando envio" and "Enviado ao Sankhya".
   const confirmedLocked = isConfirmedLocked({ sendState: draft.sendState ?? null, status: draft.status });
+  // A delivery Sankhya never confirmed: only a manager changes or sends it again (the server refuses the seller too).
+  const resendLocked = viewer.seller === true && isResendUnconfirmed(draft);
   return {
-    continue: !sentToErp && !confirmedLocked,
+    continue: !sentToErp && !confirmedLocked && !resendLocked,
     send: (draft.status === "synced" || draft.status === "pending_sync" || draft.status === "local_only") && !isCustomerUnavailable(draft) && !isProductBlocked(draft) && (draft.sendState === undefined || draft.sendState === null || draft.sendState === "refused"),
     duplicate: true,
     // A draft this device saved is on the server too (the outbox sends it as a draft): while it was never submitted to Sankhya and has no

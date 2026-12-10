@@ -32,7 +32,7 @@ import { BackLink } from "./back-link";
 import { ExternalOrderView, externalOrderFromLocal, isExternalOrder, type ExternalOrderData } from "./external-order-view";
 import { Icon } from "./icons";
 import { codeOfHeldMessage } from "../data/error-catalog";
-import { activeStageView, isCustomerUnavailable, isProductBlocked, saleActions, saleActionableExplanation } from "../offline/sales-status";
+import { activeStageView, isCustomerUnavailable, isProductBlocked, isResendUnconfirmed, saleActions, saleActionableExplanation } from "../offline/sales-status";
 import { OrderTotals } from "./cart-view";
 import { ErpStageCard } from "./erp-stage-card";
 import { useAppModal } from "./app-modal";
@@ -361,7 +361,9 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       </View>
     );
   }
-  const actions = saleActions(draft);
+  // `enforceDiscountLimit` is the seller role.
+  const actions = saleActions(draft, { seller: enforceDiscountLimit });
+  const unconfirmed = isResendUnconfirmed(draft);
   const ipiFree = isIpiFreeTopRules(tops?.rules, effectiveTop);
   const preview = previewDraft(lines, { ipiFree });
   const value = saleValue(draft, lines, ipiFree);
@@ -583,7 +585,15 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
               <Text style={styles.primaryText}>{`Editar ${noun}`}</Text>
             </Pressable>
           )}
-          {canEdit && onEdit !== undefined && !actions.continue && draft.remoteId !== null && (
+          {unconfirmed && (
+            <Text style={styles.explanation} accessibilityRole="alert">{draft.sendError}</Text>
+          )}
+          {unconfirmed && !enforceDiscountLimit && (
+            <Pressable style={[styles.secondary, confirming && styles.off]} disabled={confirming} onPress={() => void tryConfirm()} accessibilityRole="button" accessibilityLabel="Reenviar" accessibilityState={{ disabled: confirming, busy: confirming }}>
+              <Text style={styles.secondaryText}>{confirming ? "Enviando ao Sankhya" : "Reenviar"}</Text>
+            </Pressable>
+          )}
+          {canEdit && !(unconfirmed && enforceDiscountLimit) && onEdit !== undefined && !actions.continue && draft.remoteId !== null && (
             <Pressable style={styles.primary} onPress={editSent} accessibilityRole="button" accessibilityLabel="Editar">
               <Text style={styles.primaryText}>Editar</Text>
             </Pressable>

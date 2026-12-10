@@ -183,6 +183,39 @@ describe('API-side enqueue for the ERP (SNK-7 D-5, D-M)', () => {
     expect((await on.call('seller1', 'DELETE', `/orders/${id}`)).status).toBe(204);
   });
 
+  it('an unconfirmed delivery (no answer, never showed up) is only resent by a manager: the seller cannot send, change or edit it', async () => {
+    const db = on.database.handle.db;
+    const id = await draft(on);
+    await bindToSandbox(on, id);
+    expect((await on.call('seller1', 'POST', `/orders/${id}/submit`)).status).toBe(200);
+    await db
+      .update(integrationOutbox)
+      .set({ status: 'rejected', lastErrorClass: 'unavailable', lastErrorMessage: 'include_timeout_unconfirmed: no answer' })
+      .where(eq(integrationOutbox.aggregateId, id));
+    await db.update(salesOrder).set({ status: 'rejected' }).where(eq(salesOrder.id, id));
+
+    const detail = (await on.call('seller1', 'GET', `/orders/${id}`)).body;
+    expect(detail.erpDelivery.errorCode).toBe('include_timeout_unconfirmed');
+    const dataset = (await on.call('seller1', 'GET', '/order-entry/configuration')).body.dataset;
+    const change = { ...body(), clientRequestId: undefined, expectedVersion: detail.version, expectedDataset: dataset };
+    const attempts = [
+      await on.call('seller1', 'POST', `/orders/${id}/submit`),
+      await on.call('seller1', 'PUT', `/orders/${id}`, change),
+      await on.call('seller1', 'POST', `/orders/${id}/edit`, { ...change, clientRequestId: randomUUID() }),
+    ];
+    for (const refused of attempts) {
+      expect(refused.status).toBe(409);
+      expect(refused.body.details.reason).toBe('resend_requires_manager');
+    }
+    expect((await outboxOf(on, id))[0]?.status).toBe('rejected'); // nothing re-queued
+
+    const resent = await on.call('manager', 'POST', `/orders/${id}/submit`);
+    expect(resent.status).toBe(200);
+    const rows = await outboxOf(on, id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe('pending');
+  });
+
   it('D-AA: Reenviar puts a rejected delivery back to the worker on the SAME outbox row; a dry run or an off switch is not resent', async () => {
     const id = await draft(on);
     await bindToSandbox(on, id);

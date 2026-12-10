@@ -1,3 +1,4 @@
+import { RESEND_NEEDS_MANAGER_MESSAGE } from "@salesforce/domain";
 import { describeDatasetError } from "./dataset-error";
 import { errorStatus, isHttpError } from "./http-error";
 
@@ -15,6 +16,7 @@ const submitConflictTexts: Record<string, string> = {
   dataset_not_erp: "Este pedido foi criado com dados de teste e não pode ser enviado ao Sankhya. Refaça o pedido com um cliente e produtos reais.",
   environment_unbound: "Este pedido não está ligado a um ambiente do Sankhya. Refaça o pedido.",
   environment_mismatch: "Este pedido foi criado para outro ambiente do Sankhya e não pode ser enviado aqui. Refaça o pedido.",
+  resend_requires_manager: RESEND_NEEDS_MANAGER_MESSAGE,
   approval_required_before_resend: "O desconto deste pedido agora exige aprovação. Exclua o pedido e faça um novo.",
   edit_before_resubmitting: "O desconto foi reprovado. Edite o pedido antes de enviá-lo de novo.",
   needs_manager_approval: "O desconto deste pedido precisa da aprovação de um gestor antes do envio.",

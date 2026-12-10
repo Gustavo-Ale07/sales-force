@@ -1,7 +1,7 @@
 import type { DraftStatus } from "@salesforce/mobile-db";
 import { draftRecord } from "../test-doubles";
 import { CUSTOMER_BLOCK_MESSAGES, CUSTOMER_UNAVAILABLE_MESSAGE, PRODUCT_BLOCK_MESSAGES } from "@salesforce/mobile-db";
-import { saleActionableExplanation, saleActions, saleBadge, saleExplanation, salesGroupOf, sendPhaseOf } from "./sales-status";
+import { saleActionableExplanation, saleActions, saleBadge, saleExplanation, salesGroupOf, sendPhaseOf, isResendUnconfirmed } from "./sales-status";
 
 const ALL: DraftStatus[] = ["local_only", "pending_sync", "syncing", "synced", "sync_error", "conflict", "needs_review"];
 
@@ -192,5 +192,33 @@ describe("rejected (Precisa de correção)", () => {
   it("shows no explanatory text, only the badge", () => {
     expect(saleExplanation(draftRecord({ ...base, sendError: "Frete não informado" }))).toBeNull();
     expect(saleExplanation(draftRecord({ ...base, sendError: null }))).toBeNull();
+  });
+});
+
+describe("delivery Sankhya never confirmed", () => {
+  const draft = {
+    status: "synced" as const,
+    remoteId: "o1",
+    sendState: "submitted" as const,
+    sendCode: "rejected",
+    sendError: "O Sankhya não confirmou o pedido. O gerente deve conferir no Sankhya antes de reenviar",
+    erpNumber: null,
+    erpStage: null,
+  };
+
+  it("leaves the seller with the warning only: no editing, no sending", () => {
+    const actions = saleActions(draft, { seller: true });
+    expect([actions.continue, actions.send, actions.resend]).toEqual([false, false, false]);
+    expect(isResendUnconfirmed(draft)).toBe(true);
+  });
+
+  it("keeps the manager able to change and resend it", () => {
+    expect(saleActions(draft, { seller: false }).continue).toBe(true);
+  });
+
+  it("does not touch another refusal", () => {
+    const other = { ...draft, sendError: "O Sankhya recusou o pedido" };
+    expect(saleActions(other, { seller: true }).continue).toBe(true);
+    expect(isResendUnconfirmed(other)).toBe(false);
   });
 });

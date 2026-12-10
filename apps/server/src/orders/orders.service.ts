@@ -18,6 +18,8 @@ import {
   TOP_NAME_FALLBACK,
   canConvertQuote,
   canEditFromStage,
+  RESEND_NEEDS_MANAGER_MESSAGE,
+  UNCONFIRMED_DELIVERY_CODE,
   convertTargetTopCodes,
   customerOrderBlock,
   isQuoteTopCode,
@@ -693,6 +695,7 @@ export class OrdersService {
     const context = await this.policy.accessContext(user);
     const current = await this.loadMutable(context.scope, id);
     this.assertEditable(current, body.expectedVersion);
+    await this.assertMayResend(user, current);
     assertOriginMatchesConfiguration(current.datasetOrigin, context.configuration.source.kind);
 
     const customer = await this.customers.requireForOrder(context.scope, body.customerCode);
@@ -776,6 +779,7 @@ export class OrdersService {
       throw new AppError('conflict', { message: 'O pedido está em envio ao Sankhya. Aguarde para editar.', details: { reason: 'delivery_in_progress' } });
     }
     if (current.status !== 'sent' && current.status !== 'rejected') throw new AppError('order_not_editable');
+    await this.assertMayResend(user, current);
     if (current.version !== body.expectedVersion) throw new AppError('version_conflict', { details: { currentVersion: current.version } });
     assertOriginMatchesConfiguration(current.datasetOrigin, context.configuration.source.kind);
     if (!this.enqueueEnabled) throw new AppError('erp_submission_disabled');
@@ -1030,6 +1034,7 @@ export class OrdersService {
     if (order.status === 'queued' || order.status === 'sent' || order.status === 'unknown') return this.detailOf(order, false, context.configuration);
     // D-AA "Reenviar": a rejected delivery passes through every check of a first send (customer, authority, ERP binding).
     if (order.status !== 'draft' && order.status !== 'approved' && order.status !== 'rejected') throw new AppError('order_not_editable');
+    await this.assertMayResend(user, order);
     if (order.status === 'rejected') {
       // K2: several ERP notes carry this order's origin id; resending could make it worse. IT checks the ERP first.
       const last = await this.orders.lastDeliveryErrorOf(order.id);
@@ -1260,6 +1265,17 @@ export class OrdersService {
   /** Out of scope (or gone) looks exactly like missing (P-21); used on the row locked for update. */
   private assertInScope(scope: CustomerScope, row: OrderRow | null): asserts row is OrderRow {
     if (row === null || row.erpRemovedAt !== null || !isCustomerInScope({ sellerCode: row.sellerCode }, scope)) throw new AppError('not_found');
+  }
+
+  /**
+   * Owner 2026-12-10: the include got no answer and the note never showed up, so it may still be created late. Only a manager
+   * (or admin) may send it again, after looking in Sankhya; a seller can neither resend it nor change it on the way to a resend.
+   */
+  private async assertMayResend(user: CurrentUser, order: OrderRow): Promise<void> {
+    if (user.role !== 'seller' || order.status !== 'rejected') return;
+    const last = await this.orders.lastDeliveryErrorOf(order.id);
+    if (erpDeliveryOf(order.status, last?.errorClass ?? null, last?.message ?? null)?.errorCode !== UNCONFIRMED_DELIVERY_CODE) return;
+    throw new AppError('conflict', { message: RESEND_NEEDS_MANAGER_MESSAGE, details: { reason: 'resend_requires_manager' } });
   }
 
   private assertEditable(order: OrderRow, expectedVersion: number): void {

@@ -26,6 +26,7 @@ const ANSWERS: ReadonlyArray<{ name: string; error: unknown; key: string; klass:
   { name: "edit before resubmitting", error: api({ status: 409, code: "conflict", reason: "edit_before_resubmitting", message: "x" }), key: "edit_before_resubmitting", klass: "definitive" },
   { name: "needs manager approval", error: api({ status: 409, code: "conflict", reason: "needs_manager_approval", message: "x" }), key: "needs_manager_approval", klass: "definitive" },
   { name: "approval required before resend", error: api({ status: 409, code: "conflict", reason: "approval_required_before_resend", message: "x" }), key: "approval_required_before_resend", klass: "definitive" },
+  { name: "resend needs a manager", error: api({ status: 409, code: "conflict", reason: "resend_requires_manager", message: "x" }), key: "resend_requires_manager", klass: "definitive" },
   { name: "order in an invalid status", error: api({ status: 409, code: "conflict", reason: "invalid_status", message: "x" }), key: "invalid_status", klass: "definitive" },
   { name: "legacy dataset", error: api({ status: 409, code: "conflict", reason: "legacy_dataset", message: "x" }), key: "legacy_dataset", klass: "definitive" },
   { name: "dataset not ERP", error: api({ status: 409, code: "conflict", reason: "dataset_not_erp", message: "x" }), key: "dataset_not_erp", klass: "definitive" },
