@@ -61,7 +61,7 @@ export interface EditorLine {
 }
 
 /**
- * Whether the line's typed discount is above its product's registered ceiling. Indicative only (a warning, never a block): no
+ * Whether the line's typed discount is above its product's ceiling (blocks a seller, owner 2026-12-09; the server decides): no
  * limit registered, an unpriced line or an invalid text never exceeds. Compared as decimals, not as typed text.
  */
 export function discountExceedsLimit(line: Pick<EditorLine, "discountText" | "maxDiscountPercent" | "price">, discountText: string = line.discountText): boolean {

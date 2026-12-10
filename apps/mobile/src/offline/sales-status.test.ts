@@ -152,10 +152,10 @@ describe("saleActions", () => {
     expect(A({ status: "synced", remoteId: "r1", sendState: "submitted", sendCode })).toMatchObject({ continue: true, send: false, delete: false });
   });
 
-  it("a saved order whose draft copy synced stays editable ('Salvo no aparelho'), not deletable, and can be confirmed and duplicated", () => {
-    expect(A({ status: "synced", remoteId: "r1" })).toEqual({ continue: true, duplicate: true, delete: false, resend: false, send: true });
+  it("a saved order whose draft copy synced stays editable ('Salvo no aparelho'), deletable while never sent, and can be confirmed and duplicated", () => {
+    expect(A({ status: "synced", remoteId: "r1" })).toEqual({ continue: true, duplicate: true, delete: true, resend: false, send: true });
     const edited = A({ status: "pending_sync", remoteId: "r1" });
-    expect(edited.delete).toBe(false);
+    expect(edited.delete).toBe(true);
     expect(edited.continue).toBe(true);
   });
 

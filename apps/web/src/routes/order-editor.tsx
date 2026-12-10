@@ -757,6 +757,13 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
     setLines((current) => current.map(apply));
     return list.map(apply);
   };
+  // An old draft arrives without the limits: a seller needs them at once, so a line above the limit is flagged and blocks the send.
+  const unknownLimits = isSeller ? lines.filter((line) => line.maxDiscountPercent === undefined && line.price.state !== "none").map((line) => line.productCode).join(",") : "";
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set only after the product details arrive
+    if (unknownLimits !== "") void withLimits(lines);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs only when the set of lines without a known limit changes
+  }, [unknownLimits]);
   /** Called when the seller leaves a line's discount field (blur or Enter). */
   const commitDiscount = async (key: string) => {
     const text = lines.find((line) => line.key === key)?.discountText;

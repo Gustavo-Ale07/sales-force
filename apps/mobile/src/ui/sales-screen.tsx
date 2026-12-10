@@ -78,6 +78,7 @@ export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName, 
 
 export interface SalesScreenProps {
   readonly localOrders: LocalOrdersPort;
+  readonly enforceDiscountLimit?: boolean;
   readonly customers: CustomerRepository;
   readonly products: ProductRepository;
   readonly syncStatus: SyncStatus;
@@ -114,7 +115,7 @@ type SalesRequest = PageRequest & { readonly filters: SalesFilters };
  * backend) and "Enviados" (accepted by the Force backend — NOT the ERP). Everything is read from the local database,
  * so the whole screen works offline.
  */
-export function SalesScreen({ localOrders, customers, products, orders, orderPdf, syncStatus, connectivity, onUnauthenticated, onNewSale, onContinue, onDuplicate, onEdit, onSyncNow, resetSignal = 0, refreshSignal = 0, openRequest = null, onDetailChange, live, active = true }: SalesScreenProps) {
+export function SalesScreen({ localOrders, customers, products, orders, orderPdf, syncStatus, connectivity, onUnauthenticated, onNewSale, onContinue, onDuplicate, onEdit, onSyncNow, resetSignal = 0, refreshSignal = 0, openRequest = null, onDetailChange, live, active = true, enforceDiscountLimit = true }: SalesScreenProps) {
   const foreground = useForeground();
   const [filters, setFilters] = useState<SalesFilters>({ group: "all", ...EMPTY_SALES_FILTERS });
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -231,6 +232,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
         <SaleDetailScreen
           localId={openId}
           localOrders={localOrders}
+          enforceDiscountLimit={enforceDiscountLimit}
           connectivity={connectivity}
           {...(orders !== undefined ? { orders } : {})}
           customers={customers}

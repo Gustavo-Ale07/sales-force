@@ -76,6 +76,31 @@ describe("Descontos por representante", () => {
     expect(await screen.findByText("Nenhuma regra")).toBeInTheDocument();
   });
 
+  it("shows the default rule first, labelled, even with no seller name", async () => {
+    const fallback = { ...rule, id: "00000000-0000-7000-8000-000000000999", sellerCode: 0, sellerName: null, targetKind: "none", targetCode: null, targetName: null, maxPercent: "5" };
+    renderApp("/descontos-representante", { handlers: { ...handlers, "GET /seller-discount-rules": { body: { items: [rule, fallback] } } }, role: "admin" });
+    const table = await screen.findByRole("table", { name: "Regras de desconto por representante" });
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("Todos os representantes");
+    expect(screen.queryByText("Representante 0")).not.toBeInTheDocument();
+  });
+
+  it("creates the default rule as a general rule of seller code 0", async () => {
+    const { user, calls } = renderApp("/descontos-representante", {
+      handlers: { ...handlers, "POST /seller-discount-rules": { status: 201, body: { ...rule, sellerCode: 0, sellerName: null } } },
+      role: "manager",
+    });
+    await user.click(await screen.findByRole("button", { name: "Nova regra" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: /Representante/ }));
+    await user.click(await screen.findByRole("option", { name: /Todos os representantes/ }));
+    expect(within(within(dialog).getByLabelText("Aplicar a")).getAllByRole("option")).toHaveLength(1);
+    await user.type(within(dialog).getByLabelText(/Máximo/), "5");
+    await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(callsTo(calls, "POST", "/seller-discount-rules")[0]?.body).toEqual({ sellerCode: 0, targetKind: "none", targetCode: null, maxPercent: "5" }),
+    );
+  });
+
   it("edits only the percent", async () => {
     const { user, calls } = renderApp("/descontos-representante", {
       handlers: { ...handlers, "PUT /seller-discount-rules/:id": { body: { ...rule, maxPercent: "15.0000" } } },

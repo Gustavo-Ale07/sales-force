@@ -4,7 +4,7 @@ import type { DraftRecord } from "@salesforce/mobile-db";
 import type { OrderDetail } from "@salesforce/contracts";
 import { isIpiFreeTopRules } from "@salesforce/domain";
 import type { ConnectivityState } from "../connectivity/connectivity";
-import { lineAmountsOf, previewDraft, type EditorLine } from "../data/order-draft";
+import { DISCOUNT_ABOVE_LIMIT_MESSAGE, lineAmountsOf, linesAboveLimit, previewDraft, type EditorLine } from "../data/order-draft";
 import { describeConvertFailure, topLabel } from "../data/order-header";
 import { newClientRequestId } from "../lib/uuid";
 import { datasetIdentityOf } from "../offline/reference-source";
@@ -60,6 +60,8 @@ export interface SaleDetailScreenProps {
   /** Something changed locally (deleted, resolved, price accepted): the list must reload. */
   readonly onChanged: () => void;
   readonly onContinue: (localId: string) => void;
+  /** Only the seller role is limited by the discount ceiling: above it the order is corrected before it can be sent. */
+  readonly enforceDiscountLimit?: boolean;
   readonly onDuplicate: (localId: string) => void;
   /** "Editar" on an order already sent (EDIT-1): opens the editor on the server order (online only). */
   readonly onEdit?: (orderId: string) => void;
@@ -116,7 +118,7 @@ async function pdfRegistryExtras(
 }
 
 /** Read-only view of one sale, with only the actions that are safe for its state. Explains what each state means in plain words. */
-export function SaleDetailScreen({ localId, localOrders, connectivity, orders, customers, orderPdf, onBack, onChanged, onContinue, onDuplicate, onEdit, onSyncNow, live, active = true, revision = 0, backLabel = "Vendas" }: SaleDetailScreenProps) {
+export function SaleDetailScreen({ localId, localOrders, connectivity, orders, customers, orderPdf, onBack, onChanged, onContinue, onDuplicate, onEdit, onSyncNow, live, active = true, revision = 0, backLabel = "Vendas", enforceDiscountLimit = true }: SaleDetailScreenProps) {
   const modal = useAppModal();
   const errors = useErrorPopup();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -265,6 +267,11 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
     confirmingRef.current = true;
     setConfirming(true);
     try {
+      const opened = enforceDiscountLimit ? await localOrders.open(localId) : null;
+      if (opened !== null && linesAboveLimit(opened.lines).length > 0) {
+        modal.show({ variant: "info", title: DISCOUNT_ABOVE_LIMIT_MESSAGE, buttons: [{ label: "Editar pedido", role: "primary", onPress: () => onContinue(localId) }, { label: "Fechar", role: "cancel" }] });
+        return;
+      }
       await localOrders.requestSend(localId);
       const outcome = (await localOrders.confirm?.(localId)) ?? { kind: "queued" as const };
       if (outcome.kind === "queued") {
@@ -285,7 +292,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       onChanged();
       setReloads((n) => n + 1);
     }
-  }, [localOrders, localId, errors, modal, onChanged, onContinue]);
+  }, [localOrders, localId, errors, modal, onChanged, onContinue, enforceDiscountLimit]);
 
   // A held order (customer or product no longer sellable) says so once when opened, with the way out.
   const heldCode = loaded === null || !(isCustomerUnavailable(loaded.draft) || isProductBlocked(loaded.draft)) ? null : codeOfHeldMessage(loaded.draft.lastError);

@@ -30,10 +30,12 @@ import {
   type QuarantinedDraftRecord,
   type SqlDatabase,
 } from "@salesforce/mobile-db";
+import { getCachedProduct } from "@salesforce/mobile-db";
 import type { IpiRef } from "@salesforce/domain";
 import { discountTextOf, parseDiscountInput, parseQuantityInput, type EditorLine } from "../data/order-draft";
 import { describeDuplicateFailure, type DuplicateFailure } from "../data/order-header";
-import type { DuplicateAsOrderRequest, DuplicateAsOrderResult, ListPriceContext, Page } from "../data/ports";
+import { sellerLimitApplier } from "./seller-discount-limit";
+import type { DuplicateAsOrderRequest, DuplicateAsOrderResult, ListPriceContext, Page, ProductListItem } from "../data/ports";
 import { toRemoteOrder } from "./transport";
 import { listSales, summarizeSales, type SalesFilters, type SalesRow, type SalesSummary } from "./sales";
 
@@ -54,7 +56,7 @@ export interface SaveLocalDraftInput {
   readonly sendRequested?: boolean;
   /** The dataset the editor was loaded under (from the entry configuration it showed); `null` = unknown, the save is refused. */
   readonly loadedDataset: DatasetIdentity | null;
-  /** The seller accepted a discount above a product limit (local mark; `true` sets it, absent keeps it). Never blocks sending. */
+  /** Legacy mark of the removed "Tem certeza" question: readable so old data loads, never written by the app any more. */
   readonly discountOverLimitAccepted?: boolean;
   /** Protection against a forced close only: a recovery record, invisible in the list, never sent, never counted. Absent = a saved order. */
   readonly recovery?: boolean;
@@ -196,6 +198,24 @@ async function withBarcodes(db: SqlDatabase, lines: EditorLine[]): Promise<Edito
   }
 }
 
+/**
+ * The limit a reopened line must respect is today's one (rules cached on the device, read offline), not the snapshot taken when
+ * the draft was saved: a rule created or lowered since then blocks sending too. A product no longer cached keeps its snapshot.
+ */
+async function withCurrentLimits(db: SqlDatabase, lines: EditorLine[]): Promise<EditorLine[]> {
+  try {
+    const apply = await sellerLimitApplier(db);
+    return await Promise.all(
+      lines.map(async (line) => {
+        const cached = await getCachedProduct<ProductListItem>(db, line.productCode);
+        return cached === null ? line : { ...line, maxDiscountPercent: apply(cached).maxDiscountPercent ?? null };
+      }),
+    );
+  } catch {
+    return lines;
+  }
+}
+
 export function createLocalOrdersPort(deps: {
   readonly db: SqlDatabase;
   readonly env: OfflineEnv;
@@ -246,7 +266,7 @@ export function createLocalOrdersPort(deps: {
     async open(localId) {
       const draft = await getDraft(db, localId);
       if (draft === null || draft.ownerAccountId !== ownerAccountId) return null;
-      return { draft, lines: await withBarcodes(db, linesFromDraftItems(await getDraftItems(db, localId))) };
+      return { draft, lines: await withCurrentLimits(db, await withBarcodes(db, linesFromDraftItems(await getDraftItems(db, localId)))) };
     },
     async discard(localId) {
       await discardLocalDraft(db, ownerAccountId, localId);
@@ -255,7 +275,7 @@ export function createLocalOrdersPort(deps: {
     async getRecovery() {
       const draft = await getRecovery(db, ownerAccountId);
       if (draft === null) return null;
-      return { draft, lines: linesFromDraftItems(await getDraftItems(db, draft.localId)) };
+      return { draft, lines: await withCurrentLimits(db, linesFromDraftItems(await getDraftItems(db, draft.localId))) };
     },
     async purgeAfterServerDelete(localId) {
       await purgeLocalDraftAfterServerDelete(db, ownerAccountId, localId);

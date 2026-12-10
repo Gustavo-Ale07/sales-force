@@ -1,7 +1,7 @@
 import { TransportError } from "@salesforce/mobile-db";
 import { ERROR_CATALOG } from "../data/error-catalog";
 import { ApiRequestError } from "../data/api";
-import { SUBMIT_FAILURE_CLASS, submitFailureClass, toSubmitError } from "./transport";
+import { SUBMIT_FAILURE_CLASS, submitFailureClass, toSubmitError, toTransportError } from "./transport";
 
 const api = (init: ConstructorParameters<typeof ApiRequestError>[0]) => new ApiRequestError(init);
 
@@ -38,6 +38,7 @@ const ANSWERS: ReadonlyArray<{ name: string; error: unknown; key: string; klass:
   { name: "validation issue on an item", error: api({ status: 400, message: "x", issues: [{ path: "items.0", code: "invalid_discount" }] }), key: "validation_failed", klass: "definitive" },
   { name: "not found", error: api({ status: 404, message: "x" }), key: "not_found", klass: "definitive" },
   { name: "forbidden", error: api({ status: 403, message: "x" }), key: "forbidden", klass: "definitive" },
+  { name: "discount above the seller limit (stale rules on the device)", error: api({ status: 400, code: "validation_failed", message: "x", issues: [{ path: "items.0.discountPercent", code: "discount_above_limit" }] }), key: "validation_failed", klass: "definitive" },
   { name: "validation_failed code without issues", error: api({ status: 422, code: "validation_failed", message: "x" }), key: "validation_failed", klass: "definitive" },
   { name: "unmapped 4xx", error: api({ status: 418, message: "x" }), key: "send_refused", klass: "definitive" },
   { name: "unknown 409 reason", error: api({ status: 409, code: "conflict", reason: "something_new", message: "x" }), key: "send_refused", klass: "definitive" },
@@ -78,5 +79,14 @@ describe("POST /orders/{id}/submit failure classes (SUBMIT_FAILURE_CLASS)", () =
     const mapped = toSubmitError(api({ status: 409, code: "customer_without_seller", message: "x" }));
     expect(mapped.message).toMatch(/vendedor/);
     expect((ERROR_CATALOG as Record<string, { action: string }>).customer_without_seller?.action).toBe("change_customer");
+  });
+});
+
+describe("server refusal of a discount above the limit", () => {
+  it("shows the exact text once, on submit and on draft push", () => {
+    const issues = [0, 1].map((index) => ({ path: `items.${index}.discountPercent`, code: "discount_above_limit" }));
+    const error = api({ status: 400, code: "validation_failed", message: "x", issues });
+    expect(toSubmitError(error).message).toBe("Desconto acima do permitido. Fale com o time comercial.");
+    expect(toTransportError(error).message).toBe("Desconto acima do permitido. Fale com o time comercial.");
   });
 });

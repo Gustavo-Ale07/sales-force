@@ -106,7 +106,7 @@ describe.each(CONDITIONS)("quantity control layout at %s", (_name, width, fontSc
       price: { state: "priced", unitPrice: "10", tableCode: 1, versionId: 1 },
     };
     await render(
-      <CartView lines={[line]} preview={previewDraft([line])} onQuantityChange={noop} onDiscountChange={noop} onDiscountCommit={noop} onRemove={noop} selectionMode={false} selected={new Set()} onToggleSelect={noop} onLongPressLine={noop} />,
+      <CartView lines={[line]} preview={previewDraft([line])} onQuantityChange={noop} onDiscountChange={noop} onRemove={noop} selectionMode={false} selected={new Set()} onToggleSelect={noop} onLongPressLine={noop} />,
     );
     const nodes = tree();
     expect(nodes.filter((n) => styleOf(n)["flex"] === 3 && styleOf(n)["minWidth"] === 0)).toHaveLength(1);

@@ -49,6 +49,13 @@ describe("seller discount limit on the device (same domain resolver as the serve
     expect(await limitOf([{ kind: "group", code: 40, percent: "2" }], product({ groupCode: 99, maxDiscountPercent: null }))).toBeNull();
   });
 
+  it("precedence: product over group over general", async () => {
+    const general = { kind: "general" as const, code: null, percent: "7" };
+    const group = { kind: "group" as const, code: 12, percent: "9" };
+    expect(await limitOf([general, group], product({}))).toBe("9");
+    expect(await limitOf([general, group, { kind: "product" as const, code: 1, percent: "3" }], product({}))).toBe("3");
+  });
+
   it("zero is a real limit", async () => {
     expect(await limitOf([{ kind: "general", code: null, percent: "0" }], product({}))).toBe("0");
   });

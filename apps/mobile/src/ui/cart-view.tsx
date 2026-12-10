@@ -34,8 +34,6 @@ interface CartLineProps {
   readonly preview: LinePreview;
   readonly onQuantityChange: (key: string, text: string) => void;
   readonly onDiscountChange: (key: string, text: string) => void;
-  /** The discount field was left (blur or submit): the moment the typed percentage is checked against the product limit. */
-  readonly onDiscountCommit: (key: string) => void;
   readonly onRemove: (key: string) => void;
   /** Selection mode (mobile's phone-appropriate stand-in for the desktop's checkboxes + toolbar, DISC-1/MOB-4). */
   readonly selectionMode: boolean;
@@ -46,7 +44,7 @@ interface CartLineProps {
   readonly limitMessage?: boolean;
 }
 
-function CartLine({ line, preview, onQuantityChange, onDiscountChange, onDiscountCommit, onRemove, selectionMode, selected, onToggleSelect, onLongPress, limitMessage = false }: CartLineProps) {
+function CartLine({ line, preview, onQuantityChange, onDiscountChange, onRemove, selectionMode, selected, onToggleSelect, onLongPress, limitMessage = false }: CartLineProps) {
   const amounts = lineAmountsOf(preview);
   const noPrice = line.price.state === "none";
   const decrement = decrementLineQuantity(line);
@@ -131,7 +129,6 @@ function CartLine({ line, preview, onQuantityChange, onDiscountChange, onDiscoun
               style={[styles.input, styles.percentInput, noPrice && styles.inputDisabled, overLimit && styles.inputOverLimit]}
               value={line.discountText}
               onChangeText={(text) => onDiscountChange(line.key, text)}
-              onEndEditing={() => onDiscountCommit(line.key)}
               keyboardType="decimal-pad"
               editable={!noPrice}
               placeholder={noPrice ? "—" : "0"}
@@ -179,7 +176,6 @@ export interface CartViewProps {
   readonly preview: DraftPreview;
   readonly onQuantityChange: (key: string, text: string) => void;
   readonly onDiscountChange: (key: string, text: string) => void;
-  readonly onDiscountCommit: (key: string) => void;
   readonly onRemove: (key: string) => void;
   /** Selection mode: choosing a subset of lines for group discount (long-press or the "Selecionar itens" toggle). */
   readonly selectionMode: boolean;
@@ -195,7 +191,7 @@ export interface CartViewProps {
  * financial summary. Every number shown comes from `packages/domain` via `order-draft.ts` previews — this
  * component only renders text and forwards edits.
  */
-export function CartView({ lines, preview, onQuantityChange, onDiscountChange, onDiscountCommit, onRemove, selectionMode, selected, onToggleSelect, onLongPressLine, limitMessageKeys }: CartViewProps) {
+export function CartView({ lines, preview, onQuantityChange, onDiscountChange, onRemove, selectionMode, selected, onToggleSelect, onLongPressLine, limitMessageKeys }: CartViewProps) {
   if (lines.length === 0) {
     return (
       <View style={styles.empty}>
@@ -213,7 +209,6 @@ export function CartView({ lines, preview, onQuantityChange, onDiscountChange, o
           preview={preview.lines[index] ?? { key: line.key, item: null }}
           onQuantityChange={onQuantityChange}
           onDiscountChange={onDiscountChange}
-          onDiscountCommit={onDiscountCommit}
           onRemove={onRemove}
           selectionMode={selectionMode}
           selected={selected.has(line.key)}

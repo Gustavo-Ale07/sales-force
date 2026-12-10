@@ -13,6 +13,15 @@ export const TARGET_KIND_LABELS: Record<RuleTargetKind, string> = {
 
 export const TARGET_KINDS: readonly RuleTargetKind[] = ["none", "group", "subgroup", "product"];
 
+/** Seller code of the default rule, valid for sellers without a general rule of their own (general kind only). */
+export const DEFAULT_RULE_SELLER_CODE = 0;
+export const DEFAULT_RULE_LABEL = "Todos os representantes";
+
+export function ruleSellerLabel(rule: Pick<DiscountRule, "sellerCode" | "sellerName">): string {
+  if (rule.sellerCode === DEFAULT_RULE_SELLER_CODE) return DEFAULT_RULE_LABEL;
+  return rule.sellerName ?? `Representante ${rule.sellerCode}`;
+}
+
 // Same shape the server accepts: 0 to 100, up to four decimals. Text, never `number`.
 const PERCENT = /^(100(\.0+)?|\d{1,2}(\.\d{1,4})?)$/;
 

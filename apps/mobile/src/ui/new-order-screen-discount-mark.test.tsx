@@ -37,20 +37,10 @@ async function openSavedOrderForEdit(saved: ReturnType<typeof orderDetail>, repl
 
 const line = () => orderItem({ productCode: 5, productDescription: "Copo 200 ml", quantity: "1", unitListPrice: "10.00", discountPercent: "0" });
 
-describe("NewOrderScreen - informational mark discountAboveLimitAccepted on a server order", () => {
-  it("resends the mark read from the server order when it is edited and saved", async () => {
+describe("NewOrderScreen - the old acknowledgement discountAboveLimitAccepted is never sent again", () => {
+  it.each([true, undefined])("edits and saves a server order (stored mark: %s) without it", async (mark) => {
     let captured: ReplaceOrderRequest | undefined;
-    const saved = orderDetail({ id: "0190a0c0-0000-7000-8000-000000000099", draftNumber: 42, customerCode: 10, customerName: "Padaria Central", version: 1, discountAboveLimitAccepted: true, items: [line()] });
-    await openSavedOrderForEdit(saved, async (_id, request) => {
-      captured = request;
-      return { ...saved, version: 2 };
-    });
-    expect(captured?.discountAboveLimitAccepted).toBe(true);
-  });
-
-  it("an order without the field (older server) is saved without it", async () => {
-    let captured: ReplaceOrderRequest | undefined;
-    const saved = orderDetail({ id: "0190a0c0-0000-7000-8000-000000000099", draftNumber: 42, customerCode: 10, customerName: "Padaria Central", version: 1, items: [line()] });
+    const saved = orderDetail({ id: "0190a0c0-0000-7000-8000-000000000099", draftNumber: 42, customerCode: 10, customerName: "Padaria Central", version: 1, ...(mark === undefined ? {} : { discountAboveLimitAccepted: mark }), items: [line()] });
     await openSavedOrderForEdit(saved, async (_id, request) => {
       captured = request;
       return { ...saved, version: 2 };

@@ -30,6 +30,36 @@ async function show(initial: DraftRecord, confirm: (id: string) => Promise<Confi
 const unconfirmed = draftRecord({ localId: "u1", status: "local_only", remoteDraftNumber: 12 });
 
 describe("SaleDetailScreen Confirmar", () => {
+  const above = { ...line, discountText: "30", maxDiscountPercent: "12" };
+
+  async function showAbove(enforce: boolean) {
+    const requestSend = jest.fn(async () => undefined);
+    const onContinue = jest.fn();
+    const localOrders = fakeLocalOrders([unconfirmed], { open: async () => ({ draft: unconfirmed, lines: [above] }), requestSend, confirm: async () => ({ kind: "queued" as const }) });
+    await renderWithModal(
+      <SaleDetailScreen localId="u1" localOrders={localOrders} connectivity="offline" enforceDiscountLimit={enforce} onBack={noop} onChanged={noop} onContinue={onContinue} onDuplicate={noop} onSyncNow={noop} />,
+    );
+    await act(async () => {
+      fireEvent.press(await screen.findByRole("button", { name: "Confirmar" }));
+    });
+    return { requestSend, onContinue };
+  }
+
+  it("does not send an order above the seller's limit and offers to edit it", async () => {
+    const { requestSend, onContinue } = await showAbove(true);
+    expect(await screen.findByText("Desconto acima do permitido. Fale com o time comercial.")).toBeTruthy();
+    expect(requestSend).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(screen.getAllByRole("button", { name: "Editar pedido" }).at(-1)!);
+    });
+    expect(onContinue).toHaveBeenCalledWith("u1");
+  });
+
+  it("a manager/admin is not blocked", async () => {
+    const { requestSend } = await showAbove(false);
+    await waitFor(() => expect(requestSend).toHaveBeenCalledWith("u1"));
+  });
+
   it("an unconfirmed order has ONE primary 'Confirmar' next to 'Editar pedido', and no 'Salvar'/'Enviar'", async () => {
     await show(unconfirmed, async () => ({ kind: "queued" }));
     expect(await screen.findByRole("button", { name: "Confirmar" })).toBeTruthy();

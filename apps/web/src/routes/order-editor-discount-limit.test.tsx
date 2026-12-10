@@ -6,7 +6,7 @@ import { callsTo, fillOrderHeader, renderApp, type Handlers } from "../test/harn
 
 vi.setConfig({ testTimeout: 20_000 });
 
-const QUESTION = "Esse desconto é acima do liberado. Tem certeza que deseja utilizar essa %?";
+const MESSAGE = "Desconto acima do permitido. Fale com o time comercial.";
 
 const catalog = productsPage([
   product({ code: 4158, description: "Item A", listPrice: pricedList("10"), maxDiscountPercent: "12" }),
@@ -61,174 +61,76 @@ describe("limit helpers", () => {
   });
 });
 
-describe("Desconto acima do limite do produto: por item", () => {
-  it("shows the limit and asks once when the typed discount is above it; Sim keeps it and flags the field", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
-    await cartWith(user, ["Item A"]);
-    expect(screen.getByTestId("discount-limit-4158")).toHaveTextContent("Máx. 12%");
-    await typeDiscount(user, "Item A", "15");
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent(QUESTION);
-    await user.click(within(dialog).getByRole("button", { name: "Sim" }));
-    await waitFor(noDialog);
-    expect(field("Item A")).toHaveValue("15");
-    expect(screen.getByTestId("discount-limit-4158").className).toMatch(/text-warn/);
-  });
+const saveHandlers = () => handlers({ "POST /orders": { status: 201, body: orderDetail() }, "GET /orders/:id": { body: orderDetail() } });
 
-  it("restores the previous value on Não", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
+describe("Desconto acima do permitido: por item (vendedor)", () => {
+  it("refuses a value above the limit: the previous one comes back, the message shows and there is no question", async () => {
+    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers(), role: "seller" });
     await cartWith(user, ["Item A"]);
     await typeDiscount(user, "Item A", "10");
-    noDialog();
     await typeDiscount(user, "Item A", "15");
-    const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Não" }));
-    await waitFor(noDialog);
+    noDialog();
     expect(field("Item A")).toHaveValue("10");
-    expect(screen.getByTestId("discount-limit-4158").className).not.toMatch(/text-warn/);
+    expect(screen.getByText(MESSAGE)).toBeInTheDocument();
   });
 
-  it("does not ask for a discount within the limit", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
+  it("accepts a value within the limit and sends it, without the old acknowledgement", async () => {
+    const { user, calls } = renderApp("/pedidos/novo?customer=1001", { handlers: saveHandlers(), role: "seller" });
     await cartWith(user, ["Item A"]);
     await typeDiscount(user, "Item A", "12");
-    noDialog();
-  });
-
-  it("does not ask again for the order after the first Sim (other item, same item)", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
-    await cartWith(user, ["Item A", "Item B"]);
-    await typeDiscount(user, "Item A", "15");
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sim" }));
-    await waitFor(noDialog);
-    await typeDiscount(user, "Item B", "15");
-    noDialog();
-    await typeDiscount(user, "Item A", "20");
-    noDialog();
-    expect(field("Item B")).toHaveValue("15");
-  });
-
-  it("never warns for a product without a registered limit and shows no limit hint", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
-    await cartWith(user, ["Item sem limite"]);
-    await typeDiscount(user, "Item sem limite", "50");
-    noDialog();
-    expect(screen.queryByTestId("discount-limit-5000")).not.toBeInTheDocument();
-  });
-
-  it("does not block saving or sending the order", async () => {
-    const { user, calls } = renderApp("/pedidos/novo?customer=1001", {
-      handlers: handlers({ "POST /orders": { status: 201, body: orderDetail() }, "GET /orders/:id": { body: orderDetail() } }),
-    });
-    await cartWith(user, ["Item A"]);
-    await typeDiscount(user, "Item A", "15");
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sim" }));
-    await waitFor(noDialog);
-    const confirm = screen.getByRole("button", { name: "Confirmar pedido" });
-    expect(confirm).toBeEnabled();
-    await user.click(confirm);
-    await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
-    expect(callsTo(calls, "POST", "/orders")[0]?.body).toMatchObject({ items: [{ productCode: 4158, discountPercent: "15" }] });
-  });
-});
-
-describe("Marca discountAboveLimitAccepted", () => {
-  it("is sent as true after Sim and as false when the warning was never accepted", async () => {
-    const { user, calls } = renderApp("/pedidos/novo?customer=1001", {
-      handlers: handlers({ "POST /orders": { status: 201, body: orderDetail() }, "GET /orders/:id": { body: orderDetail() } }),
-    });
-    await cartWith(user, ["Item A"]);
-    await typeDiscount(user, "Item A", "15");
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sim" }));
-    await waitFor(noDialog);
+    expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
     await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
-    expect(callsTo(calls, "POST", "/orders")[0]?.body).toMatchObject({ discountAboveLimitAccepted: true });
+    const body = callsTo(calls, "POST", "/orders")[0]?.body;
+    expect(body).toMatchObject({ items: [{ productCode: 4158, discountPercent: "12" }] });
+    expect(body).not.toHaveProperty("discountAboveLimitAccepted");
   });
 
-  it("never warns for a draft reloaded with the mark set", async () => {
-    const saved = orderDetail({ discountAboveLimitAccepted: true, items: [orderItem({ productCode: 4158, productDescription: "Item A", unitListPrice: "10", discountPercent: "5" })] });
-    const { user } = renderApp(`/pedidos/${ORDER_ID}`, {
-      handlers: handlers({
-        "GET /orders/:id": { body: saved },
-        "GET /products/:code": { body: { ...product({ code: 4158, maxDiscountPercent: "12" }), usageCode: null, priceContext: catalog.priceContext } },
-      }),
-    });
-    await user.clear(await screen.findByLabelText("Desconto de Item A (%)"));
-    await user.type(screen.getByLabelText("Desconto de Item A (%)"), "20");
-    await user.tab();
+  it("does not limit a product without a registered limit", async () => {
+    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers(), role: "seller" });
+    await cartWith(user, ["Item sem limite"]);
+    await typeDiscount(user, "Item sem limite", "50");
+    expect(field("Item sem limite")).toHaveValue("50");
+    expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it("does not block a manager", async () => {
+    const { user, calls } = renderApp("/pedidos/novo?customer=1001", { handlers: saveHandlers(), role: "manager" });
+    await cartWith(user, ["Item A"]);
+    await typeDiscount(user, "Item A", "40");
+    expect(field("Item A")).toHaveValue("40");
     noDialog();
+    await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
   });
 
-  it("an old order without the field (= false) still warns once", async () => {
-    const saved = orderDetail({ items: [orderItem({ productCode: 4158, productDescription: "Item A", unitListPrice: "10", discountPercent: "5" })] });
+  it("an old draft above the limit opens, but cannot be saved or sent until corrected", async () => {
+    const saved = orderDetail({ items: [orderItem({ productCode: 4158, productDescription: "Item A", unitListPrice: "10", discountPercent: "30" })] });
     const { user } = renderApp(`/pedidos/${ORDER_ID}`, {
+      role: "seller",
       handlers: handlers({
         "GET /orders/:id": { body: saved },
         "GET /products/:code": { body: { ...product({ code: 4158, maxDiscountPercent: "12" }), usageCode: null, priceContext: catalog.priceContext } },
       }),
     });
-    await user.clear(await screen.findByLabelText("Desconto de Item A (%)"));
-    await user.type(screen.getByLabelText("Desconto de Item A (%)"), "20");
-    await user.tab();
-    expect(await screen.findByRole("dialog")).toHaveTextContent(QUESTION);
+    expect(await screen.findByLabelText("Desconto de Item A (%)")).toHaveValue("30");
+    expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: /^(Confirmar|Enviar)/ });
+    expect(confirm).toBeDisabled();
+    await typeDiscount(user, "Item A", "12");
+    await waitFor(() => expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument());
   });
 });
 
-describe("Desconto acima do limite do produto: em lote", () => {
-  async function openMass(user: User) {
+describe("Desconto acima do permitido: em lote (vendedor)", () => {
+  it("keeps the previous discount on the lines above their limit and applies it to the others", async () => {
+    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers(), role: "seller" });
+    await cartWith(user, ["Item A", "Item sem limite"]);
     await user.click(screen.getByRole("button", { name: "Desconto em lote" }));
     const dialog = await screen.findByRole("dialog", { name: "Desconto em lote" });
     await user.type(within(dialog).getByLabelText("Desconto (%)"), "15");
     await user.click(within(dialog).getByRole("button", { name: "Aplicar desconto" }));
-  }
-
-  it("asks once with the list of items; Sim applies the typed percentage to all", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
-    await cartWith(user, ["Item A", "Item B", "Item sem limite"]);
-    await openMass(user);
-    const dialog = await screen.findByRole("dialog", { name: QUESTION });
-    expect(dialog).toHaveTextContent(QUESTION);
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    const list = within(dialog).getByTestId("discount-limit-list");
-    expect(list).toHaveTextContent("Dentro do limite (1)");
-    expect(list).toHaveTextContent("Acima do limite (2)");
-    expect(list).toHaveTextContent("Item A");
-    expect(list).toHaveTextContent("Item A: máx. 12%, digitado 15%");
-    await user.click(within(dialog).getByRole("button", { name: "Sim" }));
-    await waitFor(noDialog);
-    expect(field("Item A")).toHaveValue("15");
-    expect(field("Item B")).toHaveValue("15");
-    expect(field("Item sem limite")).toHaveValue("15");
-  });
-
-  it("cancels the whole operation on Não", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
-    await cartWith(user, ["Item A", "Item sem limite"]);
-    await openMass(user);
-    const dialog = await screen.findByRole("dialog", { name: QUESTION });
-    await user.click(within(dialog).getByRole("button", { name: "Não" }));
-    await waitFor(noDialog);
-    expect(field("Item A")).toHaveValue("");
-    expect(field("Item sem limite")).toHaveValue("");
-  });
-
-  it("does not ask after a Sim already given on an item", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
-    await cartWith(user, ["Item A", "Item B"]);
-    await typeDiscount(user, "Item A", "15");
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sim" }));
-    await waitFor(noDialog);
-    await openMass(user);
-    await waitFor(() => expect(field("Item B")).toHaveValue("15"));
-    noDialog();
-  });
-
-  it("does not ask when no item exceeds its limit", async () => {
-    const { user } = renderApp("/pedidos/novo?customer=1001", { handlers: handlers() });
-    await cartWith(user, ["Item sem limite"]);
-    await openMass(user);
     await waitFor(() => expect(field("Item sem limite")).toHaveValue("15"));
-    noDialog();
+    expect(field("Item A")).toHaveValue("");
   });
 });

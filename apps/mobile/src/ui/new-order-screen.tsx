@@ -418,6 +418,30 @@ export function NewOrderScreen({
     };
   }, [resumeLocalId, localOrders, onResumeConsumed, errors, modal]);
 
+  // A line rebuilt from a server order carries no limit: read today's one (offline: the cached catalog and rules) so the same
+  // block applies while editing it. A product that cannot be read keeps none, and the server still refuses.
+  useEffect(() => {
+    if (editingOrder === null || !enforceDiscountLimit) return undefined;
+    let active = true;
+    const codes = [...new Set(editingOrder.items.map((item) => item.productCode))];
+    void Promise.all(
+      codes.map(async (code) => {
+        try {
+          return [code, (await repositories.products.get(code)).maxDiscountPercent ?? null] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((found) => {
+      if (!active) return;
+      const limits = new Map(found.filter((entry) => entry !== null));
+      setLines((current) => current.map((line) => (limits.has(line.productCode) ? { ...line, maxDiscountPercent: limits.get(line.productCode) ?? null } : line)));
+    });
+    return () => {
+      active = false;
+    };
+  }, [editingOrder, enforceDiscountLimit, repositories.products]);
+
   const editNonce = editRequest?.nonce ?? null;
   const editOrderId = editRequest?.orderId ?? null;
   useEffect(() => {
@@ -772,21 +796,20 @@ export function NewOrderScreen({
 
   function setDiscountText(key: string, text: string) {
     const line = latest.current.lines.find((candidate) => candidate.key === key);
-    // A value above the limit is never accepted: the field keeps the previous valid value and the screen says why.
+    // A value above the limit is never accepted: the field keeps the previous value, or is cleared when that one is above the
+    // limit too (an old draft), so a deletion is never stuck on an invalid number.
+    let next = text;
     if (enforceDiscountLimit && line !== undefined && discountExceedsLimit(line, text)) {
       setRejectedKey(key);
-      return;
-    }
-    setRejectedKey(null);
-    setLines((current) => current.map((candidate) => (candidate.key === key ? { ...candidate, discountText: text } : candidate)));
-  }
-
-  function commitDiscount(): void {
-    // Nothing to ask any more: an invalid value was never accepted into the cart.
+      if (!discountExceedsLimit(line)) return;
+      next = "";
+    } else setRejectedKey(null);
+    setLines((current) => current.map((candidate) => (candidate.key === key ? { ...candidate, discountText: next } : candidate)));
   }
 
   /** A bulk / group / selection apply (the sheet already refused values above a limit). */
   function applyBulk(_before: readonly EditorLine[], after: EditorLine[], close: () => void) {
+    setRejectedKey(null);
     setLines(after);
     close();
   }
@@ -1413,7 +1436,6 @@ export function NewOrderScreen({
               preview={preview}
               onQuantityChange={setQuantityText}
               onDiscountChange={setDiscountText}
-              onDiscountCommit={commitDiscount}
               limitMessageKeys={new Set(rejectedKey === null ? aboveLimitKeys : [...aboveLimitKeys, rejectedKey])}
               onRemove={removeLine}
               selectionMode={selectionMode}

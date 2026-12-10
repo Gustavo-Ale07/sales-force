@@ -825,6 +825,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               <View style={salesView === "orders" ? styles.paneActive : styles.paneHidden}>
                 <SalesScreen
                   key={epochs.sales}
+                  enforceDiscountLimit={session.account.role === "seller"}
                   onDetailChange={setSaleDetailOpen}
                   localOrders={services.localOrders}
                   customers={repositories.customers}
@@ -871,6 +872,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                       localOrders: services.localOrders,
                       renderOrder: (localId: string, onBack: () => void) => (
                         <SaleDetailScreen
+                          enforceDiscountLimit={session.account.role === "seller"}
                           localId={localId}
                           backLabel="Gestão"
                           localOrders={services.localOrders}

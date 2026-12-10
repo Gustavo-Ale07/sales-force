@@ -29,12 +29,15 @@ import { createSellerDiscountRule, deleteSellerDiscountRule, updateSellerDiscoun
 import { productGroupsQueryOptions, productsQueryOptions, queryKeys, sellerDiscountRulesQueryOptions, sellersQueryOptions } from "../lib/api-queries";
 import { useApi } from "../lib/app-context";
 import {
+  DEFAULT_RULE_LABEL,
+  DEFAULT_RULE_SELLER_CODE,
   emptyRuleForm,
   formatPercent,
   groupsOfKind,
   normalizePercent,
   percentProblem,
   ruleProblems,
+  ruleSellerLabel,
   ruleTargetLabel,
   TARGET_KINDS,
   TARGET_KIND_LABELS,
@@ -79,6 +82,7 @@ export function SellerDiscountRulesPage({ embedded = false }: { embedded?: boole
         <FormField label="Representante">
           <Select size="md" value={sellerFilter} onChange={(event) => setSellerFilter(event.target.value)}>
             <option value="">Todos</option>
+            <option value={DEFAULT_RULE_SELLER_CODE}>Regra padrão ({DEFAULT_RULE_LABEL})</option>
             {sellerList.map((seller) => (
               <option key={seller.code} value={seller.code}>
                 {seller.name}
@@ -87,6 +91,7 @@ export function SellerDiscountRulesPage({ embedded = false }: { embedded?: boole
           </Select>
         </FormField>
       </div>
+      <p className="mb-3 text-sm text-muted">A regra &quot;{DEFAULT_RULE_LABEL}&quot; vale para quem não tem regra geral própria. Gerentes não são limitados.</p>
       <Card>
         {query.isPending ? (
           <div aria-busy="true" className="p-3">
@@ -109,9 +114,9 @@ export function SellerDiscountRulesPage({ embedded = false }: { embedded?: boole
               </TableRow>
             </TableHeader>
             <TableBody>
-              {query.data.items.map((rule) => (
+              {[...query.data.items].sort((a, b) => Number(b.sellerCode === DEFAULT_RULE_SELLER_CODE) - Number(a.sellerCode === DEFAULT_RULE_SELLER_CODE)).map((rule) => (
                 <TableRow key={rule.id}>
-                  <TableCell>{rule.sellerName ?? `Representante ${rule.sellerCode}`}</TableCell>
+                  <TableCell>{ruleSellerLabel(rule)}</TableCell>
                   <TableCell>{TARGET_KIND_LABELS[rule.targetKind]}</TableCell>
                   <TableCell wrap>{ruleTargetLabel(rule)}</TableCell>
                   <TableCell>{formatPercent(rule.maxPercent)}</TableCell>
@@ -170,7 +175,11 @@ function CreateBody({ initialSeller, onClose }: { initialSeller: string | null; 
   });
   const failure = save.isError ? failureOf(save.error, "Não foi possível salvar a regra") : null;
 
-  const sellerOptions = (sellers.data?.items ?? []).map((seller) => ({ value: String(seller.code), label: seller.name, description: String(seller.code) }));
+  const sellerOptions = [
+    { value: String(DEFAULT_RULE_SELLER_CODE), label: DEFAULT_RULE_LABEL, description: "Regra padrão" },
+    ...(sellers.data?.items ?? []).map((seller) => ({ value: String(seller.code), label: seller.name, description: String(seller.code) })),
+  ];
+  const isDefault = form.sellerCode === String(DEFAULT_RULE_SELLER_CODE);
   const targetOptions = useMemo(() => {
     if (form.targetKind === "group" || form.targetKind === "subgroup") {
       return groupsOfKind(groups.data?.items ?? [], form.targetKind).map((group) => ({ value: String(group.code), label: group.name, description: String(group.code) }));
@@ -217,12 +226,18 @@ function CreateBody({ initialSeller, onClose }: { initialSeller: string | null; 
         ) : null}
         <FormField label="Representante" required error={showProblems ? problems.seller : undefined}>
           {(controlProps) => (
-            <Combobox {...controlProps} options={sellerOptions} value={form.sellerCode} loading={sellers.isPending} onValueChange={(value) => setForm((current) => ({ ...current, sellerCode: value }))} />
+            <Combobox {...controlProps} options={sellerOptions} value={form.sellerCode} loading={sellers.isPending} onValueChange={(value) => {
+              // The default rule is always a general one.
+              if (value === String(DEFAULT_RULE_SELLER_CODE)) {
+                setKind("none");
+              }
+              setForm((current) => ({ ...current, sellerCode: value }));
+            }} />
           )}
         </FormField>
         <FormField label="Aplicar a">
           <Select size="md" value={form.targetKind} onChange={(event) => setKind(event.target.value as RuleTargetKind)}>
-            {TARGET_KINDS.map((kind) => (
+            {(isDefault ? (["none"] as const) : TARGET_KINDS).map((kind) => (
               <option key={kind} value={kind}>
                 {TARGET_KIND_LABELS[kind]}
               </option>
@@ -277,7 +292,7 @@ function EditBody({ rule, onClose }: { rule: DiscountRule; onClose: () => void }
   return (
     <DialogContent
       title="Editar regra"
-      description={`${rule.sellerName ?? `Representante ${rule.sellerCode}`} - ${ruleTargetLabel(rule)}`}
+      description={`${ruleSellerLabel(rule)} - ${ruleTargetLabel(rule)}`}
       className="max-w-lg"
       footer={
         <>
@@ -319,7 +334,7 @@ function DeleteBody({ rule, onClose }: { rule: DiscountRule; onClose: () => void
   return (
     <DialogContent
       title="Excluir regra"
-      description={`${rule.sellerName ?? `Representante ${rule.sellerCode}`} - ${ruleTargetLabel(rule)}`}
+      description={`${ruleSellerLabel(rule)} - ${ruleTargetLabel(rule)}`}
       className="max-w-lg"
       footer={
         <>

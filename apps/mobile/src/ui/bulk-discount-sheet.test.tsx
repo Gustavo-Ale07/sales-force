@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Dimensions, PixelRatio, StyleSheet } from "react-native";
-import { lineFromProduct } from "../data/order-draft";
+import { DISCOUNT_ABOVE_LIMIT_MESSAGE, lineFromProduct } from "../data/order-draft";
 import { fakeProducts, product } from "../test-doubles";
 import { BulkDiscountSheet } from "./bulk-discount-sheet";
 
@@ -76,45 +76,24 @@ describe.each(CONDITIONS)("BulkDiscountSheet at %s", (_name, width, height, font
     await act(async () => {
       fireEvent.press(screen.getByRole("button", { name: "Aplicar desconto" }));
     });
-    // above the 12% limit: the same sheet asks, nothing is applied yet
+    // above the 12% limit: refused with the message, nothing applied, no question
     expect(onApply).not.toHaveBeenCalled();
-    expect(screen.getByText("Acima do limite (2)")).toBeTruthy();
+    expect(screen.getByText(DISCOUNT_ABOVE_LIMIT_MESSAGE)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sim" })).toBeNull();
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Sim" }));
+      fireEvent.changeText(screen.getByLabelText("Desconto (%)"), "12");
     });
-    expect(onApply).toHaveBeenCalledTimes(1);
-    const after = onApply.mock.calls[0][1] as typeof lines;
-    expect(after.map((line) => line.discountText)).toEqual(["15", "15", ""]);
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("Não closes the sheet and applies nothing; a product without DESCMAX is never listed as above", async () => {
-    const mixed = [
-      lineFromProduct(product(1, { description: "Com limite", listPrice: priced, maxDiscountPercent: "12" }), "a"),
-      lineFromProduct(product(2, { description: "Sem limite", listPrice: priced, maxDiscountPercent: null }), "b"),
-    ];
-    const onApply = jest.fn();
-    const onClose = jest.fn();
-    await render(<BulkDiscountSheet visible lines={mixed} products={fakeProducts()} onApply={onApply} onClose={onClose} />);
-    await act(async () => {
-      fireEvent.changeText(screen.getByLabelText("Desconto (%)"), "30");
-    });
+    expect(screen.queryByText(DISCOUNT_ABOVE_LIMIT_MESSAGE)).toBeNull();
     await act(async () => {
       fireEvent.press(screen.getByRole("button", { name: "Aplicar desconto" }));
     });
-    expect(screen.getByText("Acima do limite (1)")).toBeTruthy();
-    expect(screen.getByText("Dentro do limite (1)")).toBeTruthy();
-    expect(screen.getByText("Com limite: máx. 12%, digitado 30%")).toBeTruthy();
-    expect(screen.getByText("Sem limite")).toBeTruthy();
-    expect(screen.queryByText(/Sem limite: máx/)).toBeNull();
-    await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Não" }));
-    });
-    expect(onApply).not.toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onApply).toHaveBeenCalledTimes(1);
+    const after = onApply.mock.calls[0][1] as typeof lines;
+    expect(after.map((line) => line.discountText)).toEqual(["12", "12", ""]);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("applies at once, without a question, when nothing is above a limit or the order is already accepted", async () => {
+  it("does not block a manager/admin (blockOverLimit false)", async () => {
     const onApply = jest.fn();
     await render(<BulkDiscountSheet visible lines={lines} products={fakeProducts()} blockOverLimit={false} onApply={onApply} onClose={jest.fn()} />);
     await act(async () => {
@@ -146,7 +125,7 @@ describe.each(CONDITIONS)("BulkDiscountSheet at %s", (_name, width, height, font
     expect((onApply.mock.calls[0][1] as typeof lines).map((line) => line.discountText)).toEqual(["", "", "5"]);
   });
 
-  it("Desconto por grupo keeps the single Sim/Não question above the limit and lists items above and within", async () => {
+  it("Desconto por grupo refuses a percentage above the limit", async () => {
     const onApply = jest.fn();
     await render(<BulkDiscountSheet visible groupsOnly lines={lines} products={fakeProducts()} onApply={onApply} onClose={jest.fn()} />);
     await act(async () => {
@@ -157,11 +136,6 @@ describe.each(CONDITIONS)("BulkDiscountSheet at %s", (_name, width, height, font
       fireEvent.press(screen.getByRole("button", { name: "Aplicar desconto" }));
     });
     expect(onApply).not.toHaveBeenCalled();
-    expect(screen.getByText("Acima do limite (2)")).toBeTruthy();
-    expect(screen.getByText("Dentro do limite (0)")).toBeTruthy();
-    await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Sim" }));
-    });
-    expect((onApply.mock.calls[0][1] as typeof lines).map((line) => line.discountText)).toEqual(["20", "20", ""]);
+    expect(screen.getByText(DISCOUNT_ABOVE_LIMIT_MESSAGE)).toBeTruthy();
   });
 });

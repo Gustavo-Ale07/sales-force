@@ -24,7 +24,6 @@ import {
   parseDiscountInput,
   type EditorLine,
   type LineGroup,
-  type OverLimitItem,
 } from '../data/order-draft';
 import type { ProductRepository } from '../data/ports';
 import { colors, control, radius, spacing } from '../theme';
@@ -43,7 +42,7 @@ export interface BulkDiscountSheetProps {
   readonly blockOverLimit?: boolean;
   /** "Desconto por grupo": no "Todos os itens" row; nothing is chosen until the seller picks a catalog group of the cart. */
   readonly groupsOnly?: boolean;
-  /** Receives the lines carrying the new discount. The caller closes the sheet (it may ask a question first and leave it open). */
+  /** Receives the lines carrying the new discount. The caller closes the sheet (a value above a limit keeps it open with the message). */
   readonly onApply: (before: readonly EditorLine[], after: EditorLine[], applied: number) => void;
   readonly onClose: () => void;
 }
@@ -73,16 +72,6 @@ export function stepPercentText(text: string, delta: 1 | -1): string {
  * of a line reopened from a saved draft is looked up while the sheet is open). One percentage, one target; the button
  * carries the number of affected items. Applying uses the same per-line iteration as before (`applyDiscount`).
  */
-export const OVER_LIMIT_QUESTION =
-  'Esse desconto é acima do liberado. Tem certeza que deseja utilizar essa %?';
-
-interface Confirmation {
-  readonly after: EditorLine[];
-  readonly applied: number;
-  readonly over: readonly OverLimitItem[];
-  readonly within: readonly { key: string; description: string }[];
-}
-
 export function BulkDiscountSheet({
   visible,
   lines,
@@ -98,8 +87,8 @@ export function BulkDiscountSheet({
   const initialTarget = groupsOnly ? NO_TARGET : ALL_ITEMS_KEY;
   const [target, setTarget] = useState(initialTarget);
   const [resolution, setResolution] = useState<Resolution | null>(null);
-  /** The question about items above their limit, shown inside this same sheet (never a second dialog). */
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  /** The target and percentage that were just refused for being above a product limit; changing either hides the message. */
+  const [blockedFor, setBlockedFor] = useState<string | null>(null);
   // A fresh sheet every time it opens (state adjusted during render, never a flash of the previous values).
   const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
@@ -108,7 +97,7 @@ export function BulkDiscountSheet({
       setText('');
       setTarget(initialTarget);
       setResolution(null);
-      setConfirmation(null);
+      setBlockedFor(null);
     }
   }
 
@@ -168,17 +157,11 @@ export function BulkDiscountSheet({
     const { over } = bulkOverLimit(lines, result.lines);
     if (over.length > 0 && blockOverLimit) {
       // Owner rule 2026-12-09: nothing is applied; the seller lowers the percentage.
-      setBlockedMessage(DISCOUNT_ABOVE_LIMIT_MESSAGE);
+      setBlockedFor(`${target}|${text}`);
       return;
     }
     onApply(lines, result.lines, result.applied);
   }
-
-  function answerYes() {
-    if (confirmation === null) return;
-    onApply(lines, confirmation.after, confirmation.applied);
-  }
-  const [blockedMessage, setBlockedMessage] = useState<string | null>(null);
 
   const listMaxHeight = Math.round(window.height * 0.28);
   return (
@@ -199,60 +182,9 @@ export function BulkDiscountSheet({
           accessibilityRole="none"
         >
           <Text style={styles.title} accessibilityRole="header">
-            {confirmation === null ? (groupsOnly ? 'Desconto por grupo' : 'Desconto em lote') : OVER_LIMIT_QUESTION}
+            {groupsOnly ? 'Desconto por grupo' : 'Desconto em lote'}
           </Text>
 
-          {confirmation !== null ? (
-            <>
-              <ScrollView
-                style={styles.body}
-                contentContainerStyle={styles.bodyContent}
-                testID="bulk-discount-confirm"
-              >
-                <Text
-                  style={styles.sectionTitle}
-                >{`Acima do limite (${confirmation.over.length})`}</Text>
-                {confirmation.over.map((item) => (
-                  <Text
-                    key={item.key}
-                    style={styles.itemLine}
-                  >{`${item.description}: máx. ${item.limit}%, digitado ${item.typed}%`}</Text>
-                ))}
-                <Text
-                  style={styles.sectionTitle}
-                >{`Dentro do limite (${confirmation.within.length})`}</Text>
-                {confirmation.within.length === 0 ? (
-                  <Text style={styles.itemLine}>Nenhum item.</Text>
-                ) : (
-                  confirmation.within.map((item) => (
-                    <Text key={item.key} style={styles.itemLine}>
-                      {item.description}
-                    </Text>
-                  ))
-                )}
-              </ScrollView>
-              <View style={styles.buttons}>
-                <Pressable
-                  style={styles.applyButton}
-                  onPress={answerYes}
-                  accessibilityRole="button"
-                  accessibilityLabel="Sim"
-                  testID="bulk-discount-yes"
-                >
-                  <Text style={styles.applyText}>Sim</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.cancelButton}
-                  onPress={onClose}
-                  accessibilityRole="button"
-                  accessibilityLabel="Não"
-                >
-                  <Text style={styles.cancelText}>Não</Text>
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <>
               <ScrollView
                 style={styles.body}
                 contentContainerStyle={styles.bodyContent}
@@ -311,10 +243,7 @@ export function BulkDiscountSheet({
                     <TextInput
                       style={[styles.input, problem !== null && styles.inputInvalid]}
                       value={text}
-                      onChangeText={(next) => {
-                        setBlockedMessage(null);
-                        setText(next);
-                      }}
+                      onChangeText={setText}
                       keyboardType="decimal-pad"
                       placeholder="0"
                       selectTextOnFocus
@@ -333,7 +262,7 @@ export function BulkDiscountSheet({
                   </Pressable>
                 </View>
                 {problem !== null && <Text style={styles.error}>{problem}</Text>}
-                {blockedMessage !== null && <Text style={styles.error}>{blockedMessage}</Text>}
+                {blockedFor === `${target}|${text}` && <Text style={styles.error}>{DISCOUNT_ABOVE_LIMIT_MESSAGE}</Text>}
               </ScrollView>
 
               <View style={styles.buttons}>
@@ -358,8 +287,6 @@ export function BulkDiscountSheet({
                   <Text style={styles.cancelText}>Cancelar</Text>
                 </Pressable>
               </View>
-            </>
-          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
