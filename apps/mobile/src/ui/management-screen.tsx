@@ -134,7 +134,7 @@ function MonthTab({ data }: { data: ManagementMonth }) {
         <Kpi label="Pedidos na empresa" value={moneyText(data.total.openOrders)} detail={`em ${dayMonth(data.referenceDate)}`} target={{ card: "openOrders" }} />
       </KpiRow>
       <KpiRow>
-        <Kpi label={`Saldo de ${monthName(previousMonth(data.month))}`} value={signedMoneyText(data.total.previousBalance)} target={{ card: "previousBalance" }} />
+        <Kpi label="Saldo anterior" value={signedMoneyText(data.total.previousBalance)} detail={`pedidos até ${monthName(previousMonth(data.month))}`} target={{ card: "previousBalance" }} />
         <Kpi
           target={{ card: "monthSales" }}
           label={`Vendas de ${monthName(data.month)}`}

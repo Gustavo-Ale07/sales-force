@@ -99,9 +99,12 @@ describe('orders not invoiced in their own month', () => {
     ]);
     const [page] = sql();
     expect(page).toContain("P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (2209, 2309)");
-    expect(page).toContain("(MESFAT IS NULL AND PENDENTE = 'S') OR (MESFAT > MESPED");
-    expect(page).toContain("N.TIPMOV = 'V' AND NVL(N.CANCELADO, 'N') <> 'S'");
-    expect(page).toContain('ORDER BY NUNOTA');
+    // One row per later month of invoicing, by the order's share of the note, plus the open remainder of its items.
+    expect(page).toContain('VLR > 0 AND (MESFAT IS NULL OR (MESFAT > MESPED');
+    expect(page).toContain("N.TIPMOV = 'V' AND N.STATUSNOTA = 'L' AND NVL(N.CANCELADO, 'N') <> 'S' AND T.ATUALFIN = 1");
+    expect(page).toContain('R.SEQUENCIAORIG = I.SEQUENCIA');
+    expect(page).toContain('UNION ALL');
+    expect(page).toContain('ORDER BY NUNOTA, MESFAT');
     expect(page).not.toContain('AD_MOBILIDADE');
   });
 

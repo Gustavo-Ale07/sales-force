@@ -168,13 +168,13 @@ function TotalRow({ name, figures }: { name: string; figures: ManagementFigures 
 function SellersTable({ data }: { data: ManagementMonth }) {
   const [all, setAll] = useState(false);
   const rows = all ? data.sellers : data.sellers.slice(0, VISIBLE_ROWS);
-  const headers = [
+  const headers: (string | { label: string; below: string })[] = [
     "Objetivo",
     "Semana",
     "Faturado",
     "Na empresa",
     "Total",
-    `Saldo de ${previousMonthName(data.month)}`,
+    { label: "Saldo anterior", below: `pedidos até ${previousMonthName(data.month)}` },
     `Vendas de ${monthName(data.month)}`,
     "Atingido",
   ];
@@ -189,11 +189,15 @@ function SellersTable({ data }: { data: ManagementMonth }) {
         <TableHeader>
           <TableRow className="hover:bg-surface">
             <TableHead className="sticky left-0 z-[1] bg-surface pl-5 pr-3">Representante</TableHead>
-            {headers.map((header) => (
-              <TableHead key={header} numeric className={cell}>
-                {header}
-              </TableHead>
-            ))}
+            {headers.map((header) => {
+              const label = typeof header === "string" ? header : header.label;
+              return (
+                <TableHead key={label} numeric className={cell}>
+                  {label}
+                  {typeof header === "string" ? null : <span className="block text-xs font-normal text-fg-faint">{header.below}</span>}
+                </TableHead>
+              );
+            })}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -264,9 +268,9 @@ export function MonthTab({ data }: { data: ManagementMonth }) {
           icon={<Package size={15} aria-hidden="true" />}
         />
         <StatTile
-          label={tile(`Saldo de ${previous}`, money(total.previousBalance), "previousBalance")}
+          label={tile("Saldo anterior", money(total.previousBalance), "previousBalance")}
           value={money(total.previousBalance)}
-          hint={`pedidos de ${previous}`}
+          hint={`pedidos até ${previous}`}
           icon={<History size={15} aria-hidden="true" />}
         />
         <StatTile

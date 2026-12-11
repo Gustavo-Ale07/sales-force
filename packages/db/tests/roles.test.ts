@@ -77,6 +77,9 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   schema_migration: { api: S, worker: [] },
   ...Object.fromEntries(MIRROR.map((t) => [t, { api: S, worker: SIU }])),
   ...Object.fromEntries(REPLACED_MIRROR.map((t) => [t, { api: S, worker: SID }])),
+  // Previous balance of the panel: taken once per month, only ever added to.
+  erp_panel_balance: { api: S, worker: ['SELECT', 'INSERT'] },
+  erp_panel_balance_order: { api: S, worker: ['SELECT', 'INSERT'] },
 };
 
 let pgc: TestPostgres;

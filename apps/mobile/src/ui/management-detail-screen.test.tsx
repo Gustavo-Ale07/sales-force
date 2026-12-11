@@ -101,10 +101,10 @@ describe("Gestão: the detail behind a number card", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Detalhar Vendas de novembro" }));
 
     expect(await screen.findByText("+ Pedidos na empresa")).toBeTruthy();
-    expect(screen.getByText("− Saldo de outubro")).toBeTruthy();
+    expect(screen.getByText("− Saldo anterior (pedidos até outubro)")).toBeTruthy();
     expect(screen.queryByLabelText("Pesquisar")).toBeNull();
 
-    await fireEvent.press(screen.getAllByRole("button", { name: "Detalhar Saldo de outubro" }).at(-1)!);
+    await fireEvent.press(screen.getAllByRole("button", { name: "Detalhar Saldo anterior (pedidos até outubro)" }).at(-1)!);
     expect(await screen.findByText("Nada no período")).toBeTruthy();
     expect(detail).toHaveBeenLastCalledWith({ card: "previousBalance", month: "2026-11" });
 

@@ -520,7 +520,7 @@ export const erpPanelInvoicedWeek = pgTable(
   ],
 );
 
-/** Orders not invoiced in their own month; `billed_month` null = still open. */
+/** Orders not invoiced in their own month; `billed_month` null = still open. A partly invoiced order is split into portions. */
 export const erpPanelOrderBalance = pgTable(
   'erp_panel_order_balance',
   {
@@ -656,15 +656,40 @@ export const erpPanelDocument = pgTable(
     orderNunota: integer('order_nunota'),
     /** Invoice only: it came from an order of an earlier month. */
     fromEarlier: boolean('from_earlier').notNull(),
-    /** Order only: month it was first invoiced; null = still open. */
+    /** Order only: month this portion of the order was invoiced; null = the part still open. */
     billedMonth: date('billed_month', { mode: 'string' }),
     syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
   },
   (t) => [
-    primaryKey({ name: 'erp_panel_document_pk', columns: [t.kind, t.nunota] }),
+    // One row per invoice; per order, one row for each month it was invoiced in and one for the open remainder.
+    unique('erp_panel_document_uq').on(t.kind, t.nunota, t.billedMonth).nullsNotDistinct(),
     check('erp_panel_document_chk', sql`${t.kind} in ('invoice', 'order') and extract(day from ${t.month}) = 1`),
     index('erp_panel_document_month_idx').on(t.kind, t.month),
   ],
+);
+
+/** Months whose previous balance was taken; the balance is taken once, on the first order read of the month, and never replaced. */
+export const erpPanelBalance = pgTable(
+  'erp_panel_balance',
+  {
+    month: date('month', { mode: 'string' }).primaryKey(),
+    takenAt: timestamp('taken_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [check('erp_panel_balance_chk', sql`extract(day from ${t.month}) = 1`)],
+);
+
+/** What was ordered before `month` and not invoiced at its turn, one row per order: the frozen "previous balance". */
+export const erpPanelBalanceOrder = pgTable(
+  'erp_panel_balance_order',
+  {
+    month: date('month', { mode: 'string' }).notNull(),
+    nunota: integer('nunota').notNull(),
+    sellerCode: integer('seller_code').notNull(),
+    customerCode: integer('customer_code').notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+  },
+  (t) => [primaryKey({ name: 'erp_panel_balance_order_pk', columns: [t.month, t.nunota] })],
 );
 
 /** Commission per note and applied rate; `erp_panel_commission` is the sum of these rows. */

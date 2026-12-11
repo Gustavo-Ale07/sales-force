@@ -10,6 +10,7 @@ import {
   orderBalancesFromDocuments,
   panelRegions,
   shiftMonth,
+  subtractTotals,
   sumTotals,
   managementSellerAnalysis,
   soldProducts,
@@ -28,6 +29,7 @@ import { assertPath } from './regions.service.js';
 
 type Panel = Awaited<ReturnType<ManagementContext['open']>>;
 type DocumentCard = 'invoiced' | 'invoicedWeek' | 'openOrders' | 'previousBalance';
+type SummedCard = Exclude<DocumentCard, 'previousBalance'>;
 type CustomerCard = 'newCustomers' | 'reactivated' | 'atRisk' | 'stopped' | 'servedCustomers';
 type AbcCard = 'abcA' | 'abcB' | 'abcC';
 type CommissionCard = 'commissionConventional' | 'commissionPromo' | 'commissionBilling' | 'commissionPayable';
@@ -80,6 +82,30 @@ const productItem = (productCode: number, label: string, value: string, seller: 
  * "What adds up to this number" of the management panel. Every figure comes from the same domain functions the tabs use;
  * `ManagementContext.open` checks the access before any read.
  */
+/** An order invoiced in parts has one row per part: the lists show the order once. */
+function perOrder(rows: readonly PanelDocument[]): PanelDocument[] {
+  const orders = new Map<number, PanelDocument>();
+  for (const row of rows) {
+    const known = orders.get(row.nunota);
+    orders.set(row.nunota, known === undefined ? row : { ...known, amount: sumTotals([known.amount, row.amount]) });
+  }
+  return [...orders.values()];
+}
+
+function plainSum(panel: Panel, documents: readonly PanelDocument[]): { total: string; bySeller: BySeller } {
+  const sellers = [...new Set(documents.map((document) => document.sellerCode))];
+  return {
+    total: sumTotals(documents.map((document) => document.amount)),
+    bySeller: largestFirst(
+      sellers.map((sellerCode) => ({
+        sellerCode,
+        name: sellerName(panel, sellerCode),
+        value: sumTotals(documents.filter((document) => document.sellerCode === sellerCode).map((document) => document.amount)),
+      })),
+    ),
+  };
+}
+
 @Injectable()
 export class DetailService {
   constructor(
@@ -196,7 +222,7 @@ export class DetailService {
   }
 
   /** Per seller and total of the month tab's figures, for whatever sales and order rows are given. */
-  private figures(panel: Panel, data: Pick<ManagementData, 'sales' | 'orders'>) {
+  private figures(panel: Panel, data: Pick<ManagementData, 'sales' | 'orders' | 'frozen'>) {
     const rows = managementMonthRows({ ...data, goals: [] }, panel.month, this.weekStart(panel));
     const bySeller = (field: 'invoiced' | 'week' | 'openOrders' | 'previousBalance' | 'monthSales'): BySeller =>
       largestFirst(
@@ -208,7 +234,7 @@ export class DetailService {
   }
 
   /** The summaries the sync derives from these very documents, then the month tab's own figures. */
-  private summed(panel: Panel, card: DocumentCard, documents: readonly PanelDocument[]): { total: string; bySeller: BySeller } {
+  private summed(panel: Panel, card: SummedCard, documents: readonly PanelDocument[]): { total: string; bySeller: BySeller } {
     const rows = documents.map((document) => ({
       documentId: document.nunota,
       number: document.number,
@@ -224,7 +250,7 @@ export class DetailService {
     }));
     const figures = this.figures(
       panel,
-      card === 'openOrders' || card === 'previousBalance' ? { sales: [], orders: orderBalancesFromDocuments(rows) } : { sales: invoicedWeeksFromDocuments(rows), orders: [] },
+      card === 'openOrders' ? { sales: [], orders: orderBalancesFromDocuments(rows) } : { sales: invoicedWeeksFromDocuments(rows), orders: [] },
     );
     return { total: figures.total[FIGURE_OF[card]], bySeller: figures.bySeller(FIGURE_OF[card]) };
   }
@@ -259,24 +285,56 @@ export class DetailService {
     };
   }
 
+  /**
+   * The orders behind the previous balance: the ones frozen at the turn of the month, or, for a month without that record, what
+   * was ordered before it and not invoiced at its turn.
+   */
+  private async balanceDocuments(panel: Panel): Promise<PanelDocument[]> {
+    const frozen = await this.management.frozen(panel.month);
+    if (frozen === null) return perOrder(await this.repository.openOrders(shiftMonth(panel.month, -1)));
+    return frozen.rows.map((row) => ({
+      kind: 'order',
+      nunota: row.nunota,
+      number: row.nunota,
+      sellerCode: row.sellerCode,
+      customerCode: row.customerCode,
+      date: row.date,
+      month: `${row.date.slice(0, 7)}-01`,
+      weekStart: row.date,
+      amount: row.amount,
+      orderNunota: row.nunota,
+      fromEarlier: false,
+      billedMonth: null,
+      syncedAt: new Date(0),
+    }));
+  }
+
   private async documents(panel: Panel, card: DocumentCard, query: ManagementDetailQuery): Promise<Body> {
-    // The balance lists the previous month's orders that were not invoiced inside it, like the open orders list.
+    // Orders (open now, or the previous balance) are listed one per order; invoices one per note.
     const orders = card === 'openOrders' || card === 'previousBalance';
-    const orderMonth = card === 'previousBalance' ? shiftMonth(panel.month, -1) : panel.month;
     let documents: PanelDocument[] = [];
     const regional = query.uf !== undefined || query.scope === 'region';
     if (regional && card !== 'previousBalance') {
       documents = await this.areaInvoices(panel, query);
     } else if ((await this.management.syncedAt()) !== null) {
       const keeps = keeper(panel, query.seller);
-      const read = orders ? await this.repository.openOrders(orderMonth) : await this.repository.invoices(panel.month);
+      const read =
+        card === 'previousBalance'
+          ? await this.balanceDocuments(panel)
+          : card === 'openOrders'
+            ? perOrder(await this.repository.openOrders(panel.month))
+            : await this.repository.invoices(panel.month);
       documents = read.filter((document) => keeps(document.sellerCode));
     }
     const weekStart = this.weekStart(panel);
     if (card === 'invoicedWeek') documents = documents.filter((document) => document.weekStart === weekStart);
-    if (card === 'previousBalance') documents = documents.filter((document) => document.month.slice(0, 7) === orderMonth);
 
-    const { total, bySeller } = regional && card !== 'previousBalance' ? this.areaSum(panel, query.uf ?? '', documents) : this.summed(panel, card, documents);
+    const { total, bySeller } =
+      card === 'previousBalance'
+        ? plainSum(panel, documents)
+        : regional
+          ? this.areaSum(panel, query.uf ?? '', documents)
+          : this.summed(panel, card, documents);
 
     const [names, ids] = await Promise.all([
       this.repository.customerNames(documents.map((document) => document.customerCode)),
@@ -328,13 +386,14 @@ export class DetailService {
   /** From the very summaries the month tab reads; its parts are the three cards that have their own list. */
   private async monthSales(panel: Panel, seller: number | undefined): Promise<Body> {
     const keeps = keeper(panel, seller);
-    const [sales, orders] =
-      (await this.management.syncedAt()) === null
-        ? [[], []]
-        : await Promise.all([this.management.sales({ month: panel.month }), this.management.orders({ month: panel.month })]);
+    const read = (await this.management.syncedAt()) !== null;
+    const [sales, orders, frozen] = read
+      ? await Promise.all([this.management.sales({ month: panel.month }), this.management.orders({ month: panel.month }), this.management.frozen(panel.month)])
+      : [[], [], null];
     const { total, bySeller } = this.figures(panel, {
       sales: sales.filter((row) => keeps(row.sellerCode)),
       orders: orders.filter((row) => keeps(row.sellerCode)),
+      frozen: frozen === null ? null : { month: frozen.month, rows: frozen.rows.filter((row) => keeps(row.sellerCode)) },
     });
     return {
       unit: 'money',
@@ -343,7 +402,8 @@ export class DetailService {
       parts: [
         { card: 'invoiced', value: total.invoiced, sign: 1 },
         { card: 'openOrders', value: total.openOrders, sign: 1 },
-        { card: 'previousBalance', value: total.previousBalance, sign: -1 },
+        // What the month leaves out is the earlier orders as they stand now; it is the previous balance unless one of them was cut.
+        { card: 'previousBalance', value: subtractTotals(total.total, total.monthSales), sign: -1 },
       ],
       items: [],
     };

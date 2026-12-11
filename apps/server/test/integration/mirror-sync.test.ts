@@ -283,9 +283,14 @@ describe('mirror sync (RF-SNK-1/2/8 subset, WP 0.8)', () => {
     const kinds =() => mismatches('select kind, count(*)::int as n from erp_panel_document group by 1 order by 1');
     const before = await kinds();
     expect(before).toHaveLength(2);
+    // The previous balance of the month is taken by the first order read and a later read leaves it alone.
+    const balance = () => mismatches('select month::text, taken_at::text, (select count(*)::int from erp_panel_balance_order) as n from erp_panel_balance');
+    const takenBalance = await balance();
+    expect(takenBalance).toHaveLength(1);
     await serviceFor(database, new FakeGateway()).run('managementInvoiced');
     await serviceFor(database, new FakeGateway()).run('managementOrders');
     expect(await kinds()).toEqual(before);
+    expect(await balance()).toEqual(takenBalance);
 
     // Group names are denormalized from the product groups; prices keep the exact decimal text.
     expect(await count(database, TABLES.products, 'group_code is not null and group_name is null')).toBe(0);

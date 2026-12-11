@@ -35,7 +35,7 @@ const cardName = (card: ManagementDetailCard, month: string): string =>
     invoiced: `Faturado em ${monthName(month)}`,
     invoicedWeek: "Faturado na semana",
     openOrders: "Pedidos na empresa",
-    previousBalance: `Saldo de ${previousMonthName(month)}`,
+    previousBalance: `Saldo anterior (pedidos até ${previousMonthName(month)})`,
     monthSales: `Vendas de ${monthName(month)}`,
     newCustomers: "Novos",
     reactivated: "Reativados",
@@ -53,7 +53,7 @@ const cardName = (card: ManagementDetailCard, month: string): string =>
     abcC: "Classe C",
   })[card];
 
-const PART_NAMES: Partial<Record<ManagementDetailCard, string>> = { invoiced: "Faturado", openOrders: "Na empresa", previousBalance: "Saldo" };
+const PART_NAMES: Partial<Record<ManagementDetailCard, string>> = { invoiced: "Faturado", openOrders: "Na empresa", previousBalance: "Saldo anterior" };
 
 /** Server text shown as received: money in BRL, counts as integers, percent signed. */
 const amount = (unit: ManagementDetail["unit"], value: string): string =>

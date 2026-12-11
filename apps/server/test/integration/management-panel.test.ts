@@ -1,5 +1,7 @@
 import {
   auditLog,
+  erpPanelBalance,
+  erpPanelBalanceOrder,
   erpPanelInvoicedWeek,
   erpPanelOrderBalance,
   erpPanelProductMonth,
@@ -172,11 +174,24 @@ describe('figures', () => {
       region: null,
       supervisor: { code: 101, name: 'Chefe Marcador' },
       group: { code: 2, name: 'Grupo Marcador' },
-      figures: { goal: '1000000.00', week: '918273.00', invoiced: '918273.00', openOrders: '918.27', total: '919191.27', previousBalance: '5000.00', monthSales: '914191.27', missing: '80808.73', attainedPercent: '91.4' },
+      figures: { goal: '1000000.00', week: '918273.00', invoiced: '918273.00', openOrders: '918.27', total: '919191.27', previousBalance: '5918.27', monthSales: '913273.00', missing: '80808.73', attainedPercent: '91.3' },
     });
     expect(body.total).toMatchObject({ goal: '1000000.00', invoiced: '918373.00', total: '919291.27' });
     expect(body.groups).toHaveLength(1);
     expect(body.supervisorOptions).toEqual([{ code: 101, name: 'Chefe Marcador' }]);
+  });
+
+  it('shows the balance taken at the turn of the month, and sales leave out what is there of the earlier orders', async () => {
+    const db = ctx.database.handle.db;
+    await db.insert(erpPanelBalance).values({ month: '2026-09-01', takenAt: ctx.clock.fn() });
+    await db.insert(erpPanelBalanceOrder).values({ month: '2026-09-01', nunota: 5, sellerCode: 103, customerCode: 1, date: '2026-07-10', amount: '700.00' });
+    try {
+      const { body } = await get('manager', '/management/month');
+      expect(body.total).toMatchObject({ previousBalance: '700.00', monthSales: '913373.00' });
+    } finally {
+      await db.delete(erpPanelBalanceOrder);
+      await db.delete(erpPanelBalance);
+    }
   });
 
   it('filters the rows and totals but not the options', async () => {
@@ -197,8 +212,8 @@ describe('figures', () => {
     expect(status).toBe(200);
     expect(ManagementSellerDetailSchema.safeParse(body).success).toBe(true);
     expect(body).toMatchObject({ productCount: 1, productCountDelta: 0, topProducts: [{ productCode: 999999, name: '999999', value: '918273.00' }] });
-    // August: the order of August still open at its end counts there.
-    expect(body.evolution.months[7].current).toBe('924191.27');
+    // August: its own order counts there; the older one still open does not.
+    expect(body.evolution.months[7].current).toBe('923273.00');
     expect((await get('manager', '/management/sellers/424242')).status).toBe(404);
   });
 
@@ -209,7 +224,7 @@ describe('figures', () => {
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.rawPayload.subarray(0, 2).toString('latin1')).toBe('PK');
     const [sheet] = (await readXlsxFile(response.rawPayload)) as { data: unknown[][] }[];
-    expect(sheet?.data[0]).toEqual(['Representante', 'Região', 'Supervisor', 'Objetivo', 'Semana', 'Faturado', 'Na empresa', 'Total', 'Saldo de agosto', 'Vendas de setembro', 'Atingido']);
+    expect(sheet?.data[0]).toEqual(['Representante', 'Região', 'Supervisor', 'Objetivo', 'Semana', 'Faturado', 'Na empresa', 'Total', 'Saldo anterior (pedidos até agosto)', 'Vendas de setembro', 'Atingido']);
     expect(sheet?.data.slice(1).map((row) => row[0])).toEqual(['Geral', 'Grupo Marcador', 'Antonio Marcador', 'Zulmira da Marcador']);
     expect(sheet?.data[4]?.[5]).toBe(918273);
     const rows = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'data.exported'));

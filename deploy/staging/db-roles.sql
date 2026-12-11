@@ -56,6 +56,8 @@
 --   erp_panel_invoiced_week, erp_panel_order_balance,
 --   erp_panel_product_month, erp_panel_seller, erp_panel_purchase_month, erp_panel_customer_product_month, erp_panel_commission, erp_panel_commission_billing, erp_panel_document, erp_panel_commission_note, erp_commission_rule, erp_commission_band, erp_commission_rule_group, erp_commission_rule_seller, erp_commission_check, erp_panel_commission_line, erp_panel_item_sale, erp_panel_product_name
 --                                         S           S I D          management panel summaries (manager only): the worker replaces each snapshot; API is read-only (management repository)
+--   erp_panel_balance, erp_panel_balance_order
+--                                         S           S I            previous balance taken once per month: the worker only adds; never replaced
 --                                         + column UPDATE (synced_at) on erp_customer for force_api only: templates.repository takes
 --                                           SELECT ... FOR SHARE on the customer row, and PostgreSQL requires an UPDATE privilege for any
 --                                           row lock. Smallest grant that satisfies it; no other erp_* column is writable by the API.
@@ -326,6 +328,8 @@ BEGIN
       ('erp_panel_commission', 'force_api',    'SELECT'),
       ('erp_panel_commission_billing', 'force_api',    'SELECT'),
       ('erp_panel_document', 'force_api',    'SELECT'),
+      ('erp_panel_balance', 'force_api',    'SELECT'),
+      ('erp_panel_balance_order', 'force_api',    'SELECT'),
       ('erp_panel_commission_note', 'force_api',    'SELECT'),
       ('erp_commission_rule', 'force_api',    'SELECT'),
       ('erp_commission_band', 'force_api',    'SELECT'),
@@ -381,6 +385,8 @@ BEGIN
       ('erp_panel_commission', 'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_panel_commission_billing', 'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_panel_document', 'force_worker', 'SELECT, INSERT, DELETE'),
+      ('erp_panel_balance', 'force_worker', 'SELECT, INSERT'),
+      ('erp_panel_balance_order', 'force_worker', 'SELECT, INSERT'),
       ('erp_panel_commission_note', 'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_commission_rule', 'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_commission_band', 'force_worker', 'SELECT, INSERT, DELETE'),

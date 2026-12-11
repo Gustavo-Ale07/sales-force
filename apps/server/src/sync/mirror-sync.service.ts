@@ -371,6 +371,7 @@ export class MirrorSyncService {
           await tx.insert(target.table).values(chunk as never);
         }
       }
+      await spec.after?.(tx, finishedAt);
       const stats: RunStats = { read: rows.length, created: rows.length, updated: 0, reactivated: 0, unchanged: 0, deactivated: 0 };
       await markSucceeded(tx, entity, { startedAt, finishedAt, stats, rowCount: summaryRows.length });
     });

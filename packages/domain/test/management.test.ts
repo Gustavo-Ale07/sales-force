@@ -73,14 +73,14 @@ describe('management month figures', () => {
       invoiced: '640.00',
       openOrders: '160.00',
       total: '800.00',
-      previousBalance: '100.00',
-      monthSales: '700.00',
+      previousBalance: '160.00',
+      monthSales: '640.00',
       missing: '200.00',
       invoicedPercent: '64.0',
       openPercent: '16.0',
       missingPercent: '20.0',
       totalPercent: '80.0',
-      attainedPercent: '70.0',
+      attainedPercent: '64.0',
     });
   });
 
@@ -101,16 +101,43 @@ describe('management month figures', () => {
   });
 
   it('totals the given rows; the goal is the sum of the non-null goals', () => {
-    expect(managementTotal(rows)).toMatchObject({ goal: '1200.00', invoiced: '690.00', openOrders: '165.00', total: '855.00', previousBalance: '100.00', monthSales: '755.00', missing: '345.00' });
+    expect(managementTotal(rows)).toMatchObject({ goal: '1200.00', invoiced: '690.00', openOrders: '165.00', total: '855.00', previousBalance: '165.00', monthSales: '690.00', missing: '345.00' });
     expect(managementTotal(rows.filter((r) => r.sellerCode === 20))).toMatchObject({ goal: null, missing: null });
   });
 
-  it('previous balance: orders of the previous month not invoiced inside it, fixed whatever happens to them later', () => {
-    const balanceOf = (billedMonth: string | null) =>
-      managementMonthRows({ sales: [], orders: [order(1, '2026-11', billedMonth, '20')], goals: [] }, '2026-12', '2026-12-10')[0]?.figures.previousBalance;
-    expect(balanceOf(null)).toBe('20.00');
-    expect(balanceOf('2026-12')).toBe('20.00');
-    expect(balanceOf('2026-11')).toBeUndefined();
+  const december = (orders: ManagementData['orders'], sales: ManagementData['sales'] = [], frozen: ManagementData['frozen'] = null) =>
+    managementMonthRows({ sales, orders, goals: [], frozen }, '2026-12', '2026-12-10')[0]?.figures;
+
+  it('previous balance: everything ordered before the month, of any earlier month, not invoiced at its turn', () => {
+    const balanceOf = (orderMonth: string, billedMonth: string | null) => december([order(1, orderMonth, billedMonth, '20')])?.previousBalance;
+    expect(balanceOf('2026-11', null)).toBe('20.00');
+    expect(balanceOf('2026-11', '2026-12')).toBe('20.00');
+    expect(balanceOf('2026-08', null)).toBe('20.00');
+    expect(balanceOf('2026-08', '2026-12')).toBe('20.00');
+    expect(balanceOf('2026-08', '2026-10')).toBeUndefined();
+    expect(balanceOf('2026-11', '2026-11')).toBeUndefined();
+  });
+
+  it('month sales are the orders of the month: an old order invoiced now is not counted again, and only the invoiced part of it leaves', () => {
+    // 80 of this month still open; an August order of which 30 was invoiced now and 70 stays open.
+    const figures = december(
+      [order(1, '2026-12', null, '80'), order(1, '2026-08', '2026-12', '30'), order(1, '2026-08', null, '70')],
+      [sale(1, '2026-12', '2026-12-07', '30')],
+    );
+    expect(figures).toMatchObject({ invoiced: '30.00', openOrders: '150.00', previousBalance: '100.00', monthSales: '80.00' });
+  });
+
+  it('shows the balance taken at the turn; sales still leave out only what is really there of the earlier orders', () => {
+    const frozen = { month: '2026-12', rows: [{ sellerCode: 1, amount: '100' }] };
+    // The earlier order of 100 was cut to 40 after the balance was taken.
+    expect(december([order(1, '2026-12', null, '80'), order(1, '2026-11', null, '40')], [], frozen)).toMatchObject({
+      previousBalance: '100.00',
+      monthSales: '80.00',
+    });
+    // A balance taken for another month is ignored.
+    expect(december([order(1, '2026-11', null, '40')], [], { ...frozen, month: '2026-11' })).toMatchObject({ previousBalance: '40.00' });
+    // A seller with only a frozen balance (the order is gone) is still listed.
+    expect(december([], [], frozen)).toMatchObject({ previousBalance: '100.00', monthSales: '0.00' });
   });
 
   it('never reports a negative missing value', () => {

@@ -20,6 +20,8 @@ import {
   erpSellerGoal,
   erpSeller,
   erpPanelInvoicedWeek,
+  erpPanelBalance,
+  erpPanelBalanceOrder,
   erpPanelOrderBalance,
   erpPanelProductMonth,
   erpPanelSeller,
@@ -48,7 +50,7 @@ import {
   orderBalancesFromDocuments,
 } from '@salesforce/domain';
 import type { MergedCommissionLine, PanelCommissionLine, PanelDocument } from '@salesforce/domain';
-import { eq, type SQL } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 import type { Carrier, City, Neighborhood, Street, PostalCodeEntry, Customer, OpenTitle, DirectoryUser, ListPrice, PriceTable, PriceTableVersion, Product, ProductGroup, Seller } from '@salesforce/domain';
 import { salesHistoryReadConfig, type SalesHistorySyncConfig } from './sales-history-config.js';
 import {
@@ -63,6 +65,8 @@ import {
   type Snapshot,
 } from '@salesforce/sankhya';
 import type { PgTable } from 'drizzle-orm/pg-core';
+import { businessDay } from '../management/context.service.js';
+import type { Queryable } from './sync-state.js';
 
 /**
  * Mirror entities of Phase 0 (roadmap WP 0.8, Q-02): sellers, customers/portfolio, products and price
@@ -612,6 +616,8 @@ export interface SnapshotReplaceSpec {
    * with the run: counts and flags only.
    */
   related?(context: MirrorReadContext, read: readonly Readonly<Record<string, unknown>>[]): Promise<RelatedSnapshot>;
+  /** Runs last inside the replace transaction, over the rows just written. `at` is the run's finish time. */
+  after?(tx: Queryable, at: Date): Promise<void>;
 }
 
 export interface RelatedSnapshot {
@@ -836,7 +842,25 @@ const managementOrders: SnapshotReplaceSpec = {
         amount: requiredDecimal('managementOrders', 'amount', balance.amount, 16, 2),
       })),
   },
+  after: takeMonthBalance,
 };
+
+/**
+ * The previous balance of the current month (owner 2026-12-11): taken once, on the first order read after the month turns, from
+ * the documents just written, and never replaced. It is everything ordered before the month and not invoiced before it.
+ */
+async function takeMonthBalance(tx: Queryable, at: Date): Promise<void> {
+  const day = `${businessDay(at).slice(0, 7)}-01`;
+  const taken = await tx.insert(erpPanelBalance).values({ month: day, takenAt: at }).onConflictDoNothing().returning({ month: erpPanelBalance.month });
+  if (taken.length === 0) return;
+  await tx.execute(sql`
+    insert into ${erpPanelBalanceOrder} (month, nunota, seller_code, customer_code, date, amount)
+    select ${day}::date, nunota, min(seller_code), min(customer_code), min(date), sum(amount)
+    from ${erpPanelDocument}
+    where kind = 'order' and month < ${day}::date and (billed_month is null or billed_month >= ${day}::date)
+    group by nunota
+    having sum(amount) > 0`);
+}
 
 const managementProducts: SnapshotReplaceSpec = {
   entity: 'managementProducts',

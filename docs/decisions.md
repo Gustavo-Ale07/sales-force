@@ -1247,3 +1247,12 @@ Complemento 2026-12-09 (owner): o painel "Gestão" na produção deixa de ser s�
 - **Saldo do mês anterior (Gestão):** pedidos feitos no mês anterior que não foram faturados dentro dele (pedido inteiro, pelo valor sem IPI), fixo durante o mês seguinte. Substitui a leitura anterior (faturado no mês a partir de pedidos de meses anteriores). Pedido encerrado sem nota não é trazido pelo espelho e sai do saldo.
 - **Comparativos:** sem dado no período comparado, o cartão, a linha ou a coluna não aparece.
 - **Base de clientes:** a Positivação do Início e a carteira da Gestão usam a mesma leitura.
+
+### 3.54 Gestão: saldo anterior congelado e vendas do mês (owner 2026-12-11, APPROVED)
+
+Substitui o "Saldo do mês anterior" de §3.53.
+
+- **Saldo anterior:** tudo o que foi pedido antes do mês, de qualquer mês anterior, e não estava faturado na virada. Guardado na primeira leitura dos pedidos depois da virada e mostrado fixo o mês inteiro, como "Saldo anterior" com "pedidos até <mês anterior>". Mês sem esse registro (anteriores a dezembro de 2026) é calculado com os dados atuais.
+- **Faturamento parcial:** o pedido conta em partes (faturado em cada mês e o que segue em aberto); só a parte faturada sai do saldo e o resto continua em "Pedidos na empresa".
+- **Vendas do mês:** os pedidos feitos no mês, faturados ou na empresa (Faturado + Pedidos na empresa menos o que veio de antes). Se um pedido antigo for cortado ou apagado no ERP depois da virada, o saldo mostrado não muda e as vendas continuam sem contá-lo; os três cartões deixam de fechar por esse valor. Nota faturada sem pedido fica nas vendas.
+

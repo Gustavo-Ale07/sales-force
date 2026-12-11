@@ -29,7 +29,7 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
       </KpiRow>
       <KpiRow>
         <Kpi label="Pedidos na empresa" value={moneyText(figures.openOrders)} target={{ card: "openOrders", seller: sellerCode }} />
-        <Kpi label={`Saldo de ${monthName(previousMonth(detail.month))}`} value={signedMoneyText(figures.previousBalance)} target={{ card: "previousBalance", seller: sellerCode }} />
+        <Kpi label="Saldo anterior" value={signedMoneyText(figures.previousBalance)} detail={`pedidos até ${monthName(previousMonth(detail.month))}`} target={{ card: "previousBalance", seller: sellerCode }} />
       </KpiRow>
       <KpiRow>
         <Kpi

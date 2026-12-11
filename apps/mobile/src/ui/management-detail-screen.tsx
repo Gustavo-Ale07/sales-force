@@ -32,7 +32,7 @@ export interface ManagementDetailRequest {
 function partTitle(card: ManagementDetailCard, month: string): string {
   if (card === "invoiced") return `Faturado em ${monthName(month)}`;
   if (card === "openOrders") return "Pedidos na empresa";
-  return `Saldo de ${monthName(previousMonth(month))}`;
+  return `Saldo anterior (pedidos até ${monthName(previousMonth(month))})`;
 }
 
 /** "2026-11-05" -> "05/11/2026"; "2026-11" -> "11/2026" (string slicing, no time zone). */

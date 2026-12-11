@@ -93,15 +93,16 @@ export class ManagementService {
     let rows: ManagementSellerRow[] = [];
     let inactive = new Set<number>();
     if (syncedAt !== null) {
-      const [sales, orders, goals, sellers, gone] = await Promise.all([
+      const [sales, orders, frozen, goals, sellers, gone] = await Promise.all([
         this.repository.sales({ month }),
         this.repository.orders({ month }),
+        this.repository.frozen(month),
         this.repository.goals({ month }),
         this.repository.sellers(),
         this.repository.inactiveSellers(),
       ]);
       inactive = gone;
-      rows = managementMonthRows({ sales, orders, goals }, month, weekStart)
+      rows = managementMonthRows({ sales, orders, goals, frozen }, month, weekStart)
         .map((row) => ({ ...identityOf(row.sellerCode, sellers.get(row.sellerCode)), figures: row.figures }))
         .sort((a, b) => byName(a, b) || a.sellerCode - b.sellerCode);
     }
@@ -136,17 +137,18 @@ export class ManagementService {
     const { month, weekStart, historyStart } = await this.calendarOf(requested);
     // Never read: there is nothing to show about anyone.
     if ((await this.repository.syncedAt()) === null) throw new AppError('not_found');
-    const [sellers, sales, orders, goals, products] = await Promise.all([
+    const [sellers, sales, orders, frozen, goals, products] = await Promise.all([
       this.repository.sellers(),
       this.repository.sales({ sellerCode }),
       this.repository.orders({ sellerCode }),
+      this.repository.frozen(month),
       this.repository.goals({ sellerCode }),
       this.repository.products(sellerCode, [month, shiftMonth(month, -1)]),
     ]);
     const record = sellers.get(sellerCode);
     if (record === undefined && sales.length === 0 && orders.length === 0 && goals.length === 0) throw new AppError('not_found');
 
-    const analysis = managementSellerAnalysis({ sales, orders, goals, products }, sellerCode, month, weekStart, historyStart);
+    const analysis = managementSellerAnalysis({ sales, orders, goals, products, frozen }, sellerCode, month, weekStart, historyStart);
     const names = await this.repository.productNames(analysis.topProducts.map((product) => product.productCode));
     return {
       month,
@@ -191,7 +193,7 @@ export class ManagementService {
         'Faturado',
         'Na empresa',
         'Total',
-        `Saldo de ${monthName(shiftMonth(panel.month, -1))}`,
+        `Saldo anterior (pedidos até ${monthName(shiftMonth(panel.month, -1))})`,
         `Vendas de ${monthName(panel.month)}`,
         'Atingido',
       ],

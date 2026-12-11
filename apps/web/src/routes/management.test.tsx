@@ -154,7 +154,7 @@ describe("Gestão: Mês", () => {
       "Faturado",
       "Na empresa",
       "Total",
-      "Saldo de outubro",
+      "Saldo anteriorpedidos até outubro",
       "Vendas de novembro",
       "Atingido",
     ]);
@@ -170,7 +170,8 @@ describe("Gestão: Mês", () => {
     expect(screen.getByRole("img", { name: /Do objetivo: 60,0% faturado/ })).toBeInTheDocument();
     expect(screen.getByText("semana de 30/11")).toBeInTheDocument();
     expect(screen.getByText("em 30/11")).toBeInTheDocument();
-    expect(screen.getByText("pedidos de outubro")).toBeInTheDocument();
+    // Under the card and under the column.
+    expect(screen.getAllByText("pedidos até outubro")).toHaveLength(2);
     expect(screen.getByText("70,0% do objetivo")).toBeInTheDocument();
     const groups = within(screen.getByRole("heading", { name: "Grupos" }).closest("section") as HTMLElement);
     expect(groups.getByRole("img", { name: "Objetivo batido" })).toBeInTheDocument();

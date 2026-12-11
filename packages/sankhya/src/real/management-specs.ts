@@ -78,30 +78,57 @@ export function managementInvoicedSpec(since: string): EntitySpec<ManagementDocu
 }
 
 /**
- * Orders not invoiced in their own month, one row each. `billed month` = month of the first not cancelled sale note linked to
- * the order. Open orders (no note, still pending) come in whatever their age. The inner bound (pending, or placed up to a year
- * before the window) only avoids scanning the whole order history for notes.
+ * Orders not invoiced in their own month, in parts (owner 2026-12-11): one row for the value invoiced in each later month and one
+ * for what is still open, so a partly invoiced order only counts what was invoiced. The invoiced part of an order is its share
+ * of each note, by item value; the open part is the order's value in proportion to the items not attended yet (cut items are
+ * gone). An attendance by a note that is not released still counts as open. Open orders come in whatever their age; the inner
+ * bound (pending, or placed up to a year before the window) only avoids scanning the whole order history for notes.
  */
 export function managementOrderSpec(topCodes: readonly number[], since: string): EntitySpec<ManagementDocument> {
-  const billed =
-    "(SELECT TRUNC(MIN(N.DTNEG), 'MM') FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA" +
-    " WHERE R.NUNOTAORIG = P.NUNOTA AND N.TIPMOV = 'V' AND NVL(N.CANCELADO, 'N') <> 'S')";
-  const inner =
-    `SELECT ${documentColumns('P')}, TRUNC(P.DTNEG, 'MM') AS MESPED, NVL(P.PENDENTE, 'N') AS PENDENTE, ${billed} AS MESFAT FROM TGFCAB P` +
-    ` WHERE P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (${topCodes.join(', ')})` +
+  const orders =
+    `P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (${topCodes.join(', ')})` +
     ` AND (NVL(P.PENDENTE, 'N') = 'S' OR P.DTNEG >= ADD_MONTHS(TO_DATE('${since}', 'YYYY-MM-DD'), -12))`;
+  const released = "N.TIPMOV = 'V' AND N.STATUSNOTA = 'L' AND NVL(N.CANCELADO, 'N') <> 'S'";
+  const unreleased = "N.TIPMOV = 'V' AND N.STATUSNOTA <> 'L' AND NVL(N.CANCELADO, 'N') <> 'S'";
+  const noteValue = (alias: string): string => `NVL(${alias}.VLRNOTA, 0) - NVL(${alias}.VLRIPI, 0)`;
+  const itemValue = (alias: string): string => `NVL(${alias}.VLRTOT, 0) - NVL(${alias}.VLRDESC, 0)`;
+  const billed =
+    'SELECT L.NUPED, L.MESFAT, SUM(L.VLNOTA * L.PARTE / NULLIF(L.TOTAL, 0)) AS VLR FROM (' +
+    `SELECT R.NUNOTAORIG AS NUPED, TRUNC(N.DTNEG, 'MM') AS MESFAT, ${noteValue('N')} AS VLNOTA,` +
+    ` (${itemValue('I')}) * NVL(R.QTDATENDIDA, 0) / NULLIF(SUM(NVL(R.QTDATENDIDA, 0)) OVER (PARTITION BY R.NUNOTA, R.SEQUENCIA), 0) AS PARTE,` +
+    ` (SELECT SUM(${itemValue('J')}) FROM TGFITE J WHERE J.NUNOTA = N.NUNOTA) AS TOTAL` +
+    ' FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA' +
+    ' INNER JOIN TGFTOP T ON T.CODTIPOPER = N.CODTIPOPER AND T.DHALTER = N.DHTIPOPER' +
+    ' INNER JOIN TGFITE I ON I.NUNOTA = R.NUNOTA AND I.SEQUENCIA = R.SEQUENCIA' +
+    ` INNER JOIN TGFCAB P ON P.NUNOTA = R.NUNOTAORIG WHERE ${released} AND T.ATUALFIN = 1 AND ${orders}) L GROUP BY L.NUPED, L.MESFAT`;
+  const attended = (rule: string): string =>
+    'NVL((SELECT SUM(R.QTDATENDIDA) FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA' +
+    ` WHERE R.NUNOTAORIG = I.NUNOTA AND R.SEQUENCIAORIG = I.SEQUENCIA AND ${rule}), 0)`;
+  const left =
+    `CASE WHEN NVL(I.PENDENTE, 'N') = 'S' AND NVL(P.PENDENTE, 'N') = 'S' THEN GREATEST(NVL(I.QTDNEG, 0) - ${attended(released)}, 0)` +
+    ` ELSE LEAST(${attended(unreleased)}, NVL(I.QTDNEG, 0)) END`;
+  const open =
+    'SELECT X.NUPED, CAST(NULL AS DATE) AS MESFAT, MAX(X.VLPED) * SUM(X.RESTO) / NULLIF(SUM(X.ITEM), 0) AS VLR FROM (' +
+    `SELECT P.NUNOTA AS NUPED, ${noteValue('P')} AS VLPED, (${itemValue('I')}) AS ITEM,` +
+    ` (${itemValue('I')}) * (${left}) / NULLIF(I.QTDNEG, 0) AS RESTO` +
+    ` FROM TGFCAB P INNER JOIN TGFITE I ON I.NUNOTA = P.NUNOTA WHERE ${orders}) X GROUP BY X.NUPED`;
+  const inner =
+    'SELECT H.NUNOTA AS NUNOTA, NVL(H.NUMNOTA, 0) AS NUMNOTA, NVL(H.CODVEND, 0) AS CODVEND, NVL(H.CODPARC, 0) AS CODPARC,' +
+    ` TO_CHAR(H.DTNEG, 'YYYY-MM-DD') AS DIA, TO_CHAR(H.DTNEG, 'YYYY-MM') AS MES, TO_CHAR(TRUNC(H.DTNEG, 'IW'), 'YYYY-MM-DD') AS SEMANA,` +
+    " ROUND(U.VLR, 2) AS VLR, TRUNC(H.DTNEG, 'MM') AS MESPED, U.MESFAT AS MESFAT" +
+    ` FROM (${billed} UNION ALL ${open}) U INNER JOIN TGFCAB H ON H.NUNOTA = U.NUPED`;
   return {
     entity: 'managementOrders',
     table: `(${inner}) X`,
     select: [...DOCUMENT_COLUMNS, "TO_CHAR(MESFAT, 'YYYY-MM') AS MF"],
     columns: [...DOCUMENT_COLUMNS, 'MF'],
-    where: `(MESFAT IS NULL AND PENDENTE = 'S') OR (MESFAT > MESPED AND MESFAT >= TO_DATE('${since}', 'YYYY-MM-DD'))`,
-    orderBy: 'NUNOTA',
+    where: `VLR > 0 AND (MESFAT IS NULL OR (MESFAT > MESPED AND MESFAT >= TO_DATE('${since}', 'YYYY-MM-DD')))`,
+    orderBy: 'NUNOTA, MESFAT',
     map: (row) => {
       const document = documentOf(row);
       return { ...document, orderId: document.documentId, fromEarlier: false, billedMonth: row.nullableText('MF') === null ? null : month(row, 'MF') };
     },
-    keyOf: (r) => [r.documentId],
+    keyOf: (r) => [r.documentId, r.billedMonth === null ? 0 : monthKey(r.billedMonth)],
   };
 }
 

@@ -25,7 +25,10 @@ export interface ManagementSalesBucket {
   readonly invoicedFromEarlier: DecimalString;
 }
 
-/** Orders placed in one month and not invoiced in it: `billedMonth` null = still open. */
+/**
+ * Orders placed in one month and not invoiced in it: `billedMonth` null = still open. A partly invoiced order counts in parts,
+ * each with the value invoiced in that month or still open.
+ */
 export interface ManagementOrderBalance {
   readonly sellerCode: number;
   readonly orderMonth: string;
@@ -40,10 +43,18 @@ export interface ManagementProductBucket {
   readonly value: DecimalString;
 }
 
+/** The previous balance taken at the turn of `month`, per seller; it does not change during the month. */
+export interface ManagementFrozenBalance {
+  readonly month: string;
+  readonly rows: readonly { readonly sellerCode: number; readonly amount: DecimalString }[];
+}
+
 export interface ManagementData {
   readonly sales: readonly ManagementSalesBucket[];
   readonly orders: readonly ManagementOrderBalance[];
   readonly goals: readonly SellerGoal[];
+  /** Absent or `null`: no balance was taken for the month, and the figure is computed from `orders`. */
+  readonly frozen?: ManagementFrozenBalance | null;
 }
 
 export interface ManagementAmounts {
@@ -135,9 +146,11 @@ interface Raw {
   invoiced: Dec;
   openOrders: Dec;
   previousBalance: Dec;
+  /** Part of invoiced + open that was ordered before the month, as it stands now: what the month's sales leave out. */
+  carried: Dec;
 }
 
-const emptyRaw = (): Raw => ({ goal: null, week: ZERO, invoiced: ZERO, openOrders: ZERO, previousBalance: ZERO });
+const emptyRaw = (): Raw => ({ goal: null, week: ZERO, invoiced: ZERO, openOrders: ZERO, previousBalance: ZERO, carried: ZERO });
 
 const money = (value: Dec): DecimalString => value.toFixed(2);
 
@@ -150,7 +163,7 @@ const shareOf = (value: Dec, goal: Dec | null): string | null => (goal === null 
 
 function amountsOf(raw: Raw): ManagementAmounts {
   const total = raw.invoiced.plus(raw.openOrders);
-  const monthSales = Decimal.max(ZERO, total.minus(raw.previousBalance));
+  const monthSales = Decimal.max(ZERO, total.minus(raw.carried));
   const missing = raw.goal === null ? null : Decimal.max(ZERO, raw.goal.minus(total));
   return {
     goal: raw.goal === null ? null : money(raw.goal),
@@ -197,11 +210,17 @@ function rawByMonth(data: ManagementData, month: string, weekStart: string, goal
     if (sale.weekStart === weekStart) raw.week = raw.week.plus(sale.invoiced);
   }
   const previous = shiftMonth(month, -1);
+  const frozen = data.frozen?.month === month ? data.frozen : null;
+  for (const row of frozen?.rows ?? []) {
+    const raw = rawOf(row.sellerCode);
+    raw.previousBalance = raw.previousBalance.plus(row.amount);
+  }
   for (const order of data.orders) {
-    // Balance of the previous month (owner 2026-12-10): its orders not invoiced inside it. Fixed during the whole month.
-    if (order.orderMonth === previous && openAt(order, previous)) {
+    // Previous balance (owner 2026-12-11): everything ordered before the month, of any earlier month, not invoiced at its turn.
+    if (openAt(order, previous)) {
       const raw = rawOf(order.sellerCode);
-      raw.previousBalance = raw.previousBalance.plus(order.amount);
+      raw.carried = raw.carried.plus(order.amount);
+      if (frozen === null) raw.previousBalance = raw.previousBalance.plus(order.amount);
     }
     if (!openAt(order, month)) continue;
     const raw = rawOf(order.sellerCode);
@@ -217,7 +236,7 @@ function rawByMonth(data: ManagementData, month: string, weekStart: string, goal
 /** One row per seller with a goal or any non-zero value in the month. */
 export function managementMonthRows(data: ManagementData, month: string, weekStart: string): ManagementRow[] {
   return [...rawByMonth(data, month, weekStart, goalMap(data.goals))]
-    .filter(([, raw]) => raw.goal !== null || !raw.invoiced.isZero() || !raw.openOrders.isZero() || !raw.previousBalance.isZero())
+    .filter(([, raw]) => raw.goal !== null || [raw.invoiced, raw.openOrders, raw.previousBalance, raw.carried].some((value) => !value.isZero()))
     .map(([sellerCode, raw]) => ({ sellerCode, figures: amountsOf(raw) }))
     .sort((a, b) => a.sellerCode - b.sellerCode);
 }
@@ -231,6 +250,7 @@ export function managementTotal(rows: readonly ManagementRow[]): ManagementAmoun
     total.invoiced = total.invoiced.plus(figures.invoiced);
     total.openOrders = total.openOrders.plus(figures.openOrders);
     total.previousBalance = total.previousBalance.plus(figures.previousBalance);
+    total.carried = total.carried.plus(figures.total).minus(figures.monthSales);
   }
   return amountsOf(total);
 }
@@ -248,7 +268,8 @@ export function managementSellerAnalysis(
 ): ManagementSellerAnalysis {
   const known = (of: string): boolean => historyStart === null || of >= historyStart;
   const own = <T extends { readonly sellerCode: number }>(rows: readonly T[]): T[] => rows.filter((row) => row.sellerCode === sellerCode);
-  const scoped: ManagementData = { sales: own(data.sales), orders: own(data.orders), goals: own(data.goals) };
+  const frozen = data.frozen ? { month: data.frozen.month, rows: own(data.frozen.rows) } : null;
+  const scoped: ManagementData = { sales: own(data.sales), orders: own(data.orders), goals: own(data.goals), frozen };
   const goals = goalMap(scoped.goals);
 
   const cache = new Map<string, Dec>();

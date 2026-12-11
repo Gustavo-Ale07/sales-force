@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  erpPanelBalance,
+  erpPanelBalanceOrder,
   erpPanelInvoicedWeek,
   erpPanelOrderBalance,
   erpPanelProductMonth,
@@ -10,12 +12,16 @@ import {
   type Database,
 } from '@salesforce/db';
 import { shiftMonth } from '@salesforce/domain';
-import type { ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket, SellerGoal } from '@salesforce/domain';
+import type { ManagementFrozenBalance, ManagementOrderBalance, ManagementProductBucket, ManagementSalesBucket, SellerGoal } from '@salesforce/domain';
 import { and, eq, gt, inArray, isNotNull, isNull, lte, or, type AnyColumn } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 import { panelProductNames } from './product-names.js';
 
 export type PanelSellerRecord = typeof erpPanelSeller.$inferSelect;
+
+export interface FrozenBalance extends ManagementFrozenBalance {
+  readonly rows: readonly (typeof erpPanelBalanceOrder.$inferSelect)[];
+}
 
 /** Entities that must have been read once before the panel shows any number. */
 const REQUIRED_ENTITIES = ['managementInvoiced', 'managementOrders', 'managementSellers'];
@@ -79,6 +85,15 @@ export class ManagementRepository {
       billedMonth: row.billedMonth === null ? null : monthKey(row.billedMonth),
       amount: row.amount,
     }));
+  }
+
+  /** The previous balance taken at the turn of the month, order by order; `null` when none was taken for it. */
+  async frozen(month: string): Promise<FrozenBalance | null> {
+    const day = `${month}-01`;
+    const [taken] = await this.db.select({ month: erpPanelBalance.month }).from(erpPanelBalance).where(eq(erpPanelBalance.month, day));
+    if (taken === undefined) return null;
+    const rows = await this.db.select().from(erpPanelBalanceOrder).where(eq(erpPanelBalanceOrder.month, day));
+    return { month, rows };
   }
 
   async goals(filter: { month: string } | { sellerCode: number }): Promise<SellerGoal[]> {

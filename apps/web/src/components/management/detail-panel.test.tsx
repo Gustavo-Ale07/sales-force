@@ -149,7 +149,7 @@ describe("Gestão: card detail panel", () => {
     const { user } = render();
     await user.click(await hit(/^Detalhar Vendas de novembro/));
     const parts = await screen.findByRole("list", { name: "Composição" }, wait);
-    expect(parts).toHaveTextContent("FaturadoR$ 60.000,00+Na empresaR$ 10.000,00−SaldoR$ 500,00");
+    expect(parts).toHaveTextContent("FaturadoR$ 60.000,00+Na empresaR$ 10.000,00−Saldo anteriorR$ 500,00");
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     await user.click(within(parts).getByRole("button", { name: /Na empresa/ }));
     expect(await screen.findByRole("dialog", { name: "Pedidos na empresa" }, wait)).toBeInTheDocument();
