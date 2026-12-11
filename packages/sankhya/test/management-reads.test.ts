@@ -82,6 +82,23 @@ describe('invoiced notes', () => {
 });
 
 describe('orders not invoiced in their own month', () => {
+  it('reads an order that has an invoiced part and an open part, in the order the ERP returns them (open last)', async () => {
+    const { gateway } = setup(
+      [...DOCUMENT, 'MF'],
+      [
+        [
+          [23, 3, 7, 10, '2026-08-05', '2026-08', '2026-08-03', 30, '2026-10'],
+          [23, 3, 7, 10, '2026-08-05', '2026-08', '2026-08-03', 20, '2026-11'],
+        ],
+        [
+          [23, 3, 7, 10, '2026-08-05', '2026-08', '2026-08-03', 50, null],
+        ],
+      ],
+    );
+    const rows = await read(gateway.readManagementOrders({ config: { topCodes: [2309] } }));
+    expect(rows.map((row) => row.billedMonth)).toEqual(['2026-10', '2026-11', null]);
+  });
+
   it('uses the configured TOPs, keeps open ones of any age and maps an open order to a null billed month', async () => {
     const { gateway, sql } = setup(
       [...DOCUMENT, 'MF'],

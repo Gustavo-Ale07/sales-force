@@ -128,7 +128,8 @@ export function managementOrderSpec(topCodes: readonly number[], since: string):
       const document = documentOf(row);
       return { ...document, orderId: document.documentId, fromEarlier: false, billedMonth: row.nullableText('MF') === null ? null : month(row, 'MF') };
     },
-    keyOf: (r) => [r.documentId, r.billedMonth === null ? 0 : monthKey(r.billedMonth)],
+    // The open part has no month and the ERP sorts it after every month (`ORDER BY ... MESFAT`, nulls last).
+    keyOf: (r) => [r.documentId, r.billedMonth === null ? Number.MAX_SAFE_INTEGER : monthKey(r.billedMonth)],
   };
 }
 
