@@ -43,7 +43,7 @@
     "@salesforce/domain": "workspace:*",
     "@salesforce/sankhya": "workspace:*",
     "drizzle-orm": "0.45.2",
-    "fastify": "5.12.4",
+    "fastify": "5.12.8",
     "hash-wasm": "4.12.0",
     "pg": "^8.23.0",
     "pg-boss": "12.33.2",
@@ -53,7 +53,7 @@
     "rxjs": "7.8.2",
     "sharp": "0.35.5",
     "write-excel-file": "4.1.1",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
