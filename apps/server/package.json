@@ -43,7 +43,7 @@
     "@salesforce/domain": "workspace:*",
     "@salesforce/sankhya": "workspace:*",
     "drizzle-orm": "0.45.2",
-    "fastify": "5.12.8",
+    "fastify": "5.12.9",
     "hash-wasm": "4.12.0",
     "pg": "^8.23.0",
     "pg-boss": "12.33.2",

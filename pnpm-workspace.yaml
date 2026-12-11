@@ -7,6 +7,8 @@ allowBuilds:
   esbuild: false
   protobufjs: false
   ssh2: false
+minimumReleaseAgeExclude:
+  - fastify@5.12.9
 # @nestjs/platform-fastify pins its own Fastify; without this the running server keeps the old one.
 overrides:
-  "@nestjs/platform-fastify>fastify": 5.12.8
+  "@nestjs/platform-fastify>fastify": 5.12.9
