@@ -269,8 +269,14 @@ describe('commission', () => {
     const rows = await read(gateway.readManagementOpenCommission({ config: { ...config, topCodes: [2309, 2209] } }));
     expect(rows).toMatchObject([{ documentId: 41, month: '2019-01', base: '100', commission: '10' }]);
     const [page] = sql();
-    expect(page).toContain("C.TIPMOV = 'P' AND NVL(C.CANCELADO, 'N') <> 'S' AND NVL(C.PENDENTE, 'N') = 'S' AND C.CODTIPOPER IN (2209, 2309)");
-    expect(page).toContain("NOT EXISTS (SELECT 1 FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA WHERE R.NUNOTAORIG = C.NUNOTA AND N.TIPMOV = 'V'");
+    expect(page).toContain("C.TIPMOV = 'P' AND NVL(C.CANCELADO, 'N') <> 'S' AND C.CODTIPOPER IN (2209, 2309) AND (NVL(C.PENDENTE, 'N') = 'S' OR EXISTS (");
+    // Only what is still open of each item counts, so the invoiced part of a partly invoiced order is not counted again.
+    expect(page).toContain("GREATEST(NVL(I.QTDNEG, 0) - NVL((SELECT SUM(R.QTDATENDIDA)");
+    expect(page).toContain("N.STATUSNOTA = 'L'");
+    expect(page).toContain('END) / NULLIF(I.QTDNEG, 0)) AS VALOR');
+    expect(page).toContain('END) / NULLIF(I.QTDNEG, 0), I.PERCDESC, I.CODPROD), 0) AS COM');
+    expect(page).toContain('END) > 0');
+    expect(page).not.toContain('NOT EXISTS');
     expect(page).toContain('CASE WHEN C.CODTIPOPER IN (1951) THEN 1 ELSE 0 END AS PROMO');
     expect(page).toContain('NVL(FN_TESTE(C.CODVEND,');
     expect(page).not.toContain('THEN -1');

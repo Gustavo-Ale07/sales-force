@@ -77,6 +77,24 @@ export function managementInvoicedSpec(since: string): EntitySpec<ManagementDocu
   };
 }
 
+const RELEASED_NOTE = "N.TIPMOV = 'V' AND N.STATUSNOTA = 'L' AND NVL(N.CANCELADO, 'N') <> 'S'";
+const UNRELEASED_NOTE = "N.TIPMOV = 'V' AND N.STATUSNOTA <> 'L' AND NVL(N.CANCELADO, 'N') <> 'S'";
+
+/**
+ * Quantity of the order item `I` still in the company, `order` being the alias of its header: what was ordered less what released
+ * notes attended while the item is pending (a cut item is gone); otherwise what only unreleased notes hold. The one rule for
+ * "Pedidos na empresa" and for its forecast commission.
+ */
+function openQuantity(order: string): string {
+  const attended = (rule: string): string =>
+    'NVL((SELECT SUM(R.QTDATENDIDA) FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA' +
+    ` WHERE R.NUNOTAORIG = I.NUNOTA AND R.SEQUENCIAORIG = I.SEQUENCIA AND ${rule}), 0)`;
+  return (
+    `CASE WHEN NVL(I.PENDENTE, 'N') = 'S' AND NVL(${order}.PENDENTE, 'N') = 'S' THEN GREATEST(NVL(I.QTDNEG, 0) - ${attended(RELEASED_NOTE)}, 0)` +
+    ` ELSE LEAST(${attended(UNRELEASED_NOTE)}, NVL(I.QTDNEG, 0)) END`
+  );
+}
+
 /**
  * Orders not invoiced in their own month, in parts (owner 2026-12-11): one row for the value invoiced in each later month and one
  * for what is still open, so a partly invoiced order only counts what was invoiced. The invoiced part of an order is its share
@@ -88,8 +106,6 @@ export function managementOrderSpec(topCodes: readonly number[], since: string):
   const orders =
     `P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (${topCodes.join(', ')})` +
     ` AND (NVL(P.PENDENTE, 'N') = 'S' OR P.DTNEG >= ADD_MONTHS(TO_DATE('${since}', 'YYYY-MM-DD'), -12))`;
-  const released = "N.TIPMOV = 'V' AND N.STATUSNOTA = 'L' AND NVL(N.CANCELADO, 'N') <> 'S'";
-  const unreleased = "N.TIPMOV = 'V' AND N.STATUSNOTA <> 'L' AND NVL(N.CANCELADO, 'N') <> 'S'";
   const noteValue = (alias: string): string => `NVL(${alias}.VLRNOTA, 0) - NVL(${alias}.VLRIPI, 0)`;
   const itemValue = (alias: string): string => `NVL(${alias}.VLRTOT, 0) - NVL(${alias}.VLRDESC, 0)`;
   const billed =
@@ -100,17 +116,11 @@ export function managementOrderSpec(topCodes: readonly number[], since: string):
     ' FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA' +
     ' INNER JOIN TGFTOP T ON T.CODTIPOPER = N.CODTIPOPER AND T.DHALTER = N.DHTIPOPER' +
     ' INNER JOIN TGFITE I ON I.NUNOTA = R.NUNOTA AND I.SEQUENCIA = R.SEQUENCIA' +
-    ` INNER JOIN TGFCAB P ON P.NUNOTA = R.NUNOTAORIG WHERE ${released} AND T.ATUALFIN = 1 AND ${orders}) L GROUP BY L.NUPED, L.MESFAT`;
-  const attended = (rule: string): string =>
-    'NVL((SELECT SUM(R.QTDATENDIDA) FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA' +
-    ` WHERE R.NUNOTAORIG = I.NUNOTA AND R.SEQUENCIAORIG = I.SEQUENCIA AND ${rule}), 0)`;
-  const left =
-    `CASE WHEN NVL(I.PENDENTE, 'N') = 'S' AND NVL(P.PENDENTE, 'N') = 'S' THEN GREATEST(NVL(I.QTDNEG, 0) - ${attended(released)}, 0)` +
-    ` ELSE LEAST(${attended(unreleased)}, NVL(I.QTDNEG, 0)) END`;
+    ` INNER JOIN TGFCAB P ON P.NUNOTA = R.NUNOTAORIG WHERE ${RELEASED_NOTE} AND T.ATUALFIN = 1 AND ${orders}) L GROUP BY L.NUPED, L.MESFAT`;
   const open =
     'SELECT X.NUPED, CAST(NULL AS DATE) AS MESFAT, MAX(X.VLPED) * SUM(X.RESTO) / NULLIF(SUM(X.ITEM), 0) AS VLR FROM (' +
     `SELECT P.NUNOTA AS NUPED, ${noteValue('P')} AS VLPED, (${itemValue('I')}) AS ITEM,` +
-    ` (${itemValue('I')}) * (${left}) / NULLIF(I.QTDNEG, 0) AS RESTO` +
+    ` (${itemValue('I')}) * (${openQuantity('P')}) / NULLIF(I.QTDNEG, 0) AS RESTO` +
     ` FROM TGFCAB P INNER JOIN TGFITE I ON I.NUNOTA = P.NUNOTA WHERE ${orders}) X GROUP BY X.NUPED`;
   const inner =
     'SELECT H.NUNOTA AS NUNOTA, NVL(H.NUMNOTA, 0) AS NUMNOTA, NVL(H.CODVEND, 0) AS CODVEND, NVL(H.CODPARC, 0) AS CODPARC,' +
@@ -213,14 +223,16 @@ function commissionLineSpec(
   sign: string,
   from: string,
   where: string,
+  /** What each item is worth for the commission: its whole value, or the part of it that counts. */
+  value: string = ITEM_VALUE,
 ): EntitySpec<ManagementCommissionLine> {
   const promo = promoTopCodes.length === 0 ? '0' : `CASE WHEN C.CODTIPOPER IN (${promoTopCodes.join(', ')}) THEN 1 ELSE 0 END`;
   const items =
     `SELECT C.NUNOTA AS NUNOTA, NVL(C.NUMNOTA, 0) AS NUMNOTA, NVL(C.CODVEND, 0) AS CODVEND, NVL(C.CODPARC, 0) AS CODPARC,` +
     ` TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DIA, TO_CHAR(C.DTNEG, 'YYYY-MM') AS MES, ${promo} AS PROMO,` +
     ` ${PARENT_GROUP} AS GRUPO, ROUND(NVL(I.PERCDESC, 0), 8) AS DESCONTO,` +
-    ` ${sign}(${ITEM_VALUE}) AS VALOR,` +
-    ` ${sign}NVL(${commissionFunction}(C.CODVEND, ${ITEM_VALUE}, I.PERCDESC, I.CODPROD), 0) AS COM` +
+    ` ${sign}(${value}) AS VALOR,` +
+    ` ${sign}NVL(${commissionFunction}(C.CODVEND, ${value}, I.PERCDESC, I.CODPROD), 0) AS COM` +
     ` FROM ${from}${PARENT_GROUP_JOIN} WHERE ${where}`;
   const rated =
     'SELECT NUNOTA, NUMNOTA, CODVEND, CODPARC, DIA, MES, PROMO, GRUPO, DESCONTO, VALOR, COM,' +
@@ -276,21 +288,26 @@ export function managementCommissionSpec(
   );
 }
 
-/** Items of the orders still in the company (the open ones of `managementOrderSpec`), whatever their age. */
+/**
+ * Items of the orders still in the company, whatever their age, by what is still open of each (`openQuantity`): of a partly
+ * invoiced order only the rest, so nothing already invoiced is counted again. The function receives that part's value.
+ */
 export function managementOpenCommissionSpec(
   commissionFunction: string,
   promoTopCodes: readonly number[],
   topCodes: readonly number[],
 ): EntitySpec<ManagementCommissionLine> {
+  const open = openQuantity('C');
+  const held = `EXISTS (SELECT 1 FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA WHERE R.NUNOTAORIG = C.NUNOTA AND ${UNRELEASED_NOTE})`;
   return commissionLineSpec(
     'managementOpenCommission',
     commissionFunction,
     promoTopCodes,
     '',
     'TGFCAB C INNER JOIN TGFITE I ON I.NUNOTA = C.NUNOTA',
-    `C.TIPMOV = 'P' AND NVL(C.CANCELADO, 'N') <> 'S' AND NVL(C.PENDENTE, 'N') = 'S' AND C.CODTIPOPER IN (${topCodes.join(', ')})` +
-      ' AND NOT EXISTS (SELECT 1 FROM TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA' +
-      " WHERE R.NUNOTAORIG = C.NUNOTA AND N.TIPMOV = 'V' AND NVL(N.CANCELADO, 'N') <> 'S')",
+    `C.TIPMOV = 'P' AND NVL(C.CANCELADO, 'N') <> 'S' AND C.CODTIPOPER IN (${topCodes.join(', ')})` +
+      ` AND (NVL(C.PENDENTE, 'N') = 'S' OR ${held}) AND (${open}) > 0`,
+    `(${ITEM_VALUE}) * (${open}) / NULLIF(I.QTDNEG, 0)`,
   );
 }
 

@@ -1256,3 +1256,8 @@ Substitui o "Saldo do mês anterior" de §3.53.
 - **Faturamento parcial:** o pedido conta em partes (faturado em cada mês e o que segue em aberto); só a parte faturada sai do saldo e o resto continua em "Pedidos na empresa".
 - **Vendas do mês:** os pedidos feitos no mês, faturados ou na empresa (Faturado + Pedidos na empresa menos o que veio de antes). Se um pedido antigo for cortado ou apagado no ERP depois da virada, o saldo mostrado não muda e as vendas continuam sem contá-lo; os três cartões deixam de fechar por esse valor. Nota faturada sem pedido fica nas vendas.
 
+### 3.55 Comissão do resto em aberto e cor da seleção (owner 2026-12-11, APPROVED)
+
+- **Comissão prevista dos "Pedidos na empresa":** calculada por item sobre a quantidade ainda em aberto, a mesma conta do valor "na empresa". Pedido faturado em parte entra só pelo resto; o que já foi faturado não conta de novo. Vale para a aba Comissão e a exportação, no site e no app. O Simulador calcula só as linhas digitadas e não muda.
+- **Seleção de texto:** azul-marinho da marca com texto branco no site; sobre blocos azul-marinho a seleção é invertida (fundo branco, texto marinho). Nos campos do app, marinho em 40% (o Android não permite mudar a cor do texto selecionado), com cursor e alças no marinho cheio. Não há tema escuro.
+
