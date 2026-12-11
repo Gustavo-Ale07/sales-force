@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import type { CommissionSimulation, CommissionSimulationRequest, ManagementOrderCommission, ManagementSellerRow } from "@salesforce/contracts";
 import { describeDataError } from "../data/errors";
 import type { ManagementPort } from "../data/management";

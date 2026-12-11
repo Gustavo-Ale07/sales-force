@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import {
   entryFailureMessages,
   identifiersToResolve,

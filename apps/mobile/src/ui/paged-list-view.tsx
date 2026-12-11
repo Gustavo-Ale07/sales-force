@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import type { Page, PageRequest } from "../data/ports";
 import { usePagedList } from "../data/use-paged-list";
 import { formatCount } from "../data/display-format";

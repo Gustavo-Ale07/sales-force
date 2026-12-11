@@ -179,7 +179,7 @@ export function AppShell({ user, onLogout, children }: AppShellProps) {
       </a>
       <GlobalActivity />
       <DevAuthBanner />
-      <header className="sticky top-0 z-30 flex h-[var(--sf-topbar-h)] shrink-0 items-center gap-3 border-b-[length:var(--sf-topbar-line-h)] border-b-[var(--sf-red)] bg-sidebar px-3 md:gap-6 md:px-8">
+      <header data-surface="navy" className="sticky top-0 z-30 flex h-[var(--sf-topbar-h)] shrink-0 items-center gap-3 border-b-[length:var(--sf-topbar-line-h)] border-b-[var(--sf-red)] bg-sidebar px-3 md:gap-6 md:px-8">
         <Drawer open={navOpen} onOpenChange={setNavOpen}>
           <DrawerTrigger asChild>
             <IconButton
@@ -192,6 +192,7 @@ export function AppShell({ user, onLogout, children }: AppShellProps) {
             side="left"
             hideHeader
             title="Menu de navegação"
+            data-surface="navy"
             className="bg-sidebar [--drawer-w:280px] px-3 py-4"
           >
             <Link to="/" aria-label="Ir para o Início" onClick={() => setNavOpen(false)} className="rounded-sm px-1.5 pb-3 pt-1 focus-visible:outline-2 focus-visible:outline-offset-2">

@@ -8,10 +8,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { TextInput } from './text-input';
 import {
   applyDiscount,
   DISCOUNT_ABOVE_LIMIT_MESSAGE,

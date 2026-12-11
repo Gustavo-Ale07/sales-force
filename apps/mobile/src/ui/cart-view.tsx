@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import {
   DISCOUNT_ABOVE_LIMIT_MESSAGE,
   decrementLineQuantity,

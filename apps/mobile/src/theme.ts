@@ -13,6 +13,8 @@ export const colors = {
   text: "#12172a",
   textMuted: "#4a5268",
   onNavy: "#ffffff",
+  /** Highlight of selected text in a field: navy at 40 %, so the dark text stays readable (Android cannot recolor it). */
+  selection: "rgba(0, 19, 105, 0.4)",
   ok: "#17693d",
   warning: "#8a4b00",
   errorBackground: "#ffe6e6",

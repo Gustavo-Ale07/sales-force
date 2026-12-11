@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from "react-native";
+import { StyleSheet, Text, View, type StyleProp, type TextStyle } from "react-native";
+import { TextInput } from "./text-input";
 import { commitQuantityText, quantityProblemMessages, type QuantityCommit, type QuantityProblem } from "../data/order-draft";
 import { colors, spacing } from "../theme";
 

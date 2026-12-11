@@ -13,6 +13,9 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      // Every field goes through the one that carries the brand selection color.
+      "no-restricted-imports": ["error", { paths: [{ name: "react-native", importNames: ["TextInput"], message: "Use TextInput from ./text-input." }] }],
     },
   },
+  { files: ["src/ui/text-input.tsx"], rules: { "no-restricted-imports": "off" } },
 );

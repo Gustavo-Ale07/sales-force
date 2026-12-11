@@ -22,7 +22,7 @@ const PRODUCTS = [
 function PhoneChrome({ title, children, active }: { title: string; children: ReactNode; active: number }) {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-[inherit] bg-[var(--sf-bg)] text-[var(--sf-fg)]">
-      <div className="border-b-[3px] border-[var(--sf-red)] bg-[var(--sf-navy)] px-[6%] pb-[4%] pt-[9%] text-white">
+      <div data-surface="navy" className="border-b-[3px] border-[var(--sf-red)] bg-[var(--sf-navy)] px-[6%] pb-[4%] pt-[9%] text-white">
         <p className="m-0 text-[1.05em] font-extrabold leading-none">{title}</p>
         <div className="mt-[4%] flex items-center gap-[2%] rounded-full bg-white/15 px-[4%] py-[2.4%] text-[0.62em] text-white/85">
           <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">

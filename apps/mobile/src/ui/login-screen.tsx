@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import { APP_NOT_PERMITTED_MESSAGE } from "@salesforce/contracts";
 import type { Account, AuthPort, LoginResult } from "../auth/auth-port";
 import { validateLoginForm, type LoginFormErrors } from "../auth/login-form";

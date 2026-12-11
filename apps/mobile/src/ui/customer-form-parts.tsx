@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { Pressable, StyleSheet, Text, View, type TextInputProps } from "react-native";
+import { TextInput } from "./text-input";
 import { colors, control, radius, spacing } from "../theme";
 import { BackLink } from "./back-link";
 import { Icon } from "./icons";

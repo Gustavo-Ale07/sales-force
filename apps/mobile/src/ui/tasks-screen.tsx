@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import type { LocalTask, TaskType } from "@salesforce/mobile-db";
 import type { TasksPort } from "../offline/tasks-service";
 import { colors, radius, spacing } from "../theme";

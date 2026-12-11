@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import { colors, control, radius, spacing } from "../theme";
 import { FormField } from "./customer-form-parts";
 import { Icon } from "./icons";

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import { DEFAULT_DRAFT_SORT, type DraftSort, type DraftSortField, type DraftStatus } from "@salesforce/mobile-db";
 import type { CustomerListItem, CustomerRepository, ProductRepository } from "../data/ports";
 import { EMPTY_SALES_FILTERS, brDateToIso, isoToBrDate, type SalesFilters, type SalesGroupFilter, type SalesPeriod } from "../offline/sales";

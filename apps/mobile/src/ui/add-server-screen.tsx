@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import { INVALID_CODE_MESSAGE, OTHER_ENVIRONMENT_MESSAGE } from "../server/add-server";
 import { colors, spacing } from "../theme";
 import { useInsets } from "./use-insets";

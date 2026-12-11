@@ -90,6 +90,7 @@ export function FullScreenLoading({
           onPointerDownOutside={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
           style={{ background: "linear-gradient(160deg, var(--sf-navy) 0%, var(--sf-navy-strong) 100%)" }}
+          data-surface="navy"
           className="fixed inset-0 z-[100] flex flex-col overflow-hidden px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] text-white outline-none"
         >
           <RadixDialog.Title className="sr-only">{title}</RadixDialog.Title>

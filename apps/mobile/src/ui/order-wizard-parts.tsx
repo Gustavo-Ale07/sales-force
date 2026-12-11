@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
 import { colors, spacing } from "../theme";
 import { Icon } from "./icons";
 import { titleCase } from "../data/display-format";

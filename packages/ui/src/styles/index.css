@@ -238,7 +238,19 @@
     outline-offset: 2px;
   }
   ::selection {
-    background: var(--sf-accent-weak);
+    background: var(--sf-navy);
+    color: #ffffff;
+  }
+  /* On a navy block the navy highlight would not show: inverted there. White cards inside such a block go back. */
+  [data-surface="navy"]::selection,
+  [data-surface="navy"] ::selection {
+    background: #ffffff;
+    color: var(--sf-navy);
+  }
+  [data-surface="navy"] :is(.bg-white, .bg-surface)::selection,
+  [data-surface="navy"] :is(.bg-white, .bg-surface) ::selection {
+    background: var(--sf-navy);
+    color: #ffffff;
   }
   a {
     color: var(--sf-accent);

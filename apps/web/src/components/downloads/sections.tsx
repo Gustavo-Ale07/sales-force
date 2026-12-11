@@ -101,7 +101,7 @@ export function Hero({ state, onRetry, retrying }: { state: PublishedState; onRe
   const item = state.kind === "ready" ? state.item : null;
   return (
     <>
-      <section id="baixar" ref={heroRef} aria-labelledby="dl-hero-title" className="dl-hero-bg relative overflow-hidden text-white">
+      <section data-surface="navy" id="baixar" ref={heroRef} aria-labelledby="dl-hero-title" className="dl-hero-bg relative overflow-hidden text-white">
         <TopBar />
         <div className="relative z-10 mx-auto grid max-w-[1320px] items-center gap-10 px-5 pb-28 pt-6 sm:px-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-6 lg:pb-40 lg:pt-8">
           <div className="flex flex-col items-start gap-7">
@@ -504,7 +504,7 @@ export function FinalCall({ state }: { state: PublishedState }) {
 export function SiteFooter() {
   const link = "inline-flex min-h-11 items-center rounded text-white/85 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
   return (
-    <footer className="relative overflow-hidden bg-[linear-gradient(180deg,var(--sf-navy),var(--dl-night))] px-5 pb-28 pt-16 text-white sm:px-8 md:pb-44">
+    <footer data-surface="navy" className="relative overflow-hidden bg-[linear-gradient(180deg,var(--sf-navy),var(--dl-night))] px-5 pb-28 pt-16 text-white sm:px-8 md:pb-44">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-[-34px] z-0 select-none text-center text-[150px] font-extrabold leading-none tracking-[-0.04em] text-white/[0.08] md:bottom-[-96px] md:text-[330px]">
         Force
       </div>

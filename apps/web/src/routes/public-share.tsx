@@ -121,7 +121,7 @@ function LoadingScreen() {
   return (
     <Shell>
       <div role="status" aria-busy="true" aria-label="Carregando">
-        <div className="bg-[var(--sf-navy)] px-4 py-3">
+        <div data-surface="navy" className="bg-[var(--sf-navy)] px-4 py-3">
           <div className="mx-auto flex max-w-6xl items-center gap-3">
             <Skeleton className="size-10 rounded-full" />
             <div className="flex flex-1 flex-col gap-1.5">
@@ -271,7 +271,7 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
 
   return (
     <Shell>
-      <header className="bg-[var(--sf-navy)] text-white">
+      <header data-surface="navy" className="bg-[var(--sf-navy)] text-white">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Mark className="size-11" />
           <div className="min-w-0">

@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { TextInput } from "./text-input";
 import { filterOptions, type SearchOption } from "../data/option-search";
 import { useLastChoice } from "../data/last-choice";
 import { foldText } from "../data/seller-search";
