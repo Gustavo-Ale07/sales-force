@@ -3,6 +3,8 @@ import { erpCustomer, orderStageEvent, orderTracking } from '@salesforce/db';
 import { DEMO_ACCOUNT_EMAILS, getDemoDataset } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TRACKING_CODE_ALPHABET } from '@salesforce/domain';
+import { OrderTrackingService, TRACKING_MISS_DELAY } from '../../src/order-tracking/order-tracking.service.js';
 import { ensureTrackingCode, recordStageEvent } from '../../src/order-tracking/tracking-code.js';
 import { maskShareToken } from '../../src/observability/logger.js';
 import { NO_SERVER_CODE } from '../helpers/auth-app.js';
@@ -257,29 +259,49 @@ describe('public tracking page', () => {
     expect((await pool().query("select key from auth_throttle where key like 'track:ip:%'")).rowCount).toBe(1);
   });
 
-  it('bounds failed lookups installation-wide: past the budget even another address gets a bodiless 429, hits are not charged', async () => {
+  it('slows failed lookups progressively installation-wide, never refuses them, and never delays a hit', async () => {
     await reset();
     const a = await newOrder({ erpNumber: 910002 });
     await setStage(a, 'in_review', at(9));
     const code = await ensureTrackingCode(db(), a, at(8));
-    // Misses from many addresses (each one stays under its own per-address limit).
-    for (let n = 0; n < 61; n += 1) {
-      const response = await ctx.app.inject({
+    // Record the waits instead of waiting for them.
+    const waits: number[] = [];
+    const service = ctx.app.get(OrderTrackingService) as unknown as { sleep: (ms: number) => Promise<void> };
+    const original = service.sleep;
+    service.sleep = (ms) => {
+      waits.push(ms);
+      return Promise.resolve();
+    };
+    try {
+      // Well-formed codes that exist nowhere, from many addresses (each stays under its own per-address limit).
+      for (let n = 0; n < 61; n += 1) {
+        const unknown = `PLC-${TRACKING_CODE_ALPHABET[n % 31]}${TRACKING_CODE_ALPHABET[Math.floor(n / 31)]}ZZZZ`;
+        const response = await ctx.app.inject({
+          method: 'GET',
+          url: `/api/v1/public/tracking/${unknown}`,
+          headers: { 'x-server-code': NO_SERVER_CODE },
+          remoteAddress: `10.20.${Math.floor(n / 200)}.${(n % 200) + 1}`,
+        });
+        expect(response.statusCode).toBe(404);
+      }
+      // The first misses of the minute answer at once; later ones wait longer each time, up to the cap.
+      expect(waits.length).toBe(61 - TRACKING_MISS_DELAY.freeMisses);
+      expect(waits).toEqual([...waits].sort((x, y) => x - y));
+      expect(waits[0]).toBe(TRACKING_MISS_DELAY.stepMs);
+      expect(waits[waits.length - 1]).toBe(TRACKING_MISS_DELAY.capMs);
+      // A real customer from another address is served, with no wait, while the guessing goes on.
+      waits.length = 0;
+      const served = await ctx.app.inject({
         method: 'GET',
-        url: `/api/v1/public/tracking/PLC-ZZ${String(n).padStart(4, '2')}`,
+        url: `/api/v1/public/tracking/${code}`,
         headers: { 'x-server-code': NO_SERVER_CODE },
-        remoteAddress: `10.20.${Math.floor(n / 200)}.${(n % 200) + 1}`,
+        remoteAddress: '10.99.0.1',
       });
-      expect(response.statusCode).toBe(404);
+      expect(served.statusCode).toBe(200);
+      expect(waits).toEqual([]);
+    } finally {
+      service.sleep = original;
     }
-    const blocked = await ctx.app.inject({
-      method: 'GET',
-      url: `/api/v1/public/tracking/${code}`,
-      headers: { 'x-server-code': NO_SERVER_CODE },
-      remoteAddress: '10.99.0.1',
-    });
-    expect(blocked.statusCode).toBe(429);
-    expect(blocked.body).toBe('');
   });
 
   it('never writes the code to the logs, the throttle keys or the audit trail', async () => {
