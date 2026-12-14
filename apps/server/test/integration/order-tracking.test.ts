@@ -304,6 +304,43 @@ describe('public tracking page', () => {
     }
   });
 
+  it('holds at most a bounded number of waiting misses: the excess is refused, a hit is still served', async () => {
+    await reset();
+    const a = await newOrder({ erpNumber: 910003 });
+    await setStage(a, 'in_review', at(9));
+    const code = await ensureTrackingCode(db(), a, at(8));
+    const service = ctx.app.get(OrderTrackingService) as unknown as { sleep: (ms: number) => Promise<void> };
+    const original = service.sleep;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    service.sleep = () => gate;
+    try {
+      // Put the minute past the free misses (the waits are held, so run them as one group).
+      const total = TRACKING_MISS_DELAY.freeMisses + TRACKING_MISS_DELAY.maxWaiting + 6;
+      const pending = Array.from({ length: total }, (_, n) =>
+        ctx.app.inject({
+          method: 'GET',
+          url: `/api/v1/public/tracking/PLC-${TRACKING_CODE_ALPHABET[n % 31]}${TRACKING_CODE_ALPHABET[Math.floor(n / 31)]}YYYY`,
+          headers: { 'x-server-code': NO_SERVER_CODE },
+          remoteAddress: `10.30.${Math.floor(n / 200)}.${(n % 200) + 1}`,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      // A real customer is served while the waiting ones are held.
+      const served = await ctx.app.inject({ method: 'GET', url: `/api/v1/public/tracking/${code}`, headers: { 'x-server-code': NO_SERVER_CODE }, remoteAddress: '10.99.0.2' });
+      expect(served.statusCode).toBe(200);
+      release();
+      const statuses = (await Promise.all(pending)).map((response) => response.statusCode);
+      expect(statuses.filter((s) => s === 404).length).toBe(TRACKING_MISS_DELAY.freeMisses + TRACKING_MISS_DELAY.maxWaiting);
+      expect(statuses.filter((s) => s === 429).length).toBe(6);
+    } finally {
+      release();
+      service.sleep = original;
+    }
+  });
+
   it('never writes the code to the logs, the throttle keys or the audit trail', async () => {
     await reset();
     const a = await newOrder({ erpNumber: 910001 });
