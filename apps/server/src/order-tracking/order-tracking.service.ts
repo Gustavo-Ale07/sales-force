@@ -38,7 +38,8 @@ export class OrderTrackingService {
     await this.admitAddress(ip);
     await this.admitMisses();
     const code = normalizeTrackingCode(rawCode);
-    if (code === null) return this.miss();
+    // A malformed code can never be a valid one: it is not a guess, so it does not spend the installation-wide budget.
+    if (code === null) throw new AppError('not_found');
     await this.admitCode(code);
     const record = await this.repository.findByCode(code);
     if (record === null) return this.miss();
