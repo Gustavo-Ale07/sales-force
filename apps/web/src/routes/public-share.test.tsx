@@ -16,6 +16,7 @@ const page = {
     { code: 11, description: "Pincel Chato", unit: "UN", groupCode: 2, groupName: "Pincéis", quantityStep: null, unitPrice: "3.333333", hasImage: false },
     { code: 12, description: "Rolo de Lã", unit: "UN", groupCode: 2, groupName: "Pincéis", quantityStep: null, unitPrice: "20", hasImage: false },
   ],
+  cart: [] as { productCode: number; quantity: string }[],
   expiresAt: "2026-12-07T12:00:00Z",
 };
 
@@ -213,6 +214,63 @@ describe("/p/<token> (public customer page)", () => {
     open();
     const popup = await screen.findByRole("dialog");
     expect(within(popup).getByText("Não foi possível concluir")).toBeInTheDocument();
+  });
+
+  describe("itens de sempre (cart que o link já traz)", () => {
+    const withCart = { ...page, cart: [{ productCode: 10, quantity: "4" }, { productCode: 12, quantity: "3" }, { productCode: 999, quantity: "1" }] };
+
+    it("opens with the cart filled (only listed products) and 'Gostei, pode enviar' sends exactly those lines", async () => {
+      const calls = stub({ get: () => ({ status: 200, body: withCart }) });
+      const { user } = open();
+      await screen.findByRole("article", { name: "Tinta Branca 18L" });
+      expect(screen.getByTestId("cart-count")).toHaveTextContent("2");
+      expect(screen.getByRole("textbox", { name: "Quantidade de Tinta Branca 18L" })).toHaveValue("4");
+      expect(screen.getByRole("textbox", { name: "Quantidade de Rolo de Lã" })).toHaveValue("3");
+      await user.click(screen.getByRole("button", { name: "Gostei, pode enviar" }));
+      expect(await screen.findByText("Pedido enviado")).toBeInTheDocument();
+      const post = calls.find((call) => call.url.endsWith("/order"));
+      expect(JSON.parse(String(post?.init?.body))).toEqual({
+        items: [
+          { productCode: 10, quantity: "4" },
+          { productCode: 12, quantity: "3" },
+        ],
+        belowMinimumAccepted: false,
+      });
+    });
+
+    it("sends the edited cart (quantity changed, item removed, item added)", async () => {
+      const calls = stub({ get: () => ({ status: 200, body: withCart }) });
+      const { user } = open();
+      await screen.findByRole("article", { name: "Tinta Branca 18L" });
+      await user.click(screen.getAllByRole("button", { name: "Aumentar" })[0] as HTMLElement);
+      await user.click(screen.getByRole("button", { name: "Adicionar Pincel Chato" }));
+      await user.click(screen.getByRole("button", { name: "Revisar pedido" }));
+      const review = await screen.findByRole("dialog");
+      await user.click(within(review).getByRole("button", { name: "Remover Rolo de Lã" }));
+      await user.click(within(review).getByRole("button", { name: "Enviar pedido" }));
+      expect(await screen.findByText("Pedido enviado")).toBeInTheDocument();
+      const post = calls.find((call) => call.url.endsWith("/order"));
+      expect(JSON.parse(String(post?.init?.body)).items).toEqual([
+        { productCode: 10, quantity: "6" },
+        { productCode: 11, quantity: "1" },
+      ]);
+    });
+
+    it("an ordinary link (empty cart) has no 'Gostei, pode enviar'", async () => {
+      stub({});
+      const { user } = open();
+      await screen.findByRole("article", { name: "Tinta Branca 18L" });
+      expect(screen.queryByRole("button", { name: "Gostei, pode enviar" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Adicionar Rolo de Lã" }));
+      expect(screen.queryByRole("button", { name: "Gostei, pode enviar" })).not.toBeInTheDocument();
+    });
+
+    it("errors on the quick send still come in a popup", async () => {
+      stub({ get: () => ({ status: 200, body: withCart }), post: () => ({ status: 500 }) });
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Gostei, pode enviar" }));
+      expect(await screen.findByText("Não foi possível concluir")).toBeInTheDocument();
+    });
   });
 
   it("repeating the send shows the same confirmation (idempotent)", async () => {

@@ -2,7 +2,7 @@ import { MinimumOrderDialog } from "../components/minimum-order-dialog";
 import { Button, Dialog, DialogContent, Skeleton, Textarea, cn, formatMoney, titleCase } from "@salesforce/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import { CircleCheck, ImageOff, Link2Off, Minus, Plus, Search, ShoppingCart, Trash2, UserRound } from "lucide-react";
+import { CircleCheck, ImageOff, Link2Off, Minus, Plus, Search, ShoppingCart, ThumbsUp, Trash2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FilterSheet, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
 import { DEFAULT_MARK_URL } from "../lib/brand";
@@ -13,6 +13,7 @@ import { usePublicShareImage } from "../lib/public-share-image";
 import {
   SHARE_NOTES_MAX_LENGTH,
   fetchSharePage,
+  initialShareCart,
   issueItemIndex,
   matchesSearch,
   sendShareOrder,
@@ -198,7 +199,9 @@ function ErrorPopup({ popup, onClose }: { popup: Popup; onClose: () => void }) {
 /* ---------- content ---------- */
 
 function ShareContent({ token, page, onSent, onInvalid }: { token: string; page: SharePage; onSent: () => void; onInvalid: () => void }) {
-  const [cart, setCart] = useState<Cart>(new Map());
+  // "Itens de sempre": the link may open with a cart already filled (memory only); the customer edits it freely.
+  const [cart, setCart] = useState<Cart>(() => initialShareCart(page));
+  const prefilled = useMemo(() => initialShareCart(page).size > 0, [page]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterSheetValues>({ group: [], subgroup: [] });
   const [reviewing, setReviewing] = useState(false);
@@ -337,9 +340,21 @@ function ShareContent({ token, page, onSent, onInvalid }: { token: string; page:
                 {formatMoney(total)}
               </p>
             </div>
-            <Button variant="primary" className="min-h-11 rounded-full px-6" onClick={() => setReviewing(true)}>
+            <Button variant={prefilled ? "secondary" : "primary"} className="min-h-11 rounded-full px-5" onClick={() => setReviewing(true)}>
               Revisar pedido
             </Button>
+            {prefilled ? (
+              <Button
+                variant="primary"
+                className="min-h-11 rounded-full px-5"
+                disabled={!canSend}
+                loading={submit.isPending}
+                leftIcon={<ThumbsUp size={18} aria-hidden="true" />}
+                onClick={() => submit.mutate(false)}
+              >
+                Gostei, pode enviar
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}

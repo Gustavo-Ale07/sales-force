@@ -8,7 +8,9 @@ import type { ShareLinkRepository, ShareLinkView } from "./ports";
  */
 export interface CustomerSharePort {
   /** Generates the link and opens the share list. Rejects (nothing shared) when the server refuses or the device is offline. */
-  shareLink(customerCode: number): Promise<void>;
+  shareLink(customerCode: number, kind?: "usual"): Promise<void>;
+  /** Whether "Mandar itens de sempre" is offered for the customer (server rule: enough order history). */
+  usualAvailable(customerCode: number): Promise<boolean>;
   list(customerCode: number): Promise<readonly ShareLinkView[]>;
   revoke(id: string): Promise<ShareLinkView>;
 }
@@ -37,10 +39,11 @@ export function shareMessage(origin: string, path: string): string {
 export function createCustomerSharePort(repository: ShareLinkRepository, baseUrl: string, share: TextShare = nativeTextShare): CustomerSharePort {
   const origin = siteOriginOf(baseUrl);
   return {
-    async shareLink(customerCode) {
-      const { path } = await repository.create(customerCode);
+    async shareLink(customerCode, kind) {
+      const { path } = await repository.create(customerCode, kind);
       await share(shareMessage(origin, path));
     },
+    usualAvailable: (customerCode) => repository.usualAvailable(customerCode),
     list: (customerCode) => repository.list(customerCode),
     revoke: (id) => repository.revoke(id),
   };

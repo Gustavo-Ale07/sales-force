@@ -40,7 +40,7 @@ export function isRevocable(state: ShareLinkState): boolean {
  * Generates the link and opens the share list. Loading and disabled at once (a second press does nothing while it runs); offline or any
  * failure shows the standard Force popup and shares nothing.
  */
-export function useShareLink(port: CustomerSharePort, connectivity?: ConnectivityState) {
+export function useShareLink(port: CustomerSharePort, connectivity?: ConnectivityState, kind?: "usual") {
   const errors = useErrorPopup();
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -61,7 +61,7 @@ export function useShareLink(port: CustomerSharePort, connectivity?: Connectivit
           errors.reportCode("offline");
           return;
         }
-        await port.shareLink(customerCode);
+        await (kind === undefined ? port.shareLink(customerCode) : port.shareLink(customerCode, kind));
       } catch (error) {
         errors.report(error);
       } finally {
@@ -69,7 +69,7 @@ export function useShareLink(port: CustomerSharePort, connectivity?: Connectivit
         if (mounted.current) setBusy(false);
       }
     },
-    [port, connectivity, errors],
+    [port, connectivity, errors, kind],
   );
   return { busy, start };
 }
@@ -109,7 +109,56 @@ export function ShareLabeledButton({ customerCode, port, connectivity }: { custo
   );
 }
 
-const dateOf = (iso: string): string => {
+export const SHARE_USUAL_LABEL = "Mandar itens de sempre";
+
+/**
+ * "Mandar itens de sempre" (SHARE-1) on the ficha: same share flow as "Enviar para o cliente", the link opens with the customer's usual
+ * cart. Shown only when the server says the customer has the history; loading, offline or any failure of that check shows nothing.
+ */
+export function ShareUsualButton({ customerCode, port, connectivity }: { customerCode: number; port: CustomerSharePort; connectivity?: ConnectivityState }) {
+  const { busy, start } = useShareLink(port, connectivity, "usual");
+  const online = connectivity !== "offline";
+  // The answer is tied to the customer it was asked for, so a change of customer never shows the previous answer.
+  const [available, setAvailable] = useState<number | null>(null);
+  useEffect(() => {
+    if (!online) return;
+    let current = true;
+    port
+      .usualAvailable(customerCode)
+      .then((found) => current && setAvailable(found ? customerCode : null))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [port, customerCode, online]);
+  if (!online || available !== customerCode) return null;
+  return (
+    <Pressable
+      style={[styles.labeled, busy && styles.disabled]}
+      onPress={() => void start(customerCode)}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={SHARE_USUAL_LABEL}
+      accessibilityState={{ disabled: busy, busy }}
+    >
+      {busy ? <ActivityIndicator color={colors.navy} /> : <Icon name="repeat" color={colors.navy} size={SHARE_ICON_SIZE} />}
+      <Text style={styles.labeledText}>{SHARE_USUAL_LABEL}</Text>
+    </Pressable>
+  );
+}
+
+/** The ficha's share actions side by side: the ordinary link and, when available, the usual-items one. */
+export function ShareActions({ customerCode, port, connectivity }: { customerCode: number; port: CustomerSharePort; connectivity?: ConnectivityState }) {
+  const extra = connectivity === undefined ? {} : { connectivity };
+  return (
+    <View style={styles.actions} testID="share-actions">
+      <ShareLabeledButton customerCode={customerCode} port={port} {...extra} />
+      <ShareUsualButton customerCode={customerCode} port={port} {...extra} />
+    </View>
+  );
+}
+
+const dateOf =(iso: string): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -183,6 +232,7 @@ const styles = StyleSheet.create({
   plane: { width: SHARE_ICON_SIZE, height: SHARE_ICON_SIZE },
   labeled: { minHeight: control.height, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy, backgroundColor: colors.surface },
   labeledText: { color: colors.navy, fontWeight: "800", fontSize: 15 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   disabled: { opacity: 0.5 },
   section: { gap: spacing.sm },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: colors.text },

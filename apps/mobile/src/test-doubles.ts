@@ -3,7 +3,7 @@ import type { Account, AuthPort } from "./auth/auth-port";
 import type { ConnectivityPort, ConnectivityState } from "./connectivity/connectivity";
 import type { AppDependencies } from "./dependencies";
 import type { LocalOrdersPort } from "./offline/local-orders";
-import type { SalesFilters } from "./offline/sales";
+import { periodRange, type SalesFilters } from "./offline/sales";
 import { ApiRequestError } from "./data/api";
 import type {
   CreateOrderRequest,
@@ -239,11 +239,16 @@ const UNSENT: readonly DraftRecord["status"][] = ["local_only", "pending_sync", 
  * In-memory stand-in for the local orders port. Filtering mirrors the SQL (group, status, customer, text), so UI tests
  * exercise the same contract; the SQL itself is tested in `packages/mobile-db`.
  */
-export function fakeLocalOrders(drafts: DraftRecord[] = [], overrides: Partial<LocalOrdersPort> = {}): LocalOrdersPort & { drafts: DraftRecord[] } {
+export function fakeLocalOrders(drafts: DraftRecord[] = [], overrides: Partial<LocalOrdersPort> = {}, clock?: () => Date): LocalOrdersPort & { drafts: DraftRecord[] } {
   const state = { drafts: [...drafts] };
   const matching = (filters: SalesFilters, search: string) => {
     const text = search.trim().toLowerCase();
+    // The period is mirrored only when the test gives the fake a clock (the SQL itself is tested in packages/mobile-db and offline/sales.test.ts).
+    const { from, before } = clock === undefined ? {} : periodRange(filters, clock());
     return state.drafts.filter((d) => {
+      const stamp = Date.parse(filters.dateField === "updatedAt" ? d.updatedAt : d.createdAt);
+      if (from !== undefined && stamp < Date.parse(from)) return false;
+      if (before !== undefined && stamp >= Date.parse(before)) return false;
       // Mirrors SENT_SQL: "Enviados" = accepted by the backend AND confirmed (submitted) or already seen in Sankhya; an unconfirmed saved order stays unsent.
       // Once the server said its status (send_code) only `sent` is "Enviados" (same split as the server).
       const sentByCode = d.sendState === "submitted" && d.sendCode != null ? d.sendCode === "sent" : d.sendState === "submitted" || d.erpStage !== null;

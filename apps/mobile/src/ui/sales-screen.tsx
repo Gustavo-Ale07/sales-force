@@ -4,7 +4,7 @@ import type { SyncStatus } from "@salesforce/mobile-db";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { CustomerRepository, OrderRepository, ProductRepository, PageRequest } from "../data/ports";
 import type { LocalOrdersPort } from "../offline/local-orders";
-import { EMPTY_SALES_FILTERS, type SalesFilters, type SalesRow } from "../offline/sales";
+import { DEFAULT_SALES_FILTERS, type SalesFilters, type SalesRow } from "../offline/sales";
 import type { DocumentTopRules } from "@salesforce/domain";
 import { erpNumberOfDraft, isQuotationDraft, orderIdentity } from "../offline/order-number";
 import { saleActions, saleBadge } from "../offline/sales-status";
@@ -117,7 +117,7 @@ type SalesRequest = PageRequest & { readonly filters: SalesFilters };
  */
 export function SalesScreen({ localOrders, customers, products, orders, orderPdf, syncStatus, connectivity, onUnauthenticated, onNewSale, onContinue, onDuplicate, onEdit, onSyncNow, resetSignal = 0, refreshSignal = 0, openRequest = null, onDetailChange, live, active = true, enforceDiscountLimit = true }: SalesScreenProps) {
   const foreground = useForeground();
-  const [filters, setFilters] = useState<SalesFilters>({ group: "all", ...EMPTY_SALES_FILTERS });
+  const [filters, setFilters] = useState<SalesFilters>({ group: "all", ...DEFAULT_SALES_FILTERS });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [opened, setOpened] = useState<{ id: string; signal: number } | null>(null);
   const openId = opened !== null && opened.signal === resetSignal ? opened.id : null;

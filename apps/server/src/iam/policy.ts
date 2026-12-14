@@ -199,6 +199,8 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   listPriceExceptions: { roles: EVERY_ROLE },
   getPriceExceptionPrices: { roles: EVERY_ROLE },
   createCustomerShareLink: { roles: EVERY_ROLE },
+  createCustomerUsualShareLink: { roles: EVERY_ROLE },
+  getCustomerUsualItems: { roles: EVERY_ROLE },
   listCustomerShareLinks: { roles: EVERY_ROLE },
   revokeShareLink: { roles: EVERY_ROLE },
   // Management panel ("Gestão"): manager ONLY (admin excluded). The service also applies `canUseManagementPanel`

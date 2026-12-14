@@ -45,6 +45,9 @@ export interface SalesFilters {
 
 export const EMPTY_SALES_FILTERS: Omit<SalesFilters, "group"> = { statuses: [], stages: [], customer: null, period: "all", customFrom: null, customTo: null };
 
+/** What the Vendas screen opens with (and what "Limpar" returns to): today's orders. Flows that open a list for a customer keep `EMPTY_SALES_FILTERS` (whole period). */
+export const DEFAULT_SALES_FILTERS: Omit<SalesFilters, "group"> = { ...EMPTY_SALES_FILTERS, period: "today" };
+
 function startOfLocalDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }

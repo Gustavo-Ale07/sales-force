@@ -44,6 +44,7 @@ export const queryKeys = {
   customerFinancial: (code: number) => ["customers", "financial", code] as const,
   customerOrderHabits: (code: number) => ["customers", "order-habits", code] as const,
   customerShareLinks: (code: number) => ["customers", "share-links", code] as const,
+  customerUsualItems: (code: number) => ["customers", "usual-items", code] as const,
   productGroups: ["product-groups"] as const,
   products: (params: ProductsParams) => ["products", "list", params] as const,
   product: (code: number, customerCode?: number) => ["products", "detail", code, customerCode ?? null] as const,
@@ -295,6 +296,15 @@ export function customerShareLinksQueryOptions(api: ApiClient, code: number) {
   return queryOptions({
     queryKey: queryKeys.customerShareLinks(code),
     queryFn: () => callApi(() => api.GET("/customers/{code}/share-links", { params: { path: { code } } })),
+    retry: false,
+  });
+}
+
+/** SHARE-1 "itens de sempre": whether the customer has enough history for the usual-items link. */
+export function customerUsualItemsQueryOptions(api: ApiClient, code: number) {
+  return queryOptions({
+    queryKey: queryKeys.customerUsualItems(code),
+    queryFn: () => callApi(() => api.GET("/customers/{code}/usual-items", { params: { path: { code } } })),
     retry: false,
   });
 }

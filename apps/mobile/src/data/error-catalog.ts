@@ -80,6 +80,7 @@ export const ERROR_CATALOG = {
   ambiguous_origin: { title: "Mais de uma nota", message: "Há mais de uma nota com este pedido no Sankhya. Peça à TI para conferir.", action: "none" },
   send_refused: { title: "Precisa de correção", message: "O servidor recusou o envio deste pedido. Revise os dados e envie de novo.", action: "none" },
   approval_not_pending: { title: "Aprovação já resolvida", message: "Este pedido não espera mais aprovação. Recarregue.", action: "reload" },
+  no_usual_items: { title: "Sem itens de sempre", message: "Este cliente ainda não tem pedidos suficientes para os itens de sempre. Envie o link normal.", action: "none" },
   conflict: { title: "Conflito", message: "O registro mudou. Sincronize e tente de novo.", action: "go_sync" },
 
   // Customer (server `customer_ineligible.reason` and the local guard)

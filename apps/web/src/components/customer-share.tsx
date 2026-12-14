@@ -2,11 +2,11 @@ import type { ApiSchema } from "@salesforce/contracts/client";
 import { Button, Dialog, DialogClose, DialogContent, Input, StatusBadge, cn, formatDateTime, titleCase, toast, type Tone } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, ExternalLink, Mail, MessageCircle } from "lucide-react";
+import { Check, Copy, ExternalLink, Mail, MessageCircle, Repeat } from "lucide-react";
 import { PaperPlaneIcon } from "./paper-plane-icon";
 import { useState } from "react";
-import { createCustomerShareLink, revokeShareLink } from "../lib/api-mutations";
-import { customerShareLinksQueryOptions, queryKeys } from "../lib/api-queries";
+import { createCustomerShareLink, createCustomerUsualShareLink, revokeShareLink } from "../lib/api-mutations";
+import { customerShareLinksQueryOptions, customerUsualItemsQueryOptions, queryKeys } from "../lib/api-queries";
 import { useApi } from "../lib/app-context";
 import { describeApiError } from "../lib/error-message";
 import { QueryError } from "./query-error";
@@ -59,6 +59,8 @@ export interface CustomerShareControlProps {
   customerName: string;
   /** `button`: "Enviar para o cliente" with label (start of the sale); `icon`: paper plane only (customer list). */
   variant: "button" | "icon";
+  /** SHARE-1 "itens de sempre": also offers "Mandar itens de sempre" next to the button (customer record only). */
+  usualItems?: boolean;
   className?: string;
 }
 
@@ -66,13 +68,13 @@ export interface CustomerShareControlProps {
  * Generates the one-use order link and opens the share dialog. The token exists only in this component's memory while
  * the dialog is open: never in browser storage, never logged.
  */
-export function CustomerShareControl({ customerCode, customerName, variant, className }: CustomerShareControlProps) {
+export function CustomerShareControl({ customerCode, customerName, variant, usualItems = false, className }: CustomerShareControlProps) {
   const api = useApi();
   const queryClient = useQueryClient();
   const [created, setCreated] = useState<{ url: string } | null>(null);
   const [open, setOpen] = useState(false);
   const create = useMutation({
-    mutationFn: () => createCustomerShareLink(api, customerCode),
+    mutationFn: (kind: "regular" | "usual") => (kind === "usual" ? createCustomerUsualShareLink(api, customerCode) : createCustomerShareLink(api, customerCode)),
     onSuccess: (response) => {
       setCreated({ url: `${window.location.origin}${response.path}` });
       setOpen(true);
@@ -104,25 +106,46 @@ export function CustomerShareControl({ customerCode, customerName, variant, clas
     }
   };
 
-  const generate = () => {
-    if (!create.isPending) create.mutate();
+  const generate = (kind: "regular" | "usual" = "regular") => {
+    if (!create.isPending) create.mutate(kind);
   };
+
+  // The usual-items button is shown only once the server says the customer has the history for it.
+  const usualQuery = useQuery({ ...customerUsualItemsQueryOptions(api, customerCode), enabled: usualItems && variant === "button" });
+  const showUsual = usualItems && variant === "button" && usualQuery.data?.available === true;
+  const creatingUsual = create.isPending && create.variables === "usual";
 
   return (
     <>
       {variant === "button" ? (
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className={className}
-          loading={create.isPending}
-          disabled={create.isPending}
-          leftIcon={<PaperPlaneIcon size={14} />}
-          onClick={generate}
-        >
-          Enviar para o cliente
-        </Button>
+        <>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className={className}
+            loading={create.isPending && !creatingUsual}
+            disabled={create.isPending}
+            leftIcon={<PaperPlaneIcon size={14} />}
+            onClick={() => generate()}
+          >
+            Enviar para o cliente
+          </Button>
+          {showUsual ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className={className}
+              loading={creatingUsual}
+              disabled={create.isPending}
+              leftIcon={<Repeat size={14} aria-hidden="true" />}
+              onClick={() => generate("usual")}
+            >
+              Mandar itens de sempre
+            </Button>
+          ) : null}
+        </>
       ) : (
         <Button
           type="button"
@@ -135,7 +158,7 @@ export function CustomerShareControl({ customerCode, customerName, variant, clas
           title="Enviar para o cliente"
           onClick={(event) => {
             event.stopPropagation();
-            generate();
+            generate("regular");
           }}
           onKeyDown={(event) => event.stopPropagation()}
         >

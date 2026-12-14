@@ -36,6 +36,8 @@ export interface FilterSheetProps {
   /** Applied selection (the sheet edits a draft until "Aplicar"). */
   value: FilterSheetValues;
   onApply: (next: FilterSheetValues) => void;
+  /** What "Limpar" goes back to (a default view such as a period); empty when absent. */
+  defaults?: FilterSheetValues;
   /** Number shown on the trigger; default: every selected value. */
   count?: number;
   /** `button`: "Filtro" with text; `icon`: icon only, for the inside of a search field. */
@@ -75,7 +77,7 @@ export function countSelected(value: FilterSheetValues): number {
  * "Limpar" / "Aplicar". Shared by the public customer page, the catalog and the customers list. Nothing is filtered until
  * "Aplicar"; "Limpar" empties the draft.
  */
-export function FilterSheet({ sections, value, onApply, count, variant = "button", title = "Filtro", className, buttonClassName }: FilterSheetProps) {
+export function FilterSheet({ sections, value, onApply, defaults, count, variant = "button", title = "Filtro", className, buttonClassName }: FilterSheetProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<FilterSheetValues>(value);
   const shown = count ?? countSelected(value);
@@ -138,7 +140,7 @@ export function FilterSheet({ sections, value, onApply, count, variant = "button
         )}
         footer={
           <>
-            <Button type="button" variant="secondary" className="min-h-11" onClick={() => setDraft(prune(sections, {}))}>
+            <Button type="button" variant="secondary" className="min-h-11" onClick={() => setDraft(prune(sections, defaults ?? {}))}>
               Limpar
             </Button>
             <Button

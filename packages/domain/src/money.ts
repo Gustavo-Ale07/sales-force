@@ -116,6 +116,19 @@ export function isQuantityOnStep(quantity: string, step?: string | null): boolea
   return parsed.value.mod(unit).isZero();
 }
 
+/**
+ * The smallest multiple of the selling step that is at least `quantity` and never below one step (`null`/zero step = hundredths).
+ * Exact decimal arithmetic. Throws on a malformed quantity.
+ */
+export function roundQuantityUpToStep(quantity: DecimalString, step?: string | null): DecimalString {
+  const parsed = parseUnsigned(quantity);
+  if (!parsed) throw new RangeError('Malformed decimal string');
+  const stepParsed = step === null || step === undefined ? null : parseUnsigned(step);
+  const unit = stepParsed !== null && !stepParsed.value.isZero() ? stepParsed.value : new Decimal(DEFAULT_QUANTITY_STEP);
+  const multiples = parsed.value.dividedBy(unit).ceil();
+  return (multiples.isZero() ? unit : multiples.times(unit)).toFixed();
+}
+
 /** Unit list price: zero or positive, at most 6 decimals. Returns the canonical string. */
 export function validateUnitPrice(input: string): Result<DecimalString, DecimalError> {
   const parsed = parseUnsigned(input);

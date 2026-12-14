@@ -163,7 +163,7 @@ export function CustomerDetailPage({ code }: { code: number }) {
               </Link>
             </Button>
             <RepeatLastOrderButton mutation={repeatLast} />
-            <CustomerShareControl customerCode={customer.code} customerName={titleCase(customer.name)} variant="button" />
+            <CustomerShareControl customerCode={customer.code} customerName={titleCase(customer.name)} variant="button" usualItems />
             {canEdit || canChangeSeller ? (
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>

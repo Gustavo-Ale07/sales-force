@@ -542,6 +542,172 @@
         }
       }
     },
+    "/customers/{code}/share-links/usual": {
+      "post": {
+        "operationId": "createCustomerUsualShareLink",
+        "tags": [
+          "customer-share"
+        ],
+        "summary": "Generate a one-use order link whose cart opens with the customer usual items",
+        "description": "Same rules as createCustomerShareLink; the link stores only the flag, the cart is computed when the customer opens the page. 409 conflict at 10 active links, and 409 (reason no_usual_items) when the customer has fewer than 2 orders or no product repeats in at least 2 of the last 3.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Link criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateShareLinkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de estado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{code}/usual-items": {
+      "get": {
+        "operationId": "getCustomerUsualItems",
+        "tags": [
+          "customer-share"
+        ],
+        "summary": "Whether the customer has the history for usual items (at least 2 orders)",
+        "description": "Same scope as the share link routes: 404 for a customer outside the scope. Carries no product or quantity.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Disponibilidade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsualItemsAvailability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/share-links/{id}/revoke": {
       "post": {
         "operationId": "revokeShareLink",
@@ -20408,6 +20574,26 @@
               "$ref": "#/components/schemas/ShareProduct"
             }
           },
+          "cart": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productCode": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "quantity": {
+                  "$ref": "#/components/schemas/DecimalString"
+                }
+              },
+              "required": [
+                "productCode",
+                "quantity"
+              ],
+              "additionalProperties": false
+            }
+          },
           "expiresAt": {
             "$ref": "#/components/schemas/IsoTimestamp"
           }
@@ -20417,6 +20603,7 @@
           "sellerName",
           "groups",
           "items",
+          "cart",
           "expiresAt"
         ],
         "additionalProperties": false
@@ -21725,6 +21912,18 @@
         "required": [
           "order",
           "skippedLines"
+        ],
+        "additionalProperties": false
+      },
+      "UsualItemsAvailability": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available"
         ],
         "additionalProperties": false
       },

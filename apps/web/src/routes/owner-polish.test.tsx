@@ -89,6 +89,7 @@ const sharePage = {
     { code: 10, description: "Tinta Branca 18L", unit: "BD", groupCode: 1, groupName: "Tintas", quantityStep: null, unitPrice: "100.50", hasImage: true },
     { code: 11, description: "Pincel Chato", unit: "UN", groupCode: 2, groupName: "Pincéis", quantityStep: null, unitPrice: "3.33", hasImage: true },
   ],
+  cart: [],
   expiresAt: "2026-12-07T12:00:00Z",
 };
 

@@ -99,7 +99,7 @@ describe("SalesScreen — groups", () => {
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByText(/Não enviados|Enviados|Todos/)).toBeNull();
     expect(screen.queryByText(/^[0-9]+ vendas?/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Filtro" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeTruthy();
     // "Todos" has no send filter: the sent order is listed together with the unsent ones.
     expect(screen.getByText("Eva Empório")).toBeTruthy();
     expect(screen.getByText("Aguardando envio")).toBeTruthy();
@@ -139,6 +139,12 @@ describe("SalesScreen — groups", () => {
   it("explains an empty group", async () => {
     await renderSales([eva]);
     await showUnsent();
+    // The opening period is Hoje, so an empty list says a filter is on; with the whole period the group's own text returns.
+    expect(await screen.findByText("Nenhuma venda encontrada com esses filtros.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Período (data de criação neste aparelho)" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Período (data de criação neste aparelho): Todo o período" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByText("Nenhuma venda pendente.")).toBeTruthy();
     await showSent();
     expect(await screen.findByText("Eva Empório")).toBeTruthy();
@@ -146,7 +152,7 @@ describe("SalesScreen — groups", () => {
 
   it("does not show the other accounts' sales or fake documents", async () => {
     await renderSales([]);
-    expect(await screen.findByText("Nenhuma venda.")).toBeTruthy();
+    expect(await screen.findByText("Nenhuma venda encontrada com esses filtros.")).toBeTruthy();
     expect(screen.queryByText(/Orçamento|Nota fiscal/)).toBeNull();
   });
 });
@@ -156,7 +162,7 @@ describe("SalesScreen — search and filters", () => {
     await renderSales([ana]);
     await screen.findByText("Ana Mercearia");
     const search = screen.getByPlaceholderText("Buscar");
-    expect(screen.getByRole("button", { name: "Filtro" }).parent).toBe(search.parent?.parent);
+    expect(screen.getByRole("button", { name: "Filtro · 1" }).parent).toBe(search.parent?.parent);
   });
 
   it("searches by customer and explains a search without results, without dangerous fuzzy matching", async () => {
@@ -180,7 +186,7 @@ describe("SalesScreen — search and filters", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByText("Bia Padaria")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Ana Mercearia")).toBeNull());
-    expect(screen.getByRole("button", { name: "Filtro · 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filtro · 3" })).toBeTruthy();
   });
 
   it("marks several situations at once and keeps the sort and the filter when an order is opened and closed", async () => {
@@ -203,7 +209,7 @@ describe("SalesScreen — search and filters", () => {
     await openSale(/Bia Padaria/);
     await fireEvent.press(screen.getByRole("button", { name: "Voltar para Vendas" }));
     await waitFor(() => expect(names()).toEqual(["Caio Atacado", "Bia Padaria"]));
-    expect(screen.getByRole("button", { name: "Filtro · 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filtro · 3" })).toBeTruthy();
     // "Limpar" returns the sort to the default too.
     await fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
     await fireEvent.press(await screen.findByRole("button", { name: "Limpar" }));
@@ -215,7 +221,7 @@ describe("SalesScreen — search and filters", () => {
     const products = fakeProducts({ list: async () => pageOf([product(5, { description: "Copo 200 ml" })]) });
     await renderSales([ana, bia], { products });
     await screen.findByText("Ana Mercearia");
-    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
     await fireEvent.press(await screen.findByRole("button", { name: "Escolher produtos" }));
     await fireEvent.press(await screen.findByRole("checkbox", { name: "Copo 200 ml, código 5" }));
     expect(screen.getByText("1 de 20 selecionados")).toBeTruthy();

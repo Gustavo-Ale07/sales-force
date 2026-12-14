@@ -54,7 +54,7 @@ describe.each(CONDITIONS)("layout at %s", (_name, width, height, fontScale) => {
     await renderSales();
     const heightOf = (node: { props: { style?: unknown } }) => (StyleSheet.flatten(node.props.style as never) as { minHeight?: number; height?: number }).minHeight ?? (StyleSheet.flatten(node.props.style as never) as { height?: number }).height ?? 0;
     expect(heightOf(screen.getByRole("button", { name: "Novo pedido" }))).toBeGreaterThanOrEqual(44);
-    expect(heightOf(screen.getByRole("button", { name: "Filtro" }))).toBeGreaterThanOrEqual(44);
+    expect(heightOf(screen.getByRole("button", { name: /^Filtro/ }))).toBeGreaterThanOrEqual(44);
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
   });
 

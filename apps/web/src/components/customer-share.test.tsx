@@ -118,6 +118,55 @@ describe("Enviar para o cliente", () => {
   });
 });
 
+describe("Mandar itens de sempre (ficha do cliente)", () => {
+  const usual = (available: boolean | "error"): Handlers => ({
+    "GET /customers/:code/usual-items": available === "error" ? apiError(500, "internal", "Falha") : { body: { available } },
+    "POST /customers/:code/share-links/usual": { status: 201, body: created },
+  });
+
+  it("shows the button next to 'Enviar para o cliente' only when available, and opens the same dialog with the link", async () => {
+    const { user, calls } = renderApp("/clientes/1001", { handlers: handlers(usual(true)) });
+    const usualButton = await screen.findByRole("button", { name: "Mandar itens de sempre" }, { timeout: 5000 });
+    const regular = screen.getByRole("button", { name: "Enviar para o cliente" });
+    expect(regular.parentElement).toBe(usualButton.parentElement);
+    await user.click(usualButton);
+    const dialog = await screen.findByRole("dialog", { name: "Enviar para o cliente" });
+    expect(within(dialog).getByLabelText("Link do pedido")).toHaveValue(`${window.location.origin}/p/${TOKEN}`);
+    expect(within(dialog).getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", whatsappUrl(`${window.location.origin}/p/${TOKEN}`));
+    expect(callsTo(calls, "POST", "/customers/1001/share-links/usual")).toHaveLength(1);
+    expect(callsTo(calls, "POST", "/customers/1001/share-links")).toHaveLength(0);
+  });
+
+  it("is hidden when not available, on error, and outside the customer record", async () => {
+    const first = renderApp("/clientes/1001", { handlers: handlers(usual(false)) });
+    await screen.findByRole("button", { name: "Enviar para o cliente" }, { timeout: 5000 });
+    await waitFor(() => expect(callsTo(first.calls, "GET", "/customers/1001/usual-items")).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).not.toBeInTheDocument();
+    first.unmount();
+    const second = renderApp("/clientes/1001", { handlers: handlers(usual("error")) });
+    await screen.findByRole("button", { name: "Enviar para o cliente" }, { timeout: 5000 });
+    await waitFor(() => expect(callsTo(second.calls, "GET", "/customers/1001/usual-items")).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).not.toBeInTheDocument();
+    second.unmount();
+    const third = renderApp("/pedidos/novo?customer=1001", { handlers: handlers(usual(true)) });
+    await screen.findByRole("button", { name: "Enviar para o cliente" }, { timeout: 5000 });
+    expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).not.toBeInTheDocument();
+    expect(callsTo(third.calls, "GET", "/customers/1001/usual-items")).toHaveLength(0);
+  });
+
+  it("shows the server message in a popup on 409 no_usual_items and opens no dialog", async () => {
+    const { user } = renderApp("/clientes/1001", {
+      handlers: handlers({
+        ...usual(true),
+        "POST /customers/:code/share-links/usual": apiError(409, "conflict", "Este cliente ainda não tem itens de sempre.", { details: { reason: "no_usual_items" } }),
+      }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Mandar itens de sempre" }, { timeout: 5000 }));
+    expect(await screen.findByText("Este cliente ainda não tem itens de sempre.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Enviar para o cliente" })).not.toBeInTheDocument();
+  });
+});
+
 describe("selo Pedido do cliente", () => {
   it("replaces Salvo on a customer_link draft only", () => {
     expect(orderStatusView({ status: "draft", origin: "customer_link" }).label).toBe("Pedido do cliente");

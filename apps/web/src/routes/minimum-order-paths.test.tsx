@@ -115,6 +115,7 @@ describe("minimum order: customer link", () => {
     sellerName: "Vendedor",
     groups: [],
     items: [{ code: 10, description: "Tinta Branca 18L", unit: "UN", unitPrice: "100.50", quantityStep: "2", groupCode: null }],
+    cart: [],
   };
 
   function stub(action: "warn" | "block") {

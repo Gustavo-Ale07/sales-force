@@ -58,7 +58,7 @@ describe("Vendas no aparelho do gerente", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(screen.queryByText("Ana Mercearia")).toBeNull());
     expect(screen.getByText("Bia Padaria")).toBeTruthy();
-    expect(within(screen.getByRole("button", { name: /Filtro/ })).queryByText(/1/)).toBeTruthy();
+    expect(within(screen.getByRole("button", { name: /Filtro/ })).queryByText(/2/)).toBeTruthy();
   });
 
   it("a seller's device (one seller) shows no seller line and offers no seller filter", async () => {

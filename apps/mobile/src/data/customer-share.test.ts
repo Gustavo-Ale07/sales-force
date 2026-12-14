@@ -46,6 +46,26 @@ describe("SHARE-1 seller link", () => {
     expect(share).not.toHaveBeenCalled();
   });
 
+  it("usual link posts to the usual route and shares the same message; availability reads usual-items", async () => {
+    const scripted = scriptedFetch((request) => (request.method === "POST" ? { status: 201, body: { link, token: TOKEN, path: PATH } } : { status: 200, body: { available: true } }));
+    const share = jest.fn(async () => undefined);
+    const port = createCustomerSharePort(createRemoteShareLinkRepository(createMobileApiClient(BASE, { fetch: scripted.fetch })), BASE, share);
+    expect(await port.usualAvailable(10)).toBe(true);
+    expect(new URL(scripted.requests[0]?.url ?? "").pathname).toBe("/api/v1/customers/10/usual-items");
+    await port.shareLink(10, "usual");
+    expect(scripted.requests[1]?.method).toBe("POST");
+    expect(new URL(scripted.requests[1]?.url ?? "").pathname).toBe("/api/v1/customers/10/share-links/usual");
+    expect(share).toHaveBeenCalledWith(`Olá! Segue o link para fazer seu pedido na Plac: https://force.example.com${PATH}`);
+  });
+
+  it("usual link 409 no_usual_items shares nothing", async () => {
+    const scripted = scriptedFetch(() => ({ status: 409, body: { code: "conflict", message: "Sem histórico", details: { reason: "no_usual_items" } } }));
+    const share = jest.fn(async () => undefined);
+    const port = createCustomerSharePort(createRemoteShareLinkRepository(createMobileApiClient(BASE, { fetch: scripted.fetch })), BASE, share);
+    await expect(port.shareLink(10, "usual")).rejects.toMatchObject({ reason: "no_usual_items" });
+    expect(share).not.toHaveBeenCalled();
+  });
+
   it("lists the links of a customer and revokes by id", async () => {
     const scripted = scriptedFetch((request) => (request.method === "GET" ? { status: 200, body: { items: [link] } } : { status: 200, body: { ...link, state: "revoked" } }));
     const port = createCustomerSharePort(createRemoteShareLinkRepository(createMobileApiClient(BASE, { fetch: scripted.fetch })), BASE, async () => undefined);

@@ -86,6 +86,12 @@ export const ShareProductSchema = named(
 );
 export type ShareProduct = z.infer<typeof ShareProductSchema>;
 
+export const ShareOrderItemSchema = z.strictObject({
+  productCode: codeInt(),
+  /** Plain decimal string; the server re-checks step, positivity and ceiling. */
+  quantity: DecimalStringSchema,
+});
+
 export const ShareLinkPageSchema = named(
   'ShareLinkPage',
   z.object({
@@ -93,16 +99,19 @@ export const ShareLinkPageSchema = named(
     sellerName: z.string(),
     groups: z.array(ProductGroupSchema),
     items: z.array(ShareProductSchema),
+    /**
+     * "Itens de sempre": the cart the link opens with (products of `items` only, quantity already on the selling step). Empty for
+     * an ordinary link. The customer may change it freely; the server revalidates everything on send.
+     */
+    cart: z.array(ShareOrderItemSchema),
     expiresAt: IsoTimestampSchema,
   }),
 );
 export type ShareLinkPage = z.infer<typeof ShareLinkPageSchema>;
 
-export const ShareOrderItemSchema = z.strictObject({
-  productCode: codeInt(),
-  /** Plain decimal string; the server re-checks step, positivity and ceiling. */
-  quantity: DecimalStringSchema,
-});
+/** Whether the customer has enough order history (at least 2 orders) for a "Mandar itens de sempre" link. */
+export const UsualItemsAvailabilitySchema = named('UsualItemsAvailability', z.object({ available: z.boolean() }));
+export type UsualItemsAvailability = z.infer<typeof UsualItemsAvailabilitySchema>;
 
 export const SubmitShareOrderRequestSchema = named(
   'SubmitShareOrderRequest',

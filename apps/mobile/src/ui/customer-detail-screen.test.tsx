@@ -1,4 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import type { CustomerSharePort } from "../data/customer-share";
+import { withModal } from "../test-render";
 import { Text } from "react-native";
 import type { CustomerDetail, CustomerRepository } from "../data/ports";
 import { customer, draftRecord, fakeLocalOrders, networkError, pageOf } from "../test-doubles";
@@ -23,6 +25,33 @@ describe("CustomerDetailScreen recurring orders section", () => {
   it("is shown for a confirmed customer and for a normal one", async () => {
     await render(<CustomerDetailScreen customer={customer(10, { pending: pendingOf("confirmed") })} customers={listOnly} onBack={jest.fn()} onNewOrder={jest.fn()} templatesSection={section} />);
     expect(screen.getByText("Pedidos recorrentes")).toBeTruthy();
+  });
+});
+
+describe("CustomerDetailScreen: Mandar itens de sempre", () => {
+  const sharePort = (available: boolean): CustomerSharePort =>
+    ({ shareLink: jest.fn(async () => undefined), usualAvailable: jest.fn(async () => available), list: jest.fn(async () => []), revoke: jest.fn() }) as never;
+  const settle = () => act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 20)); });
+
+  it("shows the button next to Enviar para o cliente only with available:true, and a press shares the usual link", async () => {
+    const port = sharePort(true);
+    await render(withModal(<CustomerDetailScreen customer={customer(10)} customers={listOnly} onBack={jest.fn()} onNewOrder={jest.fn()} customerShare={port} />));
+    await settle();
+    expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Mandar itens de sempre" }));
+    await settle();
+    expect(port.shareLink).toHaveBeenCalledWith(10, "usual");
+  });
+
+  it("is absent with available:false and offline", async () => {
+    await render(withModal(<CustomerDetailScreen customer={customer(10)} customers={listOnly} onBack={jest.fn()} onNewOrder={jest.fn()} customerShare={sharePort(false)} />));
+    await settle();
+    expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).toBeNull();
+    const offline = sharePort(true);
+    await render(withModal(<CustomerDetailScreen customer={customer(11)} customers={listOnly} connectivity="offline" onBack={jest.fn()} onNewOrder={jest.fn()} customerShare={offline} />));
+    await settle();
+    expect(offline.usualAvailable).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).toBeNull();
   });
 });
 

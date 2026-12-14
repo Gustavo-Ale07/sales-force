@@ -68,6 +68,8 @@ export interface OrdersSearch {
   /** Period, inclusive, as `YYYY-MM-DD` calendar dates. */
   from?: string;
   to?: string;
+  /** `all`: the user explicitly chose "Todo o período"; without it, a list opened with no period decision starts on today. */
+  period?: "all";
   /** Date the period applies to; the creation date when absent. */
   dateField?: ApiSchema<"OrderDateField">;
   /** Codes of the products the orders must contain. */
@@ -121,6 +123,8 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
     from,
     // An inverted period would be rejected by the API: keep the start and drop the impossible end.
     to: from !== undefined && to !== undefined && to < from ? undefined : to,
+    // The marker only means something while no dates are in the URL.
+    period: raw.period === "all" && from === undefined && to === undefined ? ("all" as const) : undefined,
     // Defaults stay out of the URL; the choices only mean something next to what they qualify.
     dateField: dateField !== undefined && dateField !== "createdAt" && (from !== undefined || to !== undefined) ? dateField : undefined,
     products,
@@ -130,6 +134,27 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
     page: page !== undefined && page > 1 ? page : undefined,
     pageSize: pageSize !== 25 ? pageSize : undefined,
   });
+}
+
+/**
+ * Vendas opens on today (owner 2026-12-14) when the address carries no period decision (`from`, `to`, `period=all`) and no
+ * filter from a link (customer, status, stage, search, seller, product, tab); those links keep showing every period.
+ */
+export function ordersNeedDefaultPeriod(params: OrdersSearch): boolean {
+  return (
+    params.from === undefined &&
+    params.to === undefined &&
+    params.period === undefined &&
+    params.search === undefined &&
+    params.group === undefined &&
+    params.statuses === undefined &&
+    params.stages === undefined &&
+    params.customerCode === undefined &&
+    params.sellerCode === undefined &&
+    params.sellerCodes === undefined &&
+    params.products === undefined &&
+    params.productSearch === undefined
+  );
 }
 
 export interface ProductsSearch {

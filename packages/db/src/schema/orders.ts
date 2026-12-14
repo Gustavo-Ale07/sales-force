@@ -461,6 +461,8 @@ export const customerShareLink = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     /** The order the customer sent; null until sent (and after that order is deleted). */
     orderId: uuid('order_id').references(() => salesOrder.id, { onDelete: 'set null' }),
+    /** "Itens de sempre": the page opens with the cart computed from the customer's last orders (computed on every read, never stored). Expand-only (0088). */
+    prefillUsual: boolean('prefill_usual').notNull().default(false),
   },
   (t) => [
     check('customer_share_link_hash_chk', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),

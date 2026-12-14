@@ -400,7 +400,7 @@ describe("Rascunhos (orders)", () => {
     await user.click(await screen.findByRole("button", { name: "Excluir Pedido" }));
     const dialog = await screen.findByRole("dialog", { name: "Excluir pedido?" });
     await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
-    expect(await screen.findByText("Nenhuma venda ainda.")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma venda hoje.")).toBeInTheDocument();
     expect(callsTo(calls, "DELETE", `/orders/${ORDER_ID}`)).toHaveLength(1);
   });
 
@@ -427,7 +427,7 @@ describe("Rascunhos (orders)", () => {
     });
     expect(await screen.findByRole("heading", { name: "Vendas" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Data" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^Filtro( · d+)?$/ }));
+    await user.click(screen.getByRole("button", { name: /^Filtro( · \d+)?$/ }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
     await user.click(within(sheet).getByRole("button", { name: /Filtrar por cliente/ }));
     await user.click(await screen.findByRole("button", { name: /Beta Ltda/ }));
@@ -438,7 +438,7 @@ describe("Rascunhos (orders)", () => {
 
   it("shows the empty and error states", async () => {
     const empty = renderApp("/pedidos", { handlers: { "GET /orders": { body: ordersPage([]) } } });
-    expect(await screen.findByText("Nenhuma venda ainda.")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma venda hoje.")).toBeInTheDocument();
     empty.unmount();
     renderApp("/pedidos", { handlers: { "GET /orders": apiError(500, "internal_error", "x", { requestId: "req-o-1" }) } });
     expect(await screen.findByText("req-o-1")).toBeInTheDocument();

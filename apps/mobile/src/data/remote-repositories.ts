@@ -96,9 +96,13 @@ export function createRemoteOrderRepository(api: ApiClient): OrderRepository {
 /** SHARE-1 links of a customer: generate (token returned once, as `path`), list with state, revoke. Authorization is the server's. */
 export function createRemoteShareLinkRepository(api: ApiClient): ShareLinkRepository {
   return {
-    async create(customerCode) {
-      const body = await callApi(() => api.POST("/customers/{code}/share-links", { params: { path: { code: customerCode } } }));
+    async create(customerCode, kind) {
+      const params = { params: { path: { code: customerCode } } };
+      const body = await callApi(() => (kind === "usual" ? api.POST("/customers/{code}/share-links/usual", params) : api.POST("/customers/{code}/share-links", params)));
       return { link: body.link, path: body.path };
+    },
+    async usualAvailable(customerCode) {
+      return (await callApi(() => api.GET("/customers/{code}/usual-items", { params: { path: { code: customerCode } } }))).available;
     },
     async list(customerCode) {
       return (await callApi(() => api.GET("/customers/{code}/share-links", { params: { path: { code: customerCode } } }))).items;

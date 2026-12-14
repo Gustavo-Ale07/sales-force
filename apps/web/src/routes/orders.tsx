@@ -4,7 +4,7 @@ import {
   Card,
   DateText,
   EmptyState,
-  Input,
+  DatePicker,
   Money,
   PageHeader,
   Pagination,
@@ -26,7 +26,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CustomerPicker } from "../components/customer-picker";
 import { ExportButton } from "../components/export-button";
 import { ImportDialog } from "../components/import-dialog";
@@ -44,7 +44,7 @@ import { customerQueryOptions, orderEntryConfigurationQueryOptions, ordersQueryO
 import { useApi, useAppServices } from "../lib/app-context";
 import { deliveryErrorText, formatCount, orderReviewLabel, orderReviewReasons, orderStatusLabels } from "../lib/labels";
 import { useOrderReference } from "../lib/use-order-reference";
-import { MAX_ORDER_PRODUCTS, ORDER_DATE_FIELDS, ORDER_STAGE_FILTERS, ORDER_STATUSES, SENT_ORDER_STAGES, UNSENT_ORDER_STATUSES, sellerListOf, sellerQueryOf, type OrdersSearch } from "../lib/route-search";
+import { MAX_ORDER_PRODUCTS, ORDER_DATE_FIELDS, ordersNeedDefaultPeriod, ORDER_STAGE_FILTERS, ORDER_STATUSES, SENT_ORDER_STAGES, UNSENT_ORDER_STATUSES, sellerListOf, sellerQueryOf, type OrdersSearch } from "../lib/route-search";
 import { sessionQueryOptions } from "../lib/auth-client";
 import { asDate, asOneOf, compact } from "../lib/search-params";
 import { useSearchBox } from "../lib/use-search-box";
@@ -95,44 +95,6 @@ function CustomerFilter({ code, onChange }: { code: number | undefined; onChange
   );
 }
 
-/** Date input that commits to the URL only complete, valid dates (or an emptied field), so typing never fires half-dates. */
-function DateFilterInput({
-  label,
-  value,
-  min,
-  max,
-  onCommit,
-}: {
-  label: string;
-  value: string | undefined;
-  min?: string | undefined;
-  max?: string | undefined;
-  onCommit: (value: string | undefined) => void;
-}) {
-  const [text, setText] = useState(value ?? "");
-  const [seen, setSeen] = useState(value);
-  // The URL moved (chip removed, link opened, start pushed by the end): show it. Adjusting during render avoids an effect.
-  if (seen !== value) {
-    setSeen(value);
-    setText(value ?? "");
-  }
-  return (
-    <Input
-      type="date"
-      value={text}
-      min={min}
-      max={max}
-      aria-label={label}
-      onChange={(event) => {
-        const next = event.target.value;
-        setText(next);
-        if (next === "") onCommit(undefined);
-        else if (asDate(next) !== undefined) onCommit(next);
-      }}
-    />
-  );
-}
-
 const dateFieldLabels = { createdAt: "Criação", updatedAt: "Última atualização" } as const;
 
 /** A glance at what the order holds: the first product names and how many more, on one muted line. */
@@ -147,10 +109,19 @@ function ItemPreview({ names, total }: { names: readonly string[]; total: number
   );
 }
 
-export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPageProps) {
+export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: OrdersPageProps) {
   const api = useApi();
   const referenceOf = useOrderReference();
-  const { products, sellerCode: _sellerCode, sellerCodes: _sellerCodes, statuses, stages, ...rest } = params;
+  const today = todayInSaoPaulo();
+  // Vendas opens on today unless the address already decides the period or comes from a filtering link; the URL is
+  // rewritten (replace) below, and this render already reads today so no unfiltered list is fetched first.
+  const defaultPeriod = ordersNeedDefaultPeriod(urlParams);
+  const params: OrdersSearch = defaultPeriod ? { ...urlParams, ...presetRange("today", today) } : urlParams;
+  useEffect(() => {
+    if (defaultPeriod) onSearchChange(compact({ ...urlParams, ...presetRange("today", today) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the default starts to apply
+  }, [defaultPeriod, today]);
+  const { products, sellerCode: _sellerCode, sellerCodes: _sellerCodes, statuses, stages, period: _period, ...rest } = params;
   const pickedStatuses = statuses ?? [];
   const pickedStages = stages ?? [];
   const apiParams: OrdersParams = {
@@ -180,18 +151,26 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
   // K8: what the API applies now, not a cache until F5 — always revalidated on open and on tab focus.
   const submissionEnabled = useQuery({ ...orderEntryConfigurationQueryOptions(api), staleTime: 0, refetchOnWindowFocus: true }).data?.general.erpSubmissionEnabled;
 
-  const change = (patch: Partial<OrdersSearch>) => onSearchChange(compact({ ...params, page: undefined, ...patch }));
+  // Editing a list that has no dates (opened from a link) keeps it on every period instead of falling back to today.
+  const change = (patch: Partial<OrdersSearch>) => {
+    const next = { ...urlParams, page: undefined, ...patch };
+    onSearchChange(compact({ ...next, period: next.from === undefined && next.to === undefined ? ("all" as const) : undefined }));
+  };
   const [searchText, setSearchText] = useSearchBox(params.search, (search) => change({ search }));
   const selectedProducts = params.products ?? [];
   const group = params.group ?? "all";
   const hasPeriod = params.from !== undefined || params.to !== undefined;
-  const today = todayInSaoPaulo();
   const detected = detectPreset(params.from, params.to, today);
   const [customMode, setCustomMode] = useState(false);
   const preset: PeriodPreset = customMode ? "custom" : detected;
-  const hasFilters =
-    params.search !== undefined || pickedStatuses.length > 0 || pickedStages.length > 0 || params.customerCode !== undefined || pickedSellers.length > 0 || hasPeriod || selectedProducts.length > 0 || params.productSearch !== undefined;
-  const clearAll = () => onSearchChange(compact({ group: params.group, sort: params.sort, pageSize: params.pageSize }));
+  const hasOtherFilters =
+    params.search !== undefined || pickedStatuses.length > 0 || pickedStages.length > 0 || params.customerCode !== undefined || pickedSellers.length > 0 || selectedProducts.length > 0 || params.productSearch !== undefined;
+  const hasFilters = hasOtherFilters || hasPeriod;
+  // Only the default day is on: an empty list says so and offers every period, instead of talking about filters the user never set.
+  const onlyToday = preset === "today" && !hasOtherFilters;
+  const showAllPeriods = () => onSearchChange(compact({ group: params.group, sort: params.sort, pageSize: params.pageSize, period: "all" as const }));
+  // "Limpar" goes back to the default view: today, not every period.
+  const clearAll = () => onSearchChange(compact({ group: params.group, sort: params.sort, pageSize: params.pageSize, ...presetRange("today", today) }));
   const sheetSections: FilterSheetSection[] = [
     { key: "group", label: "Pedidos", mode: "single", options: GROUP_OPTIONS },
     {
@@ -238,11 +217,12 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
       options: [],
       hidden: (draft) => draft.period?.[0] !== "custom",
       render: ({ draft, set }) => (
-        <DateFilterInput
+        <DatePicker
           label="Data inicial"
           value={draft.from?.[0]}
-          max={draft.to?.[0]}
-          onCommit={(from) => {
+          today={today}
+          clearable
+          onChange={(from) => {
             set("from", from === undefined ? [] : [from]);
             const to = draft.to?.[0];
             if (from !== undefined && to !== undefined && to < from) set("to", [from]);
@@ -257,11 +237,13 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
       options: [],
       hidden: (draft) => draft.period?.[0] !== "custom",
       render: ({ draft, set }) => (
-        <DateFilterInput
+        <DatePicker
           label="Data final"
           value={draft.to?.[0]}
           min={draft.from?.[0]}
-          onCommit={(to) => {
+          today={today}
+          clearable
+          onChange={(to) => {
             set("to", to === undefined ? [] : [to]);
             const from = draft.from?.[0];
             if (to !== undefined && from !== undefined && from > to) set("from", [to]);
@@ -332,7 +314,9 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
     const nextSellers = withSellers ? (next.seller ?? []).map(Number) : pickedSellers;
     const nextPreset = (next.period?.[0] ?? "all") as PeriodPreset;
     setCustomMode(nextPreset === "custom");
-    const range = nextPreset === "custom" ? { from: asDate(next.from?.[0]), to: asDate(next.to?.[0]) } : presetRange(nextPreset, today);
+    const picked = { from: asDate(next.from?.[0]), to: asDate(next.to?.[0]) };
+    // "Escolher datas" with both dates empty would be no period at all: it starts on today instead.
+    const range = nextPreset === "custom" ? (picked.from === undefined && picked.to === undefined ? presetRange("today", today) : picked) : presetRange(nextPreset, today);
     const nextProducts = (next.products ?? []).map(Number).filter((code) => Number.isInteger(code));
     const nextCustomer = next.customer?.[0] === undefined ? undefined : Number(next.customer[0]);
     const nextDateField = next.dateField?.[0] === "updatedAt" ? ("updatedAt" as const) : undefined;
@@ -347,6 +331,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
         sellerCodes: nextSellers.length > 1 ? nextSellers : undefined,
         from: range.from,
         to: range.to,
+        period: nextPreset === "all" ? ("all" as const) : undefined,
         dateField: nextPreset === "all" ? undefined : nextDateField,
         customerCode: nextCustomer,
         products: nextProducts.length > 0 ? nextProducts : undefined,
@@ -380,7 +365,7 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
 
       <SearchFilterRow label="Busca de pedidos">
         <SearchPill value={searchText} onValueChange={setSearchText} aria-label="Buscar venda" />
-        <FilterSheet sections={sheetSections} value={sheetValue} count={sheetCount} onApply={applySheet} buttonClassName="rounded-full px-4" />
+        <FilterSheet sections={sheetSections} value={sheetValue} defaults={{ period: ["today"] }} count={sheetCount} onApply={applySheet} buttonClassName="rounded-full px-4" />
       </SearchFilterRow>
 
 
@@ -428,9 +413,27 @@ export function OrdersPage({ params, onSearchChange, onOpenOrder }: OrdersPagePr
               <TableMessageRow colSpan={COLUMNS}>
                 <EmptyState
                   compact
-                  title={hasFilters ? "Nenhuma venda encontrada com esses filtros." : group === "unsent" ? "Nenhuma venda pendente." : group === "sent" ? "Nenhuma venda enviada ainda." : "Nenhuma venda ainda."}
+                  title={
+                    onlyToday
+                      ? group === "unsent"
+                        ? "Nenhuma venda pendente hoje."
+                        : group === "sent"
+                          ? "Nenhuma venda enviada hoje."
+                          : "Nenhuma venda hoje."
+                      : hasFilters
+                        ? "Nenhuma venda encontrada com esses filtros."
+                        : group === "unsent"
+                          ? "Nenhuma venda pendente."
+                          : group === "sent"
+                            ? "Nenhuma venda enviada ainda."
+                            : "Nenhuma venda ainda."
+                  }
                   action={
-                    hasFilters ? (
+                    onlyToday ? (
+                      <Button size="sm" variant="secondary" onClick={showAllPeriods}>
+                        Ver todo o período
+                      </Button>
+                    ) : hasFilters ? (
                       <Button size="sm" variant="secondary" onClick={clearAll}>
                         Limpar filtros
                       </Button>

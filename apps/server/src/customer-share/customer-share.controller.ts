@@ -7,6 +7,7 @@ import {
   type ShareLinksResponse,
   type ShareLinkView,
   type SubmitShareOrderResponse,
+  type UsualItemsAvailability,
 } from '@salesforce/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AppError } from '../http/app-error.js';
@@ -25,6 +26,22 @@ export class CustomerShareController {
     @Contract() contract: RequestContract<typeof routes.createCustomerShareLink>,
   ): Promise<CreateShareLinkResponse> {
     return this.share.create(user, contract.params.code);
+  }
+
+  @ApiRoute(routes.createCustomerUsualShareLink)
+  createUsual(
+    @CurrentUserParam() user: CurrentUser,
+    @Contract() contract: RequestContract<typeof routes.createCustomerUsualShareLink>,
+  ): Promise<CreateShareLinkResponse> {
+    return this.share.createUsual(user, contract.params.code);
+  }
+
+  @ApiRoute(routes.getCustomerUsualItems)
+  usualItems(
+    @CurrentUserParam() user: CurrentUser,
+    @Contract() contract: RequestContract<typeof routes.getCustomerUsualItems>,
+  ): Promise<UsualItemsAvailability> {
+    return this.share.usualAvailability(user, contract.params.code);
   }
 
   @ApiRoute(routes.listCustomerShareLinks)

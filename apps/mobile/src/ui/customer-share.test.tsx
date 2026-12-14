@@ -3,7 +3,8 @@ import type { CustomerSharePort } from "../data/customer-share";
 import type { ShareLinkView } from "../data/ports";
 import { draftRecord, networkError } from "../test-doubles";
 import { withModal } from "../test-render";
-import { ShareIconButton, ShareLabeledButton, ShareLinksSection } from "./customer-share";
+import { ApiRequestError } from "../data/api";
+import { ShareActions, ShareIconButton, ShareLabeledButton, ShareLinksSection, ShareUsualButton } from "./customer-share";
 import { CustomerOrderSeal } from "./sale-parts";
 import { isCustomerOrderDraft } from "../offline/sales-status";
 
@@ -96,6 +97,68 @@ describe("Enviar para o cliente (SHARE-1)", () => {
     await settle();
     expect(port.list).not.toHaveBeenCalled();
     expect(screen.queryByText("Gerado")).toBeNull();
+  });
+});
+
+describe("Mandar itens de sempre (SHARE-1)", () => {
+  const usualPort = (available: boolean | Error, overrides: Partial<CustomerSharePort> = {}) =>
+    fakePort({ usualAvailable: jest.fn(async () => { if (available instanceof Error) throw available; return available; }) as never, ...overrides }) as never as CustomerSharePort & { shareLink: jest.Mock; usualAvailable: jest.Mock };
+
+  it("shows the button next to the ordinary one only when the server says available", async () => {
+    const port = usualPort(true);
+    await render(withModal(<ShareActions customerCode={10} port={port} />));
+    await settle();
+    expect(port.usualAvailable).toHaveBeenCalledWith(10);
+    const row = within(screen.getByTestId("share-actions"));
+    expect(row.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
+    expect(row.getByRole("button", { name: "Mandar itens de sempre" })).toBeTruthy();
+  });
+
+  it.each([["unavailable", false], ["error", new Error("boom")]] as const)("hides the button when the check says %s", async (_name, result) => {
+    await render(withModal(<ShareActions customerCode={10} port={usualPort(result)} />));
+    await settle();
+    expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
+  });
+
+  it("does not show while loading", async () => {
+    const port = usualPort(true, { usualAvailable: jest.fn(() => new Promise<boolean>(() => undefined)) as never });
+    await render(withModal(<ShareUsualButton customerCode={10} port={port} />));
+    expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).toBeNull();
+  });
+
+  it("never asks offline", async () => {
+    const offline = usualPort(true);
+    await render(withModal(<ShareUsualButton customerCode={10} port={offline} connectivity="offline" />));
+    await settle();
+    expect(offline.usualAvailable).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).toBeNull();
+  });
+
+  it("press generates the usual link for the customer, disabled while running", async () => {
+    let release: () => void = () => undefined;
+    const port = usualPort(true, { shareLink: jest.fn(() => new Promise<void>((resolve) => { release = resolve; })) as never });
+    await render(withModal(<ShareUsualButton customerCode={10} port={port} />));
+    await settle();
+    const button = screen.getByRole("button", { name: "Mandar itens de sempre" });
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    expect(port.shareLink).toHaveBeenCalledTimes(1);
+    expect(port.shareLink).toHaveBeenCalledWith(10, "usual");
+    expect(screen.getByRole("button", { name: "Mandar itens de sempre" })).toBeDisabled();
+    release();
+    await settle();
+    expect(screen.getByRole("button", { name: "Mandar itens de sempre" })).toBeEnabled();
+  });
+
+  it("a 409 no_usual_items becomes the standard alert", async () => {
+    const refused = new ApiRequestError({ status: 409, code: "conflict", message: "Cliente sem itens de sempre", reason: "no_usual_items", details: { reason: "no_usual_items" } });
+    const port = usualPort(true, { shareLink: jest.fn(async () => { throw refused; }) as never });
+    await render(withModal(<ShareUsualButton customerCode={10} port={port} />));
+    await settle();
+    await fireEvent.press(screen.getByRole("button", { name: "Mandar itens de sempre" }));
+    await settle();
+    expect(screen.getByText("Sem itens de sempre")).toBeTruthy();
   });
 });
 

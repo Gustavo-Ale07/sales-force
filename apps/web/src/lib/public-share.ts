@@ -55,7 +55,15 @@ async function shareFetch(token: string, suffix: string, init: { method: "GET" |
 export async function fetchSharePage(token: string): Promise<SharePage> {
   const body = (await shareFetch(token, "", { method: "GET" })) as Partial<SharePage> | undefined;
   if (!body || !Array.isArray(body.items)) throw new ApiRequestError({ status: 0, message: "Resposta inesperada do servidor." });
-  return { ...(body as SharePage), groups: Array.isArray(body.groups) ? body.groups : [] };
+  return { ...(body as SharePage), groups: Array.isArray(body.groups) ? body.groups : [], cart: Array.isArray(body.cart) ? body.cart : [] };
+}
+
+/** "Itens de sempre": the cart a link opens with, limited to products the page lists, in the server order. */
+export function initialShareCart(page: Pick<SharePage, "items" | "cart">): Cart {
+  const known = new Set(page.items.map((item) => item.code));
+  const cart = new Map<number, string>();
+  for (const line of page.cart) if (known.has(line.productCode) && !cart.has(line.productCode)) cart.set(line.productCode, line.quantity);
+  return cart;
 }
 
 /** Removes control characters from the notes, keeping line breaks and tabs. */

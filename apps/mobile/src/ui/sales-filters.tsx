@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { TextInput } from "./text-input";
+import { DateField } from "./date-picker";
 import { DEFAULT_DRAFT_SORT, type DraftSort, type DraftSortField, type DraftStatus } from "@salesforce/mobile-db";
 import type { CustomerListItem, CustomerRepository, ProductRepository } from "../data/ports";
-import { EMPTY_SALES_FILTERS, brDateToIso, isoToBrDate, type SalesFilters, type SalesGroupFilter, type SalesPeriod } from "../offline/sales";
+import { DEFAULT_SALES_FILTERS, type SalesFilters, type SalesGroupFilter, type SalesPeriod } from "../offline/sales";
 import { STAGE_FILTER_OPTIONS } from "../offline/erp-stage";
 import { saleBadge } from "../offline/sales-status";
 import { colors, radius, spacing } from "../theme";
@@ -13,7 +13,7 @@ import { ProductMultiPicker } from "./product-multi-picker";
 import { SearchSelectField } from "./search-field";
 import { titleCase } from "../data/display-format";
 
-const PERIOD_LABEL: Record<SalesPeriod, string> = { all: "Todo o período", today: "Hoje", "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", custom: "Personalizado" };
+const PERIOD_LABEL: Record<SalesPeriod, string> = { all: "Todo o período", today: "Hoje", "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", custom: "Escolher datas" };
 const PERIOD_OPTIONS = (Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((value) => ({ value, label: PERIOD_LABEL[value] }));
 
 /** Only states an unsent order can really be in; "Enviados" has a single state, so it offers no status filter. */
@@ -53,7 +53,7 @@ const MATCH_OPTIONS = [
 ];
 
 function cleared(): SalesFilters {
-  return { group: "all", ...EMPTY_SALES_FILTERS };
+  return { group: "all", ...DEFAULT_SALES_FILTERS };
 }
 
 interface BodyProps {
@@ -67,8 +67,6 @@ interface BodyProps {
 /** Mounted only while the sheet is open, so the draft always starts from the applied filters. */
 function Body({ filters, customers, products, onUnauthenticated, onApply }: BodyProps) {
   const [draft, setDraft] = useState<SalesFilters>(filters);
-  const [fromText, setFromText] = useState(isoToBrDate(filters.customFrom));
-  const [toText, setToText] = useState(isoToBrDate(filters.customTo));
   const [picking, setPicking] = useState(false);
   const [pickingProducts, setPickingProducts] = useState(false);
   const group = draft.group;
@@ -93,15 +91,15 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
   const ALL_STAGE_OFFSET = 1000;
   const statusChoices = UNSENT_FILTER_STATUSES.map((status, index) => ({ code: index + 1, label: saleBadge({ status, remoteId: null }).label }));
   const stageChoices = STAGE_FILTER_OPTIONS.map((option, index) => ({ code: index + 1, label: option.label }));
-  const fromInvalid = draft.period === "custom" && fromText.trim() !== "" && brDateToIso(fromText) === null;
-  const toInvalid = draft.period === "custom" && toText.trim() !== "" && brDateToIso(toText) === null;
+  // "Até" is never before "De": picking a later "De" drags "Até" along to the same day.
+  const pickFrom = (iso: string) => setDraft((current) => ({ ...current, customFrom: iso, customTo: current.customTo !== null && current.customTo < iso ? iso : current.customTo }));
+  const pickTo = (iso: string) => setDraft((current) => ({ ...current, customTo: iso }));
 
   const apply = () => {
-    if (fromInvalid || toInvalid) return;
     onApply({
       ...draft,
-      customFrom: draft.period === "custom" ? brDateToIso(fromText) : null,
-      customTo: draft.period === "custom" ? brDateToIso(toText) : null,
+      customFrom: draft.period === "custom" ? draft.customFrom : null,
+      customTo: draft.period === "custom" ? draft.customTo : null,
     });
   };
 
@@ -209,31 +207,21 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
         )}
         {draft.period === "custom" && (
           <View style={styles.dates}>
-            <View style={styles.dateBox}>
-              <TextInput style={[styles.input, fromInvalid && styles.inputInvalid]} value={fromText} onChangeText={setFromText} placeholder="De (DD/MM/AAAA)" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" accessibilityLabel="Data inicial" maxLength={10} />
-              {fromInvalid && <Text style={styles.invalid}>Data inválida</Text>}
-            </View>
-            <View style={styles.dateBox}>
-              <TextInput style={[styles.input, toInvalid && styles.inputInvalid]} value={toText} onChangeText={setToText} placeholder="Até (DD/MM/AAAA)" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" accessibilityLabel="Data final" maxLength={10} />
-              {toInvalid && <Text style={styles.invalid}>Data inválida</Text>}
-            </View>
+            <DateField label="De" accessibilityName="Data inicial" value={draft.customFrom} onChange={pickFrom} />
+            <DateField label="Até" accessibilityName="Data final" value={draft.customTo} min={draft.customFrom} onChange={pickTo} />
           </View>
         )}
       </ScrollView>
       <View style={styles.actions}>
         <Pressable
           style={styles.secondary}
-          onPress={() => {
-            setDraft(cleared());
-            setFromText("");
-            setToText("");
-          }}
+          onPress={() => setDraft(cleared())}
           accessibilityRole="button"
           accessibilityLabel="Limpar"
         >
           <Text style={styles.secondaryText}>Limpar</Text>
         </Pressable>
-        <Pressable style={[styles.primary, (fromInvalid || toInvalid) && styles.primaryOff]} onPress={apply} accessibilityRole="button" accessibilityLabel="Aplicar">
+        <Pressable style={styles.primary} onPress={apply} accessibilityRole="button" accessibilityLabel="Aplicar">
           <Text style={styles.primaryText}>Aplicar</Text>
         </Pressable>
       </View>
@@ -296,15 +284,10 @@ const styles = StyleSheet.create({
   inline: { minHeight: 44, justifyContent: "center" },
   clearText: { color: colors.red, fontSize: 13, fontWeight: "700" },
   dates: { flexDirection: "row", gap: spacing.sm },
-  dateBox: { flex: 1, gap: 2 },
-  input: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, fontSize: 15, color: colors.text, backgroundColor: colors.surface },
-  inputInvalid: { borderColor: colors.red },
-  invalid: { fontSize: 12, color: colors.red },
   actions: { flexDirection: "row", gap: spacing.md },
   secondary: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy },
   secondaryText: { color: colors.navy, fontWeight: "700", fontSize: 15 },
   primary: { flex: 2, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: colors.navy },
-  primaryOff: { opacity: 0.5 },
   primaryText: { color: colors.onNavy, fontWeight: "700", fontSize: 15 },
   picker: { flex: 1, backgroundColor: colors.background, padding: spacing.lg, gap: spacing.md },
   pickerHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },

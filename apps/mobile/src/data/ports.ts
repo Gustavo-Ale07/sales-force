@@ -177,7 +177,9 @@ export type ShareLinkState = ApiSchema<"ShareLinkState">;
  * only until the share sheet opens and is never logged, stored or put in an error. The list never carries it.
  */
 export interface ShareLinkRepository {
-  create(customerCode: number): Promise<{ readonly link: ShareLinkView; readonly path: string }>;
+  create(customerCode: number, kind?: "usual"): Promise<{ readonly link: ShareLinkView; readonly path: string }>;
+  /** "Mandar itens de sempre": whether the customer has the order history for it. Online read. */
+  usualAvailable(customerCode: number): Promise<boolean>;
   list(customerCode: number): Promise<readonly ShareLinkView[]>;
   revoke(id: string): Promise<ShareLinkView>;
 }

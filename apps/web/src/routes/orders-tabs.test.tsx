@@ -11,7 +11,7 @@ describe("Vendas: abas Não enviados / Enviados", () => {
     await screen.findAllByText("Comercial Alfa Ltda");
     expect(callsTo(calls, "GET", "/orders").at(-1)?.search.has("group")).toBe(false);
     expect(screen.queryByRole("radio", { name: "Enviados" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Filtro" }));
+    await user.click(screen.getByRole("button", { name: "Filtro · 1" }));
     const sheet = await screen.findByRole("dialog", { name: "Filtro" });
     const pick = async (field: string, option: string) => {
       await user.click(within(sheet).getByRole("combobox", { name: field }));
@@ -26,7 +26,7 @@ describe("Vendas: abas Não enviados / Enviados", () => {
     await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(callsTo(calls, "GET", "/orders").at(-1)?.search.get("group")).toBe("sent"));
     expect(router.state.location.search).toMatchObject({ group: "sent" });
-    expect(screen.getByRole("button", { name: "Filtro · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtro · 2" })).toBeInTheDocument();
   });
 
   it("an older link with an explicit group=unsent keeps filtering by Não enviados", async () => {

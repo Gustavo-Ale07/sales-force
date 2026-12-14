@@ -458,7 +458,7 @@ describe("Shell", () => {
     const { offline } = fakeOffline({ account, lastOnlineAt: new Date().toISOString() });
     await render(<Shell dependencies={fakeDependencies({ auth: signedIn(), offline })} />);
     await fireEvent.press(await screen.findByRole("tab", { name: "Vendas" }));
-    expect(await screen.findByText("Nenhuma venda.")).toBeTruthy();
+    expect(await screen.findByText("Nenhuma venda encontrada com esses filtros.")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Novo pedido" })).toHaveLength(1);
   });
 
@@ -495,7 +495,7 @@ describe("Shell", () => {
     const { offline } = fakeOffline({ account, lastOnlineAt: new Date().toISOString() });
     await render(<Shell dependencies={fakeDependencies({ auth: signedIn(), offline })} />);
     await fireEvent.press(await screen.findByRole("tab", { name: "Vendas" }));
-    await screen.findByText("Nenhuma venda.");
+    await screen.findByText("Nenhuma venda encontrada com esses filtros.");
     await fireEvent.press(screen.getByRole("button", { name: "Novo pedido" }));
     expect(screen.getByLabelText("Etapa 1 de 4: Cliente")).toBeTruthy();
     // Empty order: leaves without a question and writes nothing.

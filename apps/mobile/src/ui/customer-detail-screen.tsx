@@ -12,7 +12,7 @@ import { BackLink } from "./back-link";
 import { describeCustomerStatus, sameName } from "./customers-screen";
 import { SaleRowView } from "./sales-screen";
 import type { CustomerSharePort } from "../data/customer-share";
-import { ShareLinksSection } from "./customer-share";
+import { ShareActions, ShareLinksSection } from "./customer-share";
 import { SellerPicker } from "./seller-picker";
 import { Icon } from "./icons";
 
@@ -282,6 +282,8 @@ export function CustomerDetailScreen({ customer, customers, connectivity, onBack
         )}
 
         {!isUnconfirmedCustomer(customer) && templatesSection}
+
+        {customerShare !== undefined && !isPending && !noSeller && <ShareActions customerCode={customer.code} port={customerShare} {...(connectivity === undefined ? {} : { connectivity })} />}
 
         {customerShare !== undefined && !isPending && !noSeller && <ShareLinksSection customerCode={customer.code} port={customerShare} {...(connectivity === undefined ? {} : { connectivity })} />}
 

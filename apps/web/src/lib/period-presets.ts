@@ -1,4 +1,4 @@
-/** Date presets of the sales list (same as the app: Hoje, Últimos 7 dias, Últimos 30 dias, Personalizado). Calendar dates, inclusive. */
+/** Date presets of the sales list (same as the app: Hoje, Últimos 7 dias, Últimos 30 dias, Escolher datas). Calendar dates, inclusive. */
 export type PeriodPreset = "all" | "today" | "7d" | "30d" | "custom";
 
 export const PERIOD_PRESET_OPTIONS = [
@@ -6,7 +6,7 @@ export const PERIOD_PRESET_OPTIONS = [
   { value: "today", label: "Hoje" },
   { value: "7d", label: "Últimos 7 dias" },
   { value: "30d", label: "Últimos 30 dias" },
-  { value: "custom", label: "Personalizado" },
+  { value: "custom", label: "Escolher datas" },
 ] as const;
 
 /** `YYYY-MM-DD` of the business day (America/Sao_Paulo). */

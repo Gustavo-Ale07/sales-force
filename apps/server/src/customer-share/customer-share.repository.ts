@@ -1,7 +1,7 @@
 import type { AccountRole } from '@salesforce/domain';
 import { Inject, Injectable } from '@nestjs/common';
-import { account, accountSellerLink, customerShareLink, type CustomerShareLinkRow, type Database } from '@salesforce/db';
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { account, accountSellerLink, customerShareLink, salesOrder, salesOrderItem, type CustomerShareLinkRow, type Database } from '@salesforce/db';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -51,6 +51,42 @@ export class CustomerShareRepository {
       await writeAudit(tx);
       return true;
     });
+  }
+
+  /**
+   * The customer's most recent orders that count as history for "itens de sempre": with an ERP number, not removed from the ERP, not a
+   * quote (the caller's rule), newest first by creation, at most `limit`, each with its lines in line order. Drafts and quotes never count.
+   */
+  async recentOrdersWithItems(
+    customerCode: number,
+    isQuote: (topCode: number | null) => boolean,
+    limit: number,
+  ): Promise<{ orderId: string; lines: { productCode: number; quantity: string }[] }[]> {
+    const picked: string[] = [];
+    const batch = 20;
+    for (let offset = 0; picked.length < limit && offset < batch * 10; offset += batch) {
+      const rows = await this.db
+        .select({ id: salesOrder.id, topCode: salesOrder.topCode })
+        .from(salesOrder)
+        .where(and(eq(salesOrder.customerCode, customerCode), isNotNull(salesOrder.erpNumber), isNull(salesOrder.erpRemovedAt)))
+        .orderBy(desc(salesOrder.createdAt), desc(salesOrder.id))
+        .limit(batch)
+        .offset(offset);
+      for (const row of rows) {
+        if (picked.length < limit && !isQuote(row.topCode)) picked.push(row.id);
+      }
+      if (rows.length < batch) break;
+    }
+    if (picked.length === 0) return [];
+    const items = await this.db
+      .select({ orderId: salesOrderItem.orderId, productCode: salesOrderItem.productCode, quantity: salesOrderItem.quantity })
+      .from(salesOrderItem)
+      .where(inArray(salesOrderItem.orderId, picked))
+      .orderBy(asc(salesOrderItem.lineNo));
+    return picked.map((orderId) => ({
+      orderId,
+      lines: items.filter((item) => item.orderId === orderId).map((item) => ({ productCode: item.productCode, quantity: item.quantity })),
+    }));
   }
 
   async listByCustomer(customerCode: number): Promise<CustomerShareLinkRow[]> {

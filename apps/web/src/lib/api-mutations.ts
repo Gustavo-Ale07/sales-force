@@ -112,6 +112,11 @@ export function createCustomerShareLink(api: ApiClient, customerCode: number) {
   return callApi(() => api.POST("/customers/{code}/share-links", { params: { path: { code: customerCode } } }));
 }
 
+/** SHARE-1 "itens de sempre": same link, but the page opens with the customer's usual items in the cart. */
+export function createCustomerUsualShareLink(api: ApiClient, customerCode: number) {
+  return callApi(() => api.POST("/customers/{code}/share-links/usual", { params: { path: { code: customerCode } } }));
+}
+
 export function revokeShareLink(api: ApiClient, id: string) {
   return callApi(() => api.POST("/share-links/{id}/revoke", { params: { path: { id } } }));
 }

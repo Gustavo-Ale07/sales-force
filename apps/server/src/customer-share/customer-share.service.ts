@@ -2,9 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   SHARE_LINK_MAX_ACTIVE_PER_CUSTOMER,
   SHARE_LINK_TTL_DAYS,
+  SHARE_ORDER_MAX_ITEMS,
   SHARE_ORDER_MAX_QUANTITY,
   stripNotesControlChars,
   type CreateShareLinkResponse,
+  type UsualItemsAvailability,
   type ShareLinkPage,
   type ShareLinksResponse,
   type ShareLinkView,
@@ -19,7 +21,11 @@ import {
   ipiRefOf,
   isProductSellable,
   isProductVisible,
+  isQuoteTopCode,
   shareOrderNotification,
+  usualItemsOf,
+  USUAL_ITEMS_MIN_APPEARANCES,
+  USUAL_ITEMS_ORDER_WINDOW,
   type InstallationConfiguration,
 } from '@salesforce/domain';
 import { enqueueOrderEmail } from '../mail/outbound-email.queue.js';
@@ -91,10 +97,61 @@ export class CustomerShareService {
   /* ---------- seller side (session) ---------- */
 
   async create(user: CurrentUser, customerCode: number): Promise<CreateShareLinkResponse> {
+    return this.createLink(user, customerCode, false);
+  }
+
+  /** "Mandar itens de sempre": the same link, opening with the cart of the customer's usual items (computed on every read). */
+  async createUsual(user: CurrentUser, customerCode: number): Promise<CreateShareLinkResponse> {
+    return this.createLink(user, customerCode, true);
+  }
+
+  /** Whether the customer has the history (at least 2 valid orders); carries no product or quantity. */
+  async usualAvailability(user: CurrentUser, customerCode: number): Promise<UsualItemsAvailability> {
+    const { scope, configuration } = await this.policy.accessContext(user);
+    const customer = await this.customers.requireForOrder(scope, customerCode);
+    const orders = await this.usualHistory(customer.code, configuration);
+    return { available: orders.length >= USUAL_ITEMS_MIN_APPEARANCES };
+  }
+
+  private usualHistory(customerCode: number, configuration: InstallationConfiguration) {
+    return this.links.recentOrdersWithItems(customerCode, (topCode) => isQuoteTopCode(topCode, configuration.sales), USUAL_ITEMS_ORDER_WINDOW);
+  }
+
+  /** The cart: usual items of the last orders, only of products on the customer's page (sellable, priced), within the send limits. */
+  private async usualCart(customerCode: number, configuration: InstallationConfiguration, items: readonly ShareProduct[]): Promise<ShareLinkPage['cart']> {
+    const orders = await this.usualHistory(customerCode, configuration);
+    const steps = new Map(items.map((item) => [item.code, item.quantityStep] as const));
+    const usual = usualItemsOf({ orders, stepOf: (code) => steps.get(code) ?? null });
+    return usual
+      .filter((item) => steps.has(item.productCode) && Number(item.quantity) <= SHARE_ORDER_MAX_QUANTITY)
+      .slice(0, SHARE_ORDER_MAX_ITEMS)
+      .map((item) => ({ productCode: item.productCode, quantity: item.quantity }));
+  }
+
+  private async createLink(user: CurrentUser, customerCode: number, usual: boolean): Promise<CreateShareLinkResponse> {
     const { scope, configuration } = await this.policy.accessContext(user);
     // 404 outside the scope (a seller reaches only the own portfolio).
     const customer = await this.customers.requireForOrder(scope, customerCode);
     this.assertEligible(customer, configuration);
+
+    if (usual) {
+      const orders = await this.usualHistory(customer.code, configuration);
+      if (orders.length < USUAL_ITEMS_MIN_APPEARANCES) {
+        throw new AppError('conflict', {
+          message: 'Este cliente ainda não tem itens de sempre. Use "Enviar para o cliente" e deixe o cliente escolher os produtos.',
+          details: { reason: 'no_usual_items' },
+        });
+      }
+      const book = await this.pricing.open(this.pricing.forCustomer(customer, configuration), this.clock());
+      const cart = await this.usualCart(customer.code, configuration, await this.productsFor(book, configuration));
+      if (cart.length === 0) {
+        throw new AppError('conflict', {
+          message:
+            'Nenhum produto se repetiu nos últimos pedidos deste cliente. Use "Enviar para o cliente" e deixe o cliente escolher os produtos.',
+          details: { reason: 'no_usual_items' },
+        });
+      }
+    }
 
     const now = this.clock();
     const token = newShareToken();
@@ -105,13 +162,14 @@ export class CustomerShareService {
       createdByAccountId: user.accountId,
       createdAt: now,
       expiresAt: new Date(now.getTime() + SHARE_LINK_TTL_DAYS * DAY_MS),
+      prefillUsual: usual,
     };
     const created = await this.links.insertWithinLimit(row, now, SHARE_LINK_MAX_ACTIVE_PER_CUSTOMER, (tx) =>
       this.audit.record(
         {
           action: AUDIT_ACTIONS.shareLinkCreated,
           actorAccountId: user.accountId,
-          detail: { linkId: row.id, customerCode: customer.code, expiresAt: row.expiresAt.toISOString() },
+          detail: { linkId: row.id, customerCode: customer.code, expiresAt: row.expiresAt.toISOString(), ...(usual ? { usualItems: true } : {}) },
         },
         tx,
       ),
@@ -154,6 +212,8 @@ export class CustomerShareService {
     const book = await this.pricing.open(this.pricing.forCustomer(customer, configuration), now);
     const items = await this.productsFor(book, configuration);
     const groups = await this.mirror.listProductGroups(configuration.products.showInactive);
+    // Recomputed on every read from the customer's current history and current prices; the link stores only the flag.
+    const cart = link.prefillUsual ? await this.usualCart(customer.code, configuration, items) : [];
     // The first read is recorded once, with the page already built (a failure above leaves the link unopened).
     await this.links.transaction(async (tx) => {
       if (await this.links.markOpened(link.id, now, tx)) {
@@ -165,6 +225,7 @@ export class CustomerShareService {
       sellerName: customer.sellerName ?? '',
       groups: groups.items,
       items,
+      cart,
       expiresAt: link.expiresAt.toISOString(),
     };
   }
