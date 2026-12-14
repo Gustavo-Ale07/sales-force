@@ -62,7 +62,16 @@ export class ChromiumOrderPdfRenderer implements OrderPdfRenderer {
     },
   ) {}
 
-  async render(html: string): Promise<Buffer | null> {
+  /** Tail of the chain of renders: each one starts only when the previous has finished (browser closed), never two at once. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  render(html: string): Promise<Buffer | null> {
+    const result = this.queue.then(() => this.renderOne(html));
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+
+  private async renderOne(html: string): Promise<Buffer | null> {
     let browser: PdfBrowser | null = null;
     let timer: NodeJS.Timeout | undefined;
     try {

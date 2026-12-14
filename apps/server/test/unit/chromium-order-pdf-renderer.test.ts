@@ -38,6 +38,45 @@ function fakeBrowser(over: { pdf?: () => Promise<Uint8Array>; setContent?: () =>
 const logger = () => ({ warn: vi.fn(), info: vi.fn() });
 
 describe('ChromiumOrderPdfRenderer', () => {
+  it('renders one PDF at a time: concurrent calls queue, never two browsers open together, a failure does not block the next', async () => {
+    let open = 0;
+    let maxOpen = 0;
+    const order: string[] = [];
+    let failFirst = true;
+    let launched = 0;
+    const launch: LaunchBrowser = async () => {
+      open += 1;
+      maxOpen = Math.max(maxOpen, open);
+      launched += 1;
+      const id = `b${launched}`;
+      order.push(`start:${id}`);
+      return {
+        newPage: async () => ({
+          setJavaScriptEnabled: async () => undefined,
+          setRequestInterception: async () => undefined,
+          on: () => undefined,
+          setContent: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 15));
+            if (failFirst) {
+              failFirst = false;
+              throw new Error('boom');
+            }
+          },
+          pdf: async () => new Uint8Array([37, 80, 68, 70]),
+        }),
+        close: async () => {
+          open -= 1;
+          order.push(`end:${id}`);
+        },
+      };
+    };
+    const renderer = new ChromiumOrderPdfRenderer({ executablePath: '/x', logger: logger(), launch });
+    const results = await Promise.all([renderer.render('a'), renderer.render('b'), renderer.render('c')]);
+    expect(maxOpen).toBe(1);
+    expect(order).toEqual(['start:b1', 'end:b1', 'start:b2', 'end:b2', 'start:b3', 'end:b3']);
+    expect(results.map((r) => r !== null)).toEqual([false, true, true]);
+  });
+
   it('prints the HTML with JavaScript off, network blocked, A4, background and CSS page size; closes the browser', async () => {
     const fake = fakeBrowser();
     const result = await new ChromiumOrderPdfRenderer({ executablePath: '/usr/bin/chromium', logger: logger(), launch: fake.launch }).render(HTML);

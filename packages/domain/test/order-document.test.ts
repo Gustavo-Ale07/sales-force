@@ -70,6 +70,10 @@ describe('pt-BR formatting without number', () => {
 describe('renderOrderHtml', () => {
   const html = renderOrderHtml(toOrderDocument(source));
 
+  it('keeps the right border of the last box of the Cliente/Condições/Transportadora row inside the printable area', () => {
+    expect(html).toMatch(/\.cols \{[^}]*padding-right: 1px;[^}]*\}/);
+  });
+
   it('carries the brand, numbers, customer, items, totals and note', () => {
     expect(html).toContain('#01136A');
     expect(html).toContain('#FF0109');

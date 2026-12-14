@@ -325,7 +325,7 @@ h1 { margin: 0; font-size: 16pt; color: ${BRAND_BLUE}; text-align: right; }
 .badge { display: inline-block; margin-top: 4px; padding: 1px 8px; border: 1px solid ${BRAND_RED}; color: ${BRAND_RED}; border-radius: 10px; font-weight: 700; }
 section { margin-top: 12px; }
 .cols { display: flex; gap: 12px; }
-.cols { break-inside: avoid; page-break-inside: avoid; }
+.cols { break-inside: avoid; page-break-inside: avoid; padding-right: 1px; }
 .cols > div { flex: 1; min-width: 0; border: 1px solid #ddd; padding: 6px; overflow-wrap: anywhere; word-break: break-word; }
 .cols > div.wide { flex: 2; }
 .reg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; margin-top: 4px; }

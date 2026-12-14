@@ -188,6 +188,11 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.server
       target: runtime-worker
+    # Room for the Node worker plus one headless Chromium printing the order PDF (the renderer runs one PDF at a time). Memory and
+    # swap are capped together, so a runaway browser is killed inside the container and never takes the host down. Raise through
+    # WORKER_MEM_LIMIT if the host has room and the worker is restarted by the limit (OOM).
+    mem_limit: ${WORKER_MEM_LIMIT:-1536m}
+    memswap_limit: ${WORKER_MEM_LIMIT:-1536m}
     restart: unless-stopped
     depends_on:
       migrate:
