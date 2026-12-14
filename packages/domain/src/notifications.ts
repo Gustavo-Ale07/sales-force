@@ -116,7 +116,25 @@ export function orderNotification(facts: OrderNotificationFacts): NotificationCo
   };
 }
 
-export type CustomerNotificationKind = 'confirmed' | 'rejected';
+const SHARE_ORDER_PHRASE = ' enviou um pedido pelo link';
+
+/**
+ * The customer sent an order through the share link. Takes the order id and the customer's name only: no price or amount
+ * ever reaches this notification. The name is clipped BEFORE the phrase, so the phrase always survives the push limit.
+ */
+export function shareOrderNotification(facts: { readonly orderId: string; readonly customerName: string }): NotificationContent {
+  const name = clip(facts.customerName, PUSH_BODY_MAX - [...SHARE_ORDER_PHRASE].length);
+  return {
+    category: 'order',
+    refType: 'order',
+    refId: facts.orderId,
+    title: 'Pedido pelo link',
+    body: `${name}${SHARE_ORDER_PHRASE}`,
+    dedupeKey: `share_order:${facts.orderId}`,
+  };
+}
+
+export type CustomerNotificationKind ='confirmed' | 'rejected';
 
 export function customerNotification(facts: {
   readonly registrationId: string;

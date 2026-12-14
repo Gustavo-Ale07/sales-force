@@ -146,6 +146,10 @@ export const AUDIT_ACTIONS = {
   serverCodeRotated: 'config.server_code_rotated',
   /** PRICEVER-1: a manager/admin set, changed or cleared the price table version of a customer (customer, table, before and after: version id and valid-until). */
   customerPriceVersionChanged: 'customer.price_version_changed',
+  /** Customer e-mail sent (kind and order id only: never the address nor the content). `actorAccountId` is null (worker). */
+  orderEmailSent: 'order_email.sent',
+  /** Customer e-mail given up (kind, order id and error class only). */
+  orderEmailFailed: 'order_email.failed',
 } as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 

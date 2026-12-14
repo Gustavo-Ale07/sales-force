@@ -72,6 +72,58 @@ function fromUnits(units: bigint): string {
   return `${negative ? '-' : ''}${whole}${fraction === '' ? '' : `.${fraction}`}`;
 }
 
+export interface UnbilledOrderLine {
+  readonly lineNo: number;
+  readonly productCode: number;
+  readonly description: string;
+  /** Ordered quantity, decimal string. */
+  readonly quantity: string;
+}
+
+export interface UnbilledBillingItem {
+  readonly sequence: number;
+  readonly productCode: number;
+  readonly invoiced: string;
+}
+
+export interface UnbilledProduct {
+  readonly productCode: number;
+  readonly description: string;
+  /** Ordered minus invoiced, decimal string, always above zero. */
+  readonly quantity: string;
+}
+
+/**
+ * Products (and the quantity) of an order that were NOT invoiced. A line is matched to the billing item with the same
+ * sequence (the ERP item sequence follows the line number) and the same product; a line with no such item is matched, in
+ * order, with an unused billing item of the same product; no match = nothing invoiced for that line. Cut and pending
+ * quantities both count as not invoiced. Exact decimals; lines fully invoiced do not appear. Call it only once the order
+ * has an invoice reading: without billing items every line is reported as not invoiced.
+ */
+export function unbilledProducts(lines: readonly UnbilledOrderLine[], items: readonly UnbilledBillingItem[]): UnbilledProduct[] {
+  const used = new Set<number>();
+  const ordered = [...lines].sort((a, b) => a.lineNo - b.lineNo);
+  const result: UnbilledProduct[] = [];
+  const bySequence = new Map(items.map((item, index) => [`${item.sequence}:${item.productCode}`, index]));
+  for (const line of ordered) {
+    let index = bySequence.get(`${line.lineNo}:${line.productCode}`);
+    if (index === undefined || used.has(index)) {
+      index = items.findIndex((item, position) => !used.has(position) && item.productCode === line.productCode);
+      if (index < 0) index = undefined;
+    }
+    let invoiced = 0n;
+    if (index !== undefined) {
+      used.add(index);
+      invoiced = toUnits(items[index]?.invoiced ?? '0') ?? 0n;
+    }
+    const total = toUnits(line.quantity);
+    if (total === null) continue;
+    const rest = total - invoiced;
+    if (rest > 0n) result.push({ productCode: line.productCode, description: line.description, quantity: fromUnits(rest) });
+  }
+  return result;
+}
+
 /** Per item: invoiced = QTDENTREGUE; cut = QTDNEG − QTDENTREGUE when PENDENTE = 'N' (never QTDFAT/QTDCONFERIDA). Exact decimals. */
 export function billingItemQuantities(item: BillingItemFacts): BillingItemQuantities {
   const ordered = toUnits(item.ordered);

@@ -70,6 +70,10 @@ describe('release event codes (D6b)', () => {
     const text = encodeReleaseDetail(lines, at, billing);
     expect((JSON.parse(text ?? '{}') as { v: number }).v).toBe(2);
     expect(decodeReleaseDetail(text)?.billing).toEqual(billing);
+    // The invoice value is optional: a detail stored without it still decodes, one with it round-trips.
+    const withTotal = { ...billing, invoiceTotal: '1234.5' };
+    expect(decodeReleaseDetail(encodeReleaseDetail(lines, at, withTotal))?.billing).toEqual(withTotal);
+    expect(decodeReleaseDetail(encodeReleaseDetail(lines, at, withTotal))?.billing?.invoiceTotal).toBe('1234.5');
     expect(storedBillingState(decodeReleaseDetail(text))).toBe('invoiced');
     expect(storedBillingState(decodeReleaseDetail(encodeReleaseDetail(lines, at)))).toBeNull();
     // Billing alone (no release lines) is still a detail.

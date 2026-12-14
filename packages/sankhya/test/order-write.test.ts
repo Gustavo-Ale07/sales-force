@@ -396,7 +396,7 @@ describe('real adapter order writes (mock transport only, no network)', () => {
     mock.forced.push(ok(['NUNOTA'], [[9999]]));
     mock.forced.push(ok(['NUNOTA'], []));
     mock.forced.push(ok(['NUNOTAORIG', 'NUNOTA'], [[2508, 9001]]));
-    mock.forced.push(ok(['NUNOTA', 'DTFATUR', 'STATUSNFE', 'DHPROTOC'], [[9001, '09/11/2026', 'A', '09/11/2026 10:00:00']]));
+    mock.forced.push(ok(['NUNOTA', 'DTFATUR', 'STATUSNFE', 'DHPROTOC', 'VLRNOTA'], [[9001, '09/11/2026', 'A', '09/11/2026 10:00:00', '1234.5']]));
     mock.forced.push(ok(['NUNOTA', 'SEQUENCIA', 'CODPROD', 'QTDNEG', 'QTDENTREGUE', 'PENDENTE'], [[2506, 1, 4158, 10, 4, 'N']]));
     const readings = await gateway.readOrderReleaseFacts([2506, 2507, 2508, 9999]);
     const sqls = mock.queries().map((query) => query.sql);
@@ -407,7 +407,7 @@ describe('real adapter order writes (mock transport only, no network)', () => {
       'SELECT NUNOTA FROM TGFCAB_EXC WHERE NUNOTA IN (9999)',
       'SELECT NUNOTA FROM TGFCAN WHERE NUNOTA IN (9999)',
       'SELECT NUNOTAORIG, NUNOTA FROM TGFVAR WHERE NUNOTAORIG IN (2506,2507,2508,9999)',
-      "SELECT NUNOTA, DTFATUR, STATUSNFE, DHPROTOC FROM TGFCAB WHERE TIPMOV = 'V' AND STATUSNOTA = 'L' AND NUNOTA IN (9001)",
+      "SELECT NUNOTA, DTFATUR, STATUSNFE, DHPROTOC, VLRNOTA FROM TGFCAB WHERE TIPMOV = 'V' AND STATUSNOTA = 'L' AND NUNOTA IN (9001)",
       'SELECT NUNOTA, SEQUENCIA, CODPROD, QTDNEG, QTDENTREGUE, PENDENTE FROM TGFITE WHERE NUNOTA IN (2506,2507,2508,9999) ORDER BY NUNOTA, SEQUENCIA',
     ]);
     for (const sql of sqls) expect(sql).toMatch(/^SELECT /);
@@ -429,6 +429,7 @@ describe('real adapter order writes (mock transport only, no network)', () => {
           invoiced: false,
           invoicedAt: null,
           nfeAuthorized: false,
+          invoiceTotal: null,
           items: [{ sequence: 1, productCode: 4158, ordered: '10', delivered: '4', pending: 'N' }],
         },
       },
@@ -440,7 +441,7 @@ describe('real adapter order writes (mock transport only, no network)', () => {
         adStatus: 'X',
         pending: 'N',
         lines: [{ event: 13, description: 'Valor mínimo', released: false, denied: true }],
-        billing: { cancelled: false, invoiced: false, invoicedAt: null, nfeAuthorized: false, items: [] },
+        billing: { cancelled: false, invoiced: false, invoicedAt: null, nfeAuthorized: false, invoiceTotal: null, items: [] },
       },
       // Denied by VLRLIBERADO = 0 on a dated line (a normal release, above, has an amount above zero).
       {
@@ -450,7 +451,7 @@ describe('real adapter order writes (mock transport only, no network)', () => {
         adStatus: null,
         pending: 'N',
         lines: [{ event: 2, description: 'Desconto de produto', released: true, denied: true }],
-        billing: { cancelled: false, invoiced: true, invoicedAt: '2026-11-09', nfeAuthorized: true, items: [] },
+        billing: { cancelled: false, invoiced: true, invoicedAt: '2026-11-09', nfeAuthorized: true, invoiceTotal: '1234.5', items: [] },
       },
       {
         erpOrderNumber: 9999,
@@ -459,7 +460,7 @@ describe('real adapter order writes (mock transport only, no network)', () => {
         adStatus: null,
         pending: null,
         lines: [],
-        billing: { cancelled: true, invoiced: false, invoicedAt: null, nfeAuthorized: false, items: [] },
+        billing: { cancelled: true, invoiced: false, invoicedAt: null, nfeAuthorized: false, invoiceTotal: null, items: [] },
       },
     ]);
   });
@@ -469,9 +470,9 @@ describe('real adapter order writes (mock transport only, no network)', () => {
     noProtocol.mock.forced.push(ok(['NUNOTA', 'STATUSNOTA', 'AD_STATUS', 'PENDENTE'], [[2506, 'L', null, 'N']]));
     noProtocol.mock.forced.push(ok(['NUCHAVE', 'EVENTO', 'DHLIB', 'REPROVADO', 'VLRLIBERADO'], []));
     noProtocol.mock.forced.push(ok(['NUNOTAORIG', 'NUNOTA'], [[2506, 9001]]));
-    noProtocol.mock.forced.push(ok(['NUNOTA', 'DTFATUR', 'STATUSNFE', 'DHPROTOC'], [[9001, '09/11/2026', 'R', null]]));
+    noProtocol.mock.forced.push(ok(['NUNOTA', 'DTFATUR', 'STATUSNFE', 'DHPROTOC', 'VLRNOTA'], [[9001, '09/11/2026', 'R', null, null]]));
     noProtocol.mock.forced.push(ok(['NUNOTA', 'SEQUENCIA', 'CODPROD', 'QTDNEG', 'QTDENTREGUE', 'PENDENTE'], []));
-    expect((await noProtocol.gateway.readOrderReleaseFacts([2506]))[0]?.billing).toMatchObject({ invoiced: true, invoicedAt: '2026-11-09', nfeAuthorized: false });
+    expect((await noProtocol.gateway.readOrderReleaseFacts([2506]))[0]?.billing).toMatchObject({ invoiced: true, invoicedAt: '2026-11-09', nfeAuthorized: false, invoiceTotal: null });
     const failing = setup();
     failing.mock.forced.push(ok(['NUNOTA', 'STATUSNOTA', 'AD_STATUS', 'PENDENTE'], [[2506, 'L', null, 'N']]));
     failing.mock.forced.push(ok(['NUCHAVE', 'EVENTO', 'DHLIB', 'REPROVADO', 'VLRLIBERADO'], []));

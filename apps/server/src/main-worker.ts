@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { createDb } from '@salesforce/db';
 import { loadWorkerConfig } from './config/worker-env.js';
+import { DisabledMailTransport } from './mail/ports.js';
+import { SmtpMailTransport } from './mail/smtp-mail-transport.js';
 import { FilesystemObjectStore } from './media/object-store.js';
 import { mirrorSchedulesFromSettings, startupSyncEntities } from './sync/schedules.js';
 import { createLogger } from './observability/logger.js';
@@ -19,7 +21,7 @@ const DRY_RUN_ORIGIN_FIELD_PLACEHOLDER = 'AD_ORIGEM_NAO_CONFIGURADA';
  * installs queue tables (DATA-2) and performs no Sankhya write (SNK-4).
  */
 runMain('worker', async () => {
-  const { env, gateway, gatewayDescription, orderWrite, customerWrite, profilePhotoWrite, orderRequestBudget, salesHistory, saleOrderTops, panelSellers, legacyHistoryTops, panelCommission } = loadWorkerConfig(process.env);
+  const { env, gateway, gatewayDescription, orderWrite, customerWrite, profilePhotoWrite, orderRequestBudget, salesHistory, saleOrderTops, panelSellers, legacyHistoryTops, panelCommission, mail } = loadWorkerConfig(process.env);
   const logger = createLogger({ level: env.LOG_LEVEL, service: 'worker' });
   const db = createDb(env.DATABASE_URL.reveal(), { max: env.DB_POOL_MAX, applicationName: 'salesforce-worker-app' });
   logPoolErrors(db, logger);
@@ -99,6 +101,9 @@ runMain('worker', async () => {
             },
           }
         : undefined,
+      // Customer e-mail: without MAIL_SMTP_HOST (mail === null) the dispatcher does nothing and the queue stays pending; the
+      // disabled transport below is never reached in that state.
+      { settings: mail, transport: mail === null ? new DisabledMailTransport() : new SmtpMailTransport(mail.smtp) },
     ),
     { logger: new NestPinoLogger(logger), abortOnError: false },
   );
@@ -110,6 +115,7 @@ runMain('worker', async () => {
     await db.close();
   });
   await runtime.start();
+  logger.info({ customerEmail: mail === null ? 'off' : 'on', redirected: mail?.redirectAllTo != null }, 'customer e-mail');
   logger.info(
     { gatewayMode: gatewayDescription.mode, environmentKind: gatewayDescription.environmentKind, nodeEnv: env.NODE_ENV },
     'worker ready',

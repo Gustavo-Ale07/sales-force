@@ -101,6 +101,32 @@ describe('order delivery short trigger (number and stage shortly after Confirmar
   });
 });
 
+describe('notification push short trigger (the seller learns of a customer send in seconds)', () => {
+  it('pushes pending notifications on its own short interval and stops with the worker', async () => {
+    const database = await prepared();
+    const logger = createLogger({ level: 'silent', service: 'worker' });
+    let calls = 0;
+    const service = { run: async () => ({ generated: 0, reminders: 0, pushed: 0 }), dispatchPending: async () => { calls += 1; return 0; } };
+    const runtime = new WorkerRuntime({
+      logger,
+      db: database.handle,
+      now: () => new Date(),
+      notifications: { service: service as never, pushTriggerMs: 40 },
+      options: { databaseUrl: database.secret, heartbeatCron: '*/5 * * * *', shutdownTimeoutMs: 10_000, health: null, gatewayMode: 'fake', pollingIntervalSeconds: 0.5 },
+    });
+    await runtime.start();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(calls).toBeGreaterThanOrEqual(3);
+    } finally {
+      await runtime.stop();
+    }
+    const after = calls;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(calls).toBe(after);
+  });
+});
+
 describe('order delivery queues (SNK-7)', () => {
   it('are registered queues, scheduled only while order writing is enabled, dropped when disabled again', async () => {
     expect(QUEUE_REGISTRY.map((spec) => spec.name)).toEqual(

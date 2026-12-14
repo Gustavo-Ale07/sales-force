@@ -27,6 +27,8 @@ import {
   type StoredBilling,
   type StoredReleaseDetail,
 } from '../orders/release-events.js';
+import { enqueueOrderEmail } from '../mail/outbound-email.queue.js';
+import { ensureTrackingCode, recordStageEvent } from '../order-tracking/tracking-code.js';
 import { uuidv7 } from '../platform/ids.js';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import { refreshOrderHeader } from './order-header-refresh.js';
@@ -233,7 +235,17 @@ export class OrderErpStatusService {
         );
         return true;
       });
-      if (linked) updated += 1;
+      if (linked) {
+        updated += 1;
+        // Public tracking (same as the delivery path): best effort, idempotent, the code is never logged.
+        try {
+          await ensureTrackingCode(db.db, candidate.id, now);
+          await recordStageEvent(db.db, candidate.id, 'sent_to_force', now);
+          await enqueueOrderEmail(db.db, 'order_confirmed', candidate.id, now);
+        } catch (error) {
+          logger.warn({ orderId: candidate.id, errorName: error instanceof Error ? error.name : 'unknown' }, 'could not record the order tracking code');
+        }
+      }
     }
     return { checked: candidates.length, updated };
   }
@@ -554,6 +566,14 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
       .insert(salesOrderErpStage)
       .values({ orderId: row.id, ...values })
       .onConflictDoUpdate({ target: salesOrderErpStage.orderId, set: values });
+    // Public tracking history: the first time this stage was reached (idempotent; a failure never blocks the stage read).
+    try {
+      await recordStageEvent(db.db, row.id, stage.code, now);
+      // "Seu pedido foi faturado": queued once, the first time the stage is invoiced (orders born in Sankhya never get e-mail).
+      if (stage.code === 'invoiced' && row.origin !== 'erp') await enqueueOrderEmail(db.db, 'order_invoiced', row.id, now);
+    } catch (error) {
+      logger.warn({ orderId: row.id, errorName: error instanceof Error ? error.name : 'unknown' }, 'could not record the order stage event');
+    }
     updated += 1;
   }
   if (assigneeErrorCodes.size > 0) {
@@ -706,6 +726,7 @@ export function storedBillingOf(reading: ErpOrderReleaseReading, releaseState: E
     state,
     invoicedAt: billing?.invoicedAt ?? null,
     nfeAuthorized: billing?.nfeAuthorized === true,
+    ...(billing?.invoiceTotal === undefined || billing.invoiceTotal === null ? {} : { invoiceTotal: billing.invoiceTotal }),
     items: (billing?.items ?? []).map((item) => ({ sequence: item.sequence, productCode: item.productCode, ...billingItemQuantities(item) })),
   };
 }

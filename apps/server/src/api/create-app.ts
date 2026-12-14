@@ -117,8 +117,8 @@ export async function createApiApp(options: CreateApiAppOptions): Promise<NestFa
   // carry session state or scoped business data, and the error and cookie responses must not be stored.
   fastify.addHook('onSend', (request, reply, payload, done) => {
     void reply.header('x-content-type-options', 'nosniff');
-    // SHARE-1: the only public surface. Never stored or indexed, never leaks the token through Referer, never sets a cookie.
-    if (/\/public\/share\//.test(request.url.split('?')[0] ?? '')) {
+    // SHARE-1 and order tracking: the only public surfaces. Never stored or indexed, never leaks the token through Referer, never sets a cookie.
+    if (/\/public\/(?:share|tracking)\//.test(request.url.split('?')[0] ?? '')) {
       void reply.header('cache-control', 'no-store');
       void reply.header('x-robots-tag', 'noindex, nofollow');
       void reply.header('referrer-policy', 'no-referrer');

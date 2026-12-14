@@ -1446,11 +1446,11 @@ export class RealSankhyaGateway implements SankhyaGateway {
         saleOf.set(row.int('NUNOTAORIG'), bucket);
       });
       const saleNumbers = [...new Set([...saleOf.values()].flatMap((set) => [...set]))];
-      const sales = new Map<number, { invoicedAt: string | null; nfe: boolean }>();
+      const sales = new Map<number, { invoicedAt: string | null; nfe: boolean; total: string | null }>();
       if (saleNumbers.length > 0) {
-        const saleColumns = ['NUNOTA', 'DTFATUR', 'STATUSNFE', 'DHPROTOC'] as const;
+        const saleColumns = ['NUNOTA', 'DTFATUR', 'STATUSNFE', 'DHPROTOC', 'VLRNOTA'] as const;
         const found = await soft(
-          `SELECT NUNOTA, DTFATUR, STATUSNFE, DHPROTOC FROM TGFCAB WHERE TIPMOV = 'V' AND STATUSNOTA = 'L' AND NUNOTA IN (${saleNumbers.join(',')})`,
+          `SELECT NUNOTA, DTFATUR, STATUSNFE, DHPROTOC, VLRNOTA FROM TGFCAB WHERE TIPMOV = 'V' AND STATUSNOTA = 'L' AND NUNOTA IN (${saleNumbers.join(',')})`,
           saleColumns,
         );
         found.rows.forEach((cells, index) => {
@@ -1458,6 +1458,11 @@ export class RealSankhyaGateway implements SankhyaGateway {
           sales.set(row.int('NUNOTA'), {
             invoicedAt: isoDateOfCell(cells[1]),
             nfe: textCell(cells[2]) === 'A' && textCell(cells[3]) !== null,
+            // Same SELECT as the date: the value of the invoiced note (unreadable = no value, never a guess).
+            total: (() => {
+              const parsed = decimalFromCell(cells[4] ?? null);
+              return parsed.ok ? parsed.value : null;
+            })(),
           });
         });
       }
@@ -1490,6 +1495,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
           invoiced: invoicedNotes.length > 0,
           invoicedAt: dates[0] ?? null,
           nfeAuthorized: invoicedNotes.some((sale) => sale.nfe),
+          invoiceTotal: sumInvoiceTotals(invoicedNotes.map((sale) => sale.total)),
           items: present.has(number) ? (itemsOf.get(number) ?? []) : [],
         });
       }
@@ -1889,4 +1895,17 @@ function emptySnapshot<T>(): Snapshot<T> {
       return;
     },
   };
+}
+
+/** Exact sum of the invoiced notes' values (decimal strings, scale 6); `null` when there is no note or any value is unreadable. */
+function sumInvoiceTotals(values: readonly (string | null)[]): string | null {
+  if (values.length === 0 || values.some((value) => value === null)) return null;
+  let units = 0n;
+  for (const value of values) {
+    const [whole = '0', fraction = ''] = (value as string).split('.');
+    units += BigInt(whole + fraction.padEnd(6, '0'));
+  }
+  const digits = units.toString().padStart(7, '0');
+  const fraction = digits.slice(-6).replace(/0+$/, '');
+  return fraction === '' ? digits.slice(0, -6) : `${digits.slice(0, -6)}.${fraction}`;
 }

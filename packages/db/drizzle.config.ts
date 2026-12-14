@@ -18,6 +18,7 @@ export default defineConfig({
     './src/schema/notifications.ts',
     './src/schema/force-config.ts',
     './src/schema/price-version.ts',
+    './src/schema/outbound-email.ts',
   ],
   out: './migrations',
 });

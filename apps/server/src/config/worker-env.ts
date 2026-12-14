@@ -1,5 +1,6 @@
 import { ERP_IDENTIFIER_PATTERN, MANAGEMENT_RULE_TABLE_MAX_LENGTH, type ManagementSellerConfig } from '@salesforce/sankhya';
 import { externalLoginFields } from './external-login-env.js';
+import { parseMailSettings, type MailSettings } from './mail-env.js';
 import {
   createGateway,
   DEFAULT_SALES_HISTORY_WINDOW_MONTHS,
@@ -257,6 +258,8 @@ export interface WorkerConfig {
   readonly legacyHistoryTops: readonly number[];
   /** Management panel: commission functions; `null` = the commission mirror is off. */
   readonly panelCommission: PanelCommissionConfig | null;
+  /** Customer e-mails: `null` = OFF (no MAIL_SMTP_HOST): the queue stays pending, nothing is sent, no error. */
+  readonly mail: MailSettings | null;
 }
 
 function panelCommissionOf(env: WorkerEnv): PanelCommissionConfig | null {
@@ -355,6 +358,9 @@ export function loadWorkerConfig(source: EnvSource): WorkerConfig {
   const profilePhotoWrite = parseProfilePhotoWriteSettings({ ...withoutEmptyValues(source) });
   for (const problem of profilePhotoWrite.problems) if (!problems.includes(problem)) problems.push(problem);
 
+  const mail = parseMailSettings(source);
+  problems.push(...mail.problems);
+
   const salesHistory = env === undefined ? { config: null, problems: [] } : salesHistorySyncConfigFromEnv(env);
   problems.push(...salesHistory.problems);
 
@@ -363,5 +369,5 @@ export function loadWorkerConfig(source: EnvSource): WorkerConfig {
   }
   setMaskTargets(sankhyaMaskTargets(source));
   const orderRequestBudget = orderWrite.settings.requestBudget === null ? null : new RequestBudget(orderWrite.settings.requestBudget);
-  return { env, gateway, gatewayDescription: gateway.describe(), orderWrite: orderWrite.settings, customerWrite: customerWrite.settings, profilePhotoWrite: profilePhotoWrite.settings, orderRequestBudget, salesHistory: salesHistory.config, saleOrderTops: env.SALES_ORDER_REALIZED_TOPS, panelSellers: panelSellersOf(env), legacyHistoryTops: env.SANKHYA_LEGACY_HISTORY_TOPS, panelCommission: panelCommissionOf(env) };
+  return { env, gateway, gatewayDescription: gateway.describe(), orderWrite: orderWrite.settings, customerWrite: customerWrite.settings, profilePhotoWrite: profilePhotoWrite.settings, orderRequestBudget, salesHistory: salesHistory.config, saleOrderTops: env.SALES_ORDER_REALIZED_TOPS, panelSellers: panelSellersOf(env), legacyHistoryTops: env.SANKHYA_LEGACY_HISTORY_TOPS, panelCommission: panelCommissionOf(env), mail: mail.settings };
 }

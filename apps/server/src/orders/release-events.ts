@@ -39,6 +39,8 @@ export interface StoredBilling {
   /** `YYYY-MM-DD` of the earliest invoicing date. */
   readonly invoicedAt: string | null;
   readonly nfeAuthorized: boolean;
+  /** VLRNOTA of the invoiced note(s), decimal string; optional so details stored before it (and v2 readers) keep decoding. */
+  readonly invoiceTotal?: string | null;
   readonly items: readonly StoredBillingItem[];
 }
 
@@ -80,6 +82,7 @@ export function encodeReleaseDetail(lines: readonly ReleaseLineFacts[], checkedA
             s: billing.state,
             ...(billing.invoicedAt === null ? {} : { d: billing.invoicedAt }),
             ...(billing.nfeAuthorized ? { n: 1 } : {}),
+            ...(billing.invoiceTotal === undefined || billing.invoiceTotal === null ? {} : { t: billing.invoiceTotal }),
             i: billing.items.map((item) => [item.sequence, item.productCode, item.invoiced, item.cut]),
           },
         }),
@@ -88,7 +91,7 @@ export function encodeReleaseDetail(lines: readonly ReleaseLineFacts[], checkedA
 
 function decodeBilling(raw: unknown): StoredBilling | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
-  const entry = raw as { s?: unknown; d?: unknown; n?: unknown; i?: unknown };
+  const entry = raw as { s?: unknown; d?: unknown; n?: unknown; t?: unknown; i?: unknown };
   const state = typeof entry.s === 'string' && (ERP_BILLING_STATES as readonly string[]).includes(entry.s) ? (entry.s as ErpBillingState) : null;
   const items: StoredBillingItem[] = [];
   if (Array.isArray(entry.i)) {
@@ -99,7 +102,8 @@ function decodeBilling(raw: unknown): StoredBilling | undefined {
       items.push({ sequence, productCode, invoiced, cut });
     }
   }
-  return { state, invoicedAt: typeof entry.d === 'string' ? entry.d : null, nfeAuthorized: entry.n === 1, items };
+  const invoiceTotal = typeof entry.t === 'string' && /^\d+(\.\d+)?$/.test(entry.t) ? entry.t : null;
+  return { state, invoicedAt: typeof entry.d === 'string' ? entry.d : null, nfeAuthorized: entry.n === 1, ...(invoiceTotal === null ? {} : { invoiceTotal }), items };
 }
 
 /** Inverse of `encodeReleaseDetail`; anything that is not the versioned form (legacy codes, garbage) is `null`. */

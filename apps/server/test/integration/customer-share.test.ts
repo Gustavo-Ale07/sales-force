@@ -190,7 +190,7 @@ describe('public send', () => {
 
     const notes = await ctx.database.handle.db.select().from(notification);
     expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatchObject({ category: 'order', title: 'Pedido do cliente', refType: 'order', refId: orders[0]?.id, accountId: orders[0]?.createdByAccountId });
+    expect(notes[0]).toMatchObject({ category: 'order', title: 'Pedido pelo link', body: expect.stringMatching(/ enviou um pedido pelo link$/), refType: 'order', refId: orders[0]?.id, accountId: orders[0]?.createdByAccountId });
 
     const audits = await ctx.database.handle.db.select().from(auditLog);
     // The audit log is not reset between tests: count only this link's rows (a repeat of the send must not add one).
@@ -276,10 +276,10 @@ describe('security', () => {
     expect(body).toBe('');
   });
 
-  it('keeps every route of the registry behind the server code except the five public operations', () => {
+  it('keeps every route of the registry behind the server code except the six public operations', () => {
     const exempt = (Object.values(routes) as RouteDefinition[]).filter((route) => SERVER_CODE_EXEMPT_OPERATIONS.has(route.operationId));
     expect(exempt.map((route) => route.operationId).sort()).toEqual(
-      ['getHealth', 'getPublicShareLink', 'getPublicShareProductImage', 'getReady', 'submitPublicShareOrder'].sort(),
+      ['getHealth', 'getPublicShareLink', 'getPublicShareProductImage', 'getPublicTracking', 'getReady', 'submitPublicShareOrder'].sort(),
     );
     // Only the share namespace is public in the exemption sense; every other route (login included) stays behind the code.
     const shareRoutes = (Object.values(routes) as RouteDefinition[]).filter((route) => toColonPath(route).startsWith("/public/share/"));

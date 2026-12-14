@@ -19,8 +19,10 @@ import {
   ipiRefOf,
   isProductSellable,
   isProductVisible,
+  shareOrderNotification,
   type InstallationConfiguration,
 } from '@salesforce/domain';
+import { enqueueOrderEmail } from '../mail/outbound-email.queue.js';
 import { ConfigurationVersionService } from '../configuration/configuration-version.service.js';
 import { toDomainProduct, productFilterOf } from '../catalog/catalog.service.js';
 import { PricingService, type PriceBook } from '../catalog/pricing.service.js';
@@ -224,20 +226,23 @@ export class CustomerShareService {
             tx,
           );
           // The seller learns of it on the notification center and by push (the worker sweep delivers pending pushes).
+          const content = shareOrderNotification({ orderId: order.id, customerName: customer.name });
           await tx
             .insert(notification)
             .values({
               id: uuidv7(now.getTime()),
               accountId: link.createdByAccountId,
-              category: 'order',
-              title: 'Pedido do cliente',
-              body: customer.name,
-              refType: 'order',
-              refId: order.id,
-              dedupeKey: `share_order:${order.id}`,
+              category: content.category,
+              title: content.title,
+              body: content.body,
+              refType: content.refType,
+              refId: content.refId,
+              dedupeKey: content.dedupeKey,
               createdAt: now,
             })
             .onConflictDoNothing();
+          // The customer's own "we received your order" e-mail (queued with the order, sent by the worker; no address, no content here).
+          await enqueueOrderEmail(tx, 'order_received', order.id, now);
         },
       });
     } catch (error) {

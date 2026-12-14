@@ -39,6 +39,9 @@ import { DrizzleProfilePhotoDeliveryStore } from '../integration/profile-photo-d
 import type { SalesHistorySyncConfig } from '../sync/sales-history-config.js';
 import { ConfigurationSyncService } from '../sync/configuration-sync.service.js';
 import { SyncRefreshRunner } from '../sync/sync-refresh-runner.service.js';
+import { MailDispatchService } from '../mail/mail-dispatch.service.js';
+import { NoOrderPdfRenderer, type MailTransport, type OrderPdfRenderer } from '../mail/ports.js';
+import type { MailSettings } from '../config/mail-env.js';
 import { WorkerRuntime, type WorkerRuntimeOptions } from './runtime.js';
 
 /** Product photo synchronization wiring; passed only when PRODUCT_MEDIA_SYNC_ENABLED=true. */
@@ -80,6 +83,14 @@ export interface ProfilePhotoDeliveryWiring {
   readonly gateway: SankhyaProfilePhotoPort;
 }
 
+/** Customer e-mail wiring. `settings: null` = e-mail OFF (the dispatcher does nothing and the queue stays pending). */
+export interface MailWiring {
+  readonly settings: MailSettings | null;
+  readonly transport: MailTransport;
+  /** Absent = no PDF engine: the e-mails go without the order PDF. */
+  readonly pdf?: OrderPdfRenderer;
+}
+
 /** Configuration read from Sankhya (CFG-8); passed only when CONFIG_SYNC_FROM_SANKHYA=1. Read port only. */
 export interface ConfigurationSyncWiring {
   readonly gateway: Pick<SankhyaReadPort, 'readConfigurationFacts'>;
@@ -112,6 +123,7 @@ export class WorkerModule {
     customerDelivery?: CustomerDeliveryWiring,
     profilePhotoDelivery?: ProfilePhotoDeliveryWiring,
     userPhotos?: UserPhotoWiring,
+    mail?: MailWiring,
   ): DynamicModule {
     return {
       module: WorkerModule,
@@ -247,6 +259,9 @@ export class WorkerModule {
                     },
                   }),
               notifications: { service: new NotificationSweepService({ db: db.db, sender: new ExpoPushSender(), now, logger }) },
+              ...(mail === undefined
+                ? {}
+                : { mail: { service: new MailDispatchService({ db: db.db, settings: mail.settings, transport: mail.transport, pdf: mail.pdf ?? new NoOrderPdfRenderer(), now, logger }) } }),
               ...(profilePhotoDelivery === undefined
                 ? {}
                 : {

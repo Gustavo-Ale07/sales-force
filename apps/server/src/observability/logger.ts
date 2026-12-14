@@ -159,9 +159,9 @@ export interface CreateLoggerOptions {
   readonly destination?: DestinationStream;
 }
 
-/** SHARE-1: the token of a public link is a bearer secret; the path is logged with the segment replaced. */
+/** SHARE-1 / order tracking: the token of a public link and the tracking code are bearer secrets; the path is logged with the segment replaced. */
 export function maskShareToken(path: string): string {
-  return path.replace(/^(\/(?:[^/]+\/)*?public\/share\/)[^/]+/, `$1${REDACTED_PLACEHOLDER}`);
+  return path.replace(/^(\/(?:[^/]+\/)*?public\/(?:share|tracking)\/)[^/]+/, `$1${REDACTED_PLACEHOLDER}`);
 }
 
 /** The request as logged: method and path only (no query string, headers or body). */

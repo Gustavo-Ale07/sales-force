@@ -119,6 +119,21 @@ const publicShareRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/public-share"), "PublicSharePage"),
 });
 
+/** Public order tracking: outside the session guard and the server-code gate; the code in the link is the only authority. */
+const trackingHomeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/acompanhar",
+  staticData: { crumb: "Acompanhar pedido" },
+  component: lazyRouteComponent(() => import("./routes/public-tracking"), "TrackingHomePage"),
+});
+
+const trackingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/acompanhar/$code",
+  staticData: { crumb: "Acompanhar pedido" },
+  component: lazyRouteComponent(() => import("./routes/public-tracking"), "TrackingPage"),
+});
+
 const dashboardRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
@@ -307,6 +322,8 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   downloadsRoute,
   publicShareRoute,
+  trackingHomeRoute,
+  trackingRoute,
   appRoute.addChildren(appChildren),
   ...devRoutes,
 ]);

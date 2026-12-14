@@ -57,6 +57,9 @@
       "name": "public-share"
     },
     {
+      "name": "public-tracking"
+    },
+    {
       "name": "sellers"
     },
     {
@@ -640,6 +643,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShareLinkPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/tracking/{code}": {
+      "get": {
+        "operationId": "getPublicTracking",
+        "tags": [
+          "public-tracking"
+        ],
+        "summary": "Public: order tracking by tracking code",
+        "description": "PUBLIC, authorised by the tracking code alone; no cookie, no server code. An unknown or malformed code, and an order with no stage yet, answer the same 404 (same body). 429 has no body. `Cache-Control: no-store`, `X-Robots-Tag: noindex`. No price, address, tax id, contact or item description in the answer.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acompanhamento do pedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingView"
                 }
               }
             }
@@ -21228,6 +21285,137 @@
           "product_hidden",
           "product_not_sellable"
         ]
+      },
+      "TrackingView": {
+        "type": "object",
+        "properties": {
+          "orderNumber": {
+            "type": "integer"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "orderDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "itemCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "invoiceNumber": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "carrierName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inAnalysis": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "received",
+                    "review",
+                    "separation",
+                    "invoiced"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "done",
+                    "current",
+                    "upcoming"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "label",
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "at": {
+                  "$ref": "#/components/schemas/IsoTimestamp"
+                }
+              },
+              "required": [
+                "label",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "seller": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "whatsappUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "whatsappUrl"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "orderNumber",
+          "customerName",
+          "orderDate",
+          "itemCount",
+          "invoiceNumber",
+          "carrierName",
+          "inAnalysis",
+          "steps",
+          "history",
+          "seller"
+        ],
+        "additionalProperties": false
       },
       "UndoCustomerSellerChangeRequest": {
         "type": "object",

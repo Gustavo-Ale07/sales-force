@@ -30,6 +30,8 @@ import type { Logger } from '../observability/logger.js';
 import { maskStoredError } from '../observability/mask-error-message.js';
 import { freightTypeOf } from '../orders/order.mapper.js';
 import { findPriceChoice } from '../price-version/customer-price-version.repository.js';
+import { enqueueOrderEmail } from '../mail/outbound-email.queue.js';
+import { ensureTrackingCode, recordStageEvent } from '../order-tracking/tracking-code.js';
 import { OrderEditDelivery } from './order-edit-delivery.js';
 import { uuidv7 } from '../platform/ids.js';
 import type { Clock } from '../platform/tokens.js';
@@ -789,6 +791,23 @@ export class OrderDeliveryService {
         await tx.update(salesOrder).set({ erpNumber, updatedAt: at }).where(eq(salesOrder.id, order.id));
       }
     });
+    await this.trackOrder(order.id, at);
+  }
+
+  /**
+   * Public tracking: the order has a number in the ERP, so it gets its tracking code and the first history event. Never part of the
+   * delivery transaction: a failure here must not undo the number nor fail the delivery (the next step retries, idempotent). The code
+   * is a secret and is never logged.
+   */
+  private async trackOrder(orderId: string, at: Date): Promise<void> {
+    try {
+      await ensureTrackingCode(this.database, orderId, at);
+      await recordStageEvent(this.database, orderId, 'sent_to_force', at);
+      // "Seu pedido foi confirmado": queued once per order (the unique key absorbs the repeats; ERP-born orders never get it).
+      await enqueueOrderEmail(this.database, 'order_confirmed', orderId, at);
+    } catch (error) {
+      this.deps.logger.warn({ orderId, errorName: error instanceof Error ? error.name : 'unknown' }, 'could not record the order tracking code; retried at the next step');
+    }
   }
 
   private async setOrderStatus(
@@ -840,6 +859,7 @@ export class OrderDeliveryService {
         tx,
       );
     });
+    await this.trackOrder(order.id, at);
     this.deps.logger.info({ outboxId: row.id, orderId: order.id, erpNumber, attempts: row.attemptCount }, 'order delivered to the ERP');
   }
 

@@ -72,6 +72,9 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   activity_task: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: ['SELECT', 'UPDATE'] },
   customer_share_link: { api: SIU, worker: [] },
   customer_price_version: { api: SIUD, worker: S },
+  order_tracking: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'INSERT'] },
+  order_stage_event: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'INSERT'] },
+  outbound_email: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'INSERT', 'UPDATE'] },
   notification: { api: SIU, worker: ['SELECT', 'INSERT', 'UPDATE'] },
   push_device: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: ['SELECT', 'UPDATE'] },
   schema_migration: { api: S, worker: [] },
@@ -437,13 +440,14 @@ describe('db-roles.sql', () => {
     // notifications.sweep: push goes to active accounts only, so the worker reads account id and status (columns only).
     expect(await sqlState('force_worker', "SELECT p.id FROM push_device p JOIN account a ON a.id = p.account_id WHERE a.status = 'active'")).toBeUndefined();
     expect(await sqlState('force_worker', 'UPDATE account SET status = status')).toBe(DENIED);
+    // mail.dispatch: the Reply-To is the representative's e-mail (column grant id, email, status; the password hash stays unreadable).
+    expect(await sqlState('force_worker', 'SELECT a.email FROM account a JOIN account_seller_link l ON l.account_id = a.id')).toBeUndefined();
     expect(await sqlState('force_worker', 'UPDATE erp_product SET description = description')).toBeUndefined();
     // The mirror writer keeps a session-temporary table of the keys seen.
     expect(await sqlState('force_worker', 'CREATE TEMPORARY TABLE sf_seen (k0 int); TRUNCATE sf_seen')).toBeUndefined();
     for (const sql of [
       'SELECT count(*) FROM session',
       'SELECT password_hash FROM account',
-      'SELECT email FROM account',
       'SELECT count(*) FROM auth_throttle',
       'SELECT count(*) FROM audit_log',
       'DELETE FROM sales_order',

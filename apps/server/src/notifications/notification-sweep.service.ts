@@ -102,9 +102,25 @@ export class NotificationSweepService {
   private async runOnce(): Promise<SweepSummary> {
     const generated = await this.generateEvents();
     const reminders = await this.generateReminders();
-    const pushed = await this.dispatchPush();
+    const pushed = await this.dispatchPending();
     await this.checkPushReceipts();
     return { generated, reminders, pushed };
+  }
+
+  private pushInFlight: Promise<number> | null = null;
+
+  /**
+   * Only the pending-push step (the worker calls it every few seconds so a notification created by the API reaches the phone
+   * at once). It shares one in-flight guard with the sweep's own push step: a concurrent call joins the run in progress, so a
+   * notification is never pushed twice.
+   */
+  dispatchPending(): Promise<number> {
+    if (this.pushInFlight !== null) return this.pushInFlight;
+    const current = this.dispatchPush().finally(() => {
+      this.pushInFlight = null;
+    });
+    this.pushInFlight = current;
+    return current;
   }
 
   /**

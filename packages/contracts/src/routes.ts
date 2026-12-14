@@ -144,6 +144,7 @@ import {
   SubmitShareOrderRequestSchema,
   SubmitShareOrderResponseSchema,
 } from './customer-share.js';
+import { TrackingCodePathSchema, TrackingViewSchema } from './order-tracking.js';
 import { SessionAppConfigSchema } from './app-config.js';
 import { ErpSubmissionDisabledErrorSchema, type ErrorStatus } from './errors.js';
 import { HealthResponseSchema, ReadyResponseSchema } from './health.js';
@@ -339,6 +340,19 @@ export const routes = {
     auth: 'public',
     request: { params: ShareTokenPathSchema },
     responses: { 200: { description: 'Página do cliente', schema: ShareLinkPageSchema } },
+    errors: [404, 429],
+  }),
+  getPublicTracking: defineRoute({
+    operationId: 'getPublicTracking',
+    method: 'get',
+    path: '/public/tracking/{code}',
+    tags: ['public-tracking'],
+    summary: 'Public: order tracking by tracking code',
+    description:
+      'PUBLIC, authorised by the tracking code alone; no cookie, no server code. An unknown or malformed code, and an order with no stage yet, answer the same 404 (same body). 429 has no body. `Cache-Control: no-store`, `X-Robots-Tag: noindex`. No price, address, tax id, contact or item description in the answer.',
+    auth: 'public',
+    request: { params: TrackingCodePathSchema },
+    responses: { 200: { description: 'Acompanhamento do pedido', schema: TrackingViewSchema } },
     errors: [404, 429],
   }),
   getPublicShareProductImage: defineRoute({

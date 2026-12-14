@@ -30,6 +30,8 @@ import { ConfigurationSyncJob } from './jobs/configuration-sync.job.js';
 import type { SyncRefreshRunner } from '../sync/sync-refresh-runner.service.js';
 import { SyncRefreshJob } from './jobs/sync-refresh.job.js';
 import { NotificationSweepJob } from './jobs/notification-sweep.job.js';
+import type { MailDispatchService } from '../mail/mail-dispatch.service.js';
+import { MailDispatchJob } from './jobs/mail-dispatch.job.js';
 import type { NotificationSweepService } from '../notifications/notification-sweep.service.js';
 import { CustomerDeliveryJob, CustomerPayloadPurgeJob, CustomerRefusalPurgeJob } from './jobs/customer-delivery.job.js';
 import type { CustomerPayloadRetention, CustomerRefusalRetention } from '../integration/customer-payload-retention.js';
@@ -44,6 +46,9 @@ import {
   CUSTOMER_DELIVERY_CRON,
   NOTIFICATION_SWEEP_CRON,
   CUSTOMER_DELIVERY_TRIGGER_MS,
+  NOTIFICATION_PUSH_TRIGGER_MS,
+  MAIL_DISPATCH_CRON,
+  MAIL_DISPATCH_TRIGGER_MS,
   PROFILE_PHOTO_DELIVERY_TRIGGER_MS,
   ORDER_DELIVERY_CRON,
   ORDER_DRY_RUN_PURGE_CRON,
@@ -141,7 +146,9 @@ export interface WorkerRuntimeDeps {
    */
   readonly syncRefresh?: { readonly runner: SyncRefreshRunner; readonly pollMs?: number };
   /** RF-NOT: notification generation, task reminders and push. Absent = no handler and the schedule is dropped. */
-  readonly notifications?: { readonly service: NotificationSweepService };
+  readonly notifications?: { readonly service: NotificationSweepService; readonly pushTriggerMs?: number };
+  /** Customer e-mails (`mail.dispatch`). The service itself does nothing while the SMTP relay is not configured. */
+  readonly mail?: { readonly service: MailDispatchService; readonly triggerMs?: number };
   /** Immediate reread of the Realizado after order changes; its triggers are wired into the order services, here only the shutdown. */
   readonly realizedRefresh?: { stop(): Promise<void> };
 }
@@ -162,6 +169,8 @@ export class WorkerRuntime {
   #customerTimer: ReturnType<typeof setInterval> | undefined;
   #photoTimer: ReturnType<typeof setInterval> | undefined;
   #orderTimer: ReturnType<typeof setInterval> | undefined;
+  #pushTimer: ReturnType<typeof setInterval> | undefined;
+  #mailTimer: ReturnType<typeof setInterval> | undefined;
   #statusCycle: OrderStatusCycle | undefined;
 
   constructor(private readonly deps: WorkerRuntimeDeps) {
@@ -245,8 +254,11 @@ export class WorkerRuntime {
           : [new SyncRefreshJob(syncRefresh.runner)];
       const { notifications } = this.deps;
       const notificationHandlers = notifications === undefined ? [] : [new NotificationSweepJob(notifications.service)];
+      const { mail } = this.deps;
+      const mailHandlers = mail === undefined || !queues.some((spec) => spec.name === QUEUE_NAMES.mailDispatch) ? [] : [new MailDispatchJob(mail.service)];
       const handlers: readonly JobHandler<unknown>[] = [
         heartbeat,
+        ...mailHandlers,
         ...notificationHandlers,
         ...refreshHandlers,
         ...mirrorHandlers,
@@ -354,6 +366,12 @@ export class WorkerRuntime {
         if (customerRefusalRetention === undefined) await boss.unschedule(QUEUE_NAMES.integrationCustomerRefusalPurge);
         else await boss.schedule(QUEUE_NAMES.integrationCustomerRefusalPurge, CUSTOMER_REFUSAL_PURGE_CRON, {});
       }
+      if (notifications !== undefined) this.#startPushTrigger(notifications);
+      if (queues.some((spec) => spec.name === QUEUE_NAMES.mailDispatch)) {
+        if (mail === undefined) await boss.unschedule(QUEUE_NAMES.mailDispatch);
+        else await boss.schedule(QUEUE_NAMES.mailDispatch, MAIL_DISPATCH_CRON, {});
+      }
+      if (mail !== undefined) this.#startMailTrigger(mail);
       if (customerDelivery !== undefined && customerHandlers.length > 0) this.#startCustomerTrigger(customerDelivery);
       if (this.deps.profilePhotoDelivery !== undefined) this.#startPhotoTrigger(this.deps.profilePhotoDelivery);
       if (orderDelivery !== undefined && queues.some((spec) => spec.name === QUEUE_NAMES.integrationOrderDeliver)) this.#startOrderTrigger(orderDelivery);
@@ -480,7 +498,45 @@ export class WorkerRuntime {
     this.#orderTimer = setInterval(() => void tick(), delivery.triggerMs ?? ORDER_DELIVERY_TRIGGER_MS);
   }
 
+  /** Short-interval push of pending notifications (the minute sweep stays as the safety net); never overlaps itself, a failing run only logs. */
+  #startPushTrigger(notifications: { readonly service: NotificationSweepService; readonly pushTriggerMs?: number }): void {
+    let busy = false;
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        await notifications.service.dispatchPending();
+      } catch (error) {
+        this.deps.logger.warn({ err: error }, 'notification push trigger failed; the next tick retries');
+      } finally {
+        busy = false;
+      }
+    };
+    this.#pushTimer = setInterval(() => void tick(), notifications.pushTriggerMs ?? NOTIFICATION_PUSH_TRIGGER_MS);
+  }
+
+  /** Short-interval dispatch of due customer e-mails (the minute cron stays as the safety net); never overlaps itself, a failing run only logs. */
+  #startMailTrigger(mail: { readonly service: MailDispatchService; readonly triggerMs?: number }): void {
+    let busy = false;
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        await mail.service.run();
+      } catch (error) {
+        this.deps.logger.warn({ errorName: error instanceof Error ? error.name : 'unknown' }, 'mail dispatch trigger failed; the next tick retries');
+      } finally {
+        busy = false;
+      }
+    };
+    this.#mailTimer = setInterval(() => void tick(), mail.triggerMs ?? MAIL_DISPATCH_TRIGGER_MS);
+  }
+
   async #stopBoss(graceful: boolean): Promise<void> {
+    if (this.#mailTimer !== undefined) clearInterval(this.#mailTimer);
+    this.#mailTimer = undefined;
+    if (this.#pushTimer !== undefined) clearInterval(this.#pushTimer);
+    this.#pushTimer = undefined;
     if (this.#orderTimer !== undefined) clearInterval(this.#orderTimer);
     this.#orderTimer = undefined;
     await this.#statusCycle?.stop();

@@ -280,6 +280,50 @@ export type SalesOrderErpStageRow = typeof salesOrderErpStage.$inferSelect;
 export type NewSalesOrderErpStageRow = typeof salesOrderErpStage.$inferInsert;
 
 /**
+ * Public tracking code of an order (`PLC-XXXXXX`, random, never derived from the order number). Created once, when the order
+ * gets its Sankhya number (idempotent). The code is a bearer secret of the public tracking page: never logged, never audited.
+ */
+export const orderTracking = pgTable(
+  'order_tracking',
+  {
+    orderId: uuid('order_id')
+      .primaryKey()
+      .references(() => salesOrder.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('order_tracking_code_uq').on(t.code),
+    check('order_tracking_code_chk', sql`${t.code} ~ '^PLC-[2-9A-HJKMNP-Z]{6}$'`),
+  ],
+);
+export type OrderTrackingRow = typeof orderTracking.$inferSelect;
+
+/** Stage a tracking event may record: the ERP stages plus the Force-side 'sent_to_force' (number received on delivery). */
+export const orderStageEventStages = ['sent_to_force', ...orderErpStageCodes] as const;
+
+/**
+ * History of stage changes of an order (one row per order and stage, the first time it was reached; no back-fill of older
+ * orders). Feeds the public tracking timeline only.
+ */
+export const orderStageEvent = pgTable(
+  'order_stage_event',
+  {
+    id: uuid('id').primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => salesOrder.id, { onDelete: 'cascade' }),
+    stage: text('stage').notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('order_stage_event_order_stage_uq').on(t.orderId, t.stage),
+    check('order_stage_event_stage_chk', sql`${t.stage} in (${inList(orderStageEventStages)})`),
+  ],
+);
+export type OrderStageEventRow = typeof orderStageEvent.$inferSelect;
+
+/**
  * Release queue ("Aguardando liberação", docs/implementation/release-queue.md): one row per pending Sankhya release line (TSILIB with
  * DHLIB null) and sector that must release it, mirrored by the worker from the same read as the order stage. The Force never
  * releases: a row leaves the table when Sankhya no longer lists the line as pending. Written only by the worker.

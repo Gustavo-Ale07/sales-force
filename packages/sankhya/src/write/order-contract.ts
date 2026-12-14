@@ -210,6 +210,8 @@ export interface ErpBillingReading {
   readonly invoicedAt: string | null;
   /** STATUSNFE = 'A' or DHPROTOC filled on a sale note. */
   readonly nfeAuthorized: boolean;
+  /** VLRNOTA of the invoiced sale notes (exact sum, decimal string), read in the same query as the date; absent/null = unknown. */
+  readonly invoiceTotal?: string | null;
   readonly items: readonly ErpBillingItemReading[];
 }
 

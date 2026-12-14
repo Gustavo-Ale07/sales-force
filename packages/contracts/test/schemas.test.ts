@@ -529,6 +529,7 @@ describe('route registry', () => {
       'getHealth',
       'getPublicShareLink',
       'getPublicShareProductImage',
+      'getPublicTracking',
       'getReady',
       'getSession',
       'login',

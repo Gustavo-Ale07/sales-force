@@ -83,7 +83,10 @@
 --   activity_task                         S I U       S U            tasks.repository (api); the notification sweep reads due tasks and flags the reminder sent (worker S U)
 --   notification                          S I U       S I U          api marks as read and inserts the "Pedido do cliente" notice of a customer-link order (SHARE-1, same transaction); the notification sweep creates and pushes them (worker S I U)
 --   customer_share_link                   S I U       -              customer-share.repository (SHARE-1): link of a customer order page; only the SHA-256 of the token is stored; UPDATE = first open, use, revoke; never deleted
---   customer_price_version                S I U D     S              price-version module (PRICEVER-1): version of the price table chosen for a customer + valid-until; the worker only reads it
+--   order_tracking                        S I         S I            tracking-code service (public tracking page): code PLC-XXXXXX created once when the order gets its Sankhya number (worker on delivery; api for the e-mail/link); the code is a bearer secret, never logged or audited; API reads it on the public page
+--   order_stage_event                     S I         S I            first time an order reaches a stage (worker: stage read and delivery; api: reads for the public timeline); no UPDATE or DELETE, rows go with the order
+--   outbound_email                        S I         S I U          mail module: queue of customer e-mails (kind, order, status; NO content, NO address). api: INSERT of 'order_received' in the submit transaction; worker: INSERT of 'order_confirmed'/'order_invoiced', claims and closes rows (mail.dispatch). account: the worker also reads (id, email, status) by column grant (Reply-To of the representative)
+--   customer_price_version                S I U D     S           price-version module (PRICEVER-1): version of the price table chosen for a customer + valid-until; the worker only reads it
 --   push_device                           S I U       S U            api registers the Expo token; the sweep disables dead tokens (worker S U)
 --   integration_outbox                    S I U D     S U            api: INSERT on submit (same transaction as order -> queued); DELETE with its order (D-Y, never-delivered orders only; the dry-run record goes by cascade);
 --                                                                      Row guard (migration 0039, trigger integration_outbox_customer_guard): rows of aggregate customer_registration are never deleted by any role and never updated by force_api (the grants stay table-wide because order rows share the table); updated_at is clamped and a status change restarts the 30-day clock; origin_id and aggregate binding are immutable once set.
@@ -292,6 +295,12 @@ BEGIN
       ('activity_task',                   'force_api',    'SELECT, INSERT, UPDATE'),
       ('notification',                    'force_api',    'SELECT, INSERT, UPDATE'),
       ('customer_share_link',             'force_api',    'SELECT, INSERT, UPDATE'),
+      ('order_tracking',                  'force_api',    'SELECT, INSERT'),
+      ('order_tracking',                  'force_worker', 'SELECT, INSERT'),
+      ('order_stage_event',               'force_api',    'SELECT, INSERT'),
+      ('order_stage_event',               'force_worker', 'SELECT, INSERT'),
+      ('outbound_email',                  'force_api',    'SELECT, INSERT'),
+      ('outbound_email',                  'force_worker', 'SELECT, INSERT, UPDATE'),
       ('customer_price_version',          'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
       ('customer_price_version',          'force_worker', 'SELECT'),
       ('push_device',                     'force_api',    'SELECT, INSERT, UPDATE'),
@@ -419,9 +428,10 @@ BEGIN
   IF to_regclass('public.integration_order_dry_run') IS NOT NULL THEN
     GRANT SELECT (order_id, created_at, payload_hash) ON public.integration_order_dry_run TO force_api;
   END IF;
-  -- notifications.sweep (push dispatch) reads the account status; column grant only, never the password hash or other columns.
+  -- notifications.sweep (push dispatch) reads the account status; the customer e-mails (mail.dispatch) read the representative's
+  -- e-mail for the Reply-To. Column grant only, never the password hash or other columns.
   IF to_regclass('public.account') IS NOT NULL THEN
-    GRANT SELECT (id, status) ON public.account TO force_worker;
+    GRANT SELECT (id, email, status) ON public.account TO force_worker;
   END IF;
   IF to_regclass('public.erp_customer') IS NOT NULL THEN
     GRANT UPDATE (synced_at) ON public.erp_customer TO force_api;

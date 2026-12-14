@@ -37,10 +37,17 @@ export const QUEUE_NAMES = {
   syncRefreshOnDemand: 'sync.refresh.on-demand',
   /** Notifications from events, task reminders and Expo push dispatch (RF-NOT). Always scheduled; idempotent. */
   notificationsSweep: 'notifications.sweep',
+  /** Customer e-mails about an order (`outbound_email`). Always registered; sends only when the SMTP relay is configured. */
+  mailDispatch: 'mail.dispatch',
 } as const;
 
 /** Every minute; reminders are due to the minute and the dedupe key makes overlapping runs harmless. */
 export const NOTIFICATION_SWEEP_CRON = '* * * * *';
+
+/** Every minute: safety net of the customer e-mail dispatcher; the row (`next_attempt_at`) decides what is due. */
+export const MAIL_DISPATCH_CRON = '* * * * *';
+/** The worker looks for a due customer e-mail this often, besides the per-minute cron. */
+export const MAIL_DISPATCH_TRIGGER_MS = 5000;
 
 /** Every 15 minutes (CFG-8), and once at worker start. */
 export const CONFIGURATION_SYNC_CRON = '*/15 * * * *';
@@ -58,6 +65,8 @@ export const CUSTOMER_DELIVERY_CRON = '* * * * *';
 export const CUSTOMER_DELIVERY_TRIGGER_MS = 2000;
 /** The worker looks for a due profile photo write this often (spike S1.8; no pg-boss queue, the outbox row is the record). */
 export const PROFILE_PHOTO_DELIVERY_TRIGGER_MS = 5000;
+/** The worker pushes pending notifications this often, besides the per-minute sweep (a customer's send reaches the seller's phone in seconds). */
+export const NOTIFICATION_PUSH_TRIGGER_MS = 5000;
 /** Daily, off-peak. */
 export const ORDER_DRY_RUN_PURGE_CRON = '17 3 * * *';
 /** Daily, off-peak, after the dry-run purge. */
@@ -108,6 +117,11 @@ export const QUEUE_REGISTRY: readonly QueueSpec[] = [
   {
     name: QUEUE_NAMES.notificationsSweep,
     options: { policy: 'short', retryLimit: 0, expireInSeconds: 120, retentionSeconds: 3600, deleteAfterSeconds: 24 * 3600, deadLetter: QUEUE_NAMES.deadLetter },
+  },
+  {
+    // The row carries retries and backoff: pg-boss never retries a dispatch run, the next tick is the retry.
+    name: QUEUE_NAMES.mailDispatch,
+    options: { policy: 'short', retryLimit: 0, expireInSeconds: 600, retentionSeconds: 3600, deleteAfterSeconds: 24 * 3600, deadLetter: QUEUE_NAMES.deadLetter },
   },
   {
     name: QUEUE_NAMES.syncHeartbeat,

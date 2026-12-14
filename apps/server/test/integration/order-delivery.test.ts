@@ -414,6 +414,11 @@ describe('live delivery', () => {
     });
     const audit = await w.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'order.erp_sent'));
     expect(audit).toHaveLength(1);
+    // Customer e-mail "pedido confirmado": one queued row and the public tracking code, created with the number.
+    const queued = await w.database.handle.pool.query(`SELECT kind, status FROM outbound_email WHERE order_id = $1`, [orderId]);
+    expect(queued.rows).toEqual([{ kind: 'order_confirmed', status: 'pending' }]);
+    const codes = await w.database.handle.pool.query(`SELECT code FROM order_tracking WHERE order_id = $1`, [orderId]);
+    expect(codes.rows).toHaveLength(1);
   });
 
   describe('confirmation after the include (erp.confirmAfterInclude; confirmarNota NEEDS VALIDATION in the Sandbox)', () => {

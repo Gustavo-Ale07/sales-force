@@ -132,6 +132,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/tracking/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public: order tracking by tracking code
+         * @description PUBLIC, authorised by the tracking code alone; no cookie, no server code. An unknown or malformed code, and an order with no stage yet, answer the same 404 (same body). 429 has no body. `Cache-Control: no-store`, `X-Robots-Tag: noindex`. No price, address, tax id, contact or item description in the answer.
+         */
+        get: operations["getPublicTracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/share/{token}/products/{code}/image": {
         parameters: {
             query?: never;
@@ -4220,6 +4240,31 @@ export interface components {
         };
         /** @enum {string} */
         TemplateLineSkipReason: "product_removed" | "product_inactive" | "no_price" | "zero_price" | "product_hidden" | "product_not_sellable";
+        TrackingView: {
+            orderNumber: number;
+            customerName: string;
+            /** Format: date */
+            orderDate: string;
+            itemCount: number;
+            invoiceNumber: number | null;
+            carrierName: string | null;
+            inAnalysis: boolean;
+            steps: {
+                /** @enum {string} */
+                key: "received" | "review" | "separation" | "invoiced";
+                label: string;
+                /** @enum {string} */
+                state: "done" | "current" | "upcoming";
+            }[];
+            history: {
+                label: string;
+                at: components["schemas"]["IsoTimestamp"];
+            }[];
+            seller: {
+                name: string;
+                whatsappUrl: string | null;
+            } | null;
+        };
         UndoCustomerSellerChangeRequest: {
             /** Format: uuid */
             clientRequestId: string;
@@ -4735,6 +4780,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareLinkPage"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Muitas tentativas */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPublicTracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acompanhamento do pedido */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingView"];
                 };
             };
             /** @description Recurso não encontrado (ou fora do escopo do usuário) */
