@@ -14,7 +14,7 @@ const FORBIDDEN = /CNPJ|CPF|custo|margem|desconto|endereço de entrega/i;
 describe('recipients', () => {
   it('accepts plain addresses and refuses the strange ones', () => {
     for (const ok of ['a@b.co', 'compras.setor+x@empresa.com.br', 'x_y@sub.dominio.example']) expect(isValidMailAddress(ok), ok).toBe(true);
-    for (const bad of ['', 'a@b', '@b.com', 'a@@b.com', 'a b@c.com', '"a"@b.com', 'a@-b.com', 'a@b..com', '.a@b.com', 'a.@b.com', 'a@b.c0m', 'a@[10.0.0.1]', `${'x'.repeat(65)}@b.com`]) {
+    for (const bad of ['', 'a@b', '@b.com', 'a@@b.com', 'a b@x.com', '"a"@b.com', 'a@-b.com', 'a@b..com', '.a@b.com', 'a.@b.com', 'a@b.c0m', 'a@[10.0.0.1]', `${'x'.repeat(65)}@b.com`]) {
       expect(isValidMailAddress(bad), bad).toBe(false);
     }
   });
