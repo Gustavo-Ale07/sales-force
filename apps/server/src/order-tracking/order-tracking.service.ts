@@ -16,7 +16,7 @@ const THROTTLE_PURGE_INTERVAL_MS = 10 * 60_000;
 export const TRACKING_THROTTLE = { perAddress: 20, perCode: 20 } as const;
 const TRACKING_MISS_KEY = 'track:miss:global';
 /** Progressive delay of a miss: the first `freeMisses` of a minute answer at once, each further one waits `stepMs` more, capped at `capMs`. */
-export const TRACKING_MISS_DELAY = { freeMisses: 20, stepMs: 100, capMs: 3000, maxWaiting: 64 } as const;
+export const TRACKING_MISS_DELAY = { freeMisses: 20, stepMs: 100, capMs: 3000 } as const;
 
 /** Delay of the n-th failed lookup of the current minute (installation-wide). Pure. */
 export function trackingMissDelayMs(missesInWindow: number): number {
@@ -89,21 +89,11 @@ export class OrderTrackingService {
   private async miss(): Promise<never> {
     const { count } = await this.throttle.bumpWindow(TRACKING_MISS_KEY, this.clock(), THROTTLE_WINDOW_MS);
     const delay = trackingMissDelayMs(count);
-    if (delay > 0) {
-      // The wait only slows a guesser if it holds the guesser's connection: past a bounded number of waiting misses this process
-      // refuses further misses (a hit is never refused, it never gets here).
-      if (this.#waiting >= TRACKING_MISS_DELAY.maxWaiting) throw new ServerCodeRejection(429);
-      this.#waiting += 1;
-      try {
-        await this.sleep(delay);
-      } finally {
-        this.#waiting -= 1;
-      }
-    }
+    // Every miss waits its full delay and then answers the same 404: no miss is ever refused or answered faster than the wait,
+    // so there is no quick "this was a miss" signal (a refusal cap would be one). The wait holds the guesser's connection.
+    if (delay > 0) await this.sleep(delay);
     throw new AppError('not_found');
   }
-
-  #waiting = 0;
 
   /** Waits; a field so a test can record the delays without waiting for them. */
   protected sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
