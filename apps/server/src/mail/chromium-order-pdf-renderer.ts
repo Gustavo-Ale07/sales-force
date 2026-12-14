@@ -35,8 +35,16 @@ const launchWithPuppeteer: LaunchBrowser = async (options) =>
     headless: true,
     timeout: PDF_TIMEOUT_MS,
     // The container root file system is read-only and `node`'s home is not writable: Chromium (crashpad, profile) needs a writable HOME.
-    env: { ...process.env, HOME: tmpdir() },
+    // Nothing else of the worker's environment (database URL, SMTP password, Sankhya credentials) is handed to the browser process.
+    env: chromiumEnvironment(process.env),
   })) as unknown as PdfBrowser;
+
+/** The only variables the browser process receives. Pure, so a test can prove that no secret of the worker reaches it. */
+export function chromiumEnvironment(source: NodeJS.ProcessEnv): Record<string, string> {
+  const env: Record<string, string> = { HOME: tmpdir(), LANG: 'C.UTF-8' };
+  if (source['PATH'] !== undefined) env['PATH'] = source['PATH'];
+  return env;
+}
 
 /**
  * Prints the order document (the very HTML the app and the site print) to PDF with headless Chromium. One browser per call, always

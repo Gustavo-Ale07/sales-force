@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ChromiumOrderPdfRenderer,
+  chromiumEnvironment,
   createOrderPdfRenderer,
   DEFAULT_CHROMIUM_PATH,
   type LaunchBrowser,
@@ -89,6 +90,11 @@ describe('createOrderPdfRenderer', () => {
   it('uses Chromium when e-mail is on and the executable exists (default path or MAIL_PDF_CHROMIUM_PATH)', () => {
     const seen: string[] = [];
     const exists = (path: string) => (seen.push(path), true);
+    expect(chromiumEnvironment({ PATH: '/usr/bin', DATABASE_URL: 'x', MAIL_SMTP_PASSWORD: 'y', SANKHYA_X_TOKEN: 'z' })).toEqual({
+      HOME: expect.any(String),
+      LANG: 'C.UTF-8',
+      PATH: '/usr/bin',
+    });
     expect(createOrderPdfRenderer({ mailEnabled: true, env: {}, logger: logger(), exists })).toBeInstanceOf(ChromiumOrderPdfRenderer);
     expect(createOrderPdfRenderer({ mailEnabled: true, env: { MAIL_PDF_CHROMIUM_PATH: '/opt/chrome' }, logger: logger(), exists })).toBeInstanceOf(ChromiumOrderPdfRenderer);
     expect(seen).toEqual([DEFAULT_CHROMIUM_PATH, '/opt/chrome']);
