@@ -7,7 +7,6 @@ import {
   shareOrderNotification,
   TRACKING_CODE_ALPHABET,
   unbilledProducts,
-  whatsappUrlOf,
   PUSH_BODY_MAX,
 } from '../src/index.js';
 
@@ -114,19 +113,6 @@ describe('publicTrackingOf', () => {
       ],
     });
     expect(t?.history.map((h) => h.label)).toEqual(['Recebido', 'Em conferência']);
-  });
-});
-
-describe('whatsappUrlOf', () => {
-  it('builds the link from a plausible Brazilian number only', () => {
-    expect(whatsappUrlOf('(11) 91234-5678')).toBe('https://wa.me/5511912345678');
-    expect(whatsappUrlOf('+55 11 91234-5678')).toBe('https://wa.me/5511912345678');
-    expect(whatsappUrlOf('011 3456-7890')).toBe('https://wa.me/551134567890');
-    expect(whatsappUrlOf('1234')).toBeNull();
-    expect(whatsappUrlOf('11 81234-5678')).toBeNull();
-    expect(whatsappUrlOf('00 91234-5678')).toBeNull();
-    expect(whatsappUrlOf('')).toBeNull();
-    expect(whatsappUrlOf(null)).toBeNull();
   });
 });
 

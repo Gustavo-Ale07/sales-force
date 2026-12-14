@@ -23,7 +23,6 @@ const view = {
     { label: "Em conferência", at: "2026-12-11T15:30:00Z" },
     { label: "Em separação", at: "2026-12-12T18:45:00Z" },
   ],
-  seller: { name: "Maria Representante", whatsappUrl: null as string | null },
 };
 
 function stub(reply: () => { status: number; body?: unknown } | "network") {
@@ -95,28 +94,15 @@ describe("/acompanhar/<code> (status)", () => {
     expect(document.title).toBe("Acompanhar pedido");
   });
 
-  it("shows invoice, carrier and the WhatsApp button only when they exist", async () => {
-    stub(() => ({
-      status: 200,
-      body: { ...view, invoiceNumber: 99123, carrierName: "TRANSPORTES TESTE", seller: { name: "Maria Representante", whatsappUrl: "https://wa.me/5500000000000" } },
-    }));
+  it("shows invoice and carrier only when they exist, and never a representative contact", async () => {
+    stub(() => ({ status: 200, body: { ...view, invoiceNumber: 99123, carrierName: "TRANSPORTES TESTE" } }));
     open(`/acompanhar/${CODE}`);
     expect(await screen.findByText("Nota fiscal")).toBeInTheDocument();
     expect(screen.getByText("99123")).toBeInTheDocument();
     expect(screen.getByText("Transportes Teste")).toBeInTheDocument();
-    const link = screen.getByRole("link", { name: "Falar com Maria Representante" });
-    expect(link).toHaveAttribute("href", "https://wa.me/5500000000000");
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveAttribute("rel", "noopener noreferrer");
-  });
-
-  it("without WhatsApp the representative card shows only the name", async () => {
-    stub(() => ({ status: 200, body: view }));
-    open(`/acompanhar/${CODE}`);
-    const card = await screen.findByRole("region", { name: "Representante" });
-    expect(within(card).getByText("Maria Representante")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Falar com/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Representante" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Falar com|WhatsApp/i)).not.toBeInTheDocument();
   });
 
   it("marks the current stage as Em análise", async () => {
@@ -129,7 +115,7 @@ describe("/acompanhar/<code> (status)", () => {
   it("reads only the contract fields: extra data in the payload is never rendered", async () => {
     stub(() => ({
       status: 200,
-      body: { ...view, totalValue: "98765.43", unitPrice: "11.11", cnpj: "00.000.000/0001-91", address: "Rua Fictícia 100", email: "x@teste.invalid", seller: { ...view.seller, phone: "11999990000" } },
+      body: { ...view, totalValue: "98765.43", unitPrice: "11.11", cnpj: "00.000.000/0001-91", address: "Rua Fictícia 100", email: "x@teste.invalid", phone: "11999990000" },
     }));
     const { container } = open(`/acompanhar/${CODE}`);
     await screen.findByRole("heading", { level: 1, name: "Pedido 4821" });

@@ -21375,32 +21375,6 @@
               ],
               "additionalProperties": false
             }
-          },
-          "seller": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "whatsappUrl": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                },
-                "required": [
-                  "name",
-                  "whatsappUrl"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -21412,8 +21386,7 @@
           "carrierName",
           "inAnalysis",
           "steps",
-          "history",
-          "seller"
+          "history"
         ],
         "additionalProperties": false
       },

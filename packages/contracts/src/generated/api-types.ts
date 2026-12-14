@@ -4260,10 +4260,6 @@ export interface components {
                 label: string;
                 at: components["schemas"]["IsoTimestamp"];
             }[];
-            seller: {
-                name: string;
-                whatsappUrl: string | null;
-            } | null;
         };
         UndoCustomerSellerChangeRequest: {
             /** Format: uuid */

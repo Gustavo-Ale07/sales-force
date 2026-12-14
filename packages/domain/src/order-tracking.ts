@@ -37,21 +37,6 @@ export function normalizeTrackingCode(input: string): string | null {
   return `${TRACKING_CODE_PREFIX}-${suffix}`;
 }
 
-/**
- * `https://wa.me/55<digits>` of a Brazilian phone (10 or 11 digits with the area code, optionally with the 55 country code and
- * a leading 0); `null` when the number is absent or not plausible. The raw phone never travels in another form.
- */
-export function whatsappUrlOf(phone: string | null | undefined): string | null {
-  if (phone === null || phone === undefined) return null;
-  let digits = phone.replace(/\D/g, '').replace(/^0+/, '');
-  if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) digits = digits.slice(2);
-  if (digits.length !== 10 && digits.length !== 11) return null;
-  // Area code 11..99; an 11-digit number is a mobile (9 after the area code).
-  if (!/^[1-9][1-9]/.test(digits)) return null;
-  if (digits.length === 11 && digits[2] !== '9') return null;
-  return `https://wa.me/55${digits}`;
-}
-
 export type PublicTrackingKey = 'received' | 'review' | 'separation' | 'invoiced';
 export type PublicTrackingState = 'done' | 'current' | 'upcoming';
 

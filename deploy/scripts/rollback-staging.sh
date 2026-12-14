@@ -87,7 +87,7 @@ main() {
     sf_log "environment=${SF_TARGET_ENV:-staging} rollback from=$current to=$TARGET_SHA image_tag=$SF_TARGET_SHORT project=$SF_COMPOSE_PROJECT"
     sf_log "schema_commit=$current marker=$marker"
     sf_log "edge_mode=$SF_EDGE_MODE db_mode=$SF_DB_MODE migrations_ack=$([ "${ROLLBACK_ACK_MIGRATIONS:-}" = "$current" ] && echo yes || echo no)"
-    sf_log "plan: migration-set comparison; checkout --detach; compose config -q; build only missing images;"
+    sf_log "plan: migration-set comparison; checkout --detach; compose config -q; build only missing images (migrate, web, worker);"
     sf_log "      up -d --no-deps $(sf_app_services); wait healthy; /api/v1/ready; write state. Database untouched."
     return 0
   fi
@@ -128,9 +128,10 @@ main() {
 
   STAGE="images"
   if ! docker image inspect "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT" > /dev/null 2>&1 \
+    || ! docker image inspect "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT-worker" > /dev/null 2>&1 \
     || ! docker image inspect "$SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT" > /dev/null 2>&1; then
     sf_log "images for $SF_TARGET_SHORT are missing; rebuilding them from the checked-out source"
-    sf_compose build migrate web
+    sf_compose build migrate web worker
   fi
 
   STAGE="up"

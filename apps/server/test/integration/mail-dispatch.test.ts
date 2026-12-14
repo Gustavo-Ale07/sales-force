@@ -6,7 +6,7 @@ import { OrderErpStatusService } from '../../src/integration/order-erp-status.se
 import { InMemoryMailTransport } from '../../src/mail/in-memory-mail-transport.js';
 import { BILLING_WAIT_MS, MailDispatchService, SENDING_LEASE_MS } from '../../src/mail/mail-dispatch.service.js';
 import { enqueueOrderEmail } from '../../src/mail/outbound-email.queue.js';
-import { NoOrderPdfRenderer } from '../../src/mail/ports.js';
+import { NoOrderPdfRenderer, type OrderPdfRenderer } from '../../src/mail/ports.js';
 import { createLogger } from '../../src/observability/logger.js';
 import { encodeReleaseDetail } from '../../src/orders/release-events.js';
 import { TEST_ORIGIN } from '../helpers/auth.js';
@@ -42,12 +42,12 @@ const settings: MailSettings = {
 const sql = (text: string, params: unknown[] = []) => ctx.database.handle.pool.query(text, params);
 const silent = createLogger({ level: 'silent', service: 'test' });
 
-function dispatcher(transport: InMemoryMailTransport, over: Partial<{ settings: MailSettings | null }> = {}) {
+function dispatcher(transport: InMemoryMailTransport, over: Partial<{ settings: MailSettings | null; pdf: OrderPdfRenderer }> = {}) {
   return new MailDispatchService({
     db: ctx.database.handle.db,
     settings: 'settings' in over ? (over.settings ?? null) : settings,
     transport,
-    pdf: new NoOrderPdfRenderer(),
+    pdf: over.pdf ?? new NoOrderPdfRenderer(),
     now: () => new Date(clock.ms),
     logger: silent,
   });
@@ -233,6 +233,42 @@ describe('dispatcher', () => {
     expect(await dispatcher(transport).run()).toMatchObject({ sent: 1 });
     expect(transport.sent[0]?.html).not.toContain('Itens que não foram enviados');
     expect(transport.sent[0]?.html).not.toContain('Valor da nota');
+  });
+
+  it('PDF engine: order_received and order_confirmed carry pedido-<number>.pdf, order_invoiced does not', async () => {
+    await reset();
+    const bytes = Buffer.from('%PDF-1.7 synthetic');
+    const rendered: string[] = [];
+    const pdf: OrderPdfRenderer = {
+      render: async (html) => {
+        rendered.push(html);
+        return bytes;
+      },
+    };
+    const id = await seedOrder({
+      erpNumber: 9501,
+      detail: encodeReleaseDetail([], new Date(T0), {
+        state: null,
+        invoicedAt: '2026-12-10',
+        nfeAuthorized: true,
+        invoiceTotal: '1500.00',
+        items: [{ sequence: 1, productCode: 1001, invoiced: '10', cut: '0' }],
+      }),
+    });
+    await sql(
+      `insert into sales_order_erp_stage (order_id, nunota, stage, label, content_hash, updated_at, checked_at, invoice_number) values ($1, 9501, 'invoiced', 'Faturado', 'h', now(), now(), 5002)`,
+      [id],
+    );
+    for (const kind of ['order_received', 'order_confirmed', 'order_invoiced'] as const) await enqueueOrderEmail(ctx.database.handle.db, kind, id, new Date(T0));
+    const transport = new InMemoryMailTransport();
+    expect(await dispatcher(transport, { pdf }).run()).toMatchObject({ sent: 3 });
+    const bySubject = (subject: string) => transport.sent.find((mail) => mail.subject === subject)!;
+    for (const subject of ['Recebemos seu pedido', 'Seu pedido foi confirmado']) {
+      expect(bySubject(subject).attachments).toEqual([{ filename: 'pedido-9501.pdf', content: bytes, contentType: 'application/pdf' }]);
+    }
+    expect(bySubject('Seu pedido foi faturado').attachments).toEqual([]);
+    expect(rendered).toHaveLength(2);
+    expect(rendered[0]).toContain('<html');
   });
 
   it('a customer without a usable address: skipped_no_recipient, nothing sent, no error', async () => {

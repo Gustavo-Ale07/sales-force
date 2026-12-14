@@ -181,6 +181,13 @@ services:
 
   worker:
     <<: *server
+    # Own image: the same source plus headless Chromium for the order PDF of the customer e-mails (stage runtime-worker). The tag
+    # is the SERVER_IMAGE tag + "-worker"; scripts build it with migrate and web.
+    image: ${SERVER_IMAGE:?SERVER_IMAGE must be an explicit pinned image reference (tag or digest)}-worker
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+      target: runtime-worker
     restart: unless-stopped
     depends_on:
       migrate:

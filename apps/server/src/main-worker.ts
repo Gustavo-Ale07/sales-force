@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { createDb } from '@salesforce/db';
 import { loadWorkerConfig } from './config/worker-env.js';
+import { createOrderPdfRenderer } from './mail/chromium-order-pdf-renderer.js';
 import { DisabledMailTransport } from './mail/ports.js';
 import { SmtpMailTransport } from './mail/smtp-mail-transport.js';
 import { FilesystemObjectStore } from './media/object-store.js';
@@ -103,7 +104,12 @@ runMain('worker', async () => {
         : undefined,
       // Customer e-mail: without MAIL_SMTP_HOST (mail === null) the dispatcher does nothing and the queue stays pending; the
       // disabled transport below is never reached in that state.
-      { settings: mail, transport: mail === null ? new DisabledMailTransport() : new SmtpMailTransport(mail.smtp) },
+      {
+        settings: mail,
+        transport: mail === null ? new DisabledMailTransport() : new SmtpMailTransport(mail.smtp),
+        // Chromium of the `runtime-worker` image prints the order PDF; without it the e-mails go without the attachment.
+        pdf: createOrderPdfRenderer({ mailEnabled: mail !== null, env: process.env, logger }),
+      },
     ),
     { logger: new NestPinoLogger(logger), abortOnError: false },
   );

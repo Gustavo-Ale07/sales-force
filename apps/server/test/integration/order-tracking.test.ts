@@ -159,14 +159,12 @@ describe('public tracking page', () => {
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body) as Record<string, unknown>;
     expect(Object.keys(body).sort()).toEqual(
-      ['carrierName', 'customerName', 'history', 'inAnalysis', 'invoiceNumber', 'itemCount', 'orderDate', 'orderNumber', 'seller', 'steps'].sort(),
+      ['carrierName', 'customerName', 'history', 'inAnalysis', 'invoiceNumber', 'itemCount', 'orderDate', 'orderNumber', 'steps'].sort(),
     );
     expect(body['itemCount']).toBe(3);
     expect(body['invoiceNumber']).toBe(55501);
     expect(body['customerName']).toBe(customerRow.name);
     expect(body['orderDate']).toBe('2026-12-01');
-    expect(Object.keys((body['seller'] ?? {}) as object).sort()).toEqual(['name', 'whatsappUrl']);
-    expect((body['seller'] as { whatsappUrl: unknown }).whatsappUrl).toBeNull();
     const text = response.body;
     for (const forbidden of [customerRow.taxId, customerRow.email, customerRow.phone, customerRow.street, customerRow.postalCode, 'Produto sigiloso', '987654', '1001']) {
       if (forbidden !== null && forbidden !== undefined && forbidden !== '') expect(text, String(forbidden)).not.toContain(forbidden);

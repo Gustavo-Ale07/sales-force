@@ -37,7 +37,6 @@ export const TrackingViewSchema = named(
     steps: z.array(TrackingStepSchema),
     /** Oldest first. */
     history: z.array(z.object({ label: z.string(), at: IsoTimestampSchema })),
-    seller: z.object({ name: z.string(), whatsappUrl: z.string().nullable() }).nullable(),
   }),
 );
 export type TrackingView = z.infer<typeof TrackingViewSchema>;

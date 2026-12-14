@@ -276,7 +276,8 @@ sf_prune_old_images() {
   for t in $(docker ps -a --format '{{.Image}}' 2> /dev/null); do keep+="${t##*:} "; done
   for repo in "$SF_SERVER_IMAGE_NAME" "$SF_WEB_IMAGE_NAME"; do
     for tag in $(docker images "$repo" --format '{{.Tag}}' 2> /dev/null); do
-      case "$keep" in *" $tag "*) continue ;; esac
+      # The worker image carries the same tag + "-worker": it lives and dies with its server tag.
+      case "$keep" in *" ${tag%-worker} "*) continue ;; esac
       if docker rmi "$repo:$tag" > /dev/null 2>&1; then sf_log "pruned old image $repo:$tag"; fi
     done
   done

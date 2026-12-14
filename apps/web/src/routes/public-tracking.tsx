@@ -9,12 +9,10 @@ import {
   Clock,
   FileText,
   Inbox,
-  MessageCircle,
   Package,
   PackageOpen,
   Receipt,
   Truck,
-  UserRound,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -236,7 +234,6 @@ function StatusView({ view }: { view: TrackingView }) {
   const CurrentIcon = view.inAnalysis ? Clock : current ? STEP_ICONS[current.key] : Inbox;
   const currentLabel = view.inAnalysis ? "Em análise" : (current?.label ?? view.steps.at(-1)?.label ?? "");
   const history = [...view.history].reverse();
-  const whatsapp = view.seller?.whatsappUrl && /^https:\/\//i.test(view.seller.whatsappUrl) ? view.seller.whatsappUrl : null;
 
   return (
     <Shell>
@@ -292,27 +289,6 @@ function StatusView({ view }: { view: TrackingView }) {
                 {view.carrierName ? <Fact icon={Truck} label="Transportadora" value={titleCase(view.carrierName)} /> : null}
               </dl>
             </section>
-
-            {view.seller ? (
-              <section aria-label="Representante" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-                <p className="m-0 flex items-center gap-2 text-base font-semibold">
-                  <UserRound size={18} aria-hidden="true" className="shrink-0 text-fg-muted" />
-                  <span className="sr-only">Representante</span>
-                  {view.seller.name}
-                </p>
-                {whatsapp ? (
-                  <a
-                    href={whatsapp}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#de0219] px-5 text-sm font-bold text-white outline-none hover:bg-[#c90116] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  >
-                    <MessageCircle size={18} aria-hidden="true" />
-                    Falar com {view.seller.name}
-                  </a>
-                ) : null}
-              </section>
-            ) : null}
           </div>
         </div>
       </main>

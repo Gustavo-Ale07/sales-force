@@ -107,7 +107,7 @@ main() {
     sf_log "environment=${SF_TARGET_ENV:-staging} sha=$DEPLOY_SHA image_tag=$SF_TARGET_SHORT project=$SF_COMPOSE_PROJECT"
     sf_log "paths: repo=$SF_REPO_DIR config=$SF_CONFIG_DIR logs=$SF_LOGS_DIR backups=$SF_BACKUP_DIR compose_env=$SF_COMPOSE_ENV"
     sf_log "edge_mode=$SF_EDGE_MODE db_mode=$SF_DB_MODE branch=$SF_DEPLOY_BRANCH first_deploy=$first last_good=${LAST_GOOD:-none}"
-    sf_log "plan: fetch origin; verify reachable from origin/$SF_DEPLOY_BRANCH and forward from last good; checkout --detach; compose config -q; postgres guard; build migrate web;"
+    sf_log "plan: fetch origin; verify reachable from origin/$SF_DEPLOY_BRANCH and forward from last good; checkout --detach; compose config -q; postgres guard; build migrate web worker;"
     if [ "$first" = "yes" ]; then
       sf_log "      (first deploy, requires SF_FIRST_DEPLOY=1) state marker; migrate;"
     else
@@ -254,13 +254,15 @@ main() {
   local built_state="/opt/force-staging/logs/built-images.state" built_server="" built_web="" recorded=""
   built_server="$(docker image inspect -f '{{.Id}}' "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT" 2> /dev/null || true)"
   built_web="$(docker image inspect -f '{{.Id}}' "$SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT" 2> /dev/null || true)"
-  if [ "${SF_TARGET_ENV:-staging}" = "production" ] && [ "${SF_FORCE_BUILD:-0}" != "1" ] && [ -n "$built_server" ] && [ -n "$built_web" ] && [ -r "$built_state" ]; then
+  # The worker image (server tag + "-worker", with Chromium for the e-mail PDF) must exist too; otherwise production builds.
+  if [ "${SF_TARGET_ENV:-staging}" = "production" ] && [ "${SF_FORCE_BUILD:-0}" != "1" ] && [ -n "$built_server" ] && [ -n "$built_web" ] && [ -r "$built_state" ] \
+    && docker image inspect "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT-worker" > /dev/null 2>&1; then
     recorded="$(grep -F -x "$DEPLOY_SHA $built_server $built_web" "$built_state" 2> /dev/null || true)"
   fi
   if [ -n "$recorded" ]; then
     sf_log "images of $DEPLOY_SHA were built and recorded by staging (same ids): not built again"
   else
-    sf_compose build migrate web
+    sf_compose build migrate web worker
     if [ "${SF_TARGET_ENV:-staging}" = "staging" ]; then
       built_server="$(docker image inspect -f '{{.Id}}' "$SF_SERVER_IMAGE_NAME:$SF_TARGET_SHORT")"
       built_web="$(docker image inspect -f '{{.Id}}' "$SF_WEB_IMAGE_NAME:$SF_TARGET_SHORT")"

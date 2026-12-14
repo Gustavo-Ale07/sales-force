@@ -49,3 +49,15 @@ RUN mkdir -p /var/lib/sales-force/product-media /var/lib/sales-force/account-pho
 USER node
 # No default command on purpose: the compose file chooses the role (api, worker or a one-shot job).
 CMD ["node", "dist/main-api.js"]
+
+# Worker-only image: `runtime` + headless Chromium to print the order PDF attached to the customer e-mails (the worker
+# runs it through puppeteer-core, MAIL_PDF_CHROMIUM_PATH). The API, the verifier and the one-shot jobs stay without a browser.
+# Fonts come from the image (never downloaded at run time): Liberation is metric-compatible with the Arial the document
+# template asks for (accents, R$); DejaVu is the fallback for any symbol Liberation lacks.
+FROM runtime AS runtime-worker
+USER root
+RUN apk add --no-cache chromium font-liberation ttf-dejavu
+USER node
+
+# Keep this stage LAST: a build without --target (docs, seed, CI) must still produce the plain image of the API.
+FROM runtime AS runtime-default

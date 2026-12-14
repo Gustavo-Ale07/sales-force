@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { TrackingView } from '@salesforce/contracts';
-import { normalizeTrackingCode, publicTrackingOf, whatsappUrlOf } from '@salesforce/domain';
+import { normalizeTrackingCode, publicTrackingOf } from '@salesforce/domain';
 import { AppError } from '../http/app-error.js';
 import { ServerCodeRejection } from '../http/server-code-rejection.js';
 import { throttleAddress } from '../iam/client-address.js';
@@ -69,7 +69,6 @@ export class OrderTrackingService {
       inAnalysis: tracking.inAnalysis,
       steps: tracking.steps.map((step) => ({ key: step.key, label: step.label, state: step.state })),
       history: tracking.history.map((entry) => ({ label: entry.label, at: entry.at.toISOString() })),
-      seller: record.sellerName === null ? null : { name: record.sellerName, whatsappUrl: whatsappUrlOf(record.sellerPhone) },
     };
   }
 
