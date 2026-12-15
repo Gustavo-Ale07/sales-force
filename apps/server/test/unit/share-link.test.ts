@@ -42,6 +42,7 @@ describe('share link token and state', () => {
     const token = newShareToken();
     expect(maskShareToken(`/api/v1/public/share/${token}`)).not.toContain(token);
     expect(maskShareToken(`/api/v1/public/share/${token}/products/3/image`)).not.toContain(token);
+    expect(maskShareToken(`/api/v1/public/order-preview/${token}`)).not.toContain(token);
     expect(maskShareToken('/api/v1/orders/abc')).toBe('/api/v1/orders/abc');
   });
 });

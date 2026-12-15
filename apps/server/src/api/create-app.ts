@@ -118,7 +118,7 @@ export async function createApiApp(options: CreateApiAppOptions): Promise<NestFa
   fastify.addHook('onSend', (request, reply, payload, done) => {
     void reply.header('x-content-type-options', 'nosniff');
     // SHARE-1 and order tracking: the only public surfaces. Never stored or indexed, never leaks the token through Referer, never sets a cookie.
-    if (/\/public\/(?:share|tracking)\//.test(request.url.split('?')[0] ?? '')) {
+    if (/\/public\/(?:share|tracking|order-preview)\//.test(request.url.split('?')[0] ?? '')) {
       void reply.header('cache-control', 'no-store');
       void reply.header('x-robots-tag', 'noindex, nofollow');
       void reply.header('referrer-policy', 'no-referrer');
