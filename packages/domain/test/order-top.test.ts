@@ -5,7 +5,9 @@ import {
   convertTargetTopCodes,
   defaultNewDocumentTopCode,
   eligibleOrderTopCodesOf,
+  isBonusTopCode,
   isIpiFreeTop,
+  isNonSaleTopCode,
   isQuotationTopCode,
   isQuoteTopCode,
   orderTopOptions,
@@ -80,6 +82,25 @@ describe('TOP names and quote marks (owner 2026-11-30)', () => {
     expect(isQuoteTopCode(null, sales)).toBe(false);
     const group = withSales({ quotationTopCode: null, quoteTopCodes: [7] }).sales;
     expect(isQuoteTopCode(7, group)).toBe(true);
+  });
+
+  it('a bonus TOP is the one the mirrored rule marks as bonus; unsynced or unread is not a bonus', () => {
+    const rule = (code: number, bonus: boolean | null) => ({ code, hasIpi: null, addsIpiToTotal: null, priceBase: null, bonus, quote: null, sharedDifal: null, alwaysRequiresRelease: null });
+    const withRules = withSales({ topRules: [rule(70, true), rule(51, false), rule(52, null)] }).sales;
+    expect(isBonusTopCode(70, withRules)).toBe(true);
+    expect(isBonusTopCode(51, withRules)).toBe(false);
+    expect(isBonusTopCode(52, withRules)).toBe(false);
+    expect(isBonusTopCode(999, withRules)).toBe(false);
+    expect(isBonusTopCode(null, withRules)).toBe(false);
+  });
+
+  it('a non-sale TOP (history extension point) today is a quote or a bonus', () => {
+    const rule = (code: number, bonus: boolean | null) => ({ code, hasIpi: null, addsIpiToTotal: null, priceBase: null, bonus, quote: null, sharedDifal: null, alwaysRequiresRelease: null });
+    const s = withSales({ quotationTopCode: 1000, topRules: [rule(70, true), rule(51, false)] }).sales;
+    expect(isNonSaleTopCode(1000, s)).toBe(true);
+    expect(isNonSaleTopCode(70, s)).toBe(true);
+    expect(isNonSaleTopCode(51, s)).toBe(false);
+    expect(isNonSaleTopCode(null, s)).toBe(false);
   });
 
   it('options list every eligible TOP with its name and quote mark', () => {

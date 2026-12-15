@@ -152,6 +152,8 @@ export const salesOrder = pgTable(
     uniqueIndex('sales_order_draft_number_uq').on(t.draftNumber),
     // Serves: orders of a customer, newest first (customer detail, filter customerCode).
     index('sales_order_customer_updated_idx').on(t.customerCode, t.updatedAt.desc()),
+    // Serves: the customer's order history by creation date (itens de sempre, recentOrdersWithItems). Expand-only (0089).
+    index('sales_order_customer_created_idx').on(t.customerCode, t.createdAt.desc()),
     // Serves: orders list filtered by status, newest first.
     index('sales_order_status_updated_idx').on(t.status, t.updatedAt.desc()),
     // Serves: orders list scoped to a seller account, newest first.

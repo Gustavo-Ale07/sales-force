@@ -642,7 +642,7 @@
           "customer-share"
         ],
         "summary": "Whether the customer has the history for usual items (at least 2 orders)",
-        "description": "Same scope as the share link routes: 404 for a customer outside the scope. Carries no product or quantity.",
+        "description": "Same scope as the share link routes: 404 for a customer outside the scope. Carries no product or quantity. 429 rate_limited past 120 requests per minute per account.",
         "parameters": [
           {
             "name": "code",
@@ -697,6 +697,16 @@
           },
           "404": {
             "description": "Recurso não encontrado (ou fora do escopo do usuário)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas",
             "content": {
               "application/json": {
                 "schema": {

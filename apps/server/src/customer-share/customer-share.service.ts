@@ -21,7 +21,7 @@ import {
   ipiRefOf,
   isProductSellable,
   isProductVisible,
-  isQuoteTopCode,
+  isNonSaleTopCode,
   shareOrderNotification,
   usualItemsOf,
   USUAL_ITEMS_MIN_APPEARANCES,
@@ -63,6 +63,11 @@ export const SHARE_THROTTLE = {
   send: { perAddress: 20, perToken: 20 },
   image: { perAddress: 3000, perToken: 3000 },
 } as const;
+/**
+ * "Itens de sempre" seller routes, requests per minute per signed-in account (fixed one-minute window): the POST computes the whole cart
+ * (history + prices), the GET only counts orders. Generous but finite; past it the answer is 429 `rate_limited` with `Retry-After`.
+ */
+export const USUAL_ITEMS_THROTTLE = { createPerAccount: 30, availabilityPerAccount: 120 } as const;
 const PRODUCT_PAGE_SIZE = 500;
 const MAX_PRODUCT_PAGES = 20;
 
@@ -102,19 +107,30 @@ export class CustomerShareService {
 
   /** "Mandar itens de sempre": the same link, opening with the cart of the customer's usual items (computed on every read). */
   async createUsual(user: CurrentUser, customerCode: number): Promise<CreateShareLinkResponse> {
+    await this.throttleAccount('create', user.accountId, USUAL_ITEMS_THROTTLE.createPerAccount);
     return this.createLink(user, customerCode, true);
   }
 
   /** Whether the customer has the history (at least 2 valid orders); carries no product or quantity. */
   async usualAvailability(user: CurrentUser, customerCode: number): Promise<UsualItemsAvailability> {
+    await this.throttleAccount('availability', user.accountId, USUAL_ITEMS_THROTTLE.availabilityPerAccount);
     const { scope, configuration } = await this.policy.accessContext(user);
     const customer = await this.customers.requireForOrder(scope, customerCode);
     const orders = await this.usualHistory(customer.code, configuration);
     return { available: orders.length >= USUAL_ITEMS_MIN_APPEARANCES };
   }
 
+  /** One bucket per account and route (`share:usual:<route>:acct:<id>`); over the limit is 429 `rate_limited` with the seconds left in the window. */
+  private async throttleAccount(route: 'create' | 'availability', accountId: string, limit: number): Promise<void> {
+    const now = this.clock();
+    const { count, windowStartedAt } = await this.throttle.bumpWindow(`share:usual:${route}:acct:${accountId}`, now, THROTTLE_WINDOW_MS);
+    if (count <= limit) return;
+    const left = Math.ceil((windowStartedAt.getTime() + THROTTLE_WINDOW_MS - now.getTime()) / 1000);
+    throw new AppError('rate_limited', { retryAfterSeconds: Math.min(60, Math.max(1, left)) });
+  }
+
   private usualHistory(customerCode: number, configuration: InstallationConfiguration) {
-    return this.links.recentOrdersWithItems(customerCode, (topCode) => isQuoteTopCode(topCode, configuration.sales), USUAL_ITEMS_ORDER_WINDOW);
+    return this.links.recentOrdersWithItems(customerCode, (topCode) => isNonSaleTopCode(topCode, configuration.sales), USUAL_ITEMS_ORDER_WINDOW);
   }
 
   /** The cart: usual items of the last orders, only of products on the customer's page (sellable, priced), within the send limits. */

@@ -121,7 +121,7 @@ export interface paths {
         };
         /**
          * Whether the customer has the history for usual items (at least 2 orders)
-         * @description Same scope as the share link routes: 404 for a customer outside the scope. Carries no product or quantity.
+         * @description Same scope as the share link routes: 404 for a customer outside the scope. Carries no product or quantity. 429 rate_limited past 120 requests per minute per account.
          */
         get: operations["getCustomerUsualItems"];
         put?: never;
@@ -4872,6 +4872,15 @@ export interface operations {
             };
             /** @description Recurso não encontrado (ou fora do escopo do usuário) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Muitas tentativas */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

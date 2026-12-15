@@ -5,7 +5,9 @@ describe("date helpers", () => {
   it("formats civil days as dd/mm/aaaa and reads today on the device", () => {
     expect(formatBr("2026-09-05")).toBe("05/09/2026");
     expect(formatBr(null)).toBe("");
-    expect(todayIso(new Date(2026, 11, 14, 23, 59))).toBe("2026-12-14");
+    // "Hoje" is the São Paulo day, whatever the device zone: 02:30Z is still 14/12, 03:00Z is 15/12.
+    expect(todayIso(new Date("2026-12-15T02:30:00.000Z"))).toBe("2026-12-14");
+    expect(todayIso(new Date("2026-12-15T03:00:00.000Z"))).toBe("2026-12-15");
     expect(toIso(2026, 0, 3)).toBe("2026-01-03");
   });
 
@@ -41,6 +43,17 @@ describe("Calendar", () => {
     expect(onPick).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "10 de dezembro de 2026" }));
     expect(onPick).toHaveBeenCalledWith("2026-12-10");
+  });
+
+  it("without a 'today' prop, highlights the São Paulo day of the clock (02:30Z = still 14/12)", async () => {
+    jest.useFakeTimers({ now: new Date("2026-12-15T02:30:00.000Z"), doNotFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "nextTick", "queueMicrotask", "requestAnimationFrame", "cancelAnimationFrame", "performance", "hrtime"] });
+    try {
+      await render(<Calendar value={null} onPick={() => undefined} />);
+      expect(screen.getByText("dezembro de 2026")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "14 de dezembro de 2026, hoje" })).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("year rollover keeps the month names right", async () => {

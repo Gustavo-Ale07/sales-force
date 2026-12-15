@@ -62,6 +62,19 @@ export function isQuoteTopCode(topCode: number | null, sales: SalesConfiguration
   return isQuotationTopCode(topCode, sales) || sales.quoteTopCodes?.includes(topCode) === true;
 }
 
+/** A bonus TOP, read from the mirrored Sankhya rule (never the TOP's name); a TOP not synced or with the column unread is not a bonus. */
+export function isBonusTopCode(topCode: number | null, sales: SalesConfiguration): boolean {
+  return topRuleOf(sales, topCode)?.bonus === true;
+}
+
+/**
+ * A TOP whose orders are not sales for the customer's order history ("itens de sempre", §3.57): today quote or bonus. Sample and shipment
+ * (remessa) have no validated Sankhya source yet (open gap): when one exists, add it HERE and every consumer follows.
+ */
+export function isNonSaleTopCode(topCode: number | null, sales: SalesConfiguration): boolean {
+  return isQuoteTopCode(topCode, sales) || isBonusTopCode(topCode, sales);
+}
+
 export interface OrderTopOption {
   readonly code: number;
   readonly name: string;

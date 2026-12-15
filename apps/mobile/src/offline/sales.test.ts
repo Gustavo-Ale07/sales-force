@@ -1,9 +1,12 @@
 import { DEFAULT_SALES_FILTERS, EMPTY_SALES_FILTERS, filterOf, parseLocalDate, periodRange } from "./sales";
 
-const now = new Date(2026, 8, 30, 15, 30); // 30/09/2026 15:30 local
-const iso = (y: number, m: number, d: number) => new Date(y, m - 1, d).toISOString();
+const now = new Date("2026-09-30T18:30:00.000Z"); // 30/09/2026 15:30 in São Paulo (UTC−3), whatever the process zone
+/** 00:00 of a São Paulo civil day, as an ISO instant. */
+const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d, 3)).toISOString();
+/** An instant given in São Paulo wall-clock time. */
+const sp = (y: number, m: number, d: number, h = 0, min = 0, s = 0, ms = 0) => new Date(Date.UTC(y, m - 1, d, h + 3, min, s, ms));
 
-describe("periodRange (local creation date)", () => {
+describe("periodRange (São Paulo days)", () => {
   it("has no bounds for 'all'", () => {
     expect(periodRange({ period: "all", customFrom: null, customTo: null }, now)).toEqual({});
   });
@@ -18,6 +21,21 @@ describe("periodRange (local creation date)", () => {
     expect(periodRange({ period: "custom", customFrom: "2026-09-10", customTo: "2026-09-12" }, now)).toEqual({ from: iso(2026, 9, 10), before: iso(2026, 9, 13) });
     expect(periodRange({ period: "custom", customFrom: "2026-09-10", customTo: null }, now)).toEqual({ from: iso(2026, 9, 10) });
     expect(periodRange({ period: "custom", customFrom: "2026-13-40", customTo: "abc" }, now)).toEqual({});
+    expect(periodRange({ period: "custom", customFrom: null, customTo: "2026-09-12" }, now)).toEqual({ before: iso(2026, 9, 13) });
+  });
+
+  it("'Escolher datas' with no date chosen applies Hoje (same as the site)", () => {
+    expect(periodRange({ period: "custom", customFrom: null, customTo: null }, now)).toEqual({ from: iso(2026, 9, 30), before: iso(2026, 10, 1) });
+  });
+
+  it("'Hoje' follows São Paulo near midnight: 02:30Z is still 14/12, 03:00Z is already 15/12", () => {
+    const today = { period: "today" as const, customFrom: null, customTo: null };
+    expect(periodRange(today, new Date("2026-12-15T02:30:00.000Z"))).toEqual({ from: "2026-12-14T03:00:00.000Z", before: "2026-12-15T03:00:00.000Z" });
+    expect(periodRange(today, new Date("2026-12-15T02:59:59.999Z"))).toEqual({ from: "2026-12-14T03:00:00.000Z", before: "2026-12-15T03:00:00.000Z" });
+    expect(periodRange(today, new Date("2026-12-15T03:00:00.000Z"))).toEqual({ from: "2026-12-15T03:00:00.000Z", before: "2026-12-16T03:00:00.000Z" });
+    // 7 days / 30 days and the empty custom range follow the same São Paulo day.
+    expect(periodRange({ period: "7d", customFrom: null, customTo: null }, new Date("2026-12-15T02:30:00.000Z"))).toEqual({ from: "2026-12-08T03:00:00.000Z", before: "2026-12-15T03:00:00.000Z" });
+    expect(periodRange({ period: "custom", customFrom: null, customTo: null }, new Date("2026-12-15T03:00:00.000Z"))).toEqual({ from: "2026-12-15T03:00:00.000Z", before: "2026-12-16T03:00:00.000Z" });
   });
 });
 
@@ -28,9 +46,9 @@ describe("default period and inclusive custom range", () => {
   });
 
   it("'today' filters exactly 00:00 of the day up to (excluding) 00:00 of the next", () => {
-    const filter = filterOf("owner", { group: "all", ...DEFAULT_SALES_FILTERS }, "", new Date(2026, 11, 14, 23, 59, 59), null);
-    expect(filter.createdFrom).toBe(new Date(2026, 11, 14, 0, 0, 0, 0).toISOString());
-    expect(filter.createdBefore).toBe(new Date(2026, 11, 15, 0, 0, 0, 0).toISOString());
+    const filter = filterOf("owner", { group: "all", ...DEFAULT_SALES_FILTERS }, "", sp(2026, 12, 14, 23, 59, 59), null);
+    expect(filter.createdFrom).toBe(sp(2026, 12, 14).toISOString());
+    expect(filter.createdBefore).toBe(sp(2026, 12, 15).toISOString());
   });
 
   it("a custom range includes the whole first and the whole last civil day", () => {
@@ -38,10 +56,10 @@ describe("default period and inclusive custom range", () => {
     const from = Date.parse(filter.createdFrom ?? "");
     const before = Date.parse(filter.createdBefore ?? "");
     const inside = (date: Date) => date.getTime() >= from && date.getTime() < before;
-    expect(inside(new Date(2026, 11, 12, 0, 0, 0, 0))).toBe(true);
-    expect(inside(new Date(2026, 11, 13, 23, 59, 59, 999))).toBe(true);
-    expect(inside(new Date(2026, 11, 11, 23, 59, 59, 999))).toBe(false);
-    expect(inside(new Date(2026, 11, 14, 0, 0, 0, 0))).toBe(false);
+    expect(inside(sp(2026, 12, 12, 0, 0, 0, 0))).toBe(true);
+    expect(inside(sp(2026, 12, 13, 23, 59, 59, 999))).toBe(true);
+    expect(inside(sp(2026, 12, 11, 23, 59, 59, 999))).toBe(false);
+    expect(inside(sp(2026, 12, 14, 0, 0, 0, 0))).toBe(false);
   });
 });
 

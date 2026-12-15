@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, control, radius, spacing } from "../theme";
 import { Sheet } from "./customer-filters";
 import { Icon } from "./icons";
+import { civilDateInSaoPaulo, formatCivilBr } from "../lib/sao-paulo-time";
 
 /** Pure JavaScript calendar (no native module: the app is delivered by OTA). Dates travel as `YYYY-MM-DD`, civil days. */
 
@@ -16,9 +17,9 @@ export function toIso(year: number, month0: number, day: number): string {
   return `${pad(year, 4)}-${pad(month0 + 1)}-${pad(day)}`;
 }
 
-/** Today's civil day on this device, as `YYYY-MM-DD`. */
+/** Today's civil day in São Paulo (not the device zone), as `YYYY-MM-DD`. */
 export function todayIso(now: Date = new Date()): string {
-  return toIso(now.getFullYear(), now.getMonth(), now.getDate());
+  return civilDateInSaoPaulo(now);
 }
 
 function parseIso(iso: string | null): { year: number; month0: number; day: number } | null {
@@ -28,14 +29,13 @@ function parseIso(iso: string | null): { year: number; month0: number; day: numb
 
 /** `YYYY-MM-DD` → `dd/mm/aaaa` (empty when unreadable). */
 export function formatBr(iso: string | null): string {
-  const parts = parseIso(iso);
-  return parts === null ? "" : `${pad(parts.day)}/${pad(parts.month0 + 1)}/${pad(parts.year, 4)}`;
+  return formatCivilBr(iso);
 }
 
-/** The calendar cells of a month: `null` pads before day 1 (weeks start on Sunday), then 1..N. */
+/** The calendar cells of a month: `null` pads before day 1 (weeks start on Sunday), then 1..N. Pure civil arithmetic (UTC), independent of the device zone. */
 export function monthCells(year: number, month0: number): (number | null)[] {
-  const lead = new Date(year, month0, 1).getDay();
-  const days = new Date(year, month0 + 1, 0).getDate();
+  const lead = new Date(Date.UTC(year, month0, 1)).getUTCDay();
+  const days = new Date(Date.UTC(year, month0 + 1, 0)).getUTCDate();
   return [...Array.from({ length: lead }, () => null), ...Array.from({ length: days }, (_, index) => index + 1)];
 }
 
@@ -52,8 +52,8 @@ export function Calendar({ value, min = null, today = todayIso(), onPick }: Cale
   const [view, setView] = useState({ year: start.year, month0: start.month0 });
   const move = (delta: number) =>
     setView((current) => {
-      const next = new Date(current.year, current.month0 + delta, 1);
-      return { year: next.getFullYear(), month0: next.getMonth() };
+      const next = new Date(Date.UTC(current.year, current.month0 + delta, 1));
+      return { year: next.getUTCFullYear(), month0: next.getUTCMonth() };
     });
   const cells = monthCells(view.year, view.month0);
   const rows: (number | null)[][] = [];

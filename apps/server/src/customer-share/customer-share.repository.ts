@@ -55,11 +55,11 @@ export class CustomerShareRepository {
 
   /**
    * The customer's most recent orders that count as history for "itens de sempre": with an ERP number, not removed from the ERP, not a
-   * quote (the caller's rule), newest first by creation, at most `limit`, each with its lines in line order. Drafts and quotes never count.
+   * quote, bonus or other non-sale TOP (the caller's rule), newest first by creation, at most `limit`, each with its lines in line order. Drafts and quotes never count.
    */
   async recentOrdersWithItems(
     customerCode: number,
-    isQuote: (topCode: number | null) => boolean,
+    isNonSale: (topCode: number | null) => boolean,
     limit: number,
   ): Promise<{ orderId: string; lines: { productCode: number; quantity: string }[] }[]> {
     const picked: string[] = [];
@@ -73,7 +73,7 @@ export class CustomerShareRepository {
         .limit(batch)
         .offset(offset);
       for (const row of rows) {
-        if (picked.length < limit && !isQuote(row.topCode)) picked.push(row.id);
+        if (picked.length < limit && !isNonSale(row.topCode)) picked.push(row.id);
       }
       if (rows.length < batch) break;
     }

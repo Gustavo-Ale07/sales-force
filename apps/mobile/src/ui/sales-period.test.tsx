@@ -5,8 +5,8 @@ import { SalesScreen } from "./sales-screen";
 import { renderWithModal } from "./test-modal-wrapper";
 
 const idle: SyncStatus = { phase: "idle", pending: 0, needsAttention: 0, lastSyncedAt: null, lastError: null };
-const NOW = new Date(2026, 11, 14, 12, 0); // 14/12/2026 12:00, device local day
-const at = (day: number, hour: number, minute: number) => new Date(2026, 11, day, hour, minute).toISOString();
+const NOW = new Date("2026-12-14T15:00:00.000Z"); // 14/12/2026 12:00 in São Paulo (UTC−3), whatever the process zone
+const at = (day: number, hour: number, minute: number) => new Date(Date.UTC(2026, 11, day, hour + 3, minute)).toISOString(); // São Paulo wall-clock
 
 const hoje = draftRecord({ localId: "h", customerCode: 1, customerName: "Hoje Mercado", createdAt: at(14, 9, 0), updatedAt: at(14, 9, 0) });
 const ontemNoite = draftRecord({ localId: "o", customerCode: 2, customerName: "Treze Noite", createdAt: at(13, 23, 59), updatedAt: at(13, 23, 59) });
@@ -99,6 +99,22 @@ describe("SalesScreen — period opens on Hoje", () => {
     expect(screen.getByText("Doze Madrugada")).toBeTruthy();
     expect(screen.queryByText("Hoje Mercado")).toBeNull();
     expect(screen.queryByText("Onze Noite")).toBeNull();
+  });
+
+  it("'Escolher datas' with no date chosen applies Hoje (not an unbounded period)", async () => {
+    await renderSales();
+    await screen.findByText("Hoje Mercado");
+    await fireEvent.press(screen.getByRole("button", { name: /^Filtro/ }));
+    await pickPeriod("Todo o período");
+    await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
+    expect(await screen.findByText("Onze Noite")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Filtro" }));
+    await pickPeriod("Escolher datas");
+    await fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
+    await waitFor(() => expect(screen.queryByText("Onze Noite")).toBeNull());
+    expect(screen.getByText("Hoje Mercado")).toBeTruthy();
+    expect(screen.queryByText("Treze Noite")).toBeNull();
   });
 
   it("a later 'De' drags 'Até' to the same day", async () => {

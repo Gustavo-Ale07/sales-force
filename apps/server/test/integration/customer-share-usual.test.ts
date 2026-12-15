@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { auditLog, customerShareLink, salesOrder } from '@salesforce/db';
-import { DEMO_ACCOUNT_EMAILS, getDemoDataset } from '@salesforce/sankhya';
+import { DEMO_ACCOUNT_EMAILS, DEMO_CONFIGURATION, getDemoDataset } from '@salesforce/sankhya';
+import { USUAL_ITEMS_THROTTLE } from '../../src/customer-share/customer-share.service.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_ORIGIN } from '../helpers/auth.js';
 import { NO_SERVER_CODE } from '../helpers/auth-app.js';
@@ -10,6 +11,7 @@ import { closeAllThenStop, startPostgres, type TestPostgres } from '../helpers/p
 // "Itens de sempre" pelo link do cliente (SHARE-1, PROPOSED decisions.md §3.57). Synthetic data only.
 const dataset = getDemoDataset();
 const SELLER_1 = 103;
+const SELLER_2 = 107; // seller2 of the demo accounts (commercial-fixture: manager 101, seller1 103, seller2 107)
 const QUOTATION_TOP = 9001; // demo configuration quotationTopCode
 const HEADERS = { 'x-server-code': NO_SERVER_CODE } as const;
 
@@ -217,5 +219,69 @@ describe('usual link', () => {
     const over = await createUsual();
     expect(over.status).toBe(409);
     expect(over.body.details?.reason).toBeUndefined();
+  });
+});
+
+describe('what counts as the customer history (decisions.md §3.57, owner 2026-12-15)', () => {
+  it('a customer reassigned to another representative keeps the whole history, including the previous representative orders', async () => {
+    await reset();
+    await pastOrder([[codes[0]!, '2']]); // orders created under SELLER_1
+    await pastOrder([[codes[0]!, '2']]);
+    await sql('update erp_customer set seller_code = $1 where code = $2', [SELLER_2, customer1]);
+    try {
+      // Access still goes through the scope (requireForOrder): the new representative reaches the customer, the old one no longer does.
+      expect((await availability('seller1')).status).toBe(404);
+      expect((await availability('seller2')).body).toEqual({ available: true });
+      const made = await createUsual('seller2');
+      expect(made.status).toBe(201);
+      const page = JSON.parse((await publicGet(made.body.token as string)).body);
+      expect(page.cart).toEqual([{ productCode: codes[0], quantity: '2' }]);
+    } finally {
+      await sql('update erp_customer set seller_code = $1 where code = $2', [SELLER_1, customer1]);
+    }
+  });
+
+  it('a quote and a bonus-TOP order never count (the bonus TOP comes from the mirrored TOP rule)', async () => {
+    const BONUS_TOP = 9100;
+    const rule = { code: BONUS_TOP, hasIpi: null, addsIpiToTotal: null, priceBase: null, bonus: true, quote: null, sharedDifal: null, alwaysRequiresRelease: null };
+    const withBonus = { ...DEMO_CONFIGURATION, sales: { ...DEMO_CONFIGURATION.sales, topRules: [rule] } };
+    const first = ctx;
+    ctx = await startCommercialApp(postgres, opened, { configuration: withBonus });
+    try {
+      await reset();
+      await pastOrder([[codes[0]!, '1']]);
+      await pastOrder([[codes[0]!, '1']], { topCode: BONUS_TOP });
+      await pastOrder([[codes[0]!, '1']], { topCode: QUOTATION_TOP });
+      expect((await availability()).body).toEqual({ available: false });
+      await pastOrder([[codes[0]!, '1']], { topCode: 9200 }); // a TOP with no rule is an ordinary sale
+      expect((await availability()).body).toEqual({ available: true });
+    } finally {
+      ctx = first;
+    }
+  });
+});
+
+describe('request limit per signed-in account (429 rate_limited)', () => {
+  it('the availability route answers 429 with Retry-After past its limit, and another seller is not affected', async () => {
+    await reset();
+    for (let n = 0; n < USUAL_ITEMS_THROTTLE.availabilityPerAccount; n += 1) expect((await availability()).status).toBe(200);
+    const over = await availability();
+    expect(over.status).toBe(429);
+    expect(over.body.code).toBe('rate_limited');
+    expect(over.body.message).toContain('Aguarde');
+    expect(Number(over.response.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    expect((await availability('seller2')).status).toBe(404); // not throttled: the normal scope answer
+    expect((await createUsual()).status).toBe(409); // another route, another bucket
+  });
+
+  it('the create route answers 429 past its limit before doing any work, and another seller is not affected', async () => {
+    await reset();
+    for (let n = 0; n < USUAL_ITEMS_THROTTLE.createPerAccount; n += 1) expect((await createUsual()).status).toBe(409);
+    const over = await createUsual();
+    expect(over.status).toBe(429);
+    expect(over.body.code).toBe('rate_limited');
+    expect(await ctx.database.handle.db.select().from(customerShareLink)).toHaveLength(0);
+    expect((await createUsual('seller2')).status).toBe(404);
+    expect((await createUsual('manager')).status).toBe(409);
   });
 });

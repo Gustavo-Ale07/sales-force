@@ -1,0 +1,1 @@
+CREATE INDEX "sales_order_customer_created_idx" ON "sales_order" USING btree ("customer_code","created_at" DESC NULLS LAST);

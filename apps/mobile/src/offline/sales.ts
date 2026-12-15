@@ -15,8 +15,9 @@ import { META_KEYS, getMeta } from "@salesforce/mobile-db";
 import { previewDraft, type EditorLine } from "../data/order-draft";
 import type { Page } from "../data/ports";
 import { linesFromDraftItems } from "./local-orders";
+import { addCivilDays, startOfNextSaoPauloDay, startOfSaoPauloDay, todayInSaoPaulo } from "../lib/sao-paulo-time";
 
-/** Period presets. The date is the LOCAL creation date of the order on this device — never the sync timestamp. */
+/** Period presets. The date is the creation date of the order on this device (days counted in São Paulo time) — never the sync timestamp. */
 export type SalesPeriod = "all" | "today" | "7d" | "30d" | "custom";
 
 /** `all` = no send-state filter (default of the list); the counters still split unsent / sent. */
@@ -48,15 +49,7 @@ export const EMPTY_SALES_FILTERS: Omit<SalesFilters, "group"> = { statuses: [], 
 /** What the Vendas screen opens with (and what "Limpar" returns to): today's orders. Flows that open a list for a customer keep `EMPTY_SALES_FILTERS` (whole period). */
 export const DEFAULT_SALES_FILTERS: Omit<SalesFilters, "group"> = { ...EMPTY_SALES_FILTERS, period: "today" };
 
-function startOfLocalDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function addDays(date: Date, days: number): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-}
-
-/** `YYYY-MM-DD` → local midnight; `null` when it is not a real calendar date. */
+/** `YYYY-MM-DD` → local midnight; `null` when it is not a real calendar date. (Validation only: period bounds use São Paulo days.) */
 export function parseLocalDate(text: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (match === null) return null;
@@ -65,23 +58,27 @@ export function parseLocalDate(text: string): Date | null {
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 }
 
-/** Inclusive-start / exclusive-end ISO bounds of a period, in the device's local days. */
+/** Inclusive-start / exclusive-end ISO bounds of a period, in São Paulo days (UTC−3), never the device zone. */
 export function periodRange(filters: Pick<SalesFilters, "period" | "customFrom" | "customTo">, now: Date): { from?: string; before?: string } {
-  const today = startOfLocalDay(now);
+  const today = todayInSaoPaulo(() => now);
+  const span = (firstDay: string | null, lastDay: string | null): { from?: string; before?: string } => {
+    const from = firstDay === null ? null : startOfSaoPauloDay(firstDay);
+    const before = lastDay === null ? null : startOfNextSaoPauloDay(lastDay);
+    return { ...(from === null ? {} : { from: from.toISOString() }), ...(before === null ? {} : { before: before.toISOString() }) };
+  };
   switch (filters.period) {
     case "all":
       return {};
     case "today":
-      return { from: today.toISOString(), before: addDays(today, 1).toISOString() };
+      return span(today, today);
     case "7d":
-      return { from: addDays(today, -6).toISOString(), before: addDays(today, 1).toISOString() };
+      return span(addCivilDays(today, -6), today);
     case "30d":
-      return { from: addDays(today, -29).toISOString(), before: addDays(today, 1).toISOString() };
-    case "custom": {
-      const from = filters.customFrom === null ? null : parseLocalDate(filters.customFrom);
-      const to = filters.customTo === null ? null : parseLocalDate(filters.customTo);
-      return { ...(from === null ? {} : { from: from.toISOString() }), ...(to === null ? {} : { before: addDays(to, 1).toISOString() }) };
-    }
+      return span(addCivilDays(today, -29), today);
+    case "custom":
+      // No date chosen at all = "Hoje" (same as the site); with only one chosen, the missing side stays unbounded.
+      if (filters.customFrom === null && filters.customTo === null) return span(today, today);
+      return span(filters.customFrom, filters.customTo);
   }
 }
 

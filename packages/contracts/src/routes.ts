@@ -325,11 +325,11 @@ export const routes = {
     path: '/customers/{code}/usual-items',
     tags: ['customer-share'],
     summary: 'Whether the customer has the history for usual items (at least 2 orders)',
-    description: 'Same scope as the share link routes: 404 for a customer outside the scope. Carries no product or quantity.',
+    description: 'Same scope as the share link routes: 404 for a customer outside the scope. Carries no product or quantity. 429 rate_limited past 120 requests per minute per account.',
     auth: 'session',
     request: { params: CustomerShareLinksPathSchema },
     responses: { 200: { description: 'Disponibilidade', schema: UsualItemsAvailabilitySchema } },
-    errors: [400, 401, 403, 404],
+    errors: [400, 401, 403, 404, 429],
   }),
   listCustomerShareLinks: defineRoute({
     operationId: 'listCustomerShareLinks',
