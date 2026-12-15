@@ -87,7 +87,7 @@ export class CustomersService {
       state: query.state,
       city: query.city,
       overdueOnly: query.financial === 'overdue' && shown ? true : undefined,
-      situations: query.situations?.filter((s) => s !== 'overdue' || shown),
+      situations: query.situations?.filter((s) => s === 'no_seller' || shown),
       purchase: query.purchase,
       purchaseFrom: query.purchaseFrom,
       purchaseTo: query.purchaseTo,

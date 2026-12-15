@@ -47,7 +47,7 @@ import { useCustomerWriteFlags } from "../lib/use-customer-write";
 import { MetricValueText, METRIC_VISUALS } from "../components/metric-value";
 import { showsCustomerBlock } from "../lib/phase1";
 import { QueryError } from "../components/query-error";
-import { customerFilterOptionsQueryOptions, customerLettersQueryOptions, customerSegmentsQueryOptions,
+import { configurationQueryOptions, customerFilterOptionsQueryOptions, customerLettersQueryOptions, customerSegmentsQueryOptions,
   customersQueryOptions, dashboardQueryOptions, sellersQueryOptions, type CustomersParams } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
@@ -107,6 +107,8 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
     ...(params.nameContains === undefined ? {} : { nameContains: params.nameContains }),
   };
   const apiParams: CustomersParams = { ...restParams, ...listFilters, ...sellerQueryOf(params), page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "name" };
+  const financialConfig = useQuery(configurationQueryOptions(api)).data?.configuration.financial;
+  const showsOverdue = financialConfig?.showFinancialArea === true && financialConfig.overdueTitles === true;
   const groupOptions = useQuery(customerFilterOptionsQueryOptions(api)).data?.groups ?? [];
   const query = useQuery(customersQueryOptions(api, apiParams));
   const lettersQuery = useQuery(
@@ -184,11 +186,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
       key: "situations",
       label: "Situação",
       mode: "multiple",
-      options: [
-        { value: "overdue", label: "Com título vencido" },
-        { value: "current", label: "Em dia" },
-        { value: "no_seller", label: "Sem vendedor" },
-      ],
+      options: [...(showsOverdue ? [{ value: "overdue", label: "Com título vencido" }, { value: "current", label: "Em dia" }] : []), { value: "no_seller", label: "Sem vendedor" }],
     },
     {
       key: "purchase",
