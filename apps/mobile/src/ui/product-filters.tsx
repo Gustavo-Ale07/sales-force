@@ -1,6 +1,11 @@
+import { useState } from "react";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { titleCase } from "../data/display-format";
 import { groupCodesOf, groupPathLabel, NO_GROUP_CODE, type GroupPath, type ProductGroupTree } from "../data/group-cascade";
-import type { ProductFilters } from "../data/ports";
+import type { CustomerListItem, CustomerRepository, ProductFilters } from "../data/ports";
+import { colors, radius, spacing } from "../theme";
 import { ChipRow, type FilterChip } from "./customer-filters";
+import { CustomerPicker } from "./customer-picker";
 import { MultiFilterSheet, type FilterSection, type FilterSelection } from "./filter-sheet";
 
 export const EMPTY_GROUP_TREE: ProductGroupTree = { items: [], hierarchical: false, hasUngrouped: false };
@@ -65,20 +70,116 @@ export function filtersOfSelection(tree: ProductGroupTree, groups: readonly numb
  * Bottom sheet "Filtro" of the catalog: Grupo and Subgrupo, each with one or more choices, "Limpar" and "Aplicar". Without a
  * hierarchy on the device it is the flat Grupo list.
  */
-export function ProductFiltersSheet({ visible, onClose, filters, tree, onApply }: { visible: boolean; onClose: () => void; filters: ProductFilters; tree: ProductGroupTree; onApply: (next: ProductFilters) => void }) {
+/** The customer whose price table the catalog shows (the same "Preços para o cliente" filter as the site). */
+export interface PricingCustomer {
+  readonly code: number;
+  readonly name: string;
+}
+
+export interface PricingCustomerPicker {
+  readonly customers: CustomerRepository;
+  readonly onUnauthenticated: () => void;
+  readonly selected: PricingCustomer | null;
+}
+
+function PricingCustomerField({ picker, draft, change, onPicked }: { picker: PricingCustomerPicker; draft: FilterSelection; change: (next: FilterSelection) => void; onPicked: (customer: PricingCustomer) => void }) {
+  const [picking, setPicking] = useState(false);
+  const code = draft.customer?.[0];
+  const name = code === undefined ? null : picker.selected?.code === code ? picker.selected.name : `Cliente ${code}`;
+  return (
+    <View style={styles.group}>
+      <Text style={styles.groupTitle}>Preços para o cliente</Text>
+      <Pressable style={styles.field} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Escolher cliente para os preços">
+        <Text style={[styles.fieldText, name === null && styles.fieldPlaceholder]}>{name === null ? "Preço de lista" : titleCase(name)}</Text>
+      </Pressable>
+      {name !== null && (
+        <Pressable onPress={() => change({ ...draft, customer: [] })} accessibilityRole="button" accessibilityLabel="Remover cliente dos preços" style={styles.inline}>
+          <Text style={styles.clearText}>Remover cliente</Text>
+        </Pressable>
+      )}
+      <Modal visible={picking} animationType="slide" onRequestClose={() => setPicking(false)}>
+        <View style={styles.picker}>
+          <View style={styles.pickerHeader}>
+            <Text style={styles.pickerTitle} accessibilityRole="header">Preços para o cliente</Text>
+            <Pressable onPress={() => setPicking(false)} accessibilityRole="button" accessibilityLabel="Fechar seleção de cliente" style={styles.inline}>
+              <Text style={styles.clearText}>Fechar</Text>
+            </Pressable>
+          </View>
+          <CustomerPicker
+            customers={picker.customers}
+            onUnauthenticated={picker.onUnauthenticated}
+            onSelect={(picked: CustomerListItem) => {
+              onPicked({ code: picked.code, name: picked.name });
+              change({ ...draft, customer: [picked.code] });
+              setPicking(false);
+            }}
+          />
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+export function ProductFiltersSheet({
+  visible,
+  onClose,
+  filters,
+  tree,
+  onApply,
+  pricing,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  filters: ProductFilters;
+  tree: ProductGroupTree;
+  /** `customer` is the chosen price-table customer (absent = list price). */
+  onApply: (next: ProductFilters, customer: PricingCustomer | null) => void;
+  /** Absent = the sheet has no customer-price section (inside an order the customer is the order's). */
+  pricing?: PricingCustomerPicker | undefined;
+}) {
+  const [picked, setPicked] = useState<PricingCustomer | null>(null);
+  const known = picked ?? pricing?.selected ?? null;
   const groupOptions = [...tree.items.filter((item) => item.parentCode === null).map((item) => ({ value: item.code, label: item.name })), ...(tree.hasUngrouped ? [{ value: NO_GROUP_CODE, label: "Sem grupo" }] : [])];
   const sections = (draft: FilterSelection): FilterSection[] => [
     { key: "groups", title: "Grupo", options: groupOptions, searchable: true },
     ...(tree.hierarchical ? [{ key: "subgroups", title: "Subgrupo", options: subgroupOptions(tree, draft.groups ?? []), emptyText: "Nenhum subgrupo.", searchable: true }] : []),
+    ...(pricing === undefined
+      ? []
+      : [
+          {
+            key: "customer",
+            title: "Preços para o cliente",
+            options: [],
+            render: (current: FilterSelection, change: (next: FilterSelection) => void) => (
+              <PricingCustomerField picker={{ ...pricing, selected: known }} draft={current} change={change} onPicked={setPicked} />
+            ),
+          },
+        ]),
   ];
   return (
     <MultiFilterSheet
       visible={visible}
       onClose={onClose}
-      selection={{ groups: filters.groups ?? [], subgroups: filters.subgroups ?? [] }}
+      selection={{ groups: filters.groups ?? [], subgroups: filters.subgroups ?? [], customer: pricing?.selected === null || pricing === undefined ? [] : [pricing.selected.code] }}
       sections={sections}
       normalize={(draft) => pruneSubgroups(tree, draft)}
-      onApply={(next) => onApply(filtersOfSelection(tree, next.groups ?? [], next.subgroups ?? []))}
+      onApply={(next) => {
+        const code = next.customer?.[0];
+        onApply(filtersOfSelection(tree, next.groups ?? [], next.subgroups ?? []), code === undefined ? null : code === known?.code ? known : { code, name: `Cliente ${code}` });
+      }}
     />
   );
 }
+
+const styles = StyleSheet.create({
+  group: { gap: spacing.sm },
+  groupTitle: { fontSize: 14, fontWeight: "700", color: colors.textMuted },
+  field: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, justifyContent: "center", backgroundColor: colors.surface },
+  fieldText: { fontSize: 15, color: colors.text, fontWeight: "600" },
+  fieldPlaceholder: { color: colors.textMuted, fontWeight: "400" },
+  inline: { minHeight: 44, justifyContent: "center" },
+  clearText: { color: colors.red, fontSize: 13, fontWeight: "700" },
+  picker: { flex: 1, backgroundColor: colors.background, padding: spacing.lg, gap: spacing.md },
+  pickerHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  pickerTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
+});

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ConnectivityState } from "../connectivity/connectivity";
-import type { ProductFilters, ProductListItem, ProductPageRequest, ProductRepository } from "../data/ports";
+import type { CustomerRepository, ProductFilters, ProductListItem, ProductPageRequest, ProductRepository } from "../data/ports";
 import { formatCount } from "../data/display-format";
 import { colors, control, radius, spacing } from "../theme";
 import { PagedListView } from "./paged-list-view";
 import type { PricesOrigin } from "../data/prices-origin";
 import type { ProductGroupTree } from "../data/group-cascade";
-import { EMPTY_GROUP_TREE, ProductFiltersSheet, countActiveProductFilters } from "./product-filters";
+import { EMPTY_GROUP_TREE, ProductFiltersSheet, countActiveProductFilters, type PricingCustomer } from "./product-filters";
 import { FilterButton } from "./filter-sheet";
 import { ProductDetailSheet } from "./product-detail-sheet";
 import { ProductCard, ProductRow, type ProductOrderActions, type ProductViewMode } from "./product-views";
@@ -22,13 +22,17 @@ export interface ProductBrowserProps {
   readonly title?: string | undefined;
   /** Order customer (selection mode): reloads the catalog of this customer's price table when it changes. */
   readonly customerCode?: number | undefined;
+  /** Consultation (Catálogo): lets the Filtro pick the customer whose price table is shown, like the site. */
+  readonly customers?: CustomerRepository | undefined;
 }
 
 /**
  * The one product browser: search, group/price filters, Grid/Lista toggle and the truthful count. Used by the
  * Catálogo tab (consultation) and by the product step of Novo pedido (selection), so both share the same rules.
  */
-export function ProductBrowser({ products, onUnauthenticated, connectivity, actions, title, customerCode }: ProductBrowserProps) {
+export function ProductBrowser({ products, onUnauthenticated, connectivity, actions, title, customerCode: orderCustomerCode, customers }: ProductBrowserProps) {
+  const [pricingCustomer, setPricingCustomer] = useState<PricingCustomer | null>(null);
+  const customerCode = orderCustomerCode ?? pricingCustomer?.code;
   const offlineSuffix = connectivity === "offline" ? " · dados salvos neste aparelho" : "";
   const [mode, setMode] = useState<ProductViewMode>("grid");
   const [filters, setFilters] = useState<ProductFilters>({});
@@ -36,7 +40,7 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
   const [groups, setGroups] = useState<ProductGroupTree>(EMPTY_GROUP_TREE);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [origin, setOrigin] = useState<PricesOrigin | null>(null);
-  const active = countActiveProductFilters(filters);
+  const active = countActiveProductFilters(filters) + (orderCustomerCode === undefined && pricingCustomer !== null ? 1 : 0);
   const canFilter = products.groupTree !== undefined;
 
   useEffect(() => {
@@ -56,7 +60,7 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
     };
   }, [products, customerCode]);
 
-  const extra = useMemo(() => ({ ...(active > 0 ? { filters } : {}), ...(customerCode === undefined ? {} : { customerCode }) }), [active, filters, customerCode]);
+  const extra = useMemo(() => ({ ...(countActiveProductFilters(filters) > 0 ? { filters } : {}), ...(customerCode === undefined ? {} : { customerCode }) }), [filters, customerCode]);
   const onSearchChange = useCallback(() => undefined, []);
 
   const header = (
@@ -81,8 +85,10 @@ export function ProductBrowser({ products, onUnauthenticated, connectivity, acti
         visible={filtersOpen}
         filters={filters}
         tree={groups}
-        onApply={(next) => {
+        {...(customers !== undefined && orderCustomerCode === undefined ? { pricing: { customers, onUnauthenticated, selected: pricingCustomer } } : {})}
+        onApply={(next, customer) => {
           setFilters(next);
+          if (customers !== undefined && orderCustomerCode === undefined) setPricingCustomer(customer);
           setFiltersOpen(false);
         }}
         onClose={() => setFiltersOpen(false)}

@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { useState } from "react";
 import type { ProductGroupTree } from "../data/group-cascade";
-import type { ProductListItem, ProductPageRequest, ProductRepository } from "../data/ports";
-import { fakeProducts, networkError, pageOf, product } from "../test-doubles";
+import type { CustomerRepository, ProductListItem, ProductPageRequest, ProductRepository } from "../data/ports";
+import { customer, fakeProducts, networkError, pageOf, product } from "../test-doubles";
 import { ProductBrowser } from "./product-browser";
 import type { ProductOrderActions } from "./product-views";
 import { ProductImageProvider } from "../images/product-image-context";
@@ -123,6 +123,19 @@ describe("ProductsScreen (Catálogo)", () => {
     return checked;
   };
   const apply = () => fireEvent.press(screen.getByRole("button", { name: "Aplicar" }));
+
+  it("shows the price table of the customer chosen in the Filtro, like the site", async () => {
+    const requests: ProductPageRequest[] = [];
+    const customers = { list: async () => pageOf([customer(77, { name: "CLIENTE DE TESTE" })], 1) } as unknown as CustomerRepository;
+    await render(<ProductsScreen products={catalog(requests)} customers={customers} onUnauthenticated={noop} />);
+    await screen.findByText("Tinta Azul 18L");
+    await open();
+    await fireEvent.press(await screen.findByRole("button", { name: "Escolher cliente para os preços" }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^Selecionar cliente/ }));
+    await apply();
+    expect(await screen.findByRole("button", { name: "Filtro · 1" })).toBeTruthy();
+    await waitFor(() => expect(last(requests).customerCode).toBe(77));
+  });
 
   it("has the 'Filtro' button beside the search and no group chips row", async () => {
     await render(<ProductsScreen products={catalog()} onUnauthenticated={noop} />);

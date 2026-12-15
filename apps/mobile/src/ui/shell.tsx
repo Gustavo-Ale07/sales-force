@@ -864,7 +864,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
             )}
           </Pane>
           <Pane active={tab === "catalog"} visited={visited.has("catalog")}>
-            <ProductsScreen key={epochs.catalog} products={repositories.products} onUnauthenticated={expire} connectivity={connectivityState} />
+            <ProductsScreen key={epochs.catalog} products={repositories.products} customers={repositories.customers} onUnauthenticated={expire} connectivity={connectivityState} />
           </Pane>
           {/* Not a Pane: mounted only while on screen, so the panel's figures are dropped from memory on leaving and never read in the background. */}
           {managementPort !== undefined && tab === "management" && (
