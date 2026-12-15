@@ -1,4 +1,4 @@
-import { auditLog, erpCustomer, erpPanelPurchaseMonth, erpPanelSeller, syncState } from '@salesforce/db';
+import { auditLog, erpCustomer, erpPanelDocument, erpPanelPurchaseMonth, erpPanelSeller, syncState } from '@salesforce/db';
 import { ManagementCustomersSchema, MyPortfolioSchema } from '@salesforce/contracts';
 import { eq } from 'drizzle-orm';
 import readXlsxFile from 'read-excel-file/node';
@@ -139,6 +139,20 @@ describe('with purchases', () => {
         rowCount: 0,
       })),
     );
+    // The comparison with the previous month counts its invoices up to the same day of the month; one invoice of another customer makes August known.
+    await ctx.database.handle.db.insert(erpPanelDocument).values({
+      kind: 'invoice',
+      nunota: 880001,
+      number: 1,
+      sellerCode: second,
+      customerCode: 990006,
+      date: '2026-08-01',
+      month: '2026-08-01',
+      weekStart: '2026-07-27',
+      amount: '10.00',
+      fromEarlier: false,
+      syncedAt: ctx.clock.fn(),
+    });
     const { body } = await get('manager', `/management/sellers/${first}`);
     expect(body.portfolio).toEqual({ counts: { active: 2, atRisk: 1, stopped: 1, total: 4 }, newCustomers: 1, reactivated: 1, served: 2, servedDelta: 2 });
   });

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { erpCustomer, erpPanelPurchaseMonth, syncState, type Database } from '@salesforce/db';
+import { erpCustomer, erpPanelDocument, erpPanelPurchaseMonth, syncState, type Database } from '@salesforce/db';
 import { isGenericLegacyCustomer, portfolioHistory, type PortfolioHistory, type PortfolioPurchase } from '@salesforce/domain';
-import { and, eq, isNull, lte, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 import { inSellerCodes } from '../platform/sql.js';
 
@@ -28,6 +28,20 @@ export class PortfolioRepository {
   async syncedAt(): Promise<Date | null> {
     const [row] = await this.db.select({ at: syncState.lastSuccessAt }).from(syncState).where(eq(syncState.entity, 'managementPurchases'));
     return row?.at ?? null;
+  }
+
+  /**
+   * Date of the first invoice of each customer in `month`, read from the invoices already mirrored (no new storage).
+   * `null` when the mirror holds no invoice of the month: the comparison up to the same day is then unknown.
+   */
+  async firstInvoiceDates(month: string): Promise<Map<number, string> | null> {
+    const table = erpPanelDocument;
+    const rows = await this.db
+      .select({ customerCode: table.customerCode, first: sql<string>`min(${table.date})::text` })
+      .from(table)
+      .where(and(eq(table.kind, 'invoice'), eq(table.month, `${month}-01`)))
+      .groupBy(table.customerCode);
+    return rows.length === 0 ? null : new Map(rows.map((row) => [row.customerCode, row.first]));
   }
 
   async customers(sellerCodes: readonly number[] | null, month: string): Promise<PortfolioCustomerRecord[]> {

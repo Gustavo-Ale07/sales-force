@@ -130,6 +130,45 @@ export function isGenericLegacyCustomer(...names: readonly (string | null | unde
   });
 }
 
+/**
+ * The day of the previous month that matches `referenceDate` (`YYYY-MM-DD`): the same day of the month, or the last day of the
+ * previous month when it is shorter (31/03 → 28/02). A closed month's reference date is its last day, so it is compared whole.
+ */
+export function previousMonthSameDay(referenceDate: string): string {
+  const year = Number(referenceDate.slice(0, 4));
+  const monthIndexOfDate = Number(referenceDate.slice(5, 7)) - 1;
+  const day = Number(referenceDate.slice(8, 10));
+  const last = new Date(Date.UTC(year, monthIndexOfDate, 0));
+  const matching = Math.min(day, last.getUTCDate());
+  return `${last.toISOString().slice(0, 8)}${String(matching).padStart(2, '0')}`;
+}
+
+/** What one customer did in the month: the date of the first invoice of the month. */
+export interface PortfolioFirstPurchase {
+  readonly history: PortfolioHistory;
+  /** `YYYY-MM-DD`; undefined when no invoice of the month is known for the customer. */
+  readonly firstInvoiceDate: string | undefined;
+}
+
+/**
+ * Served, new and reactivated customers of `month` counting only those whose first invoice of the month is on or before `cutoff`:
+ * the previous month up to the same day of the month as the reference date (the month in progress is not compared with a whole one).
+ */
+export function portfolioTallyUpTo(customers: Iterable<PortfolioFirstPurchase>, month: string, cutoff: string): { served: number; newCustomers: number; reactivated: number } {
+  let served = 0;
+  let newCustomers = 0;
+  let reactivated = 0;
+  for (const { history, firstInvoiceDate } of customers) {
+    if (firstInvoiceDate === undefined || firstInvoiceDate > cutoff) continue;
+    const situation = portfolioSituation(history, month);
+    if (situation === null || situation.purchased === null) continue;
+    served += 1;
+    if (situation.isNew) newCustomers += 1;
+    if (situation.reactivatedAfter !== null) reactivated += 1;
+  }
+  return { served, newCustomers, reactivated };
+}
+
 export function portfolioTally(histories: Iterable<PortfolioHistory>, month: string): PortfolioTally {
   const counts = { active: 0, atRisk: 0, stopped: 0, total: 0 };
   let newCustomers = 0;

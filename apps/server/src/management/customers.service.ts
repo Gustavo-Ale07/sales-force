@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ManagementCustomers, ManagementMonthQuery, ManagementSellerPortfolio, PortfolioCustomer } from '@salesforce/contracts';
-import { portfolioSituation, portfolioTally, shiftMonth, sumTotals, usualMonthlyPurchase } from '@salesforce/domain';
+import { portfolioSituation, portfolioTally, portfolioTallyUpTo, previousMonthSameDay, shiftMonth, sumTotals, usualMonthlyPurchase } from '@salesforce/domain';
 import { render, type Cell, type Table } from '../imports/tabular.js';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
@@ -82,9 +82,13 @@ export class CustomersService {
     const { month } = panel;
     const histories = customers.map((customer) => customer.history);
     const current = portfolioTally(histories, month);
-    const previous = portfolioTally(histories, shiftMonth(month, -1));
+    const previousMonth = shiftMonth(month, -1);
+    const previous = portfolioTally(histories, previousMonth);
     const known = previous.counts.total > 0;
     const compared = (value: number, before: number) => ({ value, previous: known ? before : null });
+    // New and reactivated are events of the month: the previous month counts only up to the same day of the month (unknown when its invoices are not mirrored).
+    const upToDay = await this.previousUpToSameDay(customers, previousMonth, panel.referenceDate);
+    const comparedUpToDay = (value: number, before: number | undefined) => ({ value, previous: known && before !== undefined ? before : null });
 
     const bySellerCode = new Map<number, PortfolioCustomerRecord['history'][]>();
     for (const customer of customers) {
@@ -124,8 +128,8 @@ export class CustomersService {
       groupOptions: panel.groupOptions,
       supervisorOptions: panel.supervisorOptions,
       counts: current.counts,
-      newCustomers: compared(current.newCustomers, previous.newCustomers),
-      reactivated: compared(current.reactivated, previous.reactivated),
+      newCustomers: comparedUpToDay(current.newCustomers, upToDay?.newCustomers),
+      reactivated: comparedUpToDay(current.reactivated, upToDay?.reactivated),
       atRisk: compared(current.counts.atRisk, previous.counts.atRisk),
       stopped: compared(current.counts.stopped, previous.counts.stopped),
       bySeller,
@@ -176,17 +180,30 @@ export class CustomersService {
   }
 
   /** "Carteira" of one representative, for the detail of the panel (the caller checked the access). `null` while never read. */
-  async sellerPortfolio(sellerCode: number, month: string): Promise<ManagementSellerPortfolio | null> {
+  async sellerPortfolio(sellerCode: number, month: string, referenceDate: string): Promise<ManagementSellerPortfolio | null> {
     if (sellerCode < 1 || (await this.repository.syncedAt()) === null) return null;
-    const histories = (await this.repository.customers([sellerCode], month)).map((customer) => customer.history);
+    const customers = await this.repository.customers([sellerCode], month);
+    const histories = customers.map((customer) => customer.history);
     const current = portfolioTally(histories, month);
-    const previous = portfolioTally(histories, shiftMonth(month, -1));
+    const previousMonth = shiftMonth(month, -1);
+    const upToDay = await this.previousUpToSameDay(customers, previousMonth, referenceDate);
     return {
       counts: current.counts,
       newCustomers: current.newCustomers,
       reactivated: current.reactivated,
       served: current.served,
-      servedDelta: previous.counts.total > 0 ? current.served - previous.served : null,
+      servedDelta: portfolioTally(histories, previousMonth).counts.total > 0 && upToDay !== null ? current.served - upToDay.served : null,
     };
+  }
+
+  /** The previous month counted up to the same day of the month as `referenceDate`; `null` when its invoices are not mirrored. */
+  private async previousUpToSameDay(customers: readonly PortfolioCustomerRecord[], previousMonth: string, referenceDate: string) {
+    const firstDates = await this.repository.firstInvoiceDates(previousMonth);
+    if (firstDates === null) return null;
+    return portfolioTallyUpTo(
+      customers.map((customer) => ({ history: customer.history, firstInvoiceDate: firstDates.get(customer.customerCode) })),
+      previousMonth,
+      previousMonthSameDay(referenceDate),
+    );
   }
 }

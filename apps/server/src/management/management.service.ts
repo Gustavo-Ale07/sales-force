@@ -134,7 +134,7 @@ export class ManagementService {
 
   async seller(user: CurrentUser, sellerCode: number, requested: string | undefined): Promise<ManagementSellerDetail> {
     this.assertAllowed(user);
-    const { month, weekStart, historyStart, today } = await this.calendarOf(requested);
+    const { month, weekStart, historyStart, today, referenceDate } = await this.calendarOf(requested);
     // Never read: there is nothing to show about anyone.
     if ((await this.repository.syncedAt()) === null) throw new AppError('not_found');
     const [sellers, sales, orders, frozen, goals, products] = await Promise.all([
@@ -159,7 +159,7 @@ export class ManagementService {
       productCountDelta: analysis.productCountDelta,
       evolution: analysis.evolution,
       comparisons: analysis.comparisons,
-      portfolio: await this.customers.sellerPortfolio(sellerCode, month),
+      portfolio: await this.customers.sellerPortfolio(sellerCode, month, referenceDate),
       topProducts: analysis.topProducts.map((product) => ({ ...product, name: names.get(product.productCode) ?? String(product.productCode) })),
     };
   }

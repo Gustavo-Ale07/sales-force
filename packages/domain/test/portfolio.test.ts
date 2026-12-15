@@ -1,5 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { isGenericLegacyCustomer, portfolioHistory, portfolioSituation, portfolioTally, usualMonthlyPurchase } from '../src/portfolio.js';
+import {
+  isGenericLegacyCustomer,
+  portfolioHistory,
+  portfolioSituation,
+  portfolioTally,
+  portfolioTallyUpTo,
+  previousMonthSameDay,
+  usualMonthlyPurchase,
+} from '../src/portfolio.js';
+
+describe('same day of the previous month', () => {
+  it.each([
+    ['2026-12-15', '2026-11-15'],
+    ['2026-12-31', '2026-11-30'],
+    ['2026-03-31', '2026-02-28'],
+    ['2028-03-30', '2028-02-29'],
+    ['2026-01-10', '2025-12-10'],
+  ])('%s is compared with %s', (reference, expected) => {
+    expect(previousMonthSameDay(reference)).toBe(expected);
+  });
+});
+
+describe('tally up to a day of the month', () => {
+  const bought = (...rows: [string, string][]) => portfolioHistory(rows.map(([month, amount]) => ({ month, amount, documents: 1 })));
+  const customers = [
+    { history: bought(['2026-11', '10.00']), firstInvoiceDate: '2026-11-05' },
+    { history: bought(['2026-10', '10.00'], ['2026-11', '10.00']), firstInvoiceDate: '2026-11-20' },
+    { history: bought(['2025-01', '10.00'], ['2026-11', '10.00']), firstInvoiceDate: '2026-11-10' },
+    { history: bought(['2026-11', '10.00']), firstInvoiceDate: undefined },
+  ];
+  it('counts only customers whose first invoice is on or before the day', () => {
+    expect(portfolioTallyUpTo(customers, '2026-11', '2026-11-15')).toEqual({ served: 2, newCustomers: 1, reactivated: 1 });
+    expect(portfolioTallyUpTo(customers, '2026-11', '2026-11-30')).toEqual({ served: 3, newCustomers: 1, reactivated: 1 });
+  });
+});
 
 const history = (...rows: [string, string, number?][]) =>
   portfolioHistory(rows.map(([month, amount, documents]) => ({ month, amount, documents: documents ?? 1 })));
