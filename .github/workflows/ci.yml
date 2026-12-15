@@ -44,6 +44,9 @@ jobs:
     name: changes (which jobs this push needs)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       all: ${{ steps.scope.outputs.all }}
       code: ${{ steps.scope.outputs.code }}
@@ -57,11 +60,21 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Base of the diff = head of the last SUCCESSFUL run of this workflow on the branch: a cancelled or failed run never hides its changes.
+      # No such run (first push, new branch, API failure) = empty base = everything runs.
+      - id: green
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          sha="$(gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" -f branch="${BRANCH}" -f status=success -f event=push -f per_page=1 --jq '.workflow_runs[0].head_sha // empty' || true)"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
       - id: scope
         run: bash scripts/ci-scope.sh
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
+          LAST_GREEN_SHA: ${{ steps.green.outputs.sha }}
           BASE_REF: ${{ github.base_ref }}
 
   static:
