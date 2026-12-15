@@ -1,4 +1,4 @@
-import { checkCommissionLines, invoicedWeeksFromDocuments, orderBalancesFromDocuments } from '@salesforce/domain';
+import { checkCommissionLines, invoicedWeeksFromDocuments, isBillingOnlySeller, orderBalancesFromDocuments } from '@salesforce/domain';
 import { describe, expect, it } from 'vitest';
 import { FakeGateway, RealSankhyaGateway, SankhyaGatewayError, Secret } from '../src/index.js';
 import { collect } from './support/gateway-contract.js';
@@ -400,7 +400,9 @@ describe('fake gateway', () => {
     const rules = await read(gateway.readManagementCommissionRules({ config: { ruleTable: 'AD_REGRA' } }));
     const open = await read(gateway.readManagementOpenCommission({ config: { commissionFunction: 'FN_TESTE', promoTopCodes: [], topCodes: [1] } }));
     const check = checkCommissionLines(rules, [...commission, ...open].map((l) => ({ ...l, groupCode: l.productGroup === 0 ? null : l.productGroup })));
-    expect(check).toEqual({ checked: commission.length + open.length, mismatched: 0 });
+    // A seller linked to a billing rule takes no item commission: the conference skips those lines (the ERP may still pay them).
+    const conferred = [...commission, ...open].filter((l) => !isBillingOnlySeller(rules, l.sellerCode)).length;
+    expect(check).toEqual({ checked: conferred, mismatched: 0 });
     expect((await read(gateway.readManagementItemSales({ config: { asOf } }))).length).toBeGreaterThan(0);
     expect((await read(gateway.readManagementCommissionBilling({ config: { asOf, billingFunction: 'FN_TESTE_FAT' } }))).length).toBeGreaterThan(0);
     // One non-blank name per product invoiced, each product once.
