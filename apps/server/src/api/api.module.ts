@@ -9,7 +9,6 @@ import { ManagementModule } from '../management/management.module.js';
 import { SalesHistoryModule } from '../sales-history/sales-history.module.js';
 import { EventsModule } from '../events/events.module.js';
 import { SyncRefreshModule } from '../sync-refresh/sync-refresh.module.js';
-import { OrderPreviewModule } from '../order-preview/order-preview.module.js';
 import { CustomerShareModule } from '../customer-share/customer-share.module.js';
 import { OrderTrackingModule } from '../order-tracking/order-tracking.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
@@ -48,7 +47,6 @@ export class ApiModule {
         SellerDiscountLimitsModule,
         OrdersModule,
         CustomerShareModule,
-        OrderPreviewModule,
         OrderTrackingModule,
         TemplatesModule,
         TasksModule,

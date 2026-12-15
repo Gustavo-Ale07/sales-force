@@ -13,7 +13,6 @@ import { ServerCodeService } from './server-code.service.js';
 export const SERVER_CODE_EXEMPT_OPERATIONS: ReadonlySet<string> = new Set([
   'getHealth',
   'getReady',
-  'getPublicOrderPreview',
   'getPublicShareLink',
   'getPublicShareProductImage',
   'getPublicTracking',

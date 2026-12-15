@@ -1,5 +1,4 @@
 import { ApproveOrderDialog } from "../components/approve-order-dialog";
-import { SendToCustomerDialog } from "../components/send-to-customer-dialog";
 import { MinimumOrderDialog, minimumWarningOf } from "../components/minimum-order-dialog";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import {
@@ -40,7 +39,7 @@ import {
 } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
-import { BookmarkPlus, MoreHorizontal, Percent, Save, Send, Trash2, TriangleAlert, X } from "lucide-react";
+import { BookmarkPlus, MoreHorizontal, Percent, Save, Trash2, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { BulkEntryDialog, type BulkEntryItem } from "../components/bulk-entry-dialog";
 import { CustomerContextBar } from "../components/customer-context-bar";
@@ -575,27 +574,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   // Minimum order (owner 2026-12-10): the negotiation type's own and the seller's rule, against net items plus IPI; sellers only.
   const myMinimum = useQuery({ ...myMinimumOrderQueryOptions(api), enabled: isSeller });
   // The city and state rules follow the customer of the order.
-  const customerRegistry = useQuery({ ...customerQueryOptions(api, customer?.code ?? 0), enabled: customer !== null }).data?.registry;
-  // "Enviar para o cliente": the unconfirmed document as it is now, through a read-only link (nothing saved, nothing sent to Sankhya).
-  const [sendingToCustomer, setSendingToCustomer] = useState(false);
-  const buildPreviewRequest = (): ApiSchema<"CreateOrderPreviewLinkRequest"> => ({
-    document: {
-      kind: docKind,
-      customerCode: customer?.code ?? 0,
-      customerName: customer?.name ?? "",
-      ...(customerRegistry === undefined ? {} : { customerRegistry: { mobile: customerRegistry.mobile ?? null, phone: customerRegistry.phone ?? null, email: customerRegistry.email ?? null } }),
-      createdAt: new Date().toISOString(),
-      notes: notes.trim() === "" ? null : notes,
-      items: preview.lines.flatMap((line) =>
-        line.item === null
-          ? []
-          : [{ lineNo: line.item.lineNo, productCode: line.item.productCode, productDescription: line.item.productDescription, unit: line.item.unit, quantity: line.item.quantity, unitListPrice: line.item.unitListPrice, discountPercent: line.item.discountPercent, estimatedLineTotal: line.item.estimatedLineTotal }],
-      ),
-      totals: { estimatedTotal: preview.totals.estimatedTotal, isPartial: preview.totals.isPartial, unpricedLineCount: preview.totals.unpricedLineCount },
-      ipi: { ipiEstimated: preview.ipi.ipiEstimated, grandTotalEstimated: preview.ipi.grandTotalEstimated, isPartial: preview.ipi.isPartial },
-    },
-    brand: { name: "PLAC" },
-  });
+  const customerRegistry = useQuery({ ...customerQueryOptions(api, customer?.code ?? 0), enabled: isSeller && customer !== null }).data?.registry;
   const minimum =
     isSeller && !readOnly && preview.valid && lines.length > 0
       ? minimumOrderOutcome(
@@ -1513,11 +1492,6 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               Remova os itens sem preço para salvar.
             </p>
           ) : null}
-          {!readOnly ? (
-            <Button type="button" variant="secondary" leftIcon={<Send size={14} aria-hidden="true" />} disabled={customer === null || lines.length === 0 || !preview.valid} onClick={() => setSendingToCustomer(true)}>
-              Enviar para o cliente
-            </Button>
-          ) : null}
           <Button type="button" variant="ghost" className="max-sm:hidden" leftIcon={<X size={14} aria-hidden="true" />} onClick={onClose}>
             {readOnly ? "Voltar" : "Cancelar"}
           </Button>
@@ -1591,16 +1565,6 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
           else save.mutate(mode);
         }}
       />
-      {customer && sendingToCustomer ? (
-        <SendToCustomerDialog
-          open={sendingToCustomer}
-          onOpenChange={setSendingToCustomer}
-          customerName={customer.name}
-          initialMobile={customerRegistry?.mobile ?? customerRegistry?.phone ?? ""}
-          initialEmail={customerRegistry?.email ?? ""}
-          buildRequest={buildPreviewRequest}
-        />
-      ) : null}
       <ApproveOrderDialog
         open={approvalPrompt}
         onCancel={() => setApprovalPrompt(false)}

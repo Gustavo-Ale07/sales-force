@@ -13,7 +13,6 @@ export * from './cnpj.js';
 export * from './customers.js';
 export * from './customer-write.js';
 export * from './customer-share.js';
-export * from './order-preview.js';
 export * from './order-tracking.js';
 export * from './price-version.js';
 export * from './imports.js';
