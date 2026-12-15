@@ -253,3 +253,32 @@ describe('authorization with the new parameters', () => {
     expect(await idsOf('manager', 'stages=in_review&sort=stage')).toEqual({ ids: sorted('in_review', 'foreign'), total: 2 });
   });
 });
+
+describe('GET /orders?kind=|orderNumber=|invoiceNumber= and the named columns', () => {
+  it('orderNumber is exact, inside the scope', async () => {
+    const one = (await page('seller1', 'stages=invoiced&pageSize=1')).items[0] as unknown as { id: string; erpNumber: number };
+    expect(one.erpNumber).toBeGreaterThan(0);
+    expect((await idsOf('seller1', `orderNumber=${one.erpNumber}`)).ids).toEqual([one.id]);
+    expect((await idsOf('seller1', `orderNumber=${one.erpNumber + 100000}`)).total).toBe(0);
+    // Another seller's order number is invisible, never revealed.
+    expect((await idsOf('seller2', `orderNumber=${one.erpNumber}`)).total).toBe(0);
+  });
+
+  it('invoiceNumber matches the order invoice number and is returned in the item', async () => {
+    const { db } = ctx.database.handle;
+    await db.update(salesOrder).set({ erpInvoiceNumber: 424242 }).where(eq(salesOrder.id, ids.invoiced!));
+    expect((await idsOf('seller1', 'invoiceNumber=424242')).ids).toEqual([ids.invoiced]);
+    const item = (await page('seller1', 'invoiceNumber=424242')).items[0] as unknown as { invoiceNumber: number | null; sellerName: string | null };
+    expect(item.invoiceNumber).toBe(424242);
+    expect(typeof item.sellerName).toBe('string');
+    expect((await idsOf('seller2', 'invoiceNumber=424242')).total).toBe(0);
+  });
+
+  it('kind splits the list into quotes and sale orders', async () => {
+    const all = (await page('seller1', 'pageSize=1')).total;
+    const quotes = (await page('seller1', 'kind=quote&pageSize=1')).total;
+    const sales = (await page('seller1', 'kind=order&pageSize=1')).total;
+    expect(quotes + sales).toBe(all);
+    expect((await ctx.call('seller1', 'GET', '/orders?kind=nota')).status).toBe(400);
+  });
+});

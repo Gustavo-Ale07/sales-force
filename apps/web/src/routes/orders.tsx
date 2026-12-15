@@ -9,7 +9,7 @@ import {
   PageHeader,
   Pagination,
   SearchInput,
-  SortableHead,
+  SortMenuHead,
   StatusDot,
   Table,
   TableBody,
@@ -59,8 +59,9 @@ function sortDirection(sort: OrdersSearch["sort"], field: SortField): SortDirect
   return null;
 }
 
-function toggleSort(sort: OrdersSearch["sort"], field: SortField): ApiSchema<"OrderSort"> {
-  return sort === field ? (`-${field}` as ApiSchema<"OrderSort">) : field;
+/** Sort chosen in a column menu; clearing it goes back to the default (última atualização, mais recente). */
+function sortValue(field: SortField, dir: "asc" | "desc" | null): ApiSchema<"OrderSort"> | undefined {
+  return dir === null ? undefined : dir === "asc" ? field : (`-${field}` as ApiSchema<"OrderSort">);
 }
 
 export interface OrdersPageProps {
@@ -69,7 +70,7 @@ export interface OrdersPageProps {
   onOpenOrder: (id: string) => void;
 }
 
-const COLUMNS = 8;
+const COLUMNS = 12;
 const GROUP_OPTIONS = [
   { value: "all", label: "Todos" },
   { value: "unsent", label: "Não enviados" },
@@ -164,7 +165,7 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
   const [customMode, setCustomMode] = useState(false);
   const preset: PeriodPreset = customMode ? "custom" : detected;
   const hasOtherFilters =
-    params.search !== undefined || pickedStatuses.length > 0 || pickedStages.length > 0 || params.customerCode !== undefined || pickedSellers.length > 0 || selectedProducts.length > 0 || params.productSearch !== undefined;
+    params.search !== undefined || pickedStatuses.length > 0 || pickedStages.length > 0 || params.customerCode !== undefined || pickedSellers.length > 0 || selectedProducts.length > 0 || params.productSearch !== undefined || params.kind !== undefined || params.orderNumber !== undefined || params.invoiceNumber !== undefined;
   const hasFilters = hasOtherFilters || hasPeriod;
   // Only the default day is on: an empty list says so and offers every period, instead of talking about filters the user never set.
   const onlyToday = preset === "today" && !hasOtherFilters;
@@ -268,6 +269,33 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
         />
       ),
     },
+    {
+      key: "kind",
+      label: "Tipo",
+      mode: "single",
+      options: [
+        { value: "quote", label: "Orçamento" },
+        { value: "order", label: "Pedido de venda" },
+      ],
+    },
+    {
+      key: "orderNumber",
+      label: "Nº do pedido",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => (
+        <SearchInput size="md" value={draft.orderNumber?.[0] ?? ""} onValueChange={(text) => set("orderNumber", /^\d+$/.test(text.trim()) ? [text.trim()] : [])} placeholder="Ex.: 12345" aria-label="Nº do pedido" />
+      ),
+    },
+    {
+      key: "invoiceNumber",
+      label: "Nº da nota",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => (
+        <SearchInput size="md" value={draft.invoiceNumber?.[0] ?? ""} onValueChange={(text) => set("invoiceNumber", /^\d+$/.test(text.trim()) ? [text.trim()] : [])} placeholder="Ex.: 6789" aria-label="Nº da nota" />
+      ),
+    },
     { key: "match", label: "Correspondência dos produtos", mode: "single", options: (draft) => ((draft.products?.length ?? 0) > 1 ? PRODUCT_MATCH_OPTIONS : []) },
     {
       key: "productSearch",
@@ -297,6 +325,9 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
     seller: pickedSellers.map(String),
     period: [preset],
     match: [params.productMatch ?? "any"],
+    kind: params.kind === undefined ? [] : [params.kind],
+    orderNumber: params.orderNumber === undefined ? [] : [String(params.orderNumber)],
+    invoiceNumber: params.invoiceNumber === undefined ? [] : [String(params.invoiceNumber)],
   };
   // The default view (Todos, todo o período, qualquer produto) is not a filter.
   const sheetCount =
@@ -305,7 +336,10 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
     (preset === "all" ? 0 : 1) +
     (pickedSellers.length > 0 ? 1 : 0) +
     (params.customerCode !== undefined ? 1 : 0) +
-    (selectedProducts.length > 0 || params.productSearch !== undefined ? 1 : 0);
+    (selectedProducts.length > 0 || params.productSearch !== undefined ? 1 : 0) +
+    (params.kind === undefined ? 0 : 1) +
+    (params.orderNumber === undefined ? 0 : 1) +
+    (params.invoiceNumber === undefined ? 0 : 1);
   const applySheet = (next: FilterSheetValues) => {
     const nextGroup: "sent" | "unsent" | "all" = next.group?.[0] === "sent" ? "sent" : next.group?.[0] === "unsent" ? "unsent" : "all";
     const situation = next.situation ?? [];
@@ -337,6 +371,9 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
         products: nextProducts.length > 0 ? nextProducts : undefined,
         productMatch: nextProducts.length > 1 && next.match?.[0] === "all" ? ("all" as const) : undefined,
         productSearch: next.productSearch?.[0],
+        kind: next.kind?.[0] === "quote" ? ("quote" as const) : next.kind?.[0] === "order" ? ("order" as const) : undefined,
+        orderNumber: next.orderNumber?.[0] === undefined ? undefined : Number(next.orderNumber[0]),
+        invoiceNumber: next.invoiceNumber?.[0] === undefined ? undefined : Number(next.invoiceNumber[0]),
       }),
     );
   };
@@ -374,29 +411,27 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
           <TableCaption>Pedidos</TableCaption>
           <TableHeader>
             <TableRow>
-              <SortableHead
-                direction={sortDirection(currentSort, "nunota")}
-                onSort={() => change({ sort: toggleSort(currentSort, "nunota") })}
-              >
+              <SortMenuHead type="number" direction={sortDirection(currentSort, "nunota")} onSort={(dir) => change({ sort: sortValue("nunota", dir) })}>
                 Pedido
-              </SortableHead>
-              <SortableHead direction={sortDirection(currentSort, "customer")} onSort={() => change({ sort: toggleSort(currentSort, "customer") })}>
+              </SortMenuHead>
+              <SortMenuHead type="text" direction={sortDirection(currentSort, "customer")} onSort={(dir) => change({ sort: sortValue("customer", dir) })}>
                 Cliente
-              </SortableHead>
-              <SortableHead direction={sortDirection(currentSort, "createdAt")} onSort={() => change({ sort: toggleSort(currentSort, "createdAt") })}>
+              </SortMenuHead>
+              <SortMenuHead type="date" direction={sortDirection(currentSort, "createdAt")} onSort={(dir) => change({ sort: sortValue("createdAt", dir) })}>
                 Data
-              </SortableHead>
-              <SortableHead direction={sortDirection(currentSort, "stage")} onSort={() => change({ sort: toggleSort(currentSort, "stage") })}>
+              </SortMenuHead>
+              <SortMenuHead type="category" direction={sortDirection(currentSort, "stage")} onSort={(dir) => change({ sort: sortValue("stage", dir) })}>
                 Situação
-              </SortableHead>
+              </SortMenuHead>
+              <TableHead numeric>Nota</TableHead>
+              <TableHead>Vendedor</TableHead>
+              <TableHead>Tipo de negociação</TableHead>
+              <TableHead>Tipo de operação</TableHead>
               <TableHead numeric>Itens</TableHead>
               <TableHead numeric>Total</TableHead>
-              <SortableHead
-                direction={sortDirection(currentSort, "updatedAt")}
-                onSort={() => change({ sort: toggleSort(currentSort, "updatedAt") })}
-              >
+              <SortMenuHead type="date" direction={sortDirection(currentSort, "updatedAt")} onSort={(dir) => change({ sort: sortValue("updatedAt", dir) })}>
                 Atualizado em
-              </SortableHead>
+              </SortMenuHead>
               <TableHead>
                 <span className="sr-only">Ações</span>
               </TableHead>
@@ -474,6 +509,10 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
                         </span>
                       ) : null}
                     </TableCell>
+                    <TableCell numeric card="hide">{order.invoiceNumber ?? order.erpStatus?.invoiceNumber ?? "—"}</TableCell>
+                    <TableCell card="hide">{order.sellerName ? titleCase(order.sellerName) : order.sellerCode !== null && sellerNames.has(order.sellerCode) ? titleCase(sellerNames.get(order.sellerCode) ?? "") : "—"}</TableCell>
+                    <TableCell card="hide">{order.negotiationTypeName ?? "—"}</TableCell>
+                    <TableCell card="hide">{order.topName ?? "—"}</TableCell>
                     <TableCell numeric card="hide">{formatCount(order.itemCount)}</TableCell>
                     <TableCell numeric label="Total">
                       <Money value={order.grandTotalEstimated ?? order.estimatedTotal} fallback="Sem valor" />

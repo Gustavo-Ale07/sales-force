@@ -1,6 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import type { CustomerFilters, CustomerLetter, CustomerSellerOption } from "../data/ports";
+import type { CustomerFilters, CustomerLetter, CustomerListItem, CustomerSellerOption } from "../data/ports";
+import { EMPTY_FIELD_FILTER, type FieldDef, type FieldFilterState } from "./field-filter";
+import { FieldFilterSections } from "./field-filter-sections";
 import { colors, radius, spacing } from "../theme";
 import { SearchSelectField } from "./search-field";
 import { SelectField } from "./select-field";
@@ -85,11 +87,24 @@ export function Options<V>({ label, options, value, onSelect }: { label: string;
   return <SelectField label={label} options={options} value={value} onSelect={onSelect} />;
 }
 
-type FiltersBodyProps = { filters: CustomerFilters; sellers: readonly CustomerSellerOption[]; onApply: (next: CustomerFilters) => void };
+/** Field sort/filter of a list's Filtro (Clientes): the fields, their category values and the applied state. */
+export interface FieldFilterSetup<Row> {
+  readonly defs: readonly FieldDef<Row>[];
+  readonly categories: Readonly<Record<string, readonly string[]>>;
+  readonly state: FieldFilterState;
+}
+
+type FiltersBodyProps = {
+  filters: CustomerFilters;
+  sellers: readonly CustomerSellerOption[];
+  onApply: (next: CustomerFilters, fields?: FieldFilterState) => void;
+  fieldFilter?: FieldFilterSetup<CustomerListItem>;
+};
 
 /** Mounted only while the sheet is open, so the draft always starts from the applied filters. */
-function FiltersBody({ filters, sellers, onApply }: FiltersBodyProps) {
+function FiltersBody({ filters, sellers, onApply, fieldFilter }: FiltersBodyProps) {
   const [draft, setDraft] = useState<CustomerFilters>(filters);
+  const [fields, setFields] = useState<FieldFilterState>(fieldFilter?.state ?? EMPTY_FIELD_FILTER);
   const sellerOptions = useMemo(() => sellers.map((seller) => ({ code: seller.code, label: seller.name ?? `Vendedor ${seller.code}` })), [sellers]);
   return (
     <>
@@ -111,12 +126,21 @@ function FiltersBody({ filters, sellers, onApply }: FiltersBodyProps) {
           </View>
         )}
         <Options label="Tabela de preço" options={PRICE_TABLE_OPTIONS} value={draft.hasPriceTable} onSelect={(hasPriceTable) => setDraft({ ...draft, hasPriceTable })} />
+        {fieldFilter !== undefined && <FieldFilterSections defs={fieldFilter.defs} categories={fieldFilter.categories} state={fields} onChange={setFields} />}
       </ScrollView>
       <View style={styles.actions}>
-        <Pressable style={styles.secondary} onPress={() => setDraft({})} accessibilityRole="button" accessibilityLabel="Limpar seleção">
+        <Pressable
+          style={styles.secondary}
+          onPress={() => {
+            setDraft({});
+            setFields(EMPTY_FIELD_FILTER);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Limpar seleção"
+        >
           <Text style={styles.secondaryText}>Limpar</Text>
         </Pressable>
-        <Pressable style={styles.primary} onPress={() => onApply(draft)} accessibilityRole="button" accessibilityLabel="Aplicar filtros">
+        <Pressable style={styles.primary} onPress={() => onApply(draft, fieldFilter === undefined ? undefined : fields)} accessibilityRole="button" accessibilityLabel="Aplicar filtros">
           <Text style={styles.primaryText}>Aplicar</Text>
         </Pressable>
       </View>

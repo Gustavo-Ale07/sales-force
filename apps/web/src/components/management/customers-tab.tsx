@@ -1,5 +1,18 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
-import { Button, Card, EmptyState, LoadingPanel, StatTile, titleCase } from "@salesforce/ui";
+import {
+  Button,
+  Card,
+  ClearTableFilters,
+  ColumnHead,
+  type ColumnDef,
+  EmptyState,
+  LoadingPanel,
+  normalizeSearch,
+  SearchableTitle,
+  StatTile,
+  titleCase,
+  useTableControls,
+} from "@salesforce/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CirclePause, RotateCcw, TriangleAlert, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -70,28 +83,45 @@ function Kpi({
   );
 }
 
+type PortfolioSeller = Customers["bySeller"][number];
+const PORTFOLIO_COLUMNS: ColumnDef<PortfolioSeller>[] = [
+  { key: "seller", type: "text", value: (row) => sellerLabel(row.name, row.sellerCode) },
+  { key: "active", type: "number", value: (row) => row.activePercent },
+];
+const portfolioSearchText = (row: PortfolioSeller) => sellerLabel(row.name, row.sellerCode);
+const portfolioHead = "h-auto border-0 px-0 pb-1 text-xs";
+
 function Portfolio({ counts, sellers }: { counts: Customers["counts"]; sellers: Customers["bySeller"] }) {
   const [expanded, setExpanded] = useState(false);
+  const controls = useTableControls(sellers, { columns: PORTFOLIO_COLUMNS, searchText: portfolioSearchText });
+  const filtering = controls.hasActive || controls.search !== "";
   return (
     <Card aria-label="Carteira" className="flex min-w-0 flex-col gap-3.5 p-5">
       <PortfolioHeading counts={counts} />
       {sellers.length > 0 ? (
+        <div className="flex items-center gap-2">
+          <SearchableTitle title="Representantes" titleClassName="text-xs text-fg-muted" label="Buscar representante" value={controls.search} onChange={controls.setSearch} />
+          <span className="flex-1" />
+          <ClearTableFilters controls={controls} />
+        </div>
+      ) : null}
+      {sellers.length > 0 ? (
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr className="text-xs text-fg-muted">
-              <th scope="col" className="w-[150px] pb-1 text-left font-medium">
+              <ColumnHead controls={controls} column="seller" className={`w-[150px] ${portfolioHead}`}>
                 Representante
-              </th>
+              </ColumnHead>
               <th scope="col">
                 <span className="sr-only">Situação</span>
               </th>
-              <th scope="col" className="w-14 pb-1 text-right font-medium">
+              <ColumnHead controls={controls} column="active" numeric className={`w-14 ${portfolioHead}`}>
                 Ativos
-              </th>
+              </ColumnHead>
             </tr>
           </thead>
           <tbody>
-            {(expanded ? sellers : sellers.slice(0, VISIBLE_SELLERS)).map((seller) => (
+            {(expanded || filtering ? controls.rows : controls.rows.slice(0, VISIBLE_SELLERS)).map((seller) => (
               <tr key={seller.sellerCode}>
                 <th scope="row" className="truncate py-1.5 pr-3 text-left font-semibold">
                   {sellerLabel(seller.name, seller.sellerCode)}
@@ -105,7 +135,7 @@ function Portfolio({ counts, sellers }: { counts: Customers["counts"]; sellers: 
           </tbody>
         </table>
       ) : null}
-      {sellers.length > VISIBLE_SELLERS ? (
+      {sellers.length > VISIBLE_SELLERS && !filtering ? (
         <div className="flex justify-center">
           <ExpandButton expanded={expanded} onToggle={() => setExpanded(!expanded)} of="representantes" />
         </div>
@@ -131,19 +161,25 @@ function CustomerCard({
   value: (item: Item) => string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [search, setSearch] = useState("");
+  const needle = normalizeSearch(search);
+  const matching = needle === "" ? list.items : list.items.filter((item) => normalizeSearch(`${item.name} ${item.customerCode} ${item.city ?? ""} ${item.sellerName ?? ""}`).includes(needle));
+  const showAll = expanded || needle !== "";
   return (
     <Card aria-label={title} className="min-w-0 overflow-hidden">
       <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-3">
-        <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
+        <h2 className="m-0 text-[15px] font-semibold">
+          <SearchableTitle title={title} label={`Buscar em ${title}`} value={search} onChange={setSearch} />
+        </h2>
         <span className="text-fg-muted tabular-nums">{count(list.total)}</span>
         <span className="flex-1" />
         {list.total > 0 ? <span className="text-xs text-fg-muted">{summary}</span> : null}
       </div>
-      {list.items.length === 0 ? (
+      {matching.length === 0 ? (
         <EmptyState compact title="Nenhum cliente" />
       ) : (
-        <ul className={`m-0 list-none p-0${expanded ? " max-h-[420px] overflow-y-auto" : ""}`}>
-          {(expanded ? list.items : list.items.slice(0, VISIBLE_CUSTOMERS)).map((item) => (
+        <ul className={`m-0 list-none p-0${showAll ? " max-h-[420px] overflow-y-auto" : ""}`}>
+          {(showAll ? matching : matching.slice(0, VISIBLE_CUSTOMERS)).map((item) => (
             <li key={item.customerCode} className="flex items-center gap-3 border-t border-line px-5 py-2.5 first:border-t-0">
               <div className="min-w-0 flex-1">
                 <div className="line-clamp-2 break-words font-semibold">{titleCase(item.name)}</div>
@@ -156,7 +192,7 @@ function CustomerCard({
           ))}
         </ul>
       )}
-      {list.items.length > VISIBLE_CUSTOMERS ? (
+      {list.items.length > VISIBLE_CUSTOMERS && needle === "" ? (
         <div className="flex items-center justify-center gap-3 border-t border-line px-5 py-2.5">
           <ExpandButton expanded={expanded} onToggle={() => setExpanded(!expanded)} of={title} />
           {expanded && list.total > list.items.length ? (
@@ -174,6 +210,7 @@ const perMonth = (item: Item): string => `R$ ${wholeAmount(item.value)}/mês`;
 
 export function CustomersTab({ params }: { params: ManagementMonthParams }) {
   const api = useApi();
+  const openDetail = useOpenDetail();
   const query = useQuery({
     queryKey: ["management", "customers", params] as const,
     queryFn: () => callApi(() => api.GET("/management/customers", { params: { query: params } })),
@@ -205,7 +242,7 @@ export function CustomersTab({ params }: { params: ManagementMonthParams }) {
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-4">
         <Portfolio counts={data.counts} sellers={data.bySeller} />
-        <MovementChart movement={data.movement} />
+        <MovementChart movement={data.movement} onOpen={(card) => openDetail({ detalhe: card })} />
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] items-start gap-4">
         <CustomerCard

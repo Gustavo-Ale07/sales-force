@@ -1,5 +1,5 @@
 import { regionState } from "@salesforce/domain";
-import { Button, Drawer, DrawerContent, EmptyState, formatDate, LoadingPanel, normalizeSearch, SearchInput, titleCase } from "@salesforce/ui";
+import { BarTip, Button, Drawer, DrawerContent, EmptyState, formatDate, LoadingPanel, normalizeSearch, SearchInput, titleCase } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -23,6 +23,7 @@ import {
 } from "../../lib/management";
 import { compact } from "../../lib/search-params";
 import { QueryError } from "../query-error";
+import { barTip } from "./chart-tips";
 import { useCloseDetail, useOpenDetail } from "./open-detail";
 import { PercentDelta, RankBar } from "./pieces";
 import { count } from "./portfolio-pieces";
@@ -66,14 +67,21 @@ function SellerBars({ unit, rows }: { unit: ManagementDetail["unit"]; rows: Mana
   const max = Math.max(0, ...rows.map((row) => Number(row.value)));
   return (
     <ul aria-label="Por representante" className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
-      {rows.map((row) => (
-        <li key={`${row.sellerCode}-${row.name}`} className="grid grid-cols-[minmax(0,1fr)_minmax(40px,1fr)_auto] items-center gap-3">
+      {rows.map((row, index) => (
+        <BarTip
+          as="li"
+          key={`${row.sellerCode}-${row.name}`}
+          focusable
+          label={`${row.name}: ${amount(unit, row.value)}`}
+          className="grid grid-cols-[minmax(0,1fr)_minmax(40px,1fr)_auto] items-center gap-3 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          content={barTip({ title: row.name, label: unit === "count" ? "Quantidade" : unit === "percent" ? "Variação" : "Vendas", shown: amount(unit, row.value), values: rows.map((item) => item.value), index })}
+        >
           <span className="line-clamp-2 min-w-0 break-words font-medium" title={row.name}>
             {row.name}
           </span>
           <RankBar width={max > 0 ? Math.max(0, (Number(row.value) / max) * 100) : 0} />
           <span className="whitespace-nowrap text-right font-semibold tabular-nums">{amount(unit, row.value)}</span>
-        </li>
+        </BarTip>
       ))}
     </ul>
   );

@@ -4418,6 +4418,57 @@
             }
           },
           {
+            "name": "segment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CustomerSegment"
+            }
+          },
+          {
+            "name": "personType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "F",
+                "J"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "financial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "overdue"
+              ]
+            }
+          },
+          {
             "name": "initial",
             "in": "query",
             "required": false,
@@ -4658,6 +4709,57 @@
                 "false"
               ]
             }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CustomerSegment"
+            }
+          },
+          {
+            "name": "personType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "F",
+                "J"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "financial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "overdue"
+              ]
+            }
           }
         ],
         "responses": {
@@ -4667,6 +4769,142 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CustomerLettersResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/segments": {
+      "get": {
+        "operationId": "getCustomerSegments",
+        "tags": [
+          "customers"
+        ],
+        "summary": "Counts of the purchase segments (cards) inside the caller scope",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "sellerCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "sellerCodes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+(,\\d+)*$"
+            }
+          },
+          {
+            "name": "hasPriceTable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "personType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "F",
+                "J"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "financial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "overdue"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contagem por segmento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSegmentsResponse"
                 }
               }
             }
@@ -6601,6 +6839,36 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "quote",
+                "order"
+              ]
+            }
+          },
+          {
+            "name": "orderNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "invoiceNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           {
@@ -12035,6 +12303,32 @@
           "overdue": {
             "type": "boolean"
           },
+          "personType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "F",
+                  "J"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "contactVersion": {
             "type": "string"
           },
@@ -12369,6 +12663,32 @@
           },
           "overdue": {
             "type": "boolean"
+          },
+          "personType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "F",
+                  "J"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "contactVersion": {
             "type": "string"
@@ -12806,6 +13126,54 @@
           "mobile",
           "phone",
           "email"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerSegment": {
+        "type": "string",
+        "enum": [
+          "month",
+          "week",
+          "today",
+          "no_orders_30d",
+          "never"
+        ]
+      },
+      "CustomerSegmentsResponse": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "month": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "week": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "today": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "noOrders30d": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "never": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "total",
+          "month",
+          "week",
+          "today",
+          "noOrders30d",
+          "never"
         ],
         "additionalProperties": false
       },
@@ -16737,6 +17105,28 @@
               }
             ]
           },
+          "sellerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invoiceNumber": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "negotiationTypeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/OrderStatus"
           },
@@ -17938,6 +18328,28 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "sellerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invoiceNumber": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "negotiationTypeName": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "status": {

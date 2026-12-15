@@ -209,6 +209,12 @@ export const OrdersQuerySchema = z.object({
   statuses: queryEnumList(ORDER_STATUS_VALUES, ORDER_STATUS_VALUES.length).optional(),
   /** Several Sankhya stages at once ("Enviados"); `awaiting_release` allowed. An order matches when it matches any of them. */
   stages: queryEnumList(ORDER_STAGE_QUERY_VALUES, ORDER_STAGE_QUERY_VALUES.length).optional(),
+  /** Type: `quote` = orçamento (quotation TOP of the configuration), `order` = pedido de venda. Nota fiscal is not mirrored as a type yet. */
+  kind: z.enum(['quote', 'order']).optional(),
+  /** Exact ERP order number (`erpNumber`). */
+  orderNumber: queryInt(0).optional(),
+  /** Exact invoice number (`erpInvoiceNumber` or the stage's invoice number). */
+  invoiceNumber: queryInt(0).optional(),
   sort: OrderSortSchema.default('-updatedAt'),
   ...paginationQueryShape,
 });
@@ -234,6 +240,12 @@ export const OrderListItemSchema = named(
     customerCode: codeInt(),
     customerName: z.string(),
     sellerCode: codeInt().nullable(),
+    /** Additive: seller name from the ERP mirror; `null`/absent when unknown. */
+    sellerName: z.string().nullable().optional(),
+    /** Additive: invoice number once issued (ERP stage or status); `null`/absent otherwise. */
+    invoiceNumber: z.number().int().nullable().optional(),
+    /** Additive: name of the negotiation type (payment condition) the order carries; `null`/absent when none. */
+    negotiationTypeName: z.string().nullable().optional(),
     status: OrderStatusSchema,
     /** Additive (SHARE-1): `customer_link` = the customer built it from a shared link (shown as "Pedido do cliente" while a draft). Absent = `seller`. */
     origin: z.enum(['seller', 'customer_link']).optional(),

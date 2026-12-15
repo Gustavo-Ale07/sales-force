@@ -15,6 +15,9 @@ import { META_KEYS, getMeta } from "@salesforce/mobile-db";
 import { previewDraft, type EditorLine } from "../data/order-draft";
 import type { Page } from "../data/ports";
 import { linesFromDraftItems } from "./local-orders";
+import type { DocumentTopRules } from "@salesforce/domain";
+import { erpNumberOfDraft, isQuotationDraft } from "./order-number";
+import { applyFieldFilters, countFieldFilters, type FieldDef, type FieldFilterState } from "../ui/field-filter";
 import { addCivilDays, startOfNextSaoPauloDay, startOfSaoPauloDay, todayInSaoPaulo } from "../lib/sao-paulo-time";
 
 /** Period presets. The date is the creation date of the order on this device (days counted in São Paulo time) — never the sync timestamp. */
@@ -42,6 +45,51 @@ export interface SalesFilters {
   readonly sellers?: readonly { readonly code: number; readonly name: string }[];
   /** List order (inside the same Filtro); absent = most recently updated first. */
   readonly sort?: DraftSort;
+  /** Orçamento or Pedido de venda (by the operation's rules kept on the device). Absent = both. */
+  readonly kind?: "quote" | "sale";
+  /** Sankhya order number (NUNOTA), digits, contains. */
+  readonly orderNumber?: string;
+  /** Invoice number (nota), digits, contains; only orders whose invoice is known on the device. */
+  readonly invoiceNumber?: string;
+  /** Field filters and field sort of the Filtro (value, date, customer); run on the device after the query. */
+  readonly fields?: FieldFilterState;
+}
+
+/** Fields offered by "Ordenar por campo" / "Filtrar por campo" in Vendas. */
+export const SALES_FIELDS: readonly FieldDef<SalesRow>[] = [
+  { key: "customer", label: "Cliente", type: "text", read: (row) => row.draft.customerName },
+  { key: "amount", label: "Valor", type: "number", read: (row) => row.value.amount },
+  { key: "createdAt", label: "Data", type: "date", read: (row) => row.draft.createdAt },
+];
+
+/** Whether the list needs the device-side pass (those filters are not columns of the local query). */
+export function needsDeviceFilter(filters: SalesFilters): boolean {
+  return filters.kind !== undefined || (filters.orderNumber ?? "").trim() !== "" || (filters.invoiceNumber ?? "").trim() !== "" || (filters.fields !== undefined && countFieldFilters(filters.fields) > 0);
+}
+
+export function countSalesDeviceFilters(filters: SalesFilters): number {
+  return (filters.kind !== undefined ? 1 : 0) + ((filters.orderNumber ?? "").trim() !== "" ? 1 : 0) + ((filters.invoiceNumber ?? "").trim() !== "" ? 1 : 0) + (filters.fields === undefined ? 0 : countFieldFilters(filters.fields));
+}
+
+/** The operation rules the device downloaded (offline); none stored = no rule. */
+export async function cachedTops(db: SqlDatabase): Promise<DocumentTopRules | null> {
+  try {
+    const cached = await getMeta(db, META_KEYS.entryConfiguration);
+    if (cached === null || cached === "null") return null;
+    const parsed = JSON.parse(cached) as { sales?: { orderTops?: DocumentTopRules | null } };
+    return parsed.sales?.orderTops ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function passesDeviceFilters(row: SalesRow, filters: SalesFilters, tops: DocumentTopRules | null): boolean {
+  if (filters.kind !== undefined && (isQuotationDraft(row.draft, tops) ? "quote" : "sale") !== filters.kind) return false;
+  const order = (filters.orderNumber ?? "").trim();
+  if (order !== "" && !String(erpNumberOfDraft(row.draft) ?? "").includes(order)) return false;
+  const invoice = (filters.invoiceNumber ?? "").trim();
+  if (invoice !== "" && !String(row.draft.erpStage?.invoiceNumber ?? "").includes(invoice)) return false;
+  return true;
 }
 
 export const EMPTY_SALES_FILTERS: Omit<SalesFilters, "group"> = { statuses: [], stages: [], customer: null, period: "all", customFrom: null, customTo: null };
@@ -160,6 +208,22 @@ export async function listSales(
   dataset: DatasetIdentity | null,
 ): Promise<Page<SalesRow>> {
   const offset = (request.page - 1) * request.pageSize;
+  if (needsDeviceFilter(filters)) {
+    // Not columns of the local query: read the matching orders in chunks, filter on the device, then page.
+    const base = filterOf(ownerAccountId, filters, request.search, now, dataset);
+    const tops = await cachedTops(db);
+    const kept: SalesRow[] = [];
+    for (let at = 0, count = 1; at < count; at += 100) {
+      const chunk = await queryDrafts(db, base, { limit: 100, offset: at }, filters.sort);
+      count = chunk.total;
+      for (const draft of chunk.rows) {
+        const row: SalesRow = { draft, value: await valueOf(db, draft) };
+        if (passesDeviceFilters(row, filters, tops)) kept.push(row);
+      }
+    }
+    const shaped = filters.fields === undefined ? kept : applyFieldFilters(kept, SALES_FIELDS, filters.fields);
+    return { items: shaped.slice(offset, offset + request.pageSize), page: request.page, pageSize: request.pageSize, total: shaped.length };
+  }
   const { rows, total } = await queryDrafts(db, filterOf(ownerAccountId, filters, request.search, now, dataset), { limit: request.pageSize, offset }, filters.sort);
   const items: SalesRow[] = [];
   for (const draft of rows) items.push({ draft, value: await valueOf(db, draft) });

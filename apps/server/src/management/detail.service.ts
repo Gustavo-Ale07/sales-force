@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { ManagementDetail, ManagementDetailCard, ManagementDetailItem, ManagementDetailQuery } from '@salesforce/contracts';
 import {
   commissionPanel,
+  isBillingOnlySeller,
   inRegion,
   invoicedWeeksFromDocuments,
   managementCalendar,
@@ -19,6 +20,7 @@ import {
 } from '@salesforce/domain';
 import { AppError } from '../http/app-error.js';
 import type { CurrentUser } from '../iam/current-user.js';
+import { CommissionRulesRepository } from './commission-rules.repository.js';
 import { ManagementContext } from './context.service.js';
 import { CustomersService } from './customers.service.js';
 import { DetailRepository, type PanelDocument } from './detail.repository.js';
@@ -115,6 +117,7 @@ export class DetailService {
     @Inject(RegionsRepository) private readonly regions: RegionsRepository,
     @Inject(CustomersService) private readonly customers: CustomersService,
     @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(CommissionRulesRepository) private readonly commissionRules: CommissionRulesRepository,
   ) {}
 
   async detail(user: CurrentUser, query: ManagementDetailQuery): Promise<ManagementDetail> {
@@ -171,6 +174,7 @@ export class DetailService {
       panel.month,
       this.weekStart(panel),
       panel.historyStart,
+      this.context.today(),
     );
     return {
       ...empty,
@@ -453,15 +457,18 @@ export class DetailService {
     const [allNotes, allBilling] = synced
       ? await Promise.all([this.repository.commissionNotes(panel.month), this.repository.commissionBilling(panel.month)])
       : [[], []];
+    const rules = synced ? (await this.commissionRules.load()).rules : [];
     const notes = allNotes.filter(
       (note) =>
         keeps(note.sellerCode) &&
+        // Billing-only sellers take no item commission; the rule lives in the domain, shared with the tab.
+        !isBillingOnlySeller(rules, note.sellerCode) &&
         card !== 'commissionBilling' &&
         (card === 'commissionPayable' || note.promo === (card === 'commissionPromo')),
     );
     const billing = card === 'commissionBilling' || card === 'commissionPayable' ? allBilling.filter((row) => keeps(row.sellerCode)) : [];
     const field = COMMISSION_OF[card];
-    const figures = commissionPanel({ items: notes, billing, invoiced: [] });
+    const figures = commissionPanel({ items: notes, billing, invoiced: [], rules });
 
     const byNote = new Map<string, typeof notes>();
     for (const note of notes) {

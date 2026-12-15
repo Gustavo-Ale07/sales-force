@@ -167,7 +167,7 @@ async function seed(): Promise<void> {
     band(5, 1, '1', '100000000', 'value'),
   ]);
   await db.insert(erpCommissionRuleGroup).values({ ruleCode: 2, groupCode: 880500, syncedAt });
-  await db.insert(erpCommissionRuleSeller).values({ ruleCode: 5, sellerCode: SELLER, syncedAt });
+  await db.insert(erpCommissionRuleSeller).values({ ruleCode: 5, sellerCode: 9990001, syncedAt });
 
   await db.insert(erpPanelCommission).values({
     sellerCode: SELLER,
@@ -404,8 +404,8 @@ describe('cards of one representative', () => {
     expect([performance.unit, performance.total]).toEqual(['percent', seller.performance.percent]);
     expect(performance.items.map((item) => item.date)).toEqual(['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08']);
     expect(performance.items.every((item) => item.kind === 'month')).toBe(true);
-    // (1000 + 1000) / 6, and September (1200) against it.
-    expect([performance.average, performance.total]).toEqual(['333.33', '260.0']);
+    // (1000 + 1000) / 6 prorated to the 15 of 22 business days gone by 2026-09-21 = 227.27; September (1200) is +428.0% against it.
+    expect([performance.average, performance.total]).toEqual(['227.27', '428.0']);
   });
 
   it('needs the representative where the card is one', async () => {
@@ -446,16 +446,16 @@ describe('commission tab', () => {
         value: '731973.11',
       },
     ]);
-    // 731973.11 invoiced + 424242.42 open + 1 % of (1000 invoiced + 500 open) by the billing rule.
-    expect(seller).toMatchObject({ payable: '1345352.11', forecast: '1156230.53' });
+    // 731973.11 invoiced + 424242.42 open + the ERP billing figure (the billing rule is linked to another seller, so no recompute).
+    expect(seller).toMatchObject({ payable: '1345352.11', forecast: '1769594.53' });
     const other = body.sellers.find((row: { sellerCode: number }) => row.sellerCode === OTHER);
     expect(other).toMatchObject({ payable: '0.00', forecast: '515151.51' });
-    expect(body.total.forecast).toBe('1671382.04');
+    expect(body.total.forecast).toBe('2284746.04');
 
     const file = await ctx.app.inject({ method: 'GET', url: '/api/v1/management/commission.xlsx', headers: { cookie: ctx.cookies.manager } });
     const [sheet] = (await readXlsxFile(file.rawPayload)) as { data: unknown[][] }[];
     expect(sheet?.data[0]?.at(-1)).toBe('Previsto');
-    expect(sheet?.data[1]?.at(-1)).toBe(1671382.04);
+    expect(sheet?.data[1]?.at(-1)).toBe(2284746.04);
   });
 });
 

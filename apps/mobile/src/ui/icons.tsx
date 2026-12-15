@@ -7,6 +7,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   CircleCheck,
   Cloud,
   EllipsisVertical,
@@ -36,7 +37,7 @@ import {
 
 export type IconName =
   | "home" | "customers" | "sales" | "catalog" | "profile" | "products" | "cart" | "check" | "close" | "select" | "plus" | "arrow" | "back"
-  | "alert" | "filter" | "cloud" | "search" | "refresh" | "bell" | "send" | "edit" | "minus" | "more" | "moreVertical" | "chevronDown" | "user" | "lock" | "eye" | "eyeOff" | "empty" | "percent" | "management" | "reached" | "phone" | "repeat";
+  | "alert" | "filter" | "cloud" | "search" | "refresh" | "bell" | "send" | "edit" | "minus" | "more" | "moreVertical" | "chevronDown" | "chevronRight" | "user" | "lock" | "eye" | "eyeOff" | "empty" | "percent" | "management" | "reached" | "phone" | "repeat";
 
 /** Every app icon is a Lucide component (same family as the site, lucide-react). No hand-drawn View shapes. */
 export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
@@ -65,6 +66,7 @@ export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
   more: MoreHorizontal,
   moreVertical: EllipsisVertical,
   chevronDown: ChevronDown,
+  chevronRight: ChevronRight,
   user: UserRound,
   lock: LockKeyhole,
   eye: Eye,

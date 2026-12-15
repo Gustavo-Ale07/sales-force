@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  businessDaysOfMonth,
   displayName,
   managementCalendar,
   managementMonthRows,
@@ -227,5 +228,46 @@ describe('months before the history of the ERP', () => {
     expect(result.comparisons.semester.percent).toBeNull();
     // Average of the four known months before November: (100 + 100 + 0 + 0) / 4.
     expect(result.performance).toEqual({ level: 'high', percent: '100.0' });
+  });
+});
+
+describe('performance against the average while the month is in progress', () => {
+  const monthly = (month: string, value: string) => sale(10, month, `${month}-01`, value);
+  const run = (months: string[], current: string, month: string, today: string | null) =>
+    managementSellerAnalysis(
+      { sales: [...months.map((of) => monthly(of, '1000')), monthly(month, current)], orders: [], goals: [], products: [] },
+      10,
+      month,
+      `${month}-01`,
+      null,
+      today,
+    );
+  const sixBefore = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
+
+  it('counts business days of the month in progress', () => {
+    expect(businessDaysOfMonth('2026-12', '2026-12-15')).toEqual({ elapsed: 11, total: 23 });
+    expect(businessDaysOfMonth('2026-12', '2026-12-31')).toEqual({ elapsed: 23, total: 23 });
+    expect(businessDaysOfMonth('2026-12', '2026-12-05')).toEqual({ elapsed: 4, total: 23 });
+    expect(businessDaysOfMonth('2026-11', '2026-12-15')).toBeNull();
+  });
+
+  it('mid-month: the average is prorated by business days passed', () => {
+    const analysis = run(sixBefore, '500', '2026-12', '2026-12-15');
+    expect(analysis.performanceBase.average).toBe('478.26');
+    expect(analysis.performance.percent).toBe('4.5');
+  });
+
+  it('last day of the month: the whole average', () => {
+    expect(run(sixBefore, '1000', '2026-12', '2026-12-31').performance.percent).toBe('0.0');
+  });
+
+  it('closed month: whole average, as before', () => {
+    expect(run(['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'], '500', '2026-11', '2026-12-15').performance.percent).toBe('-50.0');
+  });
+
+  it('january looks at the months of the year before', () => {
+    const analysis = run(['2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12'], '500', '2026-01', '2026-01-15');
+    expect(analysis.performanceBase.average).toBe('500.00');
+    expect(analysis.performance.percent).toBe('0.0');
   });
 });

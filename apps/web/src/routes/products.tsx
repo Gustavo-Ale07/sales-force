@@ -11,7 +11,7 @@ import {
   SegmentedControl,
   StatusDot,
   SkeletonLines,
-  SortableHead,
+  SortMenuHead,
   Table,
   TableBody,
   TableCaption,
@@ -55,8 +55,10 @@ function sortDirection(sort: ProductsSearch["sort"], field: "description" | "cod
   return null;
 }
 
-function toggleSort(sort: ProductsSearch["sort"], field: "description" | "code"): ApiSchema<"ProductSort"> {
-  return sort === field ? (`-${field}` as ApiSchema<"ProductSort">) : field;
+/** Sort chosen in a header menu; clearing it goes back to the default order (description). */
+function menuSort(field: "description" | "code", direction: SortDirection | null): ApiSchema<"ProductSort"> | undefined {
+  if (direction === null) return undefined;
+  return direction === "asc" ? field : (`-${field}` as ApiSchema<"ProductSort">);
 }
 
 function ProductDetailPanel({ code, customerCode }: { code: number; customerCode?: number }) {
@@ -241,15 +243,15 @@ export function ProductsPage({ params, onSearchChange }: ProductsPageProps) {
           <TableCaption>Catálogo</TableCaption>
           <TableHeader>
             <TableRow>
-              <SortableHead direction={sortDirection(params.sort, "code")} onSort={() => change({ sort: toggleSort(params.sort, "code") })}>
+              <SortMenuHead direction={sortDirection(params.sort, "code")} onSort={(direction) => change({ sort: menuSort("code", direction) })}>
                 Código
-              </SortableHead>
-              <SortableHead
+              </SortMenuHead>
+              <SortMenuHead
                 direction={sortDirection(params.sort ?? "description", "description")}
-                onSort={() => change({ sort: toggleSort(params.sort ?? "description", "description") })}
+                onSort={(direction) => change({ sort: menuSort("description", direction) })}
               >
                 Descrição
-              </SortableHead>
+              </SortMenuHead>
               <TableHead>Grupo</TableHead>
               <TableHead>Un.</TableHead>
               <TableHead>Situação</TableHead>

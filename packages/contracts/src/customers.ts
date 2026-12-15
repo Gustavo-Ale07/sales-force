@@ -14,12 +14,34 @@ import {
 
 export const CustomerSortSchema = named('CustomerSort', z.enum(['name', '-name', 'code', '-code']));
 
+/**
+ * Purchase segments (cards at the top of the list; each one is also a filter). Computed on the server from the mirrored orders and
+ * the monthly purchase totals, dates in America/Sao_Paulo: `month` bought in the current month; `week` since Monday of this week;
+ * `today`; `no_orders_30d` bought before but not in the last 30 days; `never` never bought.
+ */
+export const CustomerSegmentSchema = named('CustomerSegment', z.enum(['month', 'week', 'today', 'no_orders_30d', 'never']));
+export type CustomerSegment = z.infer<typeof CustomerSegmentSchema>;
+
+/** Extra list filters (button Filtro), shared by the list, the A-Z index and the segment counts. All additive and optional. */
+const customerExtraFilters = {
+  segment: CustomerSegmentSchema.optional(),
+  /** Pessoa física (`F`) or jurídica (`J`). */
+  personType: z.enum(['F', 'J']).optional(),
+  /** Região: UF of the customer (2 letters). */
+  state: z.string().trim().length(2).transform((v) => v.toUpperCase()).optional(),
+  /** Cidade: exact, accent/case-insensitive. */
+  city: z.string().trim().min(1).max(80).optional(),
+  /** Financeiro: `overdue` = has at least one overdue title (only where the installation shows overdue titles). */
+  financial: z.enum(['overdue']).optional(),
+};
+
 export const CustomersQuerySchema = z.object({
   search: querySearch().optional(),
   sellerCode: queryInt(0).optional(),
   /** Several sellers at once (additive; `sellerCode` keeps working). */
   sellerCodes: queryIntList(50).optional(),
   hasPriceTable: queryBoolean().optional(),
+  ...customerExtraFilters,
   /** Initial of the name for the A-Z index: a letter A-Z (accents folded) or `#` for any other start. */
   initial: z.string().regex(/^[A-Z#]$/).optional(),
   sort: CustomerSortSchema.default('name'),
@@ -34,6 +56,7 @@ export const CustomerLettersQuerySchema = z.object({
   /** Several sellers at once (additive; `sellerCode` keeps working). */
   sellerCodes: queryIntList(50).optional(),
   hasPriceTable: queryBoolean().optional(),
+  ...customerExtraFilters,
 });
 export type CustomerLettersQuery = z.infer<typeof CustomerLettersQuerySchema>;
 
@@ -42,6 +65,32 @@ export const CustomerLettersResponseSchema = named(
   z.object({ letters: z.array(z.object({ letter: z.string(), count: z.number().int().min(1) })) }),
 );
 export type CustomerLettersResponse = z.infer<typeof CustomerLettersResponseSchema>;
+
+/** Counts of the cards: same scope, search and seller filters as the list, ignoring `segment`. `total` = every visible customer. */
+export const CustomerSegmentsQuerySchema = z.object({
+  search: querySearch().optional(),
+  sellerCode: queryInt(0).optional(),
+  sellerCodes: queryIntList(50).optional(),
+  hasPriceTable: queryBoolean().optional(),
+  personType: customerExtraFilters.personType,
+  state: customerExtraFilters.state,
+  city: customerExtraFilters.city,
+  financial: customerExtraFilters.financial,
+});
+export type CustomerSegmentsQuery = z.infer<typeof CustomerSegmentsQuerySchema>;
+
+export const CustomerSegmentsResponseSchema = named(
+  'CustomerSegmentsResponse',
+  z.object({
+    total: z.number().int().min(0),
+    month: z.number().int().min(0),
+    week: z.number().int().min(0),
+    today: z.number().int().min(0),
+    noOrders30d: z.number().int().min(0),
+    never: z.number().int().min(0),
+  }),
+);
+export type CustomerSegmentsResponse = z.infer<typeof CustomerSegmentsResponseSchema>;
 
 /**
  * Registry data of the customer as the ERP records it, for the order PDF (spike §9.70). Every field is `null` when the ERP holds
@@ -83,6 +132,10 @@ export const CustomerListItemSchema = named(
      * the financial area and overdue titles; absent/false otherwise. Information only: it never blocks a sale.
      */
     overdue: z.boolean().optional(),
+    /** Additive: `F`/`J` as mirrored; `null`/absent when unknown. */
+    personType: z.enum(['F', 'J']).nullable().optional(),
+    city: z.string().nullable().optional(),
+    state: z.string().nullable().optional(),
     /** Fingerprint of the mirrored phone and e-mail: the app sends it back as `baseContactVersion` to detect an edit made over a stale copy. */
     contactVersion: z.string().optional(),
     /** Additive (sync-protocol: optional field, no version bump): registry data for the order PDF; absent from older servers. */

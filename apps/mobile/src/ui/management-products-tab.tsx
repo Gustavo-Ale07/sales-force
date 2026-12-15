@@ -8,8 +8,10 @@ import { spacing } from "../theme";
 import { FilterButton, MultiFilterSheet, type FilterSection, type FilterSelection } from "./filter-sheet";
 import { moneyText } from "./goals-screen";
 import { LookupField, type LookupSearch } from "./management-lookup-field";
-import { Kpi, KpiRow, ListCard, RemoteView, Row, parts, rateText, type CardTarget } from "./management-parts";
+import { BoundedList } from "./management-scroll";
+import { Kpi, KpiRow, RemoteView, Row, parts, rateText, type CardTarget } from "./management-parts";
 import { SearchSelectField } from "./search-field";
+import { SearchableListCard } from "./searchable-title";
 import { useRemote } from "./use-remote";
 
 export type ProductsPeriod = NonNullable<ManagementProductsQuery["period"]>;
@@ -59,17 +61,24 @@ function Content({ data, choice }: { data: ManagementProducts; choice: ProductsC
           />
         ))}
       </KpiRow>
-      <ListCard title="Produtos" aside={moneyText(data.total)}>
-        {data.items.length === 0 && <Text style={parts.none}>Nenhum</Text>}
-        {data.items.slice(0, shown).map((item) => (
-          <Row key={item.productCode} title={item.name} subtitle={`${rateText(item.share)} · ${item.abc}`} value={moneyText(item.value)} />
-        ))}
-        {shown < data.items.length && (
-          <Pressable style={parts.more} onPress={() => setShown((current) => current + PAGE * 3)} accessibilityRole="button" accessibilityLabel="Ver mais produtos">
-            <Text style={parts.moreText}>Ver mais</Text>
-          </Pressable>
-        )}
-      </ListCard>
+      <SearchableListCard title="Produtos" aside={moneyText(data.total)}>
+        {(match) => {
+          const items = data.items.filter((item) => match(item.name, String(item.productCode)));
+          return (
+            <BoundedList>
+              {items.length === 0 && <Text style={parts.none}>Nenhum</Text>}
+              {items.slice(0, shown).map((item) => (
+                <Row key={item.productCode} title={item.name} subtitle={`${rateText(item.share)} · ${item.abc}`} value={moneyText(item.value)} />
+              ))}
+              {shown < items.length && (
+                <Pressable style={parts.more} onPress={() => setShown((current) => current + PAGE * 3)} accessibilityRole="button" accessibilityLabel="Ver mais produtos">
+                  <Text style={parts.moreText}>Ver mais</Text>
+                </Pressable>
+              )}
+            </BoundedList>
+          );
+        }}
+      </SearchableListCard>
     </>
   );
 }

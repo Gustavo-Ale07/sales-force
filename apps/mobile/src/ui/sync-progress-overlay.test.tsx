@@ -40,52 +40,59 @@ async function mount(status: SyncStatus, props: { onRetry?: () => void; onCancel
 }
 
 describe("SyncProgressOverlay while running", () => {
-  it("is a full-screen modal listing the seller's five steps, with no counts or times", async () => {
+  it("is a full-screen modal with the title, the real percentage and the six steps in order, with no counts or times", async () => {
     const list = steps({ push: { state: "done", count: 2, total: 2 }, server: { state: "done" }, customers: { state: "running", count: 120, total: 480 } });
     const ctx = await mount(idle);
     await ctx.update(running(list));
     expect(screen.getByTestId("sync-screen")).toBeTruthy();
-    expect(screen.getAllByText("Sincronizando").length).toBeGreaterThan(0);
-    for (const label of ["Enviando pedidos", "Clientes", "Produtos e preços", "Condições de venda", "Finalizando"]) expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByText("Preparando o Force")).toBeTruthy();
+    expect(screen.getByText("Isso leva só alguns instantes")).toBeTruthy();
+    const labels = ["Seus clientes", "Catálogo de produtos", "Tabelas de preço", "Regras de venda", "Seus pedidos", "Fotos dos produtos"];
+    for (const label of labels) expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getAllByTestId(/^loading-step-(?!check)/).map((node) => node.props.accessibilityLabel.split(":")[0])).toEqual(labels);
     expect(screen.queryByText(/120/)).toBeNull();
     expect(screen.queryByText(/480/)).toBeNull();
     expect(screen.queryByText(/etapas/)).toBeNull();
-    expect(screen.queryByText(/enviados/)).toBeNull();
   });
 
-  it("the 'Enviando pedidos' step appears first only when there is something to send", async () => {
+  it("a finished step shows a check, the current one spins, the next ones are dimmed", async () => {
     const ctx = await mount(idle);
-    await ctx.update(running(steps({ push: { state: "running", total: 1 } })));
-    expect(screen.getByTestId("sync-step-send")).toBeTruthy();
-    await ctx.update(finished(steps({}, "done")));
-    await ctx.update(running(steps()));
-    expect(screen.queryByTestId("sync-step-send")).toBeNull();
+    await ctx.update(running(steps({ server: { state: "done" }, customers: { state: "done" }, products: { state: "running" } })));
+    expect(screen.getAllByTestId("loading-step-check")).toHaveLength(1);
+    expect(screen.getAllByTestId("sync-icon-spinner", { hidden: true })).toHaveLength(1);
+    expect(screen.getByTestId("loading-step-customers").props.accessibilityLabel).toBe("Seus clientes: concluído");
+    expect(screen.getByTestId("loading-step-products").props.accessibilityLabel).toBe("Catálogo de produtos: em andamento");
+    expect(screen.getByTestId("loading-step-prices").props.accessibilityLabel).toBe("Tabelas de preço: aguardando");
   });
 
   it("is not shown at all when no full sync is running", async () => {
     await mount(idle);
-    expect(screen.queryByText("Sincronizando")).toBeNull();
+    expect(screen.queryByText("Preparando o Force")).toBeNull();
     expect(screen.queryByTestId("sync-screen")).toBeNull();
   });
 
   it("a run already finished when the screen mounts is not shown again", async () => {
     await mount(finished(steps({}, "done")));
-    expect(screen.queryByText("Pronto")).toBeNull();
+    expect(screen.queryByText("Tudo pronto!")).toBeNull();
     expect(screen.queryByTestId("sync-screen")).toBeNull();
   });
 
   it("each row has an accessibility label with label and state only", async () => {
     const ctx = await mount(idle);
     await ctx.update(running(steps({ customers: { state: "running", count: 5, total: 10 } })));
-    expect(screen.getByTestId("sync-step-customers").props.accessibilityLabel).toBe("Clientes: em andamento");
-    expect(screen.getByTestId("sync-step-products").props.accessibilityLabel).toBe("Produtos e preços: aguardando");
+    expect(screen.getByTestId("loading-step-customers").props.accessibilityLabel).toBe("Seus clientes: em andamento");
+    expect(screen.getByTestId("loading-step-products").props.accessibilityLabel).toBe("Catálogo de produtos: aguardando");
   });
 
-  it("the overall bar follows the real progress", async () => {
+  it("the percentage is the real progress: six equal steps, internal progress inside a step", async () => {
     const ctx = await mount(idle);
     await ctx.update(running(steps({ customers: { state: "done" }, server: { state: "done" } })));
-    const bar = screen.getByTestId("sync-overall-bar");
-    expect(bar.props.accessibilityValue.now).toBe(Math.round((2 / 8) * 100));
+    const bar = screen.getByTestId("loading-progress");
+    expect(bar.props.accessibilityRole).toBe("progressbar");
+    expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: Math.round(100 / 6) });
+    expect(screen.getByTestId("loading-percent").props.children).toBe("17%");
+    await ctx.update(running(steps({ customers: { state: "done" }, server: { state: "done" }, products: { state: "running", count: 1, total: 2 } })));
+    expect(screen.getByTestId("loading-percent").props.children).toBe("25%");
   });
 });
 
@@ -108,26 +115,35 @@ describe("SyncProgressOverlay cancel", () => {
 });
 
 describe("SyncProgressOverlay on success", () => {
-  it("shows a check per step, 'Pronto', announces, and closes by itself after 1 s", async () => {
+  it("turns green with 'Tudo pronto!', announces, holds 1 s, fades and closes by itself", async () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask", "setImmediate"] });
     const ctx = await mount(idle);
     await ctx.update(running(steps({ push: { state: "done", total: 1 }, server: { state: "running" } })));
-    expect(screen.getAllByTestId("sync-step-check")).toHaveLength(1);
+    expect(screen.queryByTestId("loading-done-check")).toBeNull();
 
     await ctx.update(finished(steps({}, "done")));
-    expect(screen.getByText("Pronto")).toBeTruthy();
-    expect(screen.getAllByTestId("sync-step-check").length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByText("Tudo pronto!")).toBeTruthy();
+    expect(screen.getByText("Seus dados estão atualizados")).toBeTruthy();
+    expect(screen.getByTestId("loading-done-check")).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId("loading-screen").props.style).backgroundColor).toBe("#1E9E5A");
     expect(announce).toHaveBeenCalledWith("Sincronização concluída.");
 
     await act(async () => {
       jest.advanceTimersByTime(900);
     });
-    expect(screen.getByText("Pronto")).toBeTruthy();
+    expect(screen.getByText("Tudo pronto!")).toBeTruthy();
     await act(async () => {
-      jest.advanceTimersByTime(150);
+      jest.advanceTimersByTime(1000);
     });
-    expect(screen.queryByText("Pronto")).toBeNull();
+    expect(screen.queryByText("Tudo pronto!")).toBeNull();
     expect(screen.queryByTestId("sync-screen")).toBeNull();
+  });
+
+  it("the finished screen has a polite live region for 'Tudo pronto!'", async () => {
+    const ctx = await mount(idle);
+    await ctx.update(running(steps()));
+    await ctx.update(finished(steps({}, "done")));
+    expect(screen.getByText("Tudo pronto!").parent?.props.accessibilityLiveRegion).toBe("polite");
   });
 
   it("does not open the error popup", async () => {
@@ -148,11 +164,11 @@ describe("SyncProgressOverlay on failure", () => {
   ] as const)("failure %s closes the overlay and opens the popup '%s'", async (failure, title) => {
     const ctx = await mount(idle);
     await ctx.update(running(steps({ push: { state: "done" }, server: { state: "running" } })));
-    expect(screen.getAllByText("Sincronizando").length).toBeGreaterThan(0);
+    expect(screen.getByText("Preparando o Force")).toBeTruthy();
     await ctx.update(failedRun(steps({ push: { state: "done" }, server: { state: "error" } }), failure));
     expect(within(await screen.findByTestId("app-modal")).getByText(title)).toBeTruthy();
-    expect(screen.queryByText("Sincronizando")).toBeNull();
-    expect(screen.queryByText("Pronto")).toBeNull();
+    expect(screen.queryByText("Preparando o Force")).toBeNull();
+    expect(screen.queryByText("Tudo pronto!")).toBeNull();
     expect(announce).toHaveBeenCalledWith("A sincronização não terminou.");
   });
 
@@ -206,17 +222,19 @@ describe("SyncProgressOverlay motion", () => {
   it("fades in with motion allowed", async () => {
     const ctx = await mount(idle);
     await ctx.update(running(steps()));
-    expect(modalHostOf("sync-step-customers")?.props.animationType).toBe("fade");
+    expect(modalHostOf("loading-step-customers")?.props.animationType).toBe("fade");
   });
 
-  it("reduced motion: no modal animation and the check is at full size at once", async () => {
+  it("reduced motion: no modal animation, no spinning and no fade (closes right after the hold)", async () => {
     jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask", "setImmediate"] });
     const ctx = await mount(idle);
     await ctx.update(running(steps({ server: { state: "done" }, customers: { state: "done" } })));
-    await waitFor(() => expect(modalHostOf("sync-step-customers")?.props.animationType).toBe("none"));
-    await waitFor(() => {
-      const transform = StyleSheet.flatten(screen.getAllByTestId("sync-step-check")[0]!.props.style).transform as { scale: number }[];
-      expect(transform[0]!.scale).toBe(1);
+    await waitFor(() => expect(modalHostOf("loading-step-customers")?.props.animationType).toBe("none"));
+    await ctx.update(finished(steps({}, "done")));
+    await act(async () => {
+      jest.advanceTimersByTime(1001);
     });
+    expect(screen.queryByTestId("sync-screen")).toBeNull();
   });
 });

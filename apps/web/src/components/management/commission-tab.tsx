@@ -3,6 +3,11 @@ import { commissionBaseTotal } from "@salesforce/domain";
 import {
   Button,
   Card,
+  ClearTableFilters,
+  ColumnHead,
+  type ColumnDef,
+  SearchableTitle,
+  useTableControls,
   cn,
   EmptyState,
   LoadingPanel,
@@ -25,6 +30,7 @@ import { amountCell, isZeroAmount, money, NONE, percent, plainDecimal, ratePerce
 import { QueryError } from "../query-error";
 import { useOpenDetail } from "./open-detail";
 import { CardHit, sellerName } from "./pieces";
+import { PaneScroll, SplitPane } from "./split-pane";
 
 type Commission = ApiSchema<"ManagementCommission">;
 type Seller = Commission["sellers"][number];
@@ -63,30 +69,58 @@ function Amount({ value, strong }: { value: string; strong?: boolean }) {
   );
 }
 
+const SELLER_COLUMNS: ColumnDef<Seller>[] = [
+  { key: "seller", type: "text", value: (row) => sellerName(row) },
+  { key: "invoiced", type: "number", value: (row) => row.invoiced },
+  { key: "discount", type: "number", value: (row) => row.averageDiscountPercent },
+  { key: "conventional", type: "number", value: (row) => row.conventional },
+  { key: "promo", type: "number", value: (row) => row.promo },
+  { key: "billing", type: "number", value: (row) => row.billing },
+  { key: "payable", type: "number", value: (row) => row.payable },
+  { key: "forecast", type: "number", value: (row) => row.forecast },
+];
+const sellerSearchText = (row: Seller) => `${sellerName(row)} ${row.region ?? ""}`;
+
 function SellersTable({ sellers, billing, selected, onSelect }: { sellers: Seller[]; billing: boolean; selected: number; onSelect: (code: number) => void }) {
   const [expanded, setExpanded] = useState(false);
-  const all = expanded || sellers.findIndex((row) => row.sellerCode === selected) >= VISIBLE_ROWS;
-  const headers = ["Faturado", "Desconto médio", "Convencional", "Promo", ...(billing ? ["Faturamento"] : []), "A pagar", "Previsto"];
+  const controls = useTableControls(sellers, { columns: SELLER_COLUMNS, searchText: sellerSearchText });
+  const filtering = controls.hasActive || controls.search !== "";
+  const all = expanded || filtering || sellers.findIndex((row) => row.sellerCode === selected) >= VISIBLE_ROWS;
+  const headers: [string, string][] = [
+    ["invoiced", "Faturado"],
+    ["discount", "Desconto médio"],
+    ["conventional", "Convencional"],
+    ["promo", "Promo"],
+    ...(billing ? [["billing", "Faturamento"] as [string, string]] : []),
+    ["payable", "A pagar"],
+    ["forecast", "Previsto"],
+  ];
   return (
-    <Card className="min-w-0 flex-[1.6_1_620px] overflow-hidden">
+    <Card className="min-w-0 overflow-hidden lg:flex lg:min-h-0 lg:flex-[1.6_1_620px] lg:flex-col">
       <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
-        <h2 className="m-0 flex-1 text-[15px] font-semibold">Representantes</h2>
+        <h2 className="m-0 text-[15px] font-semibold">
+          <SearchableTitle title="Representantes" label="Buscar representante" value={controls.search} onChange={controls.setSearch} />
+        </h2>
+        <span className="flex-1" />
+        <ClearTableFilters controls={controls} />
         <span className="text-sm text-fg-faint">Valores em R$</span>
       </div>
-      <Table label="Representantes" className="w-full min-w-[860px]">
+      <Table label="Representantes" className="w-full min-w-[860px]" containerClassName="lg:min-h-0 lg:flex-1">
         <TableCaption>Representantes</TableCaption>
         <TableHeader>
           <TableRow className="hover:bg-surface">
-            <TableHead className="sticky left-0 z-[1] bg-surface pl-5 pr-3">Representante</TableHead>
-            {headers.map((header) => (
-              <TableHead key={header} numeric className={cell}>
+            <ColumnHead controls={controls} column="seller" className="sticky left-0 z-[1] bg-surface pl-5 pr-3">
+              Representante
+            </ColumnHead>
+            {headers.map(([key, header]) => (
+              <ColumnHead key={key} controls={controls} column={key} numeric className={cell}>
                 {header}
-              </TableHead>
+              </ColumnHead>
             ))}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {(all ? sellers : sellers.slice(0, VISIBLE_ROWS)).map((row) => {
+          {(all ? controls.rows : controls.rows.slice(0, VISIBLE_ROWS)).map((row) => {
             const on = row.sellerCode === selected;
             return (
               <TableRow key={row.sellerCode} className={on ? "bg-accent-weak" : undefined}>
@@ -110,7 +144,7 @@ function SellersTable({ sellers, billing, selected, onSelect }: { sellers: Selle
           })}
         </TableBody>
       </Table>
-      {sellers.length > VISIBLE_ROWS ? (
+      {sellers.length > VISIBLE_ROWS && !filtering ? (
         <div className="flex justify-center border-t border-line px-5 py-2.5">
           <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setExpanded(!all)}>
             {all ? "Ver menos" : "Ver todos"}
@@ -139,11 +173,12 @@ function TotalLine({ label, base, value }: { label: string; base?: string; value
 function SellerPanel({ seller }: { seller: Seller }) {
   const name = sellerName(seller);
   return (
-    <Card aria-label={name} className="min-w-0 flex-[1_1_400px] overflow-hidden">
+    <Card aria-label={name} className="min-w-0 overflow-hidden lg:flex lg:min-h-0 lg:flex-[1_1_400px] lg:flex-col">
       <div className="border-b border-line px-5 py-3.5">
         <h2 className="m-0 text-[15px] font-semibold">{name}</h2>
         {seller.region ? <span className="text-sm text-fg-faint">{seller.region}</span> : null}
       </div>
+      <PaneScroll label={`Detalhe de ${name}`}>
       <Table label={`Comissão de ${name}`} className="w-full">
         <TableCaption>{`Comissão de ${name}`}</TableCaption>
         <TableHeader>
@@ -192,6 +227,7 @@ function SellerPanel({ seller }: { seller: Seller }) {
         <span className="flex-1 font-semibold">Previsto</span>
         <span className="whitespace-nowrap text-lg font-semibold tabular-nums">{money(seller.forecast)}</span>
       </div>
+      </PaneScroll>
     </Card>
   );
 }
@@ -243,10 +279,7 @@ export function CommissionTab({ params }: { params: ManagementMonthParams }) {
         <StatTile label={tile("A pagar", total.payable, "commissionPayable")} value={money(total.payable)} tone="success" icon={<Wallet size={15} aria-hidden="true" />} />
         <StatTile label="Previsto" value={money(total.forecast)} icon={<TrendingUp size={15} aria-hidden="true" />} />
       </div>
-      <div className="flex flex-wrap items-start gap-4">
-        <SellersTable sellers={data.sellers} billing={billing} selected={selected.sellerCode} onSelect={setChosen} />
-        <SellerPanel seller={selected} />
-      </div>
+      <SplitPane list={<SellersTable sellers={data.sellers} billing={billing} selected={selected.sellerCode} onSelect={setChosen} />} detail={<SellerPanel seller={selected} />} />
     </div>
   );
 }

@@ -1,10 +1,12 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { Text, View } from "react-native";
 import type { CommissionBand, ManagementCommission } from "@salesforce/contracts";
 import type { ManagementFilter, ManagementPort } from "../data/management";
 import { BackLink } from "./back-link";
 import { moneyText, percentText } from "./goals-screen";
 import { EmptyData, Kpi, KpiRow, ListCard, RemoteView, Row, parts, plainDecimalText, rateText, signedMoneyText, useBackStep } from "./management-parts";
+import { BoundedList, useListSelection } from "./management-scroll";
+import { SearchableListCard } from "./searchable-title";
 import { useRemote } from "./use-remote";
 
 type Seller = ManagementCommission["sellers"][number];
@@ -64,13 +66,13 @@ function SellerDetail({ seller }: { seller: Seller }) {
 }
 
 function Content({ data }: { data: ManagementCommission }) {
-  const [selected, setSelected] = useState<number | null>(null);
-  useBackStep(selected === null ? null : () => setSelected(null));
+  const { selected, open, close, memory } = useListSelection<number>();
+  useBackStep(selected === null ? null : close);
   const seller = data.sellers.find((item) => item.sellerCode === selected);
   if (seller !== undefined) {
     return (
       <View style={parts.stack}>
-        <BackLink label="Comissão" accessibilityLabel="Voltar para Comissão" onPress={() => setSelected(null)} />
+        <BackLink label="Comissão" accessibilityLabel="Voltar para Comissão" onPress={close} />
         <SellerDetail seller={seller} />
       </View>
     );
@@ -91,19 +93,25 @@ function Content({ data }: { data: ManagementCommission }) {
         <Kpi target={{ card: "commissionPayable" }} label="A pagar" value={signedMoneyText(total.payable)} />
         <Kpi label="Previsto" value={signedMoneyText(total.forecast)} />
       </KpiRow>
-      <ListCard title="Representantes" aside="A pagar">
-        {data.sellers.map((item) => (
-          <Row
-            key={item.sellerCode}
-            title={item.name}
-            {...(item.region === null ? {} : { subtitle: item.region })}
-            value={signedMoneyText(item.payable)}
-            detail={`Previsto ${signedMoneyText(item.forecast)}`}
-            onPress={() => setSelected(item.sellerCode)}
-            accessibilityLabel={`Abrir comissão de ${item.name}`}
-          />
-        ))}
-      </ListCard>
+      <SearchableListCard title="Representantes" aside="A pagar">
+        {(match) => (
+          <BoundedList memory={memory}>
+            {data.sellers
+              .filter((item) => match(item.name))
+              .map((item) => (
+                <Row
+                  key={item.sellerCode}
+                  title={item.name}
+                  {...(item.region === null ? {} : { subtitle: item.region })}
+                  value={signedMoneyText(item.payable)}
+                  detail={`Previsto ${signedMoneyText(item.forecast)}`}
+                  onPress={() => open(item.sellerCode)}
+                  accessibilityLabel={`Abrir comissão de ${item.name}`}
+                />
+              ))}
+          </BoundedList>
+        )}
+      </SearchableListCard>
     </View>
   );
 }

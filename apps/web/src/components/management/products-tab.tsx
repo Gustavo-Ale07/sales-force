@@ -1,5 +1,10 @@
 import {
   Card,
+  ClearTableFilters,
+  ColumnHead,
+  type ColumnDef,
+  SearchableTitle,
+  useTableControls,
   cn,
   EmptyState,
   formatPercent,
@@ -11,7 +16,6 @@ import {
   TableBody,
   TableCaption,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
   titleCase,
@@ -27,6 +31,7 @@ import { QueryError } from "../query-error";
 import { useOpenDetail } from "./open-detail";
 import { CardHit } from "./pieces";
 import { count } from "./portfolio-pieces";
+import { FillPane } from "./split-pane";
 
 type Products = ApiSchema<"ManagementProducts">;
 
@@ -110,26 +115,53 @@ function covered(from: string, to: string): string {
   return from.slice(0, 4) === to.slice(0, 4) ? `${monthName(from)} a ${end}` : `${monthName(from)} de ${from.slice(0, 4)} a ${end}`;
 }
 
+type ProductRow = Products["items"][number];
+const PRODUCT_COLUMNS: ColumnDef<ProductRow>[] = [
+  { key: "product", type: "text", value: (row) => `${titleCase(row.name)} ${row.productCode}` },
+  { key: "value", type: "number", value: (row) => row.value },
+  { key: "share", type: "number", value: (row) => row.share },
+  { key: "cumulative", type: "number", value: (row) => row.cumulative },
+  { key: "abc", type: "category", value: (row) => row.abc },
+];
+const productSearchText = (row: ProductRow) => `${row.name} ${row.productCode}`;
+
 function ProductsTable({ data }: { data: Products }) {
-  const [page, setPage] = useState(1);
-  const rows = data.items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const [requested, setPage] = useState(1);
+  const controls = useTableControls(data.items, { columns: PRODUCT_COLUMNS, searchText: productSearchText });
+  const page = Math.min(requested, Math.max(1, Math.ceil(controls.rows.length / PAGE_SIZE)));
+  const rows = controls.rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   return (
-    <Card className="min-w-0 overflow-hidden">
+    <FillPane>
+    <Card className="min-w-0 overflow-hidden lg:flex lg:h-full lg:flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
-        <h2 className="m-0 flex-1 text-[15px] font-semibold">Produtos</h2>
+        <h2 className="m-0 text-[15px] font-semibold">
+          <SearchableTitle title="Produtos" label="Buscar produto" value={controls.search} onChange={controls.setSearch} />
+        </h2>
+        <span className="flex-1" />
+        <ClearTableFilters controls={controls} />
         <span className="text-sm text-fg-faint">{`${covered(data.from, data.to)} · R$`}</span>
       </div>
-      <Table label="Curva ABC" className="w-full min-w-[640px]">
+      <Table label="Curva ABC" className="w-full min-w-[640px]" containerClassName="lg:min-h-0 lg:flex-1">
         <TableCaption>Curva ABC</TableCaption>
         <TableHeader>
           <TableRow className="hover:bg-surface">
-            <TableHead className="pl-5 pr-3">Produto</TableHead>
-            {["Valor", "Participação", "Acumulada"].map((header) => (
-              <TableHead key={header} numeric className={cell}>
+            <ColumnHead controls={controls} column="product" className="pl-5 pr-3">
+              Produto
+            </ColumnHead>
+            {(
+              [
+                ["value", "Valor"],
+                ["share", "Participação"],
+                ["cumulative", "Acumulada"],
+              ] as const
+            ).map(([key, header]) => (
+              <ColumnHead key={key} controls={controls} column={key} numeric className={cell}>
                 {header}
-              </TableHead>
+              </ColumnHead>
             ))}
-            <TableHead className={cell}>Classe</TableHead>
+            <ColumnHead controls={controls} column="abc" className={cell}>
+              Classe
+            </ColumnHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -153,8 +185,9 @@ function ProductsTable({ data }: { data: Products }) {
           ))}
         </TableBody>
       </Table>
-      {data.items.length > PAGE_SIZE ? <Pagination page={page} pageSize={PAGE_SIZE} total={data.items.length} onPageChange={setPage} /> : null}
+      {controls.rows.length > PAGE_SIZE ? <Pagination page={page} pageSize={PAGE_SIZE} total={controls.rows.length} onPageChange={setPage} /> : null}
     </Card>
+    </FillPane>
   );
 }
 

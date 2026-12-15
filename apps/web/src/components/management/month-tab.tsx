@@ -1,6 +1,11 @@
 import {
   Button,
   Card,
+  ClearTableFilters,
+  ColumnHead,
+  type ColumnDef,
+  SearchableTitle,
+  useTableControls,
   cn,
   EmptyState,
   StatTile,
@@ -8,7 +13,6 @@ import {
   TableBody,
   TableCaption,
   TableCell,
-  TableHead,
   TableHeader,
   TableMessageRow,
   TableRow,
@@ -33,6 +37,7 @@ import {
 } from "../../lib/management";
 import { useOpenDetail } from "./open-detail";
 import { CardHit, GoalReached, sellerName, sellerPlace, SplitBar } from "./pieces";
+import { FillPane } from "./split-pane";
 
 const VISIBLE_ROWS = 14;
 
@@ -66,6 +71,14 @@ function InvoicedCard({ month, total }: { month: string; total: ManagementFigure
         invoiced={total.invoicedPercent}
         open={total.openPercent}
         className="h-3"
+        parts={{
+          goal: total.goal,
+          invoiced: total.invoiced,
+          openOrders: total.openOrders,
+          missing: total.missing,
+          onOpenInvoiced: () => open({ detalhe: "invoiced" }),
+          onOpenOrders: () => open({ detalhe: "openOrders" }),
+        }}
         label={`Do objetivo: ${percent(total.invoicedPercent)} faturado, ${percent(total.openPercent)} em pedidos na empresa, falta ${percent(total.missingPercent)}`}
       />
       <div className="flex flex-wrap gap-x-10 gap-y-3">
@@ -95,6 +108,14 @@ function GroupsCard({ groups }: { groups: ManagementMonth["groups"] }) {
             <SplitBar
               invoiced={figures.invoicedPercent}
               open={figures.openPercent}
+              parts={{
+                goal: figures.goal,
+                invoiced: figures.invoiced,
+                openOrders: figures.openOrders,
+                missing: figures.missing,
+                onOpenInvoiced: () => open({ detalhe: "invoiced", detalheGrupo: code }),
+                onOpenOrders: () => open({ detalhe: "openOrders", detalheGrupo: code }),
+              }}
               label={`${label}: ${percent(figures.invoicedPercent)} faturado, ${percent(figures.openPercent)} em pedidos na empresa`}
             />
             <div className="flex flex-wrap justify-between gap-x-3 text-sm text-fg-faint tabular-nums">
@@ -165,39 +186,59 @@ function TotalRow({ name, figures }: { name: string; figures: ManagementFigures 
   );
 }
 
+type MonthSeller = ManagementMonth["sellers"][number];
+const MONTH_COLUMNS: ColumnDef<MonthSeller>[] = [
+  { key: "seller", type: "text", value: (row) => sellerName(row) },
+  { key: "goal", type: "number", value: (row) => row.figures.goal },
+  { key: "week", type: "number", value: (row) => row.figures.week },
+  { key: "invoiced", type: "number", value: (row) => row.figures.invoiced },
+  { key: "openOrders", type: "number", value: (row) => row.figures.openOrders },
+  { key: "total", type: "number", value: (row) => row.figures.total },
+  { key: "previousBalance", type: "number", value: (row) => row.figures.previousBalance },
+  { key: "monthSales", type: "number", value: (row) => row.figures.monthSales },
+  { key: "attained", type: "number", value: (row) => row.figures.attainedPercent },
+];
+const monthSearchText = (row: MonthSeller) => `${sellerName(row)} ${sellerPlace(row)}`;
+
 function SellersTable({ data }: { data: ManagementMonth }) {
   const [all, setAll] = useState(false);
-  const rows = all ? data.sellers : data.sellers.slice(0, VISIBLE_ROWS);
-  const headers: (string | { label: string; below: string })[] = [
-    "Objetivo",
-    "Semana",
-    "Faturado",
-    "Na empresa",
-    "Total",
-    { label: "Saldo anterior", below: `pedidos até ${previousMonthName(data.month)}` },
-    `Vendas de ${monthName(data.month)}`,
-    "Atingido",
+  const controls = useTableControls(data.sellers, { columns: MONTH_COLUMNS, searchText: monthSearchText });
+  const filtering = controls.hasActive || controls.search !== "";
+  const rows = all || filtering ? controls.rows : controls.rows.slice(0, VISIBLE_ROWS);
+  const headers: { key: string; label: string; below?: string }[] = [
+    { key: "goal", label: "Objetivo" },
+    { key: "week", label: "Semana" },
+    { key: "invoiced", label: "Faturado" },
+    { key: "openOrders", label: "Na empresa" },
+    { key: "total", label: "Total" },
+    { key: "previousBalance", label: "Saldo anterior", below: `pedidos até ${previousMonthName(data.month)}` },
+    { key: "monthSales", label: `Vendas de ${monthName(data.month)}` },
+    { key: "attained", label: "Atingido" },
   ];
   return (
-    <Card className="overflow-hidden">
+    <FillPane>
+    <Card className="overflow-hidden lg:flex lg:h-full lg:flex-col">
       <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
-        <h2 className="m-0 flex-1 text-[15px] font-semibold">Representantes</h2>
+        <h2 className="m-0 text-[15px] font-semibold">
+          <SearchableTitle title="Representantes" label="Buscar representante" value={controls.search} onChange={controls.setSearch} />
+        </h2>
+        <span className="flex-1" />
+        <ClearTableFilters controls={controls} />
         <span className="text-sm text-fg-faint">Valores em R$</span>
       </div>
-      <Table label="Representantes" className="w-full min-w-[1180px]">
+      <Table label="Representantes" className="w-full min-w-[1180px]" containerClassName="lg:min-h-0 lg:flex-1">
         <TableCaption>Representantes</TableCaption>
         <TableHeader>
           <TableRow className="hover:bg-surface">
-            <TableHead className="sticky left-0 z-[1] bg-surface pl-5 pr-3">Representante</TableHead>
-            {headers.map((header) => {
-              const label = typeof header === "string" ? header : header.label;
-              return (
-                <TableHead key={label} numeric className={cell}>
-                  {label}
-                  {typeof header === "string" ? null : <span className="block text-xs font-normal text-fg-faint">{header.below}</span>}
-                </TableHead>
-              );
-            })}
+            <ColumnHead controls={controls} column="seller" className="sticky left-0 z-[1] bg-surface pl-5 pr-3">
+              Representante
+            </ColumnHead>
+            {headers.map((header) => (
+              <ColumnHead key={header.key} controls={controls} column={header.key} numeric className={cell}>
+                {header.label}
+                {header.below ? <span className="block text-xs font-normal text-fg-faint">{header.below}</span> : null}
+              </ColumnHead>
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -225,7 +266,7 @@ function SellersTable({ data }: { data: ManagementMonth }) {
           )}
         </TableBody>
       </Table>
-      {data.sellers.length > VISIBLE_ROWS ? (
+      {data.sellers.length > VISIBLE_ROWS && !filtering ? (
         <div className="flex justify-center border-t border-line px-5 py-2.5">
           <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll((value) => !value)}>
             {all ? "Ver menos" : "Ver todos"}
@@ -233,6 +274,7 @@ function SellersTable({ data }: { data: ManagementMonth }) {
         </div>
       ) : null}
     </Card>
+    </FillPane>
   );
 }
 

@@ -10,6 +10,12 @@ export interface CustomersSearch {
   sellerCode?: number;
   /** Several sellers (2 or more); one seller stays in sellerCode. */
   sellerCodes?: number[];
+  /** Purchase segment card (also a filter). */
+  segment?: (typeof CUSTOMER_SEGMENTS)[number];
+  personType?: "F" | "J";
+  state?: string;
+  city?: string;
+  financial?: "overdue";
   hasPriceTable?: "true" | "false";
   /** A-Z index: initial letter of the name (`A`-`Z`, or `#` for any other start). */
   initial?: string;
@@ -37,6 +43,7 @@ export function sellerQueryOf(search: { sellerCode?: number; sellerCodes?: numbe
   return list.length === 0 ? {} : list.length === 1 ? { sellerCode: list[0] as number } : { sellerCodes: list.join(",") };
 }
 
+export const CUSTOMER_SEGMENTS = ["month", "week", "today", "no_orders_30d", "never"] as const;
 export const CUSTOMER_SORTS = ["name", "-name", "code", "-code"] as const;
 
 export function parseCustomersSearch(raw: Record<string, unknown>): CustomersSearch {
@@ -45,6 +52,11 @@ export function parseCustomersSearch(raw: Record<string, unknown>): CustomersSea
   return compact({
     search: asString(raw.search),
     ...sellersOf(raw),
+    segment: asOneOf(raw.segment, CUSTOMER_SEGMENTS),
+    personType: asOneOf(raw.personType, ["F", "J"] as const),
+    state: typeof raw.state === "string" && /^[A-Za-z]{2}$/.test(raw.state) ? raw.state.toUpperCase() : undefined,
+    city: asString(raw.city, 80),
+    financial: asOneOf(raw.financial, ["overdue"] as const),
     hasPriceTable: asOneOf(raw.hasPriceTable === true ? "true" : raw.hasPriceTable === false ? "false" : raw.hasPriceTable, ["true", "false"] as const),
     initial: typeof raw.initial === "string" && /^[A-Z#]$/.test(raw.initial) ? raw.initial : undefined,
     sort: asOneOf(raw.sort, CUSTOMER_SORTS),
@@ -78,6 +90,11 @@ export interface OrdersSearch {
   productMatch?: ApiSchema<"OrderProductMatch">;
   /** Text of a product description (or code) that a line of the order must contain. */
   productSearch?: string;
+  /** Type: orçamento or pedido de venda. */
+  kind?: "quote" | "order";
+  /** Exact ERP order number and invoice number. */
+  orderNumber?: number;
+  invoiceNumber?: number;
   sort?: ApiSchema<"OrderSort">;
   page?: number;
   pageSize?: number;
@@ -130,6 +147,9 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
     products,
     productMatch: productMatch === "all" && products !== undefined && products.length > 1 ? productMatch : undefined,
     productSearch: asString(raw.productSearch),
+    kind: asOneOf(raw.kind, ["quote", "order"] as const),
+    orderNumber: asInt(raw.orderNumber, 0),
+    invoiceNumber: asInt(raw.invoiceNumber, 0),
     sort: asOneOf(raw.sort, ORDER_SORTS),
     page: page !== undefined && page > 1 ? page : undefined,
     pageSize: pageSize !== 25 ? pageSize : undefined,
@@ -153,7 +173,10 @@ export function ordersNeedDefaultPeriod(params: OrdersSearch): boolean {
     params.sellerCode === undefined &&
     params.sellerCodes === undefined &&
     params.products === undefined &&
-    params.productSearch === undefined
+    params.productSearch === undefined &&
+    params.kind === undefined &&
+    params.orderNumber === undefined &&
+    params.invoiceNumber === undefined
   );
 }
 

@@ -1,14 +1,15 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { heatClass, REGION_STATES, regionState, shareOf } from "@salesforce/domain";
-import { Card, cn, EmptyState, LoadingPanel, titleCase } from "@salesforce/ui";
+import { BarTip, Card, cn, EmptyState, LoadingPanel, normalizeSearch, SearchableTitle, titleCase, type TipContent } from "@salesforce/ui";
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { callApi, type ApiClient } from "../../lib/api";
 import { useApi } from "../../lib/app-context";
-import { monthName, NONE, percent, thousands, type ManagementMonthParams, type ManagementSearch } from "../../lib/management";
+import { money, monthName, NONE, percent, thousands, type ManagementMonthParams, type ManagementSearch } from "../../lib/management";
 import { compact } from "../../lib/search-params";
 import { QueryError } from "../query-error";
+import { barTip, positionText } from "./chart-tips";
 import { useOpenDetail } from "./open-detail";
 import { CardHit, RankBar, sellerName } from "./pieces";
 import { HeatLegend, heatColor, heatText, RegionMap, useOutline, type MapShape } from "./region-map";
@@ -95,10 +96,11 @@ interface Row {
 function Ranking({ rows, empty, onHover }: { rows: Row[]; empty: string; onHover?: (id: string | null) => void }) {
   if (rows.length === 0) return <EmptyState title={empty} />;
   const max = Number(largest(rows));
+  const values = rows.map((row) => row.value);
   const grid = "grid w-full grid-cols-[minmax(0,1.4fr)_minmax(32px,1fr)_88px_52px] items-center gap-x-3 px-1 py-2 text-left text-sm";
   return (
     <ul className="m-0 list-none p-0">
-      {rows.map((row) => {
+      {rows.map((row, index) => {
         const cells = (
           <>
             <span className="truncate font-medium">{row.name}</span>
@@ -108,7 +110,14 @@ function Ranking({ rows, empty, onHover }: { rows: Row[]; empty: string; onHover
           </>
         );
         return (
-          <li key={row.id} className="border-t border-line first:border-t-0">
+          <BarTip
+            as="li"
+            key={row.id}
+            focusable={!row.open}
+            label={`${row.name}: ${money(row.value)}`}
+            className="border-t border-line first:border-t-0 focus-visible:outline-2 focus-visible:outline-accent"
+            content={barTip({ title: row.name, shown: money(row.value), values, index })}
+          >
             {row.open ? (
               <button
                 type="button"
@@ -124,18 +133,26 @@ function Ranking({ rows, empty, onHover }: { rows: Row[]; empty: string; onHover
             ) : (
               <div className={grid}>{cells}</div>
             )}
-          </li>
+          </BarTip>
         );
       })}
     </ul>
   );
 }
 
-function Panel({ title, aside, className, children }: { title: string; aside?: string; className?: string; children: ReactNode }) {
+interface PanelSearch {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+}
+
+function Panel({ title, aside, className, search, children }: { title: string; aside?: string; className?: string; search?: PanelSearch; children: ReactNode }) {
   return (
     <Card aria-label={title} className={cn("flex min-w-0 flex-col gap-2.5 p-5", className)}>
       <div className="flex items-baseline gap-2">
-        <h2 className="m-0 flex-1 text-[15px] font-semibold">{title}</h2>
+        <h2 className="m-0 flex-1 text-[15px] font-semibold">
+          {search ? <SearchableTitle title={title} label={search.label} value={search.value} onChange={search.onChange} /> : title}
+        </h2>
         {aside ? <span className="text-sm text-fg-faint">{aside}</span> : null}
       </div>
       {children}
@@ -174,6 +191,20 @@ interface MapProps {
   onOpen: (key: string) => void;
 }
 
+/** Tooltip of an area of the map: its sales in full and its position among the areas with sales. */
+function tipFor(areas: readonly Area[]) {
+  const ranked = areas.filter((item) => item.key !== "" && sold(item.value));
+  const values = ranked.map((item) => item.value);
+  return (shape: MapShape): TipContent | null => {
+    if (shape.name === null) return null;
+    const index = ranked.findIndex((item) => item.key === shape.key);
+    const rows: TipContent["rows"] = sold(shape.value)
+      ? [{ label: "Vendas", value: money(shape.value) }, ...(positionText(values, index) ? [{ label: "Posição", value: positionText(values, index)! }] : [])]
+      : [{ label: "Vendas", value: "sem venda" }];
+    return { title: shape.name, rows };
+  };
+}
+
 function CountryMap({ areas, ...events }: MapProps) {
   const outline = useOutline("br");
   const byUf = new Map(areas.map((item) => [item.key, item]));
@@ -183,7 +214,7 @@ function CountryMap({ areas, ...events }: MapProps) {
     const value = (state && byUf.get(state.uf)?.value) || "0";
     return { key: state?.uf ?? null, name: state?.name ?? null, value, heat: heatClass(value, max), label: state?.uf ?? null };
   };
-  return <RegionMap label="Mapa do Brasil por estado" outline={outline} shapeOf={shapeOf} labelLimit={27} describe={describe} {...events} />;
+  return <RegionMap label="Mapa do Brasil por estado" outline={outline} shapeOf={shapeOf} labelLimit={27} describe={describe} tipOf={tipFor(areas)} {...events} />;
 }
 
 function StateMap({ ibge, name, areas, ...events }: MapProps & { ibge: string; name: string }) {
@@ -196,7 +227,7 @@ function StateMap({ ibge, name, areas, ...events }: MapProps & { ibge: string; n
     const value = city?.value ?? "0";
     return { key: city?.key ?? null, name: city?.name ?? null, value, heat: heatClass(value, max), label: city?.name ?? null };
   };
-  return <RegionMap label={`Mapa de ${name} por cidade`} outline={outline} shapeOf={shapeOf} labelLimit={5} describe={describe} {...events} />;
+  return <RegionMap label={`Mapa de ${name} por cidade`} outline={outline} shapeOf={shapeOf} labelLimit={5} describe={describe} tipOf={tipFor(areas)} {...events} />;
 }
 
 function Tiles({ areas, onOpen }: { areas: readonly Area[]; onOpen: (key: string) => void }) {
@@ -231,6 +262,8 @@ const plural = (count: number, singular: string, many: string): string => `${cou
 
 function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: Position) => void }) {
   const [hover, setHover] = useState<string | null>(null);
+  const [listSearch, setListSearch] = useState("");
+  const [productSearch, setProductSearch] = useState("");
   const openDetail = useOpenDetail();
   const openInvoiced = () => openDetail({ detalhe: "invoiced" });
   const month = monthName(data.month);
@@ -267,15 +300,20 @@ function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: P
   }[data.level];
 
   const listTitle = { country: "Estados", state: "Cidades", city: "Bairros", neighborhood: "Clientes" }[data.level];
+  const listNeedle = normalizeSearch(listSearch);
+  const productNeedle = normalizeSearch(productSearch);
+  // Searching looks through the whole list, not only the first TOP.
+  const top = <T extends { name: string }>(items: T[], needle: string): T[] =>
+    needle === "" ? items.slice(0, TOP) : items.filter((item) => normalizeSearch(item.name).includes(needle));
   const rows: Row[] =
     data.level === "neighborhood"
-      ? data.customers.slice(0, TOP).map((customer) => ({
+      ? top(data.customers, listNeedle).map((customer) => ({
           id: String(customer.customerCode),
           name: customer.name,
           value: customer.value,
           share: shareOf(customer.value, data.value),
         }))
-      : withSale.slice(0, TOP).map((item) => ({
+      : top(withSale, listNeedle).map((item) => ({
           id: item.key,
           name: item.name,
           value: item.value,
@@ -311,7 +349,8 @@ function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: P
           ) : data.level === "city" && sold(data.value) ? (
             <Tiles areas={data.areas} onOpen={openArea} />
           ) : data.level === "neighborhood" && data.customers.length > 0 ? (
-            <ul className="m-0 list-none p-0">
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable scroll region (WCAG 2.1.1)
+            <ul aria-label="Clientes do bairro" tabIndex={0} className="m-0 max-h-[60vh] list-none overflow-y-auto p-0">
               {data.customers.map((customer) => (
                 <li key={customer.customerCode} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
                   <div className="min-w-0 flex-1">
@@ -334,13 +373,20 @@ function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: P
             <Panel title="Regiões" aside="R$ mil">
               {data.macroRegions.some((item) => sold(item.value)) ? (
                 <ul className="m-0 grid list-none grid-cols-[max-content_minmax(40px,1fr)_52px_52px] items-center gap-x-3 gap-y-2 p-0 text-sm">
-                  {data.macroRegions.map((item) => (
-                    <li key={item.name} className="contents">
+                  {data.macroRegions.map((item, index) => (
+                    <BarTip
+                      as="li"
+                      key={item.name}
+                      focusable
+                      label={`${item.name}: ${money(item.value)}`}
+                      className="col-span-4 grid grid-cols-subgrid items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      content={barTip({ title: item.name, shown: money(item.value), values: data.macroRegions.map((region) => region.value), index })}
+                    >
                       <span className="font-medium">{item.name}</span>
                       <RankBar width={(Number(item.value) / Number(largest(data.macroRegions))) * 100} />
                       <span className="text-right font-semibold tabular-nums">{thousands(item.value)}</span>
                       <span className="text-right text-fg-faint tabular-nums">{percent(item.share)}</span>
-                    </li>
+                    </BarTip>
                   ))}
                 </ul>
               ) : (
@@ -368,16 +414,16 @@ function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: P
               ) : null}
             </Card>
           )}
-          <Panel title={listTitle} className="flex-auto">
+          <Panel title={listTitle} className="flex-auto" search={{ value: listSearch, onChange: setListSearch, label: `Buscar em ${listTitle}` }}>
             <Ranking rows={rows} empty={empty} onHover={setHover} />
           </Panel>
         </div>
       </section>
 
-      <Panel title="Produtos" aside={title}>
+      <Panel title="Produtos" aside={title} search={{ value: productSearch, onChange: setProductSearch, label: "Buscar em Produtos" }}>
         <Ranking
           empty={empty}
-          rows={data.products.map((product) => ({
+          rows={data.products.filter((product) => productNeedle === "" || normalizeSearch(`${product.name} ${product.productCode}`).includes(productNeedle)).map((product) => ({
             id: String(product.productCode),
             name: titleCase(product.name),
             value: product.value,

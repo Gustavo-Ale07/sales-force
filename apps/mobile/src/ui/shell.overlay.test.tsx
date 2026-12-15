@@ -53,14 +53,14 @@ describe("Shell mounts the sync progress overlay", () => {
     const ctx = controllable();
     await mountShell(ctx.offline);
     expect(await screen.findByText("Olá, Ana Vendedora")).toBeTruthy();
-    expect(screen.queryByTestId("sync-step-push")).toBeNull();
+    expect(screen.queryByTestId("loading-screen")).toBeNull();
 
     await ctx.emit({ ...idle, phase: "syncing", steps: steps({ push: { state: "done", count: 0 }, customers: { state: "running", count: 10, total: 40 } }) });
-    expect(screen.getByTestId("sync-step-customers").props.accessibilityLabel).toBe("Clientes: em andamento");
+    expect(screen.getByTestId("loading-step-customers").props.accessibilityLabel).toBe("Seus clientes: em andamento");
 
     await ctx.emit({ ...idle, lastSyncedAt: "2026-11-23T12:00:00.000Z", steps: steps({}, "done") });
-    expect(screen.getByText("Pronto")).toBeTruthy();
-    await waitFor(() => expect(screen.queryByTestId("sync-step-push")).toBeNull(), { timeout: 4000 });
+    expect(screen.getByText("Tudo pronto!")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("loading-screen")).toBeNull(), { timeout: 4000 });
   });
 
   it("a failed run opens the popup; 'Tentar de novo' runs the manual sync again", async () => {

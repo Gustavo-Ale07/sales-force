@@ -24,6 +24,9 @@ export const colors = {
   amberBorder: "#f0b429",
 } as const;
 
+/** Loading screen (same hexes as the site's): navy while syncing, green when everything is ready. */
+export const loadingColors = { navy: "#01136A", done: "#1E9E5A", onColor: "#ffffff" } as const;
+
 /** Data colors of the "Gestão" panel: navy for values, three situation colors with a fixed meaning (below 80%, 80 to 100%, reached). */
 export const dataColors = { navy: "#1e2b8f", navyLight: "#8fa3ec", track: "#e3e6f5", good: "#27784a", warn: "#e0a030", bad: "#a8322f" } as const;
 

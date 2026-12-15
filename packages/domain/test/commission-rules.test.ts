@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { abcCurve, abcPeriodMonths } from '../src/abc.js';
-import { billingCommission, checkCommissionLines, itemCommission, type CommissionRule } from '../src/commission-rules.js';
+import { billingCommission, checkCommissionLines, isBillingOnlySeller, itemCommission, type CommissionRule } from '../src/commission-rules.js';
 
 const band = (rate: string, ceiling: string, basis: 'discount' | 'value' = 'discount') => ({ rate, ceiling, basis, rateType: 'percent' as const });
 /** Shape of the registered rules (§9.79), synthetic names. */
@@ -12,6 +12,34 @@ const rules: CommissionRule[] = [
 ];
 const of = (discountPercent: string, groupCode: number | null = null, sellerCode = 1, value = '1000.00') =>
   itemCommission(rules, { sellerCode, groupCode, value, discountPercent });
+
+describe('billing-only seller', () => {
+  const only: CommissionRule[] = [
+    ...rules.slice(0, 3),
+    { code: 5, name: 'Faturamento', kind: 'billing', groups: [], sellers: [6], bands: [band('0.3', '50000', 'value'), band('0.5', '100000', 'value'), band('0.7', '150000', 'value')] },
+    { code: 9, name: 'Faturamento geral', kind: 'billing', groups: [], sellers: [], bands: [band('1', '1000', 'value')] },
+  ];
+  it('is only a seller listed on a billing rule', () => {
+    expect(isBillingOnlySeller(only, 6)).toBe(true);
+    expect(isBillingOnlySeller(only, 1)).toBe(false);
+    expect(isBillingOnlySeller(only, 32)).toBe(false);
+    expect(isBillingOnlySeller(only.filter((rule) => rule.code !== 5), 6)).toBe(false);
+  });
+  it('pays no item commission, rule null, rate 0; others unchanged', () => {
+    expect(itemCommission(only, { sellerCode: 6, groupCode: null, value: '1000.00', discountPercent: '0' })).toMatchObject({ rule: null, ratePercent: '0', commission: '0.00' });
+    expect(itemCommission(only, { sellerCode: 1, groupCode: null, value: '1000.00', discountPercent: '0' }).commission).toBe('100.00');
+    expect(itemCommission(only, { sellerCode: 32, groupCode: 6700000, value: '1000.00', discountPercent: '0' }).commission).toBe('70.00');
+  });
+  it('billing commission of the synthetic month', () => {
+    expect(billingCommission(only, 6, '26646.67')).toBe('79.94');
+    expect(billingCommission(only, 6, '200000.00')).toBe('1400.00');
+  });
+  it('conference ignores their lines', () => {
+    const wrong = { sellerCode: 6, groupCode: null, discountPercent: '0', items: 1, base: '1000.00', commission: '1.00' };
+    expect(checkCommissionLines(only, [wrong])).toEqual({ checked: 0, mismatched: 0 });
+    expect(checkCommissionLines(only, [{ ...wrong, sellerCode: 1 }])).toEqual({ checked: 1, mismatched: 1 });
+  });
+});
 
 describe('item commission', () => {
   it('pays the first band whose ceiling covers the discount, ceiling included', () => {

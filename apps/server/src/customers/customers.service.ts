@@ -8,15 +8,19 @@ import type {
   CustomerLettersQuery,
   CustomerLettersResponse,
   CustomersResponse,
+  CustomerSegmentsQuery,
+  CustomerSegmentsResponse,
 } from '@salesforce/contracts';
-import { resolveCustomerPriceTable, summarizeOpenTitles, titleBalance, type CustomerScope } from '@salesforce/domain';
+import { customerSegmentWindows, quoteTopCodesOf, type InstallationConfiguration, resolveCustomerPriceTable, summarizeOpenTitles, titleBalance, type CustomerScope } from '@salesforce/domain';
 import { AppError } from '../http/app-error.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { PolicyService } from '../iam/policy.service.js';
 import { businessDate } from '../integration/order-request.js';
 import { CLOCK, type Clock } from '../platform/tokens.js';
-import { isBlockedRaw, MirrorRepository, type CustomerRow } from '../mirror/mirror.repository.js';
+import { isBlockedRaw, MirrorRepository, type CustomerExtraFilter, type CustomerRow } from '../mirror/mirror.repository.js';
 import { CustomerRegistrationRepository } from './customer-registration.repository.js';
+
+type CustomerExtraQuery = Partial<Pick<CustomersQuery, 'segment' | 'personType' | 'state' | 'city' | 'financial'>>;
 
 function toListItem(row: CustomerRow, overdue = false): CustomerListItem {
   return {
@@ -28,6 +32,9 @@ function toListItem(row: CustomerRow, overdue = false): CustomerListItem {
     blocked: isBlockedRaw(row.blockedRaw),
     sellerCode: row.sellerCode,
     sellerName: row.sellerName,
+    personType: row.personType === 'F' || row.personType === 'J' ? row.personType : null,
+    city: row.city ?? null,
+    state: row.state ?? null,
     priceTableCode: row.priceTableCode,
     ...(overdue ? { overdue: true } : {}),
     registry: {
@@ -70,6 +77,32 @@ export class CustomersService {
     return this.registrations.existsVisibleWithCode({ code, accountId: user.accountId, sellerCodes: scope.kind === 'sellers' ? scope.sellerCodes : null });
   }
 
+  /** Extra filters and segment windows of one request: the clock is read once, dates in America/Sao_Paulo. */
+  private extraFilterOf(query: CustomerExtraQuery, configuration: InstallationConfiguration): CustomerExtraFilter {
+    const shown = configuration.financial.showFinancialArea && configuration.financial.overdueTitles;
+    return {
+      segment: query.segment,
+      personType: query.personType,
+      state: query.state,
+      city: query.city,
+      overdueOnly: query.financial === 'overdue' && shown ? true : undefined,
+      windows: customerSegmentWindows(this.clock()),
+      quoteTopCodes: quoteTopCodesOf(configuration.sales),
+    };
+  }
+
+  async segments(user: CurrentUser, query: CustomerSegmentsQuery): Promise<CustomerSegmentsResponse> {
+    const { scope, configuration } = await this.policy.accessContext(user);
+    return this.mirror.customerSegmentCounts({
+      scope,
+      search: query.search,
+      sellerCode: query.sellerCode,
+      sellerCodes: query.sellerCodes,
+      hasPriceTable: query.hasPriceTable,
+      extra: this.extraFilterOf(query, configuration),
+    });
+  }
+
   async list(user: CurrentUser, query: CustomersQuery): Promise<CustomersResponse> {
     const { scope, configuration } = await this.policy.accessContext(user);
     const { rows, total } = await this.mirror.listCustomers(
@@ -80,6 +113,7 @@ export class CustomersService {
         sellerCodes: query.sellerCodes,
         hasPriceTable: query.hasPriceTable,
         initial: query.initial,
+        extra: this.extraFilterOf(query, configuration),
         sort: query.sort,
       },
       { page: query.page, pageSize: query.pageSize },
@@ -102,8 +136,8 @@ export class CustomersService {
 
   /** Count per initial letter inside the caller's scope (same visibility and filters as the list). */
   async letters(user: CurrentUser, query: CustomerLettersQuery): Promise<CustomerLettersResponse> {
-    const { scope } = await this.policy.accessContext(user);
-    const letters = await this.mirror.customerLetters({ scope, search: query.search, sellerCode: query.sellerCode, sellerCodes: query.sellerCodes, hasPriceTable: query.hasPriceTable });
+    const { scope, configuration } = await this.policy.accessContext(user);
+    const letters = await this.mirror.customerLetters({ scope, search: query.search, sellerCode: query.sellerCode, sellerCodes: query.sellerCodes, hasPriceTable: query.hasPriceTable, extra: this.extraFilterOf(query, configuration) });
     return { letters };
   }
 

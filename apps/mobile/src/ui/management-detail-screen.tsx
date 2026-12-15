@@ -7,6 +7,7 @@ import { foldText } from "../data/seller-search";
 import { colors, dataColors, fontSize, spacing } from "../theme";
 import { BackLink } from "./back-link";
 import { FIT_ONE_LINE } from "./fit-text";
+import { rankedInsight } from "./management-insight";
 import { ListCard, RemoteView, Row, monthName, monthOptionLabel, parts, previousMonth, signedMoneyText, variationText } from "./management-parts";
 import { SearchBox } from "./search-field";
 import { useRemote } from "./use-remote";
@@ -131,11 +132,12 @@ function Content({ detail, localOrders, onPart, onOrder, online, title }: Conten
       )}
       {!percent && detail.bySeller.length > 0 && (
         <ListCard title="Representantes">
-          {detail.bySeller.map((seller) => (
+          {detail.bySeller.map((seller, index) => (
             <Row
               key={seller.sellerCode ?? seller.name}
               title={seller.name}
               value={amount(seller.value)}
+              insight={rankedInsight(seller.name, detail.bySeller.map((item) => item.value), index, { label: detail.unit === "count" ? "Clientes" : "Valor", value: amount(seller.value) })}
               bar={{ percent: max > 0 ? Math.min(100, Math.max(0, (Number(seller.value) / max) * 100)) : 0, color: dataColors.navy }}
             />
           ))}

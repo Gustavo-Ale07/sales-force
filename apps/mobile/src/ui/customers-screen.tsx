@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { CUSTOMER_CARDS, cardCounts, cardMatches, customerCategories, customerFields, loadAllCustomers, type CustomerActivity, type CustomerActivityPort, type CustomerCardKey } from "./customer-cards";
+import { EMPTY_FIELD_FILTER, applyFieldFilters, countFieldFilters, type FieldFilterState } from "./field-filter";
 import type { ConnectivityState } from "../connectivity/connectivity";
 import type { DashboardPort } from "../data/dashboard";
 import { showsImportKind } from "../phase1";
@@ -88,23 +90,52 @@ export interface CustomersScreenProps {
   readonly onOpenPortfolio?: () => void;
   /** Manager / administrator: "Selecionar" in the menu, then "Trocar vendedor" for the marked customers (at most `SELLER_CHANGE_MAX`). Online only. */
   readonly onChangeSeller?: (customers: readonly { readonly code: number; readonly name: string }[]) => void;
+  /** Last sale per customer, from the orders on the device: turns on the cards above the list. Absent = no cards. */
+  readonly activity?: CustomerActivityPort;
+  /** Injectable clock (São Paulo days are taken from it). */
+  readonly clock?: () => Date;
 }
 
 const noopOpen = () => undefined;
+const systemClock = () => new Date();
+
+type CustomerListRequest = CustomerPageRequest & { readonly card?: CustomerCardKey | null; readonly fields?: FieldFilterState; readonly activity?: CustomerActivity };
 
 /**
  * Customer portfolio (scoped by the server), searchable and filterable offline from the device cache, with an
  * alphabetical index when the repository can compute it locally. Whether this is "the seller's own portfolio" depends
  * on the installation configuration the app does not know, so the title never claims it.
  */
-export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false, onChangeSeller, onOpenPortfolio }: CustomersScreenProps) {
+export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false, onChangeSeller, onOpenPortfolio, activity: activityPort, clock = systemClock }: CustomersScreenProps) {
   const online = connectivity !== "offline";
   const offlineSuffix = connectivity === "offline" ? " · dados salvos neste aparelho" : "";
   const [filters, setFilters] = useState<CustomerFilters>({});
   const [sellers, setSellers] = useState<readonly CustomerSellerOption[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const activeFilters = countActiveFilters(filters);
+  const [card, setCard] = useState<CustomerCardKey | null>(null);
+  const [fields, setFields] = useState<FieldFilterState>(EMPTY_FIELD_FILTER);
+  const [activity, setActivity] = useState<CustomerActivity>(new Map());
+  const [everyone, setEveryone] = useState<readonly CustomerListItem[]>([]);
+  const activeFilters = countActiveFilters(filters) + countFieldFilters(fields);
+  const defs = useMemo(() => customerFields(activity), [activity]);
+  const categories = useMemo(() => customerCategories(everyone, defs), [everyone, defs]);
+  const counts = useMemo(() => cardCounts(everyone, activity, clock()), [everyone, activity, clock]);
+  useEffect(() => {
+    if (activityPort === undefined) return;
+    let current = true;
+    void Promise.all([activityPort.load(), loadAllCustomers(customers, "", undefined)]).then(
+      ([loaded, all]) => {
+        if (!current) return;
+        setActivity(loaded);
+        setEveryone(all);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [activityPort, customers]);
   const importKinds = (["order_items", "customers"] as const).filter(showsImportKind);
   const canSelect = onChangeSeller !== undefined && online;
   const [selecting, setSelecting] = useState(false);
@@ -127,16 +158,50 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
     };
   }, [customers]);
 
-  const extra = useMemo(() => ({ filters, startAt: 0 }), [filters]);
+  const extra = useMemo(() => ({ filters, startAt: 0, card, fields, activity }), [filters, card, fields, activity]);
+  // Cards and field filters run on the device over the whole list (not columns of the cache query); without them the repository pages as before.
+  const load = useCallback(
+    async (request: CustomerListRequest) => {
+      const deviceSide = request.card != null || (request.fields !== undefined && countFieldFilters(request.fields) > 0);
+      if (!deviceSide) return customers.list(request);
+      const last = request.activity ?? new Map<number, string>();
+      const all = await loadAllCustomers(customers, request.search, request.filters);
+      const now = clock();
+      const byCard = request.card == null ? all : all.filter((customer) => cardMatches(request.card as CustomerCardKey, last.get(customer.code), now));
+      const shaped = request.fields === undefined ? byCard : applyFieldFilters(byCard, customerFields(last), request.fields);
+      const from = (request.page - 1) * request.pageSize;
+      return { items: shaped.slice(from, from + request.pageSize), page: request.page, pageSize: request.pageSize, total: shaped.length };
+    },
+    [customers, clock],
+  );
 
   const header = (
     <View style={styles.toolbar}>
+      {activityPort !== undefined && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cards}>
+          {CUSTOMER_CARDS.map(({ key, label }) => (
+            <Pressable
+              key={key}
+              style={[styles.card, card === key && styles.cardOn]}
+              onPress={() => setCard(card === key ? null : key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: card === key }}
+              accessibilityLabel={`${label}: ${counts[key]}`}
+            >
+              <Text style={[styles.cardCount, card === key && styles.cardTextOn]}>{formatCount(counts[key])}</Text>
+              <Text style={[styles.cardLabel, card === key && styles.cardTextOn]} numberOfLines={2}>{label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
       <CustomerFiltersSheet
         visible={filtersOpen}
         filters={filters}
         sellers={sellers}
-        onApply={(next) => {
+        fieldFilter={{ defs, categories, state: fields }}
+        onApply={(next, nextFields) => {
           setFilters(next);
+          if (nextFields !== undefined) setFields(nextFields);
           setFiltersOpen(false);
         }}
         onClose={() => setFiltersOpen(false)}
@@ -222,8 +287,8 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
     ) : undefined;
 
   return (
-    <PagedListView<CustomerListItem, CustomerPageRequest>
-      load={(request) => customers.list(request)}
+    <PagedListView<CustomerListItem, CustomerListRequest>
+      load={load}
       extra={extra}
       searchAside={<FilterButton count={activeFilters} onPress={() => setFiltersOpen(true)} />}
       {...(titleActions !== undefined ? { titleAction: titleActions } : {})}
@@ -268,6 +333,12 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: "700", color: colors.warning },
   statusBlocked: { color: colors.red },
   toolbar: { gap: spacing.sm },
+  cards: { gap: spacing.sm },
+  card: { width: 132, minHeight: 72, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: spacing.sm, justifyContent: "space-between" },
+  cardOn: { backgroundColor: colors.navy, borderColor: colors.navy },
+  cardCount: { fontSize: 20, fontWeight: "800", color: colors.navy },
+  cardLabel: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
+  cardTextOn: { color: colors.onNavy },
   portfolio: { minHeight: control.height, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   portfolioText: { flex: 1, color: colors.navy, fontWeight: "700", fontSize: 14 },
   actions: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexShrink: 0 },

@@ -62,6 +62,11 @@ export function isQuoteTopCode(topCode: number | null, sales: SalesConfiguration
   return isQuotationTopCode(topCode, sales) || sales.quoteTopCodes?.includes(topCode) === true;
 }
 
+/** Every TOP code that counts as a quote (the list form of {@link isQuoteTopCode}). */
+export function quoteTopCodesOf(sales: SalesConfiguration): readonly number[] {
+  return [...new Set([...(sales.quotationTopCode === null ? [] : [sales.quotationTopCode]), ...(sales.quoteTopCodes ?? [])])];
+}
+
 /** A bonus TOP, read from the mirrored Sankhya rule (never the TOP's name); a TOP not synced or with the column unread is not a bonus. */
 export function isBonusTopCode(topCode: number | null, sales: SalesConfiguration): boolean {
   return topRuleOf(sales, topCode)?.bonus === true;

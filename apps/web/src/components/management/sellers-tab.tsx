@@ -1,4 +1,4 @@
-import { Avatar, Button, Card, cn, EmptyState, LoadingPanel, StatTile, titleCase } from "@salesforce/ui";
+import { Avatar, BarTip, Button, Card, cn, EmptyState, LoadingPanel, normalizeSearch, SearchableTitle, StatTile, titleCase } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Package, TrendingUp, Users } from "lucide-react";
 import { useState } from "react";
@@ -21,10 +21,12 @@ import {
   type ManagementSellerRow,
 } from "../../lib/management";
 import { QueryError } from "../query-error";
+import { barTip } from "./chart-tips";
 import { EvolutionChart } from "./evolution-chart";
 import { useOpenDetail } from "./open-detail";
 import { CardHit, Delta, GoalReached, PercentDelta, RankBar, sellerName, sellerPlace } from "./pieces";
 import { count, SellerPortfolioCard } from "./portfolio-pieces";
+import { PaneScroll, SplitPane } from "./split-pane";
 
 const VISIBLE_SELLERS = 10;
 const LEVELS = { high: "Alta", medium: "Média", low: "Baixa" } as const;
@@ -32,23 +34,37 @@ const LEVELS = { high: "Alta", medium: "Média", low: "Baixa" } as const;
 /** Share of the largest value of a list, for the bar only. */
 const relative = (value: string, max: number): number => (max > 0 ? Math.max(0, (Number(value) / max) * 100) : 0);
 
-function SellerList({ month, rows, selected, onSelect }: { month: string; rows: ManagementSellerRow[]; selected: number; onSelect: (code: number) => void }) {
+function SellerList({ month, rows: allRows, selected, onSelect }: { month: string; rows: ManagementSellerRow[]; selected: number; onSelect: (code: number) => void }) {
   const [expanded, setExpanded] = useState(false);
+  const [search, setSearch] = useState("");
+  const needle = normalizeSearch(search);
+  const max = Math.max(0, ...allRows.map((row) => Number(row.figures.monthSales)));
+  const values = allRows.map((row) => row.figures.monthSales);
+  // Searching looks through every representative; the bars and tips keep the scale of the whole list.
+  const rows = needle === "" ? allRows : allRows.filter((row) => normalizeSearch(`${sellerName(row)} ${row.region ?? ""}`).includes(needle));
   // A representative chosen through the address stays visible.
-  const all = expanded || rows.findIndex((row) => row.sellerCode === selected) >= VISIBLE_SELLERS;
-  const max = Math.max(0, ...rows.map((row) => Number(row.figures.monthSales)));
+  const all = expanded || needle !== "" || rows.findIndex((row) => row.sellerCode === selected) >= VISIBLE_SELLERS;
   const title = `Vendas de ${monthName(month)}`;
   return (
-    <Card aria-label={title} className="w-full overflow-hidden lg:max-w-[400px] lg:flex-[1_1_340px]">
+    <Card aria-label={title} className="w-full overflow-hidden lg:flex lg:min-h-0 lg:max-w-[400px] lg:flex-[1_1_340px] lg:flex-col">
       <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
-        <h2 className="m-0 flex-1 text-[15px] font-semibold">{title}</h2>
+        <h2 className="m-0 flex-1 text-[15px] font-semibold">
+          <SearchableTitle title={title} label="Buscar representante" value={search} onChange={setSearch} />
+        </h2>
         <span className="text-sm text-fg-faint">R$</span>
       </div>
+      <PaneScroll label="Representantes">
       <ul className="m-0 list-none p-0">
         {(all ? rows : rows.slice(0, VISIBLE_SELLERS)).map((row) => {
           const on = row.sellerCode === selected;
+          const index = allRows.indexOf(row);
           return (
-            <li key={row.sellerCode} className="border-t border-line first:border-t-0">
+            <BarTip
+              as="li"
+              key={row.sellerCode}
+              className="border-t border-line first:border-t-0"
+              content={barTip({ title: sellerName(row), shown: money(row.figures.monthSales), values, index, goal: row.figures.goal })}
+            >
               <button
                 type="button"
                 aria-current={on ? "true" : undefined}
@@ -67,11 +83,12 @@ function SellerList({ month, rows, selected, onSelect }: { month: string; rows: 
                 </span>
                 <RankBar width={relative(row.figures.monthSales, max)} className="col-span-2 mt-1.5 h-2" />
               </button>
-            </li>
+            </BarTip>
           );
         })}
       </ul>
-      {rows.length > VISIBLE_SELLERS ? (
+      </PaneScroll>
+      {rows.length > VISIBLE_SELLERS && needle === "" ? (
         <div className="flex justify-center border-t border-line px-5 py-2.5">
           <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setExpanded(!all)}>
             {all ? "Ver menos" : "Ver todos"}
@@ -114,6 +131,7 @@ function Comparisons({ comparisons }: { comparisons: ManagementSellerDetail["com
 
 function TopProducts({ products }: { products: ManagementSellerDetail["topProducts"] }) {
   const max = Math.max(0, ...products.map((product) => Number(product.value)));
+  const values = products.map((product) => product.value);
   return (
     <Card aria-label="Produtos" className="flex flex-col gap-4 p-6">
       <div className="flex items-baseline gap-2">
@@ -124,16 +142,23 @@ function TopProducts({ products }: { products: ManagementSellerDetail["topProduc
         <EmptyState compact title="Sem vendas no mês" />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {products.map((product) => {
+          {products.map((product, index) => {
             const name = titleCase(product.name);
             return (
-              <li key={product.productCode} className="grid grid-cols-[minmax(0,1.4fr)_minmax(40px,1fr)_auto] items-center gap-3.5">
+              <BarTip
+                as="li"
+                key={product.productCode}
+                focusable
+                label={`${name}: ${money(product.value)}`}
+                className="grid grid-cols-[minmax(0,1.4fr)_minmax(40px,1fr)_auto] items-center gap-3.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                content={barTip({ title: name, shown: money(product.value), values, index })}
+              >
                 <span className="truncate font-semibold" title={name}>
                   {name}
                 </span>
                 <RankBar width={relative(product.value, max)} />
                 <span className="whitespace-nowrap text-right tabular-nums">{wholeAmount(product.value)}</span>
-              </li>
+              </BarTip>
             );
           })}
         </ul>
@@ -254,7 +279,13 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
           icon={<Package size={15} aria-hidden="true" />}
         />
       </div>
-      <EvolutionChart evolution={evolution} name={name} />
+      <EvolutionChart
+        evolution={evolution}
+        name={name}
+        // Only the page's own month has a detail (the panel always opens the page's month).
+        openMonth={evolution.year === Number(query.data.month.slice(0, 4)) ? Number(query.data.month.slice(5, 7)) : undefined}
+        onOpenMonth={() => open({ detalhe: "monthSales", detalheVendedor: sellerCode })}
+      />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-4">
         <Comparisons comparisons={comparisons} />
         <TopProducts products={topProducts} />
@@ -275,11 +306,13 @@ export function SellersTab({ data, selected, onSelect }: { data: ManagementMonth
     );
   }
   return (
-    <div className="flex flex-col items-stretch gap-4 lg:flex-row lg:items-start">
-      <SellerList month={data.month} rows={rows} selected={current.sellerCode} onSelect={onSelect} />
-      <section aria-label="Representante selecionado" className="flex min-w-0 flex-col gap-4 lg:flex-[999_1_560px]">
-        <SellerDetail sellerCode={current.sellerCode} month={data.month} />
-      </section>
-    </div>
+    <SplitPane
+      list={<SellerList month={data.month} rows={rows} selected={current.sellerCode} onSelect={onSelect} />}
+      detail={
+        <PaneScroll label="Representante selecionado" className="flex min-w-0 flex-col gap-4 lg:flex-[999_1_560px]">
+          <SellerDetail sellerCode={current.sellerCode} month={data.month} />
+        </PaneScroll>
+      }
+    />
   );
 }

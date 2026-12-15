@@ -1,4 +1,4 @@
-import { Button, LoadingPanel } from "@salesforce/ui";
+import { Button, ChartTipCard, LoadingPanel, type TipContent } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 
 /** Heat scale, class 0 (no sale) to 5 (most). */
@@ -90,6 +90,7 @@ export function RegionMap({
   onHover,
   onOpen,
   describe,
+  tipOf,
 }: {
   label: string;
   outline: ReturnType<typeof useOutline>;
@@ -100,6 +101,8 @@ export function RegionMap({
   onOpen: (key: string) => void;
   /** "name · value" of the tooltip and of the area title. */
   describe: (shape: MapShape) => string | null;
+  /** Content of the hover tooltip (the shared chart box); `null` shows none. */
+  tipOf: (shape: MapShape) => TipContent | null;
 }) {
   if (outline.isPending) return <LoadingPanel title="Carregando mapa…" lines={4} />;
   if (outline.isError) {
@@ -116,6 +119,7 @@ export function RegionMap({
   const shapes = new Map(map.areas.map((item) => [item.id, shapeOf(item.id)]));
   const hovered = hover === null ? undefined : map.areas.find((item) => shapes.get(item.id)?.key === hover);
   const hoveredShape = hovered && shapes.get(hovered.id);
+  const hoveredTip = hoveredShape ? tipOf(hoveredShape) : null;
   const percentX = (x: number) => `${(x / map.w) * 100}%`;
   const percentY = (y: number) => `${(y / map.h) * 100}%`;
   return (
@@ -159,13 +163,13 @@ export function RegionMap({
             {item.text}
           </span>
         ))}
-        {hovered && hoveredShape ? (
+        {hovered && hoveredShape && hoveredTip ? (
           <span
             role="tooltip"
-            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+8px)] whitespace-nowrap rounded-md bg-[#1D1D1B] px-2.5 py-1.5 text-xs font-semibold text-white"
+            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+8px)]"
             style={{ left: percentX(hovered.x), top: percentY(hovered.y) }}
           >
-            {describe(hoveredShape)}
+            <ChartTipCard {...hoveredTip} />
           </span>
         ) : null}
       </div>

@@ -18,7 +18,7 @@ import {
   type Database,
 } from '@salesforce/db';
 import { subtreeOf, visibleGroups, type GroupNode, type GroupRow } from './product-groups.js';
-import type { CustomerScope, IpiRate, OpenTitle, PriceTableVersion } from '@salesforce/domain';
+import type { CustomerSegmentWindows, CustomerScope, IpiRate, OpenTitle, PriceTableVersion } from '@salesforce/domain';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, not, or, sql, type SQL } from 'drizzle-orm';
 import { DATABASE } from '../platform/tokens.js';
 import { containsText, digitsOf, eqInt, fitsPgInt, inSellerCodes, offsetOf, sellerFilterCodes } from '../platform/sql.js';
@@ -52,6 +52,7 @@ export interface CustomerRow {
   readonly email?: string | null;
   readonly city?: string | null;
   readonly state?: string | null;
+  readonly personType?: string | null;
   readonly postalCode?: string | null;
   readonly street?: string | null;
   readonly addressNumber?: string | null;
@@ -91,9 +92,75 @@ export interface CustomerListFilter {
   /** Initial of the name (`A`-`Z`, accents folded; `#` = anything else). */
   readonly initial?: string | undefined;
   readonly sort: 'name' | '-name' | 'code' | '-code';
+  readonly extra?: CustomerExtraFilter | undefined;
+}
+
+/** Filters of the button Filtro and of the purchase-segment cards (all optional). Dates are business dates (America/Sao_Paulo). */
+export interface CustomerExtraFilter {
+  readonly segment?: 'month' | 'week' | 'today' | 'no_orders_30d' | 'never' | undefined;
+  readonly personType?: 'F' | 'J' | undefined;
+  readonly state?: string | undefined;
+  readonly city?: string | undefined;
+  /** Only customers with an overdue title; the caller passes it only where the installation shows overdue titles. */
+  readonly overdueOnly?: boolean | undefined;
+  readonly windows: CustomerSegmentWindows;
+  /** Quote TOP codes: a quote is never a purchase. */
+  readonly quoteTopCodes: readonly number[];
+}
+
+export interface CustomerSegmentCounts {
+  readonly total: number;
+  readonly month: number;
+  readonly week: number;
+  readonly today: number;
+  readonly noOrders30d: number;
+  readonly never: number;
 }
 
 export type CustomerLetterFilter = Omit<CustomerListFilter, 'sort' | 'initial'>;
+
+/**
+ * Purchase facts of the customer (correlated subqueries): the latest sent sale document (not a quote, not removed) as a business
+ * date, the monthly totals of the current month and any purchase at all.
+ */
+function purchaseFacts(extra: CustomerExtraFilter): { last: SQL; monthTotals: SQL; ever: SQL } {
+  const quotes = extra.quoteTopCodes.length === 0 ? sql`true` : sql`so.top_code is null or not (so.top_code in (${sql.join(extra.quoteTopCodes.map((code) => sql`${code}`), sql`, `)}))`;
+  const last = sql`(select max((so.created_at at time zone 'America/Sao_Paulo')::date) from sales_order so where so.customer_code = ${erpCustomer.code} and so.status = 'sent' and so.erp_removed_at is null and (${quotes}))`;
+  const monthTotals = sql`exists (select 1 from erp_panel_purchase_month pm where pm.customer_code = ${erpCustomer.code} and pm.month = ${extra.windows.monthStart}::date and pm.documents > 0)`;
+  const ever = sql`(${last} is not null or exists (select 1 from erp_panel_purchase_month pm where pm.customer_code = ${erpCustomer.code} and pm.documents > 0))`;
+  return { last, monthTotals, ever };
+}
+
+/** SQL form of {@link customerPurchaseSegments} (same rules, tested in the domain). */
+function segmentCondition(segment: NonNullable<CustomerExtraFilter['segment']>, extra: CustomerExtraFilter): SQL {
+  const { last, monthTotals, ever } = purchaseFacts(extra);
+  const w = extra.windows;
+  switch (segment) {
+    case 'today':
+      return sql`${last} >= ${w.today}::date`;
+    case 'week':
+      return sql`${last} >= ${w.weekStart}::date`;
+    case 'month':
+      return sql`(${monthTotals} or ${last} >= ${w.monthStart}::date)`;
+    case 'no_orders_30d':
+      return sql`(${ever} and (${last} is null or ${last} < ${w.thirtyDaysAgo}::date) and not ${monthTotals})`;
+    case 'never':
+      return sql`not ${ever}`;
+  }
+}
+
+function extraConditions(extra: CustomerExtraFilter | undefined, withSegment = true): (SQL | undefined)[] {
+  if (extra === undefined) return [];
+  return [
+    withSegment && extra.segment !== undefined ? segmentCondition(extra.segment, extra) : undefined,
+    extra.personType === undefined ? undefined : eq(erpCustomer.personType, extra.personType),
+    extra.state === undefined ? undefined : sql`upper(${erpCustomer.state}) = ${extra.state.toUpperCase()}`,
+    extra.city === undefined ? undefined : sql`lower(btrim(${erpCustomer.city})) = lower(btrim(${extra.city}))`,
+    extra.overdueOnly === true
+      ? sql`exists (select 1 from erp_open_title t where t.customer_code = ${erpCustomer.code} and t.deleted_at is null and t.due_date < ${extra.windows.today}::date and t.amount > t.paid_amount)`
+      : undefined,
+  ];
+}
 
 /** First letter of the name as the index shows it: accents folded, `#` for anything that is not A-Z. */
 const INITIAL_SQL = sql`(case when upper(translate(left(btrim(${erpCustomer.name}), 1), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇáàâãäéèêëíìîïóòôõöúùûüç', 'AAAAAEEEEIIIIOOOOOUUUUCaaaaaeeeeiiiiooooouuuuc')) between 'A' and 'Z' then upper(translate(left(btrim(${erpCustomer.name}), 1), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇáàâãäéèêëíìîïóòôõöúùûüç', 'AAAAAEEEEIIIIOOOOOUUUUCaaaaaeeeeiiiiooooouuuuc')) else '#' end)`;
@@ -226,6 +293,7 @@ export class MirrorRepository {
         email: erpCustomer.email,
         city: erpCustomer.city,
         state: erpCustomer.state,
+        personType: erpCustomer.personType,
         postalCode: erpCustomer.postalCode,
         street: erpCustomer.street,
         addressNumber: erpCustomer.addressNumber,
@@ -285,6 +353,7 @@ export class MirrorRepository {
         : filter.hasPriceTable
           ? isNotNull(erpCustomer.priceTableCode)
           : isNull(erpCustomer.priceTableCode),
+      ...extraConditions(filter.extra),
       filter.initial === undefined ? undefined : sql`${INITIAL_SQL} = ${filter.initial}`,
     );
 
@@ -306,6 +375,34 @@ export class MirrorRepository {
       this.db.select({ total: sql<number>`count(*)::int` }).from(erpCustomer).where(where),
     ]);
     return { rows, total: totals[0]?.total ?? 0 };
+  }
+
+  /** Counts of the purchase-segment cards: same visibility, search, seller and extra filters as the list, ignoring `segment`. */
+  async customerSegmentCounts(filter: CustomerLetterFilter & { readonly extra: CustomerExtraFilter }): Promise<CustomerSegmentCounts> {
+    const digits = filter.search === undefined ? null : digitsOf(filter.search);
+    const searchCondition =
+      filter.search === undefined
+        ? undefined
+        : or(
+            containsText(erpCustomer.name, filter.search),
+            containsText(erpCustomer.tradeName, filter.search),
+            digits === null ? undefined : sql`${erpCustomer.taxId} like ${`%${digits}%`}`,
+            digits === null ? undefined : eqInt(erpCustomer.code, Number(digits)),
+          );
+    const where = and(
+      ...this.liveCustomer(),
+      scopeCondition(filter.scope),
+      searchCondition,
+      customerSellerFilter(sellerFilterCodes(filter.sellerCode, filter.sellerCodes)),
+      filter.hasPriceTable === undefined ? undefined : filter.hasPriceTable ? isNotNull(erpCustomer.priceTableCode) : isNull(erpCustomer.priceTableCode),
+      ...extraConditions(filter.extra, false),
+    );
+    const count = (segment: NonNullable<CustomerExtraFilter['segment']>) => sql<number>`(count(*) filter (where ${segmentCondition(segment, filter.extra)}))::int`;
+    const [row] = await this.db
+      .select({ total: sql<number>`count(*)::int`, month: count('month'), week: count('week'), today: count('today'), noOrders30d: count('no_orders_30d'), never: count('never') })
+      .from(erpCustomer)
+      .where(where);
+    return row ?? { total: 0, month: 0, week: 0, today: 0, noOrders30d: 0, never: 0 };
   }
 
   /** Count of visible customers per initial letter (same visibility and filters as the list; letters with no customer are absent). */
@@ -330,6 +427,7 @@ export class MirrorRepository {
         : filter.hasPriceTable
           ? isNotNull(erpCustomer.priceTableCode)
           : isNull(erpCustomer.priceTableCode),
+      ...extraConditions(filter.extra),
     );
     const rows = await this.db
       .select({ letter: sql<string>`${INITIAL_SQL}`, count: sql<number>`count(*)::int` })

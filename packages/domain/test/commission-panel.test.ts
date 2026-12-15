@@ -43,13 +43,61 @@ const RULES: CommissionRule[] = [
     name: 'Faturamento',
     kind: 'billing',
     groups: [],
-    sellers: [1],
+    sellers: [6],
     bands: [
       { rate: '0.3', rateType: 'percent', basis: 'value', ceiling: '5000' },
       { rate: '0.5', rateType: 'percent', basis: 'value', ceiling: '10000' },
     ],
   },
 ];
+
+describe('billing-only seller (panel)', () => {
+  const only: CommissionRule[] = [
+    ...RULES.filter((rule) => rule.kind === 'item'),
+    {
+      code: 7,
+      name: 'Faturamento',
+      kind: 'billing',
+      groups: [],
+      sellers: [6],
+      bands: [
+        { rate: '0.3', rateType: 'percent', basis: 'value', ceiling: '50000' },
+        { rate: '0.5', rateType: 'percent', basis: 'value', ceiling: '100000' },
+      ],
+    },
+  ];
+  const input = {
+    items: [
+      row({ sellerCode: 6, base: '26646.67', commission: '2664.67' }),
+      row({ sellerCode: 6, promo: true, base: '100.00', commission: '9.00' }),
+      row({ sellerCode: 32, base: '1000.00', commission: '70.00' }),
+    ],
+    billing: [{ sellerCode: 6, commission: '79.94' }],
+    invoiced: [{ sellerCode: 6, invoiced: '26646.67' }],
+    lines: [line({ sellerCode: 6, base: '26646.67', commission: '2664.67' }), line({ sellerCode: 32, base: '1000.00', commission: '70.00' })],
+    open: [{ sellerCode: 6, base: '1000.00', commission: '100.00' }],
+    rules: only,
+  };
+  it('zeroes item figures, bands and open item commission; payable is billing only', () => {
+    const six = commissionPanel(input).sellers.find((seller) => seller.sellerCode === 6)!;
+    expect(six).toMatchObject({ conventional: '0.00', promo: '0.00', billing: '79.94', payable: '79.94', invoiced: '26646.67', bands: [], averageDiscountPercent: null });
+    expect(Number(six.forecast)).toBeGreaterThan(79);
+    expect(Number(six.forecast)).toBeLessThan(90);
+  });
+  it('leaves a seller with an own item rule untouched', () => {
+    const other = commissionPanel(input).sellers.find((seller) => seller.sellerCode === 32)!;
+    expect(other).toMatchObject({ conventional: '70.00', payable: '70.00' });
+  });
+  it('a billing rule without sellers does not make anyone exclusive', () => {
+    const general = only.map((rule) => (rule.kind === 'billing' ? { ...rule, sellers: [] } : rule));
+    expect(commissionPanel({ ...input, rules: general }).sellers.find((seller) => seller.sellerCode === 6)!.conventional).toBe('2664.67');
+  });
+  it('forecastCommission is zero for them', () => {
+    const out = forecastCommission(only, 6, [{ groupCode: null, base: '1000.00', discountPercent: '0' }]);
+    expect(out.commission).toBe('0.00');
+    expect(out.lines[0]).toMatchObject({ ratePercent: '0.00', ruleName: null });
+  });
+});
 
 describe('commissionPanel', () => {
   it('sums conventional, promo and billing exactly', () => {
@@ -100,23 +148,23 @@ describe('commissionPanel', () => {
 
   it('forecasts the open orders and recomputes the billing rule over invoiced plus open value', () => {
     const { sellers, total } = commissionPanel({
-      items: [row({ sellerCode: 1, base: '4000.00', commission: '40.00' }), row({ sellerCode: 2, base: '4000.00', commission: '40.00' })],
-      billing: [{ sellerCode: 1, commission: '12.00' }],
+      items: [row({ sellerCode: 6, base: '4000.00', commission: '40.00' }), row({ sellerCode: 2, base: '4000.00', commission: '40.00' })],
+      billing: [{ sellerCode: 6, commission: '12.00' }],
       invoiced: [],
       rules: RULES,
       open: [
-        { sellerCode: 1, base: '2000.00', commission: '200.00' },
+        { sellerCode: 6, base: '2000.00', commission: '200.00' },
         { sellerCode: 2, base: '2000.00', commission: '200.00' },
         { sellerCode: 3, base: '10.00', commission: '1.00' },
       ],
     });
-    // Seller 1: 40 + 200 + 0.5 % of 6000. Seller 2 has no billing rule. Seller 3 only has open orders.
+    // Seller 6 is billing-only: no item part, forecast = 0.5 % of 6000. Seller 2 has no billing rule. Seller 3 only has open orders.
     expect(sellers.map((s) => [s.sellerCode, s.payable, s.forecast])).toEqual([
-      [1, '52.00', '270.00'],
       [2, '40.00', '240.00'],
       [3, '0.00', '1.00'],
+      [6, '12.00', '30.00'],
     ]);
-    expect(total).toMatchObject({ payable: '92.00', forecast: '511.00' });
+    expect(total).toMatchObject({ payable: '52.00', forecast: '271.00' });
   });
 
   it('keeps negative values from returns and lists a seller that has only a billing row', () => {

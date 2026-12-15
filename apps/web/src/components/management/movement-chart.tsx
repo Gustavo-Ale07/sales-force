@@ -1,5 +1,5 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
-import { Card } from "@salesforce/ui";
+import { BarTip, Card, cn, useRoving, type TipContent } from "@salesforce/ui";
 import { monthName, monthShortTitle, monthTitle } from "../../lib/management";
 import { count, Legend, Metric } from "./portfolio-pieces";
 
@@ -19,7 +19,8 @@ function niceStep(raw: number): number {
 const monthOf = (key: string): number => Number(key.slice(5, 7));
 
 /** Diverging columns of the last twelve months: who came in above the line, who stopped below it. */
-export function MovementChart({ movement }: { movement: Movement }) {
+export function MovementChart({ movement, onOpen }: { movement: Movement; onOpen?: (card: "newCustomers" | "reactivated" | "stopped") => void }) {
+  const item = useRoving(movement.length);
   const last = movement.at(-1);
   if (!last) return null;
   const entered = last.newCustomers + last.reactivated;
@@ -56,23 +57,42 @@ export function MovementChart({ movement }: { movement: Movement }) {
         {movement.map((month, index) => {
           const name = monthTitle(monthOf(month.month));
           const labelled = index === movement.length - 1;
+          const result = month.newCustomers + month.reactivated - month.stopped;
+          const tip: TipContent = {
+            title: name,
+            rows: [
+              { label: "Novos", value: count(month.newCustomers), swatch: "bg-accent" },
+              { label: "Reativados", value: count(month.reactivated), swatch: "bg-data-2" },
+              { label: "Pararam", value: count(month.stopped), swatch: "bg-danger" },
+              { label: "Resultado", value: `${result > 0 ? "+" : ""}${count(result)}`, tone: result > 0 ? "positive" : result < 0 ? "negative" : "neutral" },
+            ],
+          };
+          // The panel opens the page's own month, which is the last column; older months have no equivalent detail.
+          const segment = (card: "newCustomers" | "reactivated" | "stopped", value: number, label: string, className: string, style: { height: number }) =>
+            labelled && onOpen && value > 0 ? (
+              <button type="button" aria-haspopup="dialog" aria-label={`Detalhar ${label} no gráfico, ${monthName(month.month)}: ${count(value)}`} onClick={() => onOpen(card)} className={cn(className, "cursor-pointer p-0")} style={style} />
+            ) : (
+              <span className={className} style={style} />
+            );
           return (
-            <div key={month.month} className="relative flex min-w-0 flex-1 flex-col items-center">
+            <BarTip
+              key={month.month}
+              roving={item(index)}
+              label={`${name}: ${count(month.newCustomers)} novos, ${count(month.reactivated)} reativados, ${count(month.stopped)} pararam`}
+              content={tip}
+              className="relative flex min-w-0 flex-1 flex-col items-center rounded data-[active=true]:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+            >
               <div className="flex w-full flex-col items-center justify-end gap-0.5 border-b border-line-strong" style={{ height: UP }}>
                 {labelled ? <span className="text-[11px] font-semibold leading-[14px] tabular-nums">{count(month.newCustomers + month.reactivated)}</span> : null}
-                <span
-                  className="block w-3/5 max-w-5 shrink-0 rounded-t-[4px] bg-data-2"
-                  style={{ height: height(month.reactivated) }}
-                  title={`${name}: ${count(month.reactivated)} reativados`}
-                />
-                <span className="block w-3/5 max-w-5 shrink-0 bg-accent" style={{ height: height(month.newCustomers) }} title={`${name}: ${count(month.newCustomers)} novos`} />
+                {segment("reactivated", month.reactivated, "Reativados", "block w-3/5 max-w-5 shrink-0 rounded-t-[4px] bg-data-2", { height: height(month.reactivated) })}
+                {segment("newCustomers", month.newCustomers, "Novos", "block w-3/5 max-w-5 shrink-0 bg-accent", { height: height(month.newCustomers) })}
               </div>
               <div className="flex w-full flex-col items-center" style={{ height: DOWN }}>
-                <span className="block w-3/5 max-w-5 shrink-0 rounded-b-[4px] bg-danger" style={{ height: height(month.stopped) }} title={`${name}: ${count(month.stopped)} pararam`} />
+                {segment("stopped", month.stopped, "Pararam", "block w-3/5 max-w-5 shrink-0 rounded-b-[4px] bg-danger", { height: height(month.stopped) })}
                 {labelled ? <span className="mt-0.5 text-[11px] font-semibold leading-[14px] tabular-nums">{count(month.stopped)}</span> : null}
               </div>
               <span className="mt-1.5 text-[11px] leading-[14px] text-fg-faint">{monthShortTitle(monthOf(month.month))}</span>
-            </div>
+            </BarTip>
           );
         })}
       </div>

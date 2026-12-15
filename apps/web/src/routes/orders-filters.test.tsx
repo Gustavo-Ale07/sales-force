@@ -469,13 +469,16 @@ describe("Vendas: ordenação pelos cabeçalhos", () => {
     ["Cliente", "customer"],
     ["Data", "createdAt"],
     ["Situação", "stage"],
-  ])("clicar em %s ordena por %s e o segundo clique inverte", async (header, field) => {
+  ])("o menu de %s ordena por %s e o outro item inverte", async (header, field) => {
     const { user, calls, router } = renderApp("/pedidos", { handlers: handlers() });
     await screen.findAllByText("Comercial Alfa Ltda");
+    const [asc, desc] = header === "Data" ? ["Ordenar mais antiga", "Ordenar mais recente"] : ["Ordenar A → Z", "Ordenar Z → A"];
     await user.click(screen.getByRole("button", { name: header }));
+    await user.click(await screen.findByRole("button", { name: asc }));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("sort")).toBe(field));
     expect(router.state.location.search).toMatchObject({ sort: field });
-    await user.click(screen.getByRole("button", { name: header }));
+    await user.click(screen.getByRole("button", { name: new RegExp(`^${header}`) }));
+    await user.click(await screen.findByRole("button", { name: desc }));
     await waitFor(() => expect(lastOrdersCall(calls)?.get("sort")).toBe(`-${field}`));
     expect(router.state.location.search).toMatchObject({ sort: `-${field}` });
   });

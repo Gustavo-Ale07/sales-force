@@ -82,7 +82,7 @@ export class ManagementService {
     if (!calendar.availableMonths.includes(month)) {
       throw new AppError('validation_failed', { details: { issues: [{ path: 'month', code: 'month_unavailable', message: 'Mês fora do período disponível.' }] } });
     }
-    return { month, historyStart, ...calendar };
+    return { month, historyStart, today, ...calendar };
   }
 
   async month(user: CurrentUser, query: ManagementMonthQuery): Promise<ManagementMonth> {
@@ -134,7 +134,7 @@ export class ManagementService {
 
   async seller(user: CurrentUser, sellerCode: number, requested: string | undefined): Promise<ManagementSellerDetail> {
     this.assertAllowed(user);
-    const { month, weekStart, historyStart } = await this.calendarOf(requested);
+    const { month, weekStart, historyStart, today } = await this.calendarOf(requested);
     // Never read: there is nothing to show about anyone.
     if ((await this.repository.syncedAt()) === null) throw new AppError('not_found');
     const [sellers, sales, orders, frozen, goals, products] = await Promise.all([
@@ -148,7 +148,7 @@ export class ManagementService {
     const record = sellers.get(sellerCode);
     if (record === undefined && sales.length === 0 && orders.length === 0 && goals.length === 0) throw new AppError('not_found');
 
-    const analysis = managementSellerAnalysis({ sales, orders, goals, products, frozen }, sellerCode, month, weekStart, historyStart);
+    const analysis = managementSellerAnalysis({ sales, orders, goals, products, frozen }, sellerCode, month, weekStart, historyStart, today);
     const names = await this.repository.productNames(analysis.topProducts.map((product) => product.productCode));
     return {
       month,

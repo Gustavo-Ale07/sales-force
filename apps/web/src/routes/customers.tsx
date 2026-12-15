@@ -13,7 +13,7 @@ import {
   Skeleton,
   StatusBadge,
   StatusDot,
-  SortableHead,
+  SortMenuHead,
   StatGrid,
   StatTile,
   Table,
@@ -32,7 +32,7 @@ import {
 } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { CalendarCheck, CalendarDays, CalendarRange, Clock, MoreHorizontal, Plus, UserX } from "lucide-react";
 import { useState } from "react";
 import { FilterSheet, type FilterSheetSection, type FilterSheetValues } from "../components/filter-sheet";
 import { CustomerShareControl } from "../components/customer-share";
@@ -46,7 +46,7 @@ import { useCustomerWriteFlags } from "../lib/use-customer-write";
 import { MetricValueText, METRIC_VISUALS } from "../components/metric-value";
 import { showsCustomerBlock } from "../lib/phase1";
 import { QueryError } from "../components/query-error";
-import { customerLettersQueryOptions,
+import { customerLettersQueryOptions, customerSegmentsQueryOptions,
   customersQueryOptions, dashboardQueryOptions, sellersQueryOptions, type CustomersParams } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
@@ -73,8 +73,9 @@ function sortDirection(sort: CustomersSearch["sort"], field: "name" | "code"): S
   return null;
 }
 
-function toggleSort(sort: CustomersSearch["sort"], field: "name" | "code"): ApiSchema<"CustomerSort"> {
-  return sort === field ? (`-${field}` as ApiSchema<"CustomerSort">) : field;
+/** Sort chosen in a column menu; clearing it goes back to the default (A-Z by name). */
+function sortValue(field: "name" | "code", dir: "asc" | "desc" | null): ApiSchema<"CustomerSort"> | undefined {
+  return dir === null ? undefined : dir === "asc" ? field : (`-${field}` as ApiSchema<"CustomerSort">);
 }
 
 export function CustomersPage({ params, onSearchChange, onOpenCustomer }: CustomersPageProps) {
@@ -102,6 +103,25 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
     }),
   );
   const letters = lettersQuery.data?.letters ?? [];
+  const segmentsQuery = useQuery(
+    customerSegmentsQueryOptions(api, {
+      ...(params.search === undefined ? {} : { search: params.search }),
+      ...sellerQueryOf(params),
+      ...(params.hasPriceTable === undefined ? {} : { hasPriceTable: params.hasPriceTable }),
+      ...(params.personType === undefined ? {} : { personType: params.personType }),
+      ...(params.state === undefined ? {} : { state: params.state }),
+      ...(params.city === undefined ? {} : { city: params.city }),
+      ...(params.financial === undefined ? {} : { financial: params.financial }),
+    }),
+  );
+  const segmentCounts = segmentsQuery.data;
+  const segmentCards = [
+    { key: "month" as const, label: "Positivados no mês", count: segmentCounts?.month, Icon: CalendarDays },
+    { key: "week" as const, label: "Positivados na semana", count: segmentCounts?.week, Icon: CalendarRange },
+    { key: "today" as const, label: "Positivados hoje", count: segmentCounts?.today, Icon: CalendarCheck },
+    { key: "no_orders_30d" as const, label: "30 dias sem pedidos", count: segmentCounts?.noOrders30d, Icon: Clock },
+    { key: "never" as const, label: "Nunca comprou", count: segmentCounts?.never, Icon: UserX },
+  ];
   const sellers = useQuery(sellersQueryOptions(api));
   // Phase 1 registry: the portfolio indicator tiles are a dashboard extra and are neither fetched nor shown.
   const dashboard = useQuery({ ...dashboardQueryOptions(api), enabled: showsCustomerBlock("portfolioIndicators") });
@@ -120,9 +140,10 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   const sellerOptions = sellers.data?.items ?? [];
   const withSellers = showSeller && sellerOptions.length > 1;
   const sellerSelected = sellerListOf(params).length > 0;
+  const extraFilters = params.segment !== undefined || params.personType !== undefined || params.state !== undefined || params.city !== undefined || params.financial !== undefined;
   const hasFilters =
-    params.search !== undefined || sellerSelected || params.hasPriceTable !== undefined || params.initial !== undefined;
-  const filtersBeyondSearch = sellerSelected || params.hasPriceTable !== undefined || params.initial !== undefined;
+    params.search !== undefined || sellerSelected || params.hasPriceTable !== undefined || params.initial !== undefined || extraFilters;
+  const filtersBeyondSearch = sellerSelected || params.hasPriceTable !== undefined || params.initial !== undefined || extraFilters;
   // Customers saved and still being delivered to Sankhya head the unfiltered first page.
   const pendingAll = usePendingRegistrations(canCreate);
   const pending = !hasFilters && (params.page ?? 1) === 1 ? pendingAll : [];
@@ -140,15 +161,60 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
     ...(withSellers ? [{ key: "seller", label: "Vendedor", mode: "multiple" as const, options: [{ value: "0", label: "Sem vendedor" }, ...sellerOptions.map((seller) => ({ value: String(seller.code), label: seller.name }))] }] : []),
     ...(letters.length > 0 ? [{ key: "letter", label: "Letra", mode: "single" as const, options: letters.map((entry) => ({ value: entry.letter, label: entry.letter })) }] : []),
     { key: "noTable", label: "Sem tabela de preço", mode: "toggle", options: [{ value: "false", label: "Sem tabela de preço" }] },
+    { key: "financial", label: "Financeiro", mode: "single", options: [{ value: "overdue", label: "Com títulos vencidos" }] },
+    {
+      key: "personType",
+      label: "Tipo de cliente",
+      mode: "single",
+      options: [
+        { value: "J", label: "Pessoa jurídica" },
+        { value: "F", label: "Pessoa física" },
+      ],
+    },
+    {
+      key: "state",
+      label: "Região",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => (
+        <input
+          aria-label="Região (UF)"
+          maxLength={2}
+          placeholder="UF"
+          className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm uppercase"
+          value={draft.state?.[0] ?? ""}
+          onChange={(event) => set("state", /^[A-Za-z]{2}$/.test(event.target.value) ? [event.target.value.toUpperCase()] : [])}
+        />
+      ),
+    },
+    {
+      key: "city",
+      label: "Cidade",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => (
+        <input
+          aria-label="Cidade"
+          maxLength={80}
+          className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm"
+          defaultValue={draft.city?.[0] ?? ""}
+          onChange={(event) => set("city", event.target.value.trim() === "" ? [] : [event.target.value.trim()])}
+        />
+      ),
+    },
   ];
   const sheetValue: FilterSheetValues = {
     sort: params.sort === undefined || params.sort === "name" ? ["name"] : params.sort === "-name" ? ["-name"] : [],
     seller: sellerListOf(params).map(String),
     letter: params.initial === undefined ? [] : [params.initial],
     noTable: params.hasPriceTable === "false" ? ["false"] : [],
+    financial: params.financial === undefined ? [] : [params.financial],
+    personType: params.personType === undefined ? [] : [params.personType],
+    state: params.state === undefined ? [] : [params.state],
+    city: params.city === undefined ? [] : [params.city],
   };
   // The default order (A-Z) is not a filter: only what narrows or reverses the list is counted.
-  const sheetCount = (sellerSelected ? 1 : 0) + (params.initial === undefined ? 0 : 1) + (params.hasPriceTable === undefined ? 0 : 1) + (params.sort === "-name" ? 1 : 0);
+  const sheetCount = (sellerSelected ? 1 : 0) + (params.initial === undefined ? 0 : 1) + (params.hasPriceTable === undefined ? 0 : 1) + (params.sort === "-name" ? 1 : 0) + [params.financial, params.personType, params.state, params.city].filter((value) => value !== undefined).length;
   const applySheet = (next: FilterSheetValues) => {
     const order = next.sort?.[0];
     const seller = (next.seller ?? []).map(Number);
@@ -158,6 +224,10 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
       sellerCodes: seller.length > 1 ? seller : undefined,
       initial: next.letter?.[0],
       hasPriceTable: next.noTable?.length ? "false" : undefined,
+      financial: next.financial?.[0] === "overdue" ? "overdue" : undefined,
+      personType: next.personType?.[0] === "F" ? "F" : next.personType?.[0] === "J" ? "J" : undefined,
+      state: next.state?.[0],
+      city: next.city?.[0],
     });
   };
 
@@ -209,6 +279,27 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
           </StatGrid>
         </section>
       ) : null}
+
+      <section aria-label="Segmentos de compra" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {segmentCards.map(({ key, label, count, Icon }) => {
+          const active = params.segment === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => change({ segment: active ? undefined : key })}
+              className={`flex items-center gap-3 rounded-lg border px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${active ? "border-accent bg-accent/10" : "border-line bg-surface hover:bg-surface-muted"}`}
+            >
+              <Icon size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-muted" />
+              <span className="min-w-0">
+                <span className="block truncate text-xs text-fg-muted">{label}</span>
+                <span className="block text-lg font-semibold tabular-nums">{count === undefined ? "—" : count.toLocaleString("pt-BR")}</span>
+              </span>
+            </button>
+          );
+        })}
+      </section>
 
       <SearchFilterRow label="Filtros da carteira">
         <SearchPill value={searchText} onValueChange={setSearchText} aria-label="Buscar cliente" />
@@ -264,18 +355,12 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                   />
                 </TableHead>
               ) : null}
-              <SortableHead
-                direction={sortDirection(params.sort ?? "name", "code")}
-                onSort={() => change({ sort: toggleSort(params.sort, "code") })}
-              >
+              <SortMenuHead type="number" direction={sortDirection(params.sort, "code")} onSort={(dir) => change({ sort: sortValue("code", dir) })}>
                 Código
-              </SortableHead>
-              <SortableHead
-                direction={sortDirection(params.sort ?? "name", "name")}
-                onSort={() => change({ sort: toggleSort(params.sort ?? "name", "name") })}
-              >
+              </SortMenuHead>
+              <SortMenuHead type="text" direction={sortDirection(params.sort ?? "name", "name")} onSort={(dir) => change({ sort: sortValue("name", dir) })}>
                 Cliente
-              </SortableHead>
+              </SortMenuHead>
               <TableHead>Documento</TableHead>
               <TableHead>Situação</TableHead>
               {showSeller ? <TableHead>Vendedor</TableHead> : null}

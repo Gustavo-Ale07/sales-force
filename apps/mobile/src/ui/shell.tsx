@@ -29,6 +29,7 @@ import { OrderTemplateFormScreen } from "./order-template-form-screen";
 import { ImportScreen } from "./import-screen";
 import { OrderTemplatesSection } from "./order-templates-section";
 import { CustomersScreen } from "./customers-screen";
+import { activityFromLocalOrders } from "./customer-cards";
 import { SalesScreen } from "./sales-screen";
 import { HomeScreen } from "./home-screen";
 import { LoginScreen } from "./login-screen";
@@ -156,6 +157,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const ordersAreaKey = tab === "sales" && salesView === "orders" ? `orders:${saleDetailOpen}` : undefined;
   const syncStatus = useSyncStatus(services?.sync ?? null, connectivityState, session.phase === "authenticated" && session.freshLogin === true, services?.openEvents, ordersAreaKey);
   const liveOrders = useMemo(() => createLiveOrders(services?.sync), [services?.sync]);
+  const customerActivity = useMemo(() => (services === null ? undefined : activityFromLocalOrders(services.localOrders)), [services]);
   const clearResume = useCallback(() => setResumeLocalId(null), []);
   const clearStart = useCallback(() => setStartRequest(null), []);
   const [editRequest, setEditRequest] = useState<{ nonce: number; orderId: string } | null>(null);
@@ -642,6 +644,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 onUnauthenticated={expire}
                 connectivity={connectivityState}
                 onOpen={setCustomerDetail}
+                {...(customerActivity !== undefined ? { activity: customerActivity } : {})}
                 {...(portfolioPort !== undefined ? { onOpenPortfolio: () => setPortfolioOpen(true) } : {})}
                 showSeller={session.account.role === "manager" || session.account.role === "admin"}
                 {...(canChangeSeller ? { onChangeSeller: (picked: readonly { code: number; name: string }[]) => setCustomerForm({ kind: "seller", customers: picked }) } : {})}

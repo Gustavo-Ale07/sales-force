@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { TextInput } from "./text-input";
+import { FieldFilterSections } from "./field-filter-sections";
+import { EMPTY_FIELD_FILTER } from "./field-filter";
 import { DateField } from "./date-picker";
 import { DEFAULT_DRAFT_SORT, type DraftSort, type DraftSortField, type DraftStatus } from "@salesforce/mobile-db";
 import type { CustomerListItem, CustomerRepository, ProductRepository } from "../data/ports";
-import { DEFAULT_SALES_FILTERS, type SalesFilters, type SalesGroupFilter, type SalesPeriod } from "../offline/sales";
+import { DEFAULT_SALES_FILTERS, SALES_FIELDS, countSalesDeviceFilters, type SalesFilters, type SalesGroupFilter, type SalesPeriod } from "../offline/sales";
 import { STAGE_FILTER_OPTIONS } from "../offline/erp-stage";
 import { saleBadge } from "../offline/sales-status";
 import { colors, radius, spacing } from "../theme";
@@ -20,7 +23,7 @@ const PERIOD_OPTIONS = (Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((value) 
 const UNSENT_FILTER_STATUSES: readonly DraftStatus[] = ["pending_sync", "syncing", "sync_error", "conflict", "needs_review"];
 
 export function countActiveSalesFilters(filters: SalesFilters): number {
-  return (filters.group !== "all" ? 1 : 0) + (filters.statuses.length > 0 ? 1 : 0) + ((filters.stages?.length ?? 0) > 0 ? 1 : 0) + (filters.customer !== null ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + ((filters.products?.length ?? 0) > 0 ? 1 : 0) + ((filters.sellers?.length ?? 0) > 0 ? 1 : 0);
+  return (filters.group !== "all" ? 1 : 0) + (filters.statuses.length > 0 ? 1 : 0) + ((filters.stages?.length ?? 0) > 0 ? 1 : 0) + (filters.customer !== null ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + ((filters.products?.length ?? 0) > 0 ? 1 : 0) + ((filters.sellers?.length ?? 0) > 0 ? 1 : 0) + countSalesDeviceFilters(filters);
 }
 
 const GROUP_OPTIONS: ReadonlyArray<{ value: SalesGroupFilter; label: string }> = [
@@ -51,6 +54,17 @@ const MATCH_OPTIONS = [
   { value: "any" as const, label: "Qualquer selecionado" },
   { value: "all" as const, label: "Todos selecionados" },
 ];
+
+const KIND_OPTIONS: ReadonlyArray<{ value: "all" | "quote" | "sale"; label: string }> = [
+  { value: "all", label: "Todos" },
+  { value: "quote", label: "Orçamento" },
+  { value: "sale", label: "Pedido de venda" },
+];
+
+function withKind(filters: SalesFilters, kind: "all" | "quote" | "sale"): SalesFilters {
+  const { kind: _kind, ...rest } = filters;
+  return kind === "all" ? rest : { ...rest, kind };
+}
 
 function cleared(): SalesFilters {
   return { group: "all", ...DEFAULT_SALES_FILTERS };
@@ -179,6 +193,16 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
             />
           </View>
         )}
+        <Options<"all" | "quote" | "sale"> label="Tipo" options={KIND_OPTIONS} value={draft.kind ?? "all"} onSelect={(kind) => setDraft(withKind(draft, kind))} />
+        <View style={styles.group}>
+          <Text style={styles.groupTitle}>Nº do pedido</Text>
+          <TextInput style={styles.input} value={draft.orderNumber ?? ""} onChangeText={(text) => setDraft({ ...draft, orderNumber: text.replace(/\D/g, "") })} keyboardType="number-pad" accessibilityLabel="Nº do pedido" />
+        </View>
+        <View style={styles.group}>
+          <Text style={styles.groupTitle}>Nº da nota</Text>
+          <TextInput style={styles.input} value={draft.invoiceNumber ?? ""} onChangeText={(text) => setDraft({ ...draft, invoiceNumber: text.replace(/\D/g, "") })} keyboardType="number-pad" accessibilityLabel="Nº da nota" />
+        </View>
+        <FieldFilterSections defs={SALES_FIELDS} categories={{}} state={draft.fields ?? EMPTY_FIELD_FILTER} onChange={(fields) => setDraft({ ...draft, fields })} />
         <View style={styles.group}>
           <Text style={styles.groupTitle}>Cliente</Text>
           <Pressable style={styles.field} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Escolher cliente">
@@ -281,6 +305,7 @@ const styles = StyleSheet.create({
   field: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, justifyContent: "center", backgroundColor: colors.surface },
   fieldText: { fontSize: 15, color: colors.text, fontWeight: "600" },
   fieldPlaceholder: { color: colors.textMuted, fontWeight: "400" },
+  input: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, backgroundColor: colors.surface, fontSize: 15, color: colors.text },
   inline: { minHeight: 44, justifyContent: "center" },
   clearText: { color: colors.red, fontSize: 13, fontWeight: "700" },
   dates: { flexDirection: "row", gap: spacing.sm },

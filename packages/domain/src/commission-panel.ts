@@ -1,5 +1,5 @@
 import { Decimal as BaseDecimal } from 'decimal.js';
-import { billingCommission, itemCommission, type CommissionRule } from './commission-rules.js';
+import { billingCommission, isBillingOnlySeller, itemCommission, type CommissionRule } from './commission-rules.js';
 import type { DecimalString } from './money.js';
 
 /**
@@ -178,6 +178,8 @@ export function commissionPanel(input: {
   for (const item of input.items) {
     const raw = rawOf(item.sellerCode);
     raw.base = raw.base.plus(item.base);
+    // Billing-only seller: the base still feeds the billing forecast, but no item commission or discount figure is kept.
+    if (isBillingOnlySeller(rules, item.sellerCode)) continue;
     raw.discountWeight = raw.discountWeight.plus(item.discountWeight);
     if (item.promo) {
       raw.promo = raw.promo.plus(item.commission);
@@ -193,9 +195,9 @@ export function commissionPanel(input: {
   for (const line of input.open ?? []) {
     const raw = rawOf(line.sellerCode);
     raw.openBase = raw.openBase.plus(line.base);
-    raw.openCommission = raw.openCommission.plus(line.commission);
+    if (!isBillingOnlySeller(rules, line.sellerCode)) raw.openCommission = raw.openCommission.plus(line.commission);
   }
-  for (const line of input.lines ?? []) if (!line.promo) bySeller.get(line.sellerCode)?.lines.push(line);
+  for (const line of input.lines ?? []) if (!line.promo && !isBillingOnlySeller(rules, line.sellerCode)) bySeller.get(line.sellerCode)?.lines.push(line);
   for (const sale of input.invoiced) {
     const raw = bySeller.get(sale.sellerCode);
     if (raw !== undefined) raw.invoiced = raw.invoiced.plus(sale.invoiced);
@@ -215,7 +217,7 @@ export function commissionPanel(input: {
       return {
         sellerCode,
         ...amountsOf(raw),
-        averageDiscountPercent: raw.base.isZero() ? null : fixed(raw.discountWeight.div(raw.base), 1),
+        averageDiscountPercent: raw.base.isZero() || isBillingOnlySeller(rules, sellerCode) ? null : fixed(raw.discountWeight.div(raw.base), 1),
         bands: bandsOf(raw.lines, rules, input.groupNames ?? new Map()),
         promoBase: money(raw.promoBase),
       };

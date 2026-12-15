@@ -1048,6 +1048,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/customers/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts of the purchase segments (cards) inside the caller scope */
+        get: operations["getCustomerSegments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/customers/registrations": {
         parameters: {
             query?: never;
@@ -2538,6 +2555,9 @@ export interface components {
             sellerName: string | null;
             priceTableCode: number | null;
             overdue?: boolean;
+            personType?: ("F" | "J") | null;
+            city?: string | null;
+            state?: string | null;
             contactVersion?: string;
             registry?: components["schemas"]["CustomerRegistry"];
             defaultCarrierCode?: string | null;
@@ -2593,6 +2613,9 @@ export interface components {
             sellerName: string | null;
             priceTableCode: number | null;
             overdue?: boolean;
+            personType?: ("F" | "J") | null;
+            city?: string | null;
+            state?: string | null;
             contactVersion?: string;
             registry?: components["schemas"]["CustomerRegistry"];
             defaultCarrierCode?: string | null;
@@ -2667,6 +2690,16 @@ export interface components {
             mobile: string | null;
             phone: string | null;
             email: string | null;
+        };
+        /** @enum {string} */
+        CustomerSegment: "month" | "week" | "today" | "no_orders_30d" | "never";
+        CustomerSegmentsResponse: {
+            total: number;
+            month: number;
+            week: number;
+            today: number;
+            noOrders30d: number;
+            never: number;
         };
         CustomerSellerChangeItem: {
             customerCode: number;
@@ -3416,6 +3449,9 @@ export interface components {
             customerCode: number;
             customerName: string;
             sellerCode: number | null;
+            sellerName?: string | null;
+            invoiceNumber?: number | null;
+            negotiationTypeName?: string | null;
             status: components["schemas"]["OrderStatus"];
             /** @enum {string} */
             origin?: "seller" | "customer_link";
@@ -3622,6 +3658,9 @@ export interface components {
             customerCode: number;
             customerName: string;
             sellerCode: number | null;
+            sellerName?: string | null;
+            invoiceNumber?: number | null;
+            negotiationTypeName?: string | null;
             status: components["schemas"]["OrderStatus"];
             /** @enum {string} */
             origin?: "seller" | "customer_link";
@@ -7529,6 +7568,11 @@ export interface operations {
                 sellerCode?: number;
                 sellerCodes?: string;
                 hasPriceTable?: "true" | "false";
+                segment?: components["schemas"]["CustomerSegment"];
+                personType?: "F" | "J";
+                state?: string;
+                city?: string;
+                financial?: "overdue";
                 initial?: string;
                 sort?: components["schemas"]["CustomerSort"];
                 page?: number;
@@ -7681,6 +7725,11 @@ export interface operations {
                 sellerCode?: number;
                 sellerCodes?: string;
                 hasPriceTable?: "true" | "false";
+                segment?: components["schemas"]["CustomerSegment"];
+                personType?: "F" | "J";
+                state?: string;
+                city?: string;
+                financial?: "overdue";
             };
             header?: never;
             path?: never;
@@ -7695,6 +7744,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerLettersResponse"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCustomerSegments: {
+        parameters: {
+            query?: {
+                search?: string;
+                sellerCode?: number;
+                sellerCodes?: string;
+                hasPriceTable?: "true" | "false";
+                personType?: "F" | "J";
+                state?: string;
+                city?: string;
+                financial?: "overdue";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contagem por segmento */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSegmentsResponse"];
                 };
             };
             /** @description Requisição inválida (validation_failed) */
@@ -9051,6 +9156,9 @@ export interface operations {
                 stage?: ("sent_to_force" | "send_error" | "quotation" | "received" | "in_review" | "financial_check" | "in_dispatch" | "in_invoicing" | "invoiced" | "barred") | "awaiting_release";
                 statuses?: string;
                 stages?: string;
+                kind?: "quote" | "order";
+                orderNumber?: number;
+                invoiceNumber?: number;
                 sort?: components["schemas"]["OrderSort"];
                 page?: number;
                 pageSize?: number;

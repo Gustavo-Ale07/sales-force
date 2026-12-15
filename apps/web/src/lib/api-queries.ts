@@ -245,6 +245,17 @@ export function customersQueryOptions(api: ApiClient, params: CustomersParams) {
   });
 }
 
+export type CustomerSegmentsParams = Query<"/customers/segments">;
+
+/** Counts of the purchase-segment cards of Clientes (server side, same scope and filters as the list, ignoring the segment). */
+export function customerSegmentsQueryOptions(api: ApiClient, params: CustomerSegmentsParams) {
+  return queryOptions({
+    queryKey: ["customers", "segments", params] as const,
+    queryFn: () => callApi(() => api.GET("/customers/segments", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
 export type CustomerLettersParams = Query<"/customers/letters">;
 
 /** A-Z index: count of visible customers per initial letter, under the same filters as the list. */

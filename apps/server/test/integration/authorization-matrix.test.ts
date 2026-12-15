@@ -135,6 +135,7 @@ listCustomerRegistrations: { admin: 'allow', manager: 'allow', seller: 'allow', 
   createCustomerShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   createCustomerUsualShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   getCustomerUsualItems: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  getCustomerSegments: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   listCustomerShareLinks: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   revokeShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   // Management panel: manager only, admin excluded (login list and data proofs: management-panel.test.ts).

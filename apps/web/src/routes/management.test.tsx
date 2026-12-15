@@ -167,7 +167,7 @@ describe("Gestão: Mês", () => {
     expect(bruno.getByText("90.000,00")).toBeInTheDocument();
 
     expect(screen.getByRole("heading", { name: "Faturado em novembro" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /Do objetivo: 60,0% faturado/ })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /Do objetivo: 60,0% faturado/ })).toBeInTheDocument();
     expect(screen.getByText("semana de 30/11")).toBeInTheDocument();
     expect(screen.getByText("em 30/11")).toBeInTheDocument();
     // Under the card and under the column.
@@ -237,6 +237,14 @@ describe("Gestão: Representantes", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Adriana" }, wait)).toBeInTheDocument();
     expect(router.state.location.search).toMatchObject({ aba: "representantes", representante: 1 });
     expect(calls.some((call) => call.path === "/management/sellers/1" && call.search.get("month") === "2026-11")).toBe(true);
+  });
+
+  it("opens the month's composition from the evolution chart, like the card, only for the page's month", async () => {
+    const { user, router } = render("/gestao?aba=representantes");
+    const buttons = await screen.findAllByRole("button", { name: /^Detalhar Novembro/ }, wait);
+    expect(buttons).toHaveLength(1);
+    await user.click(buttons[0]!);
+    expect(router.state.location.search).toMatchObject({ aba: "representantes", detalhe: "monthSales", detalheVendedor: 2 });
   });
 
   it("shows the portfolio and the customers served when the server has them", async () => {

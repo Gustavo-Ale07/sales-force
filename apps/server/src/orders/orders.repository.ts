@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { account, erpCustomer, integrationOrderDryRun, integrationOutbox, salesOrder, salesOrderApproval, salesOrderErpStage, salesOrderItem, type AccountRole, type SalesOrderErpStageRow, type ApprovalLevel, type Database } from '@salesforce/db';
+import { account, erpCustomer, erpSeller, integrationOrderDryRun, integrationOutbox, salesOrder, salesOrderApproval, salesOrderErpStage, salesOrderItem, type AccountRole, type SalesOrderErpStageRow, type ApprovalLevel, type Database } from '@salesforce/db';
 import type { CustomerScope, OrderItem, OrderStageCode } from '@salesforce/domain';
 import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { containsText, digitsOf, eqInt, fitsPgInt, inInts, inSellerCodes, offsetOf } from '../platform/sql.js';
@@ -47,6 +47,11 @@ export interface OrderListFilter {
   /** Several delivery statuses / several stages: an order matches any of them. Each combines with the other filters. */
   readonly statuses?: readonly string[] | undefined;
   readonly stages?: readonly (OrderStageCode | 'awaiting_release')[] | undefined;
+  /** Quote TOP codes of the configuration (needed by `kind`); empty = no TOP is a quote. */
+  readonly quoteTopCodes?: readonly number[] | undefined;
+  readonly kind?: 'quote' | 'order' | undefined;
+  readonly orderNumber?: number | undefined;
+  readonly invoiceNumber?: number | undefined;
   readonly sort: OrderListSort;
 }
 
@@ -99,6 +104,8 @@ export interface OrderListRow extends OrderCustomerState {
   readonly deliveryErrorMessage: string | null;
   /** The stored Sankhya number belongs to a document an open edit is replacing: it is never shown. */
   readonly replacingDocument?: boolean;
+  /** Seller name from the ERP mirror. */
+  readonly sellerName?: string | null;
   /** Last known Sankhya stage (worker mirror); `null` until the first read. */
   readonly stage?: SalesOrderErpStageRow | null;
 }
@@ -157,6 +164,13 @@ function stageCondition(stage: OrderStageCode | 'awaiting_release' | undefined):
     return sql`(${salesOrderErpStage.orderId} is null and ${salesOrder.erpNumber} is null and ${salesOrder.status} = ${status})`;
   }
   return sql`${salesOrderErpStage.stage} = ${stage}`;
+}
+
+/** Type filter: a quote carries a quote TOP; every other document (including a draft with no TOP yet) is a sale order. */
+function kindCondition(kind: 'quote' | 'order' | undefined, quoteTopCodes: readonly number[]): SQL | undefined {
+  if (kind === undefined) return undefined;
+  const isQuote = quoteTopCodes.length === 0 ? sql`false` : inInts(salesOrder.topCode, [...quoteTopCodes]);
+  return kind === 'quote' ? isQuote : sql`not coalesce(${isQuote}, false)`;
 }
 
 /** RT-1: an order whose Sankhya note is confirmed gone is invisible to every read (it is not "deleted" in Sales Force: the row stays for audit). */
@@ -464,6 +478,9 @@ export class OrdersRepository {
       productCondition(filter.productCodes, filter.productMatch),
       productTextCondition(filter.productSearch),
       stageCondition(filter.stage),
+      kindCondition(filter.kind, filter.quoteTopCodes ?? []),
+      filter.orderNumber === undefined || !fitsPgInt(filter.orderNumber) ? (filter.orderNumber === undefined ? undefined : sql`false`) : sql`${salesOrder.erpNumber} = ${filter.orderNumber}`,
+      filter.invoiceNumber === undefined ? undefined : sql`(${salesOrder.erpInvoiceNumber} = ${filter.invoiceNumber} or ${salesOrderErpStage.invoiceNumber} = ${filter.invoiceNumber})`,
       // Situation marks: unsent statuses and sent stages may be mixed (group "Todos"); any mark matches.
       filter.statuses === undefined && filter.stages === undefined
         ? undefined
@@ -500,6 +517,7 @@ export class OrdersRepository {
           customerBlockedRaw: erpCustomer.blockedRaw,
           customerSellerCode: erpCustomer.sellerCode,
           customerLive: sql<boolean | null>`(${erpCustomer.code} is not null and ${erpCustomer.deletedAt} is null and ${erpCustomer.isCustomer})`,
+          sellerName: sql<string | null>`(select s.name from ${erpSeller} s where s.code = ${salesOrder.sellerCode} and s.deleted_at is null limit 1)`,
           itemCount: sql<number>`(select count(*)::int from ${salesOrderItem} where ${salesOrderItem.orderId} = ${salesOrder.id})`,
           itemPreview: sql<string[]>`array(select ${salesOrderItem.productDescription} from ${salesOrderItem} where ${salesOrderItem.orderId} = ${salesOrder.id} order by ${previewFirst}${salesOrderItem.lineNo} limit ${sql.raw(String(ITEM_PREVIEW_SIZE))})`,
           unpricedCount: sql<number>`(select count(*)::int from ${salesOrderItem} where ${salesOrderItem.orderId} = ${salesOrder.id} and ${salesOrderItem.priceState} = 'none')`,

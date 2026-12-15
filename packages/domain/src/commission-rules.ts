@@ -47,7 +47,14 @@ function pick(rules: readonly CommissionRule[], kind: CommissionRule['kind'], se
   return applicable.sort((a, b) => specificity(b) - specificity(a) || a.code - b.code)[0] ?? null;
 }
 
-export const itemCommissionRule = (rules: readonly CommissionRule[], sellerCode: number, groupCode: number | null): CommissionRule | null =>
+/**
+ * A seller explicitly linked (listed in `sellers`) to a billing rule takes part only in that rule: no item commission at all.
+ * A billing rule without sellers (general rule) never makes anyone billing-only. Rules given are the active ones.
+ */
+export const isBillingOnlySeller = (rules: readonly CommissionRule[], sellerCode: number): boolean =>
+  rules.some((rule) => rule.kind === 'billing' && rule.sellers.includes(sellerCode));
+
+export const itemCommissionRule =(rules: readonly CommissionRule[], sellerCode: number, groupCode: number | null): CommissionRule | null =>
   pick(rules, 'item', sellerCode, groupCode);
 
 const amountOf = (band: CommissionRuleBand | null, value: Dec): Dec => {
@@ -76,7 +83,7 @@ export interface ItemCommission {
 }
 
 export function itemCommission(rules: readonly CommissionRule[], input: ItemCommissionInput): ItemCommission {
-  const rule = itemCommissionRule(rules, input.sellerCode, input.groupCode);
+  const rule = isBillingOnlySeller(rules, input.sellerCode) ? null : itemCommissionRule(rules, input.sellerCode, input.groupCode);
   if (rule === null) return { rule, floor: null, ceiling: null, ratePercent: '0', commission: '0.00' };
   const bands = sorted(rule.bands);
   const discount = bands.some((band) => band.basis === 'discount');
@@ -124,6 +131,7 @@ export function checkCommissionLines(
   let checked = 0;
   let mismatched = 0;
   for (const line of lines) {
+    if (isBillingOnlySeller(rules, line.sellerCode)) continue;
     const rule = itemCommissionRule(rules, line.sellerCode, line.groupCode);
     if (rule !== null && rule.bands.some((band) => band.basis === 'value')) continue;
     checked += 1;

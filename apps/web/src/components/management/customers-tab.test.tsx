@@ -100,6 +100,15 @@ describe("Gestão: Clientes", () => {
     expect(screen.getByText("+22")).toBeInTheDocument();
   });
 
+  it("opens the card of the current month from a movement segment and shows the box on hover", async () => {
+    const { user, router } = render();
+    const segment = await screen.findByRole("button", { name: "Detalhar Novos no gráfico, novembro: 26" }, wait);
+    await user.hover(segment);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Resultado");
+    await user.click(segment);
+    expect(router.state.location.search).toMatchObject({ aba: "clientes", detalhe: "newCustomers" });
+  });
+
   it("lists five customers until Ver todos and says what each list is worth", async () => {
     const { user } = render();
     const card = await screen.findByRole("region", { name: "Em risco" }, wait);

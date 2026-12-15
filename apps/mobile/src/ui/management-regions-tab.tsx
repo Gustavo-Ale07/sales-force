@@ -6,7 +6,10 @@ import { formatCount, titleCase } from "../data/display-format";
 import { heatColors } from "../theme";
 import { BackLink } from "./back-link";
 import { moneyText, percentText } from "./goals-screen";
+import { rankedInsight } from "./management-insight";
+import { BoundedList } from "./management-scroll";
 import { EmptyData, Kpi, KpiRow, ListCard, RemoteView, Row, ShortList, monthName, parts, useBackStep } from "./management-parts";
+import { SearchableListCard } from "./searchable-title";
 import { useRemote } from "./use-remote";
 
 /** Heat of an area against the largest one of the list (same steps as the site's map). */
@@ -47,20 +50,31 @@ function Content({ data, area, onArea }: { data: ManagementRegions; area: Manage
         </ListCard>
       )}
       {data.level !== "neighborhood" && (
-        <ListCard title={LIST_TITLE[data.level]}>
+        <SearchableListCard title={LIST_TITLE[data.level]}>
+          {(match) => (
+          <BoundedList>
           <ShortList
-            items={data.areas}
+            items={data.areas.filter((item) => match(item.name))}
             limit={10}
             label={LIST_TITLE[data.level]}
             render={(item) => {
               const name = data.level === "country" ? item.name : titleCase(item.name);
               const value = Number(item.value);
+              const insight = rankedInsight(
+                name,
+                data.areas.map((area) => area.value),
+                data.areas.indexOf(item),
+                { label: "Vendas", value: moneyText(item.value) },
+                [{ label: "Participação", value: percentText(item.share) }],
+                () => onArea(down(item.key)),
+              );
               return (
                 <Row
                   key={item.key}
                   title={name}
                   value={moneyText(item.value)}
                   detail={percentText(item.share)}
+                  insight={insight}
                   bar={{ percent: max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0, color: heatColor(value, max), testID: `management-heat-${item.key}` }}
                   onPress={() => onArea(down(item.key))}
                   accessibilityLabel={`Abrir ${name}`}
@@ -68,12 +82,16 @@ function Content({ data, area, onArea }: { data: ManagementRegions; area: Manage
               );
             }}
           />
-        </ListCard>
+          </BoundedList>
+          )}
+        </SearchableListCard>
       )}
       {data.level === "neighborhood" && (
-        <ListCard title={LIST_TITLE.neighborhood}>
+        <SearchableListCard title={LIST_TITLE.neighborhood}>
+          {(match) => (
+          <BoundedList>
           <ShortList
-            items={data.customers}
+            items={data.customers.filter((customer) => match(customer.name, String(customer.customerCode)))}
             limit={10}
             label={LIST_TITLE.neighborhood}
             render={(customer) => (
@@ -85,19 +103,29 @@ function Content({ data, area, onArea }: { data: ManagementRegions; area: Manage
               />
             )}
           />
-        </ListCard>
+          </BoundedList>
+          )}
+        </SearchableListCard>
       )}
       {data.sellers.length > 0 && (
-        <ListCard title="Representantes">
-          <ShortList items={data.sellers} label="Representantes" render={(seller) => <Row key={seller.sellerCode} title={seller.name} {...(seller.region === null ? {} : { subtitle: seller.region })} />} />
-        </ListCard>
+        <SearchableListCard title="Representantes">
+          {(match) => (
+          <BoundedList>
+          <ShortList items={data.sellers.filter((seller) => match(seller.name))} label="Representantes" render={(seller) => <Row key={seller.sellerCode} title={seller.name} {...(seller.region === null ? {} : { subtitle: seller.region })} />} />
+          </BoundedList>
+          )}
+        </SearchableListCard>
       )}
       {data.products.length > 0 && (
-        <ListCard title="Produtos">
-          {data.products.map((product) => (
+        <SearchableListCard title="Produtos">
+          {(match) => (
+          <BoundedList>
+          {data.products.filter((product) => match(product.name, String(product.productCode))).map((product) => (
             <Row key={product.productCode} title={product.name} value={moneyText(product.value)} detail={percentText(product.share)} />
           ))}
-        </ListCard>
+          </BoundedList>
+          )}
+        </SearchableListCard>
       )}
     </View>
   );

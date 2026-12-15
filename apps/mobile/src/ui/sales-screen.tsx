@@ -34,7 +34,8 @@ export function isEditableSale(draft: SalesRow["draft"], seller = false): boolea
 
 export function describeSaleMeta(draft: SalesRow["draft"], tops?: DocumentTopRules | null): string {
   const number = orderIdentity(erpNumberOfDraft(draft), isQuotationDraft(draft, tops));
-  return `${number} · ${formatCount(draft.itemCount)} ${draft.itemCount === 1 ? "item" : "itens"} · ${formatDateTime(draft.createdAt)}`;
+  const invoice = draft.erpStage?.invoiceNumber ?? null;
+  return `${number}${invoice === null ? "" : ` · Nota ${invoice}`} · ${formatCount(draft.itemCount)} ${draft.itemCount === 1 ? "item" : "itens"} · ${formatDateTime(draft.createdAt)}`;
 }
 
 export const SaleRowView = memo(function SaleRowView({ row, onOpen, sellerName, tops, seller }: { row: SalesRow; onOpen: (localId: string, editable: boolean) => void; sellerName?: string | null; tops?: DocumentTopRules | null; seller?: boolean }) {

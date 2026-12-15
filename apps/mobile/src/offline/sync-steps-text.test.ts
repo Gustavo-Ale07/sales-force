@@ -32,32 +32,22 @@ describe("stepFraction", () => {
 });
 
 describe("sellerSteps", () => {
-  it("groups the nine internal steps into at most five labelled steps, sending first, never showing counts", () => {
+  it("groups the nine internal steps into six labelled steps in the site's order, never showing counts", () => {
     const list = sellerSteps(all({}, "pending", { push: { total: 2 } }));
-    expect(list.map((entry) => entry.id)).toEqual(["send", "customers", "products", "conditions", "finishing"]);
-    expect(list.map((entry) => entry.label)).toEqual(["Enviando pedidos", "Clientes", "Produtos e preços", "Condições de venda", "Finalizando"]);
+    expect(list.map((entry) => entry.label)).toEqual(["Seus clientes", "Catálogo de produtos", "Tabelas de preço", "Regras de venda", "Seus pedidos", "Fotos dos produtos"]);
     expect(list.every((entry) => entry.state === "pending")).toBe(true);
     expect(JSON.stringify(list)).not.toMatch(/count|total/);
-  });
-
-  it("orders are sent BEFORE the downloads (send is the first entry)", () => {
-    expect(sellerSteps(all({}, "pending", { push: { count: 1 } }))[0]?.id).toBe("send");
-  });
-
-  it("hides the sending step when there is nothing to send", () => {
-    expect(sellerSteps(all({})).map((entry) => entry.id)).not.toContain("send");
-    expect(sellerSteps(all({}, "pending", { push: { count: 0, total: 0 } })).map((entry) => entry.id)).not.toContain("send");
   });
 
   it("a group is running when any member runs or some (not all) finished, done only when all finished", () => {
     const list = sellerSteps(all({ server: "done", customers: "running", products: "done", prices: "done", negotiation: "pending" }));
     const byId = Object.fromEntries(list.map((entry) => [entry.id, entry.state]));
-    expect(byId).toMatchObject({ customers: "running", products: "done", conditions: "pending" });
-    expect(sellerSteps(all({ products: "done" })).find((entry) => entry.id === "products")?.state).toBe("running");
+    expect(byId).toMatchObject({ customers: "running", products: "done", prices: "done", rules: "pending" });
+    expect(sellerSteps(all({ server: "done" })).find((entry) => entry.id === "customers")?.state).toBe("running");
   });
 
   it("a member in error counts as finished", () => {
-    expect(sellerSteps(all({ products: "error", prices: "done" })).find((entry) => entry.id === "products")?.state).toBe("done");
+    expect(sellerSteps(all({ products: "error" })).find((entry) => entry.id === "products")?.state).toBe("done");
   });
 
   it("skips groups with no member steps", () => {
@@ -72,11 +62,11 @@ describe("overallFraction", () => {
     expect(overallFraction(all({}, "done"))).toBe(1);
   });
 
-  it("ignores the send step when there is nothing to send, counts it when there is", () => {
-    const nothing = all({ push: "pending" }, "done");
-    expect(overallFraction(nothing)).toBe(1);
-    const something = all({ push: "pending" }, "done", { push: { count: 3, total: 3 } });
-    expect(overallFraction(something)).toBeCloseTo(8 / 9, 5);
+  it("each of the six seller steps weighs the same, with the members' real progress inside", () => {
+    const list = all({ server: "done", customers: "done" });
+    expect(overallFraction(list)).toBeCloseTo(1 / 6, 5);
+    const half = all({ products: "running" }, "pending", { products: { count: 1, total: 2 } });
+    expect(overallFraction(half)).toBeCloseTo(0.5 / 6, 5);
   });
 
   it("averages the real per-step fractions, unknown running steps count as 0", () => {
@@ -87,17 +77,13 @@ describe("overallFraction", () => {
 
 describe("currentStepText", () => {
   it("names the running seller step", () => {
-    expect(currentStepText(all({ server: "done", customers: "running" }))).toBe("Clientes");
+    expect(currentStepText(all({ server: "done", customers: "running" }))).toBe("Seus clientes");
   });
 
-  it("falls back to the first pending step, then to 'Finalizando'", () => {
-    expect(currentStepText(all({}))).toBe("Clientes");
-    expect(currentStepText(all({}, "done"))).toBe("Finalizando");
-    expect(currentStepText([])).toBe("Finalizando");
-  });
-
-  it("starts with 'Enviando pedidos' when there are orders to send", () => {
-    expect(currentStepText(all({ push: "running" }, "pending", { push: { total: 1 } }))).toBe("Enviando pedidos");
+  it("falls back to the first pending step, then to the last step", () => {
+    expect(currentStepText(all({}))).toBe("Seus clientes");
+    expect(currentStepText(all({}, "done"))).toBe("Fotos dos produtos");
+    expect(currentStepText([])).toBe("Fotos dos produtos");
   });
 });
 

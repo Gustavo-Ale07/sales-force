@@ -133,6 +133,25 @@ describe("Gestão: Comissão", () => {
     expect(downloadFile).toHaveBeenCalledWith("/management/commission.xlsx", { month: "2026-11" }, "gestao-comissao-2026-11.xlsx");
   });
 
+  it("keeps the list mounted, scrolled and sticky when another representative is chosen", async () => {
+    const { user } = render();
+    const table = await screen.findByRole("table", { name: "Representantes" }, wait);
+    const scroller = table.closest<HTMLElement>("[role=region]");
+    expect(scroller).toHaveClass("overflow-auto", "lg:flex-1", "lg:min-h-0");
+    expect(table.querySelector("thead")).toHaveClass("sticky", "top-0");
+    expect(screen.getByRole("region", { name: "Detalhe de Adriana" })).toHaveClass("lg:overflow-y-auto");
+    expect(table.closest("[data-split-pane]")).toHaveClass("lg:h-[var(--split-h,70vh)]");
+
+    const row = within(table).getByRole("rowheader", { name: /Bruno/ }).closest("tr");
+    scroller!.scrollTop = 120;
+    await user.click(within(table).getByRole("button", { name: /Bruno/ }));
+    await screen.findByRole("table", { name: "Comissão de Bruno" });
+    expect(screen.getByRole("table", { name: "Representantes" })).toBe(table);
+    expect(table.closest("[role=region]")).toBe(scroller);
+    expect(within(table).getByRole("rowheader", { name: /Bruno/ }).closest("tr")).toBe(row);
+    expect(scroller!.scrollTop).toBe(120);
+  });
+
   it("shows the billing card, column and line only when there is billing", async () => {
     render({
       "GET /management/commission": {

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext } from "react";
 import { View } from "react-native";
 import type { ManagementMonth, ManagementSellerDetail } from "@salesforce/contracts";
 import type { ManagementPort } from "../data/management";
@@ -6,7 +6,11 @@ import { formatCount } from "../data/display-format";
 import { BackLink } from "./back-link";
 import { moneyText, percentText } from "./goals-screen";
 import { Kpi, KpiRow, ListCard, OpenCardContext, PortfolioCard, RemoteView, Row, ShortList, barWidth, deltaText, monthName, parts, previousMonth, signedMoneyText, useBackStep, variationText } from "./management-parts";
+import { BoundedList, useListSelection } from "./management-scroll";
 import { attainedColor } from "./management-screen-colors";
+import { EvolutionChart } from "./evolution-chart";
+import { optionalInsight, sellerSalesInsight } from "./management-insight";
+import { SearchableListCard } from "./searchable-title";
 import { useRemote } from "./use-remote";
 
 const PERFORMANCE = { high: "Alta", medium: "Média", low: "Baixa" } as const;
@@ -63,6 +67,14 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
           {...(detail.productCountDelta === null ? {} : { detail: `${deltaText(detail.productCountDelta)} ${against}` })}
         />
       </KpiRow>
+      <EvolutionChart
+        evolution={detail.evolution}
+        name={seller.name}
+        onOpenMonth={(monthNumber) => {
+          const key = `${detail.evolution.year}-${String(monthNumber).padStart(2, "0")}`;
+          openCard({ card: "monthSales", title: `Vendas de ${monthName(key)}`, seller: sellerCode, month: key });
+        }}
+      />
       {[comparisons.quarter, comparisons.semester, comparisons.year].every((comparison) => comparison.percent === null) ? null : (
         <ListCard title="Comparativos">
           {(
@@ -109,12 +121,13 @@ function SellerDetail({ management, sellerCode, month, onUnauthenticated }: { ma
 
 /** Sales of the month per representative (from the month read); a tap opens one representative. */
 export function ManagementSellersTab({ management, data, onUnauthenticated }: { management: ManagementPort; data: ManagementMonth; onUnauthenticated: () => void }) {
-  const [selected, setSelected] = useState<number | null>(null);
-  useBackStep(selected === null ? null : () => setSelected(null));
+  const { selected, open, close, memory } = useListSelection<number>();
+  const openCard = useContext(OpenCardContext);
+  useBackStep(selected === null ? null : close);
   if (selected !== null) {
     return (
       <View style={parts.stack}>
-        <BackLink label="Representantes" accessibilityLabel="Voltar para Representantes" onPress={() => setSelected(null)} />
+        <BackLink label="Representantes" accessibilityLabel="Voltar para Representantes" onPress={close} />
         <SellerDetail management={management} sellerCode={selected} month={data.month} onUnauthenticated={onUnauthenticated} />
       </View>
     );
@@ -122,8 +135,10 @@ export function ManagementSellersTab({ management, data, onUnauthenticated }: { 
   // Largest sales first; Number only orders the rows.
   const sellers = [...data.sellers].sort((a, b) => Number(b.figures.monthSales) - Number(a.figures.monthSales));
   return (
-    <ListCard title={`Vendas de ${monthName(data.month)}`}>
-      {sellers.map((row) => (
+    <SearchableListCard title={`Vendas de ${monthName(data.month)}`}>
+      {(match) => (
+      <BoundedList memory={memory}>
+      {sellers.map((row, index) => (!match(row.name) ? null :
         <Row
           key={row.sellerCode}
           title={row.name}
@@ -131,10 +146,13 @@ export function ManagementSellersTab({ management, data, onUnauthenticated }: { 
           value={moneyText(row.figures.monthSales)}
           detail={percentText(row.figures.attainedPercent)}
           bar={{ percent: barWidth(row.figures.attainedPercent), color: attainedColor(row.figures.attainedPercent) }}
-          onPress={() => setSelected(row.sellerCode)}
+          {...optionalInsight(sellerSalesInsight(sellers, index, () => openCard({ card: "monthSales", title: `Vendas de ${row.name}`, seller: row.sellerCode })))}
+          onPress={() => open(row.sellerCode)}
           accessibilityLabel={`Abrir ${row.name}`}
         />
       ))}
-    </ListCard>
+      </BoundedList>
+      )}
+    </SearchableListCard>
   );
 }

@@ -23,6 +23,7 @@ import {
   convertTargetTopCodes,
   customerOrderBlock,
   isQuoteTopCode,
+  quoteTopCodesOf,
   isIpiFreeTop,
   checkMinimumOrder,
   minimumOrderOutcome,
@@ -249,7 +250,7 @@ export class OrdersService {
         details: { issues: [{ path: 'to', code: 'range_inverted', message: 'A data final não pode ser anterior à inicial.' }] },
       });
     }
-    const { scope } = await this.policy.accessContext(user);
+    const { scope, configuration } = await this.policy.accessContext(user);
     const { rows, total } = await this.orders.list(
       {
         scope,
@@ -269,6 +270,10 @@ export class OrdersService {
         stage: query.stage,
         statuses: query.statuses,
         stages: query.stages,
+        kind: query.kind,
+        quoteTopCodes: quoteTopCodesOf(configuration.sales),
+        orderNumber: query.orderNumber,
+        invoiceNumber: query.invoiceNumber,
         sort: query.sort,
       },
       { page: query.page, pageSize: query.pageSize },
@@ -319,7 +324,13 @@ export class OrdersService {
     const { configuration } = await this.installation.current();
     return rows.map((row) => {
       const item = withTopInfo(toOrderListItem(row, listGrandTotal(lines.get(row.order.id) ?? [], lookup, ipiOverrideFor(row.order, configuration.sales))), row.order, configuration.sales, false);
-      return row.replacingDocument === true ? withoutReplacedDocument(item, row.order) : item;
+      const named = {
+        ...item,
+        sellerName: row.sellerName ?? null,
+        invoiceNumber: row.order.erpInvoiceNumber ?? row.stage?.invoiceNumber ?? null,
+        negotiationTypeName: configuration.sales.negotiationTypes.find((type) => type.code === row.order.negotiationTypeCode)?.label ?? null,
+      };
+      return row.replacingDocument === true ? withoutReplacedDocument(named, row.order) : named;
     });
   }
 

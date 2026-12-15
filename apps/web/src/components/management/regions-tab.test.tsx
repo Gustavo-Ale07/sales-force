@@ -130,10 +130,13 @@ describe("Gestão: Regiões", () => {
     expect(maps).toEqual(["/mapas/br.json"]);
     const states = within(screen.getByRole("heading", { name: "Estados" }).closest("[aria-label]") as HTMLElement);
     // Areas without sale are not ranked.
-    expect(states.getAllByRole("button")).toHaveLength(1);
+    expect(states.getAllByRole("button", { name: /São Paulo/ })).toHaveLength(1);
+    expect(states.getAllByRole("button")).toHaveLength(2); // + the search magnifier
 
     await user.hover(states.getByRole("button", { name: /São Paulo/ }));
-    expect(screen.getByRole("tooltip")).toHaveTextContent("São Paulo · R$ 635 mil");
+    const tips = screen.getAllByRole("tooltip").map((tip) => tip.textContent ?? "");
+    expect(tips.length).toBeGreaterThan(0);
+    expect(tips.every((text) => /São Paulo/.test(text) && /R\$.635\.000,00/.test(text) && /#1 de 1/.test(text))).toBe(true);
     await user.click(states.getByRole("button", { name: /São Paulo/ }));
 
     await heading("São Paulo");

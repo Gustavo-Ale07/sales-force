@@ -13,9 +13,13 @@ import { ManagementDetailScreen, type HeldOrders, type ManagementDetailRequest, 
 import type { ManagementLookup } from "./management-lookup-field";
 import { ManagementProductsTab, type ProductsChoice } from "./management-products-tab";
 import { ManagementSimulatorTab } from "./management-simulator-tab";
+import { goalAttainmentPercent } from "@salesforce/domain";
+import { TipTarget, ChartDismissArea, type ChartInsight, type TooltipRow } from "./chart-tooltip";
+import { sellerSalesInsight } from "./management-insight";
 import { EmptyData, Kpi, KpiRow, OpenCardContext, RemoteView, barWidth, monthName, monthOptionLabel, parts, previousMonth, signedMoneyText, useBackStep, type CardTarget } from "./management-parts";
 import { ManagementRegionsTab } from "./management-regions-tab";
 import { attainedColor } from "./management-screen-colors";
+import { BoundedList, ListPositionContext, useScreenScroll } from "./management-scroll";
 import { ManagementSellersTab } from "./management-sellers-tab";
 import { OrderReadonlyScreen, type OrderReader } from "./order-readonly-screen";
 import { OverlayPanel, Underlay } from "./overlay-layer";
@@ -67,6 +71,20 @@ function MonthCard({ month, total }: { month: string; total: ManagementFigures }
     total.invoicedPercent === null
       ? undefined
       : `Do objetivo: ${percentText(total.invoicedPercent)} faturado, ${percentText(total.openPercent)} em pedidos na empresa, falta ${percentText(total.missingPercent)}`;
+  const share = (value: string | null): TooltipRow[] => {
+    const percent = value === null ? null : goalAttainmentPercent(value, total.goal);
+    return percent === null ? [] : [{ label: "% do objetivo", value: percentText(percent) }];
+  };
+  // One box per part: its value and its % of the goal. Faturado and Na empresa open the card that makes them up; Falta has none.
+  const partInsight = (title: string, value: string | null, card?: "invoiced" | "openOrders"): ChartInsight => ({
+    title,
+    rows: [{ label: "Valor", value: moneyText(value) }, ...share(value)],
+    ...(card === undefined ? {} : { onDetail: () => openCard({ card, title: card === "invoiced" ? `Faturado em ${monthName(month)}` : "Pedidos na empresa" }) }),
+  });
+  const segments = [
+    { key: "invoiced", title: "Faturado", value: total.invoiced, width: invoiced, color: dataColors.navy, card: "invoiced" as const },
+    { key: "open", title: "Na empresa", value: total.openOrders, width: open, color: dataColors.navyLight, card: "openOrders" as const },
+  ].filter((segment) => segment.width > 0);
   return (
     <Pressable
       style={[parts.card, styles.monthCard]}
@@ -82,10 +100,15 @@ function MonthCard({ month, total }: { month: string; total: ManagementFigures }
         </View>
         <Text style={styles.percent}>{percentText(total.invoicedPercent)}</Text>
       </View>
-      <View style={styles.splitBar} accessible={barLabel !== undefined} accessibilityRole="image" accessibilityLabel={barLabel}>
-        {invoiced > 0 && <View style={[styles.splitPart, { width: `${invoiced}%`, backgroundColor: dataColors.navy }]} />}
-        {open > 0 && <View style={[styles.splitPart, { width: `${open}%`, backgroundColor: dataColors.navyLight }]} />}
-        <View style={styles.splitRest} />
+      <View style={styles.splitBar} accessible={false} accessibilityLabel={barLabel}>
+        {segments.map((segment) => (
+          <TipTarget key={segment.key} insight={partInsight(segment.title, segment.value, segment.card)} label={`Parte ${segment.title}`} hitSlop={16} style={{ width: `${segment.width}%` }} testID={`management-split-${segment.key}`}>
+            {(on) => <View style={[styles.splitPart, { backgroundColor: segment.color }, on && styles.splitPartOn]} />}
+          </TipTarget>
+        ))}
+        <TipTarget insight={partInsight("Falta", total.missing)} label="Parte Falta" hitSlop={16} style={styles.splitRest} testID="management-split-missing">
+          {(on) => <View style={[styles.splitPart, on && styles.splitPartOn]} />}
+        </TipTarget>
       </View>
       <View style={parts.legend}>
         {LEGEND.map(([text, color]) => (
@@ -99,7 +122,9 @@ function MonthCard({ month, total }: { month: string; total: ManagementFigures }
   );
 }
 
-function SellerRow({ row }: { row: ManagementSellerRow }) {
+function SellerRow({ row, rows, index }: { row: ManagementSellerRow; rows: readonly ManagementSellerRow[]; index: number }) {
+  const openCard = useContext(OpenCardContext);
+  const insight = sellerSalesInsight(rows, index, () => openCard({ card: "monthSales", title: `Vendas de ${row.name}`, seller: row.sellerCode }));
   const percent = row.figures.attainedPercent;
   const reached = percent !== null && Number(percent) >= 100;
   return (
@@ -118,9 +143,15 @@ function SellerRow({ row }: { row: ManagementSellerRow }) {
           )}
         </View>
       )}
-      <View style={[parts.track, styles.repTrack]}>
-        <View testID={`management-bar-${row.sellerCode}`} style={[parts.trackFill, { width: `${barWidth(percent)}%`, backgroundColor: attainedColor(percent) }]} />
-      </View>
+      {insight === undefined ? null : (
+        <TipTarget insight={insight} label={`Barra de ${row.name}`} style={styles.repTrack}>
+          {(open) => (
+            <View style={[parts.track, open && parts.trackOn]}>
+              <View testID={`management-bar-${row.sellerCode}`} style={[parts.trackFill, { width: `${barWidth(percent)}%`, backgroundColor: attainedColor(percent) }]} />
+            </View>
+          )}
+        </TipTarget>
+      )}
     </View>
   );
 }
@@ -147,9 +178,11 @@ function MonthTab({ data }: { data: ManagementMonth }) {
           <Text style={parts.title} accessibilityRole="header">Representantes</Text>
           <Text style={parts.column}>Atingido</Text>
         </View>
-        {data.sellers.map((row) => (
-          <SellerRow key={row.sellerCode} row={row} />
-        ))}
+        <BoundedList testID="management-list-scroll-month">
+          {data.sellers.map((row, index) => (
+            <SellerRow key={row.sellerCode} row={row} rows={data.sellers} index={index} />
+          ))}
+        </BoundedList>
       </View>
     </View>
   );
@@ -172,6 +205,7 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
   }, [simulateOrderId, onSimulateConsumed]);
   const [area, setArea] = useState<ManagementArea>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const { attach, position, onScroll, onContentSizeChange } = useScreenScroll();
   const load = useCallback(() => management.month(filter), [management, filter]);
   const remote = useRemote(load, onUnauthenticated);
 
@@ -205,9 +239,18 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
 
   return (
     <OpenCardContext.Provider value={openCard}>
+    <ListPositionContext.Provider value={position}>
     <View style={styles.flex}>
     <Underlay covered={details.length > 0}>
-    <ScrollView contentContainerStyle={styles.content}>
+    <ChartDismissArea style={styles.flex}>
+    <ScrollView
+      ref={attach}
+      testID="management-screen-scroll"
+      contentContainerStyle={styles.content}
+      scrollEventThrottle={16}
+      onScroll={onScroll}
+      onContentSizeChange={onContentSizeChange}
+    >
       <Text style={styles.title} accessibilityRole="header">Gestão</Text>
       {selected !== undefined && tab !== "simulator" && (
         <View style={styles.selectors}>
@@ -302,6 +345,7 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
         }
       </RemoteView>
     </ScrollView>
+    </ChartDismissArea>
     </Underlay>
     {details.map((request, index) => (
       <OverlayPanel key={index} covered={index < details.length - 1 || order !== null}>
@@ -327,6 +371,7 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
       </OverlayPanel>
     )}
     </View>
+    </ListPositionContext.Provider>
     </OpenCardContext.Provider>
   );
 }
@@ -348,6 +393,7 @@ const styles = StyleSheet.create({
   monthValue: { fontSize: 20, lineHeight: 28, fontWeight: "700", color: colors.text },
   percent: { fontSize: 36, lineHeight: 44, fontWeight: "700", color: colors.text },
   splitBar: { flexDirection: "row", height: 12, borderRadius: radius.pill, overflow: "hidden", gap: 2 },
+  splitPartOn: { borderWidth: 2, borderColor: colors.navyStrong },
   splitPart: { height: "100%" },
   splitRest: { flex: 1, backgroundColor: dataColors.track },
   rep: { paddingHorizontal: spacing.lg, paddingTop: 9, paddingBottom: spacing.md, gap: 2, borderTopWidth: 1, borderTopColor: colors.border },

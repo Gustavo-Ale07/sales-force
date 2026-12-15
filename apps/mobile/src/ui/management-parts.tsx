@@ -3,6 +3,7 @@ import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } fro
 import type { ManagementDetailCard, PortfolioCounts } from "@salesforce/contracts";
 import { formatCount } from "../data/display-format";
 import { colors, control, dataColors, fontSize, radius, spacing } from "../theme";
+import { TipTarget, type ChartInsight } from "./chart-tooltip";
 import { FIT_ONE_LINE } from "./fit-text";
 import { goalsMonthLabel, moneyText, percentText } from "./goals-screen";
 import { Icon } from "./icons";
@@ -100,6 +101,8 @@ export interface CardTarget {
   /** Defaults to the card's label. */
   readonly title?: string;
   readonly seller?: number;
+  /** A month other than the screen's ("2026-05"): the points of the evolution chart. */
+  readonly month?: string;
   /** "Regiões" asks with the server's region rule. */
   readonly scope?: "region";
   readonly uf?: string;
@@ -218,6 +221,7 @@ export function Row({
   value,
   detail,
   bar,
+  insight,
   onPress,
   accessibilityLabel,
 }: {
@@ -226,6 +230,8 @@ export function Row({
   value?: string;
   detail?: string;
   bar?: { readonly percent: number; readonly color: string; readonly testID?: string };
+  /** Touching the bar shows this box (value, % of the goal, position) and highlights the bar. */
+  insight?: ChartInsight;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
@@ -243,10 +249,19 @@ export function Row({
           </View>
         )}
       </View>
-      {bar !== undefined && (
+      {bar !== undefined && insight === undefined && (
         <View style={parts.track}>
           <View {...(bar.testID === undefined ? {} : { testID: bar.testID })} style={[parts.trackFill, { width: `${bar.percent}%`, backgroundColor: bar.color }]} />
         </View>
+      )}
+      {bar !== undefined && insight !== undefined && (
+        <TipTarget insight={insight} label={`Barra de ${title}`} style={parts.barTouch}>
+          {(open) => (
+            <View style={[parts.track, open && parts.trackOn]}>
+              <View {...(bar.testID === undefined ? {} : { testID: bar.testID })} style={[parts.trackFill, { width: `${bar.percent}%`, backgroundColor: bar.color }]} />
+            </View>
+          )}
+        </TipTarget>
       )}
     </>
   );
@@ -313,6 +328,9 @@ export const parts = StyleSheet.create({
   rowValue: { fontSize: fontSize.body, fontWeight: "700", color: colors.text, fontVariant: ["tabular-nums"] },
   track: { height: 6, borderRadius: radius.pill, overflow: "hidden", backgroundColor: dataColors.track },
   trackFill: { height: "100%", borderRadius: radius.pill },
+  /** The touched bar: taller, with a navy ring. */
+  trackOn: { height: 10, borderWidth: 1.5, borderColor: colors.navy },
+  barTouch: { justifyContent: "center" },
   none: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, color: colors.textMuted, fontSize: fontSize.body, borderTopWidth: 1, borderTopColor: colors.border },
   more: { minHeight: control.height, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, borderTopWidth: 1, borderTopColor: colors.border },
   moreText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
