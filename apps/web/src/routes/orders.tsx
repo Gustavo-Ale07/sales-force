@@ -40,13 +40,13 @@ import { detectPreset, PERIOD_PRESET_OPTIONS, presetRange, todayInSaoPaulo, type
 import { PrintOrderButton } from "../components/print-order-button";
 import { QueryError } from "../components/query-error";
 import { useRefreshOrdersInView } from "../lib/realtime";
-import { customerQueryOptions, orderEntryConfigurationQueryOptions, ordersQueryOptions, sellersQueryOptions, type OrdersParams } from "../lib/api-queries";
+import { customerQueryOptions, orderEntryConfigurationQueryOptions, orderFilterOptionsQueryOptions, ordersQueryOptions, sellersQueryOptions, type OrdersParams } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
 import { deliveryErrorText, formatCount, orderReviewLabel, orderReviewReasons, orderStatusLabels } from "../lib/labels";
 import { useOrderReference } from "../lib/use-order-reference";
 import { MAX_ORDER_PRODUCTS, ORDER_DATE_FIELDS, ordersNeedDefaultPeriod, ORDER_STAGE_FILTERS, ORDER_STATUSES, SENT_ORDER_STAGES, UNSENT_ORDER_STATUSES, sellerListOf, sellerQueryOf, type OrdersSearch } from "../lib/route-search";
 import { sessionQueryOptions } from "../lib/auth-client";
-import { asDate, asOneOf, compact } from "../lib/search-params";
+import { asAmount, asDate, asInt, asOneOf, compact } from "../lib/search-params";
 import { useSearchBox } from "../lib/use-search-box";
 import { isOrderDeletable } from "@salesforce/domain";
 
@@ -122,11 +122,15 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
     if (defaultPeriod) onSearchChange(compact({ ...urlParams, ...presetRange("today", today) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the default starts to apply
   }, [defaultPeriod, today]);
-  const { products, sellerCode: _sellerCode, sellerCodes: _sellerCodes, statuses, stages, period: _period, ...rest } = params;
+  const { products, sellerCode: _sellerCode, sellerCodes: _sellerCodes, statuses, stages, period: _period, topCodes, companyCodes, ...rest } = params;
   const pickedStatuses = statuses ?? [];
   const pickedStages = stages ?? [];
+  const pickedTops = topCodes ?? [];
+  const pickedCompanies = companyCodes ?? [];
   const apiParams: OrdersParams = {
     ...rest,
+    ...(pickedTops.length > 0 ? { topCodes: pickedTops.join(",") } : {}),
+    ...(pickedCompanies.length > 0 ? { companyCodes: pickedCompanies.join(",") } : {}),
     ...(pickedStatuses.length > 0 ? { statuses: pickedStatuses.join(",") } : {}),
     ...(pickedStages.length > 0 ? { stages: pickedStages.join(",") } : {}),
     ...(products ? { productCodes: products.join(",") } : {}),
@@ -141,6 +145,7 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
   const session = useQuery(sessionQueryOptions(authClient));
   const seesTeam = session.data?.role === "manager" || session.data?.role === "admin";
   const sellers = useQuery({ ...sellersQueryOptions(api), enabled: seesTeam });
+  const filterOptions = useQuery(orderFilterOptionsQueryOptions(api)).data;
   const sellerOptions = sellers.data?.items ?? [];
   const sellerNames = new Map(sellerOptions.map((seller) => [seller.code, seller.name] as const));
   const withSellers = seesTeam && sellerOptions.length > 1;
@@ -164,8 +169,9 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
   const detected = detectPreset(params.from, params.to, today);
   const [customMode, setCustomMode] = useState(false);
   const preset: PeriodPreset = customMode ? "custom" : detected;
+  const headerFilterCount = [params.orderNumberFrom ?? params.orderNumberTo, params.totalFrom ?? params.totalTo, params.customerName].filter((value) => value !== undefined).length;
   const hasOtherFilters =
-    params.search !== undefined || pickedStatuses.length > 0 || pickedStages.length > 0 || params.customerCode !== undefined || pickedSellers.length > 0 || selectedProducts.length > 0 || params.productSearch !== undefined || params.kind !== undefined || params.orderNumber !== undefined || params.invoiceNumber !== undefined;
+    params.search !== undefined || pickedStatuses.length > 0 || pickedStages.length > 0 || params.customerCode !== undefined || pickedSellers.length > 0 || selectedProducts.length > 0 || params.productSearch !== undefined || params.kind !== undefined || params.orderNumber !== undefined || params.invoiceNumber !== undefined || headerFilterCount > 0 || pickedTops.length > 0 || pickedCompanies.length > 0 || params.loadOrderFrom !== undefined || params.loadOrderTo !== undefined;
   const hasFilters = hasOtherFilters || hasPeriod;
   // Only the default day is on: an empty list says so and offers every period, instead of talking about filters the user never set.
   const onlyToday = preset === "today" && !hasOtherFilters;
@@ -278,6 +284,24 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
         { value: "order", label: "Pedido de venda" },
       ],
     },
+    ...((filterOptions?.operations.length ?? 0) > 0
+      ? [{ key: "tops", label: "Tipo de operação", mode: "multiple" as const, options: (filterOptions?.operations ?? []).map((operation) => ({ value: String(operation.code), label: operation.name })) }]
+      : []),
+    ...((filterOptions?.companies.length ?? 0) > 1
+      ? [{ key: "companies", label: "Empresa", mode: "multiple" as const, options: (filterOptions?.companies ?? []).map((company) => ({ value: String(company.code), label: company.name })) }]
+      : []),
+    {
+      key: "loadOrder",
+      label: "Ordem de carga",
+      mode: "custom",
+      options: [],
+      render: ({ draft, set }) => (
+        <div className="flex gap-2">
+          <SearchInput size="md" value={draft.loadOrderFrom?.[0] ?? ""} onValueChange={(text) => set("loadOrderFrom", /^\d+$/.test(text.trim()) ? [text.trim()] : [])} placeholder="De" aria-label="Ordem de carga, de" />
+          <SearchInput size="md" value={draft.loadOrderTo?.[0] ?? ""} onValueChange={(text) => set("loadOrderTo", /^\d+$/.test(text.trim()) ? [text.trim()] : [])} placeholder="Até" aria-label="Ordem de carga, até" />
+        </div>
+      ),
+    },
     {
       key: "orderNumber",
       label: "Nº do pedido",
@@ -328,6 +352,10 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
     kind: params.kind === undefined ? [] : [params.kind],
     orderNumber: params.orderNumber === undefined ? [] : [String(params.orderNumber)],
     invoiceNumber: params.invoiceNumber === undefined ? [] : [String(params.invoiceNumber)],
+    tops: pickedTops.map(String),
+    companies: pickedCompanies.map(String),
+    loadOrderFrom: params.loadOrderFrom === undefined ? [] : [String(params.loadOrderFrom)],
+    loadOrderTo: params.loadOrderTo === undefined ? [] : [String(params.loadOrderTo)],
   };
   // The default view (Todos, todo o período, qualquer produto) is not a filter.
   const sheetCount =
@@ -339,7 +367,10 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
     (selectedProducts.length > 0 || params.productSearch !== undefined ? 1 : 0) +
     (params.kind === undefined ? 0 : 1) +
     (params.orderNumber === undefined ? 0 : 1) +
-    (params.invoiceNumber === undefined ? 0 : 1);
+    (params.invoiceNumber === undefined ? 0 : 1) +
+    (pickedTops.length > 0 ? 1 : 0) +
+    (pickedCompanies.length > 0 ? 1 : 0) +
+    (params.loadOrderFrom !== undefined || params.loadOrderTo !== undefined ? 1 : 0);
   const applySheet = (next: FilterSheetValues) => {
     const nextGroup: "sent" | "unsent" | "all" = next.group?.[0] === "sent" ? "sent" : next.group?.[0] === "unsent" ? "unsent" : "all";
     const situation = next.situation ?? [];
@@ -374,6 +405,10 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
         kind: next.kind?.[0] === "quote" ? ("quote" as const) : next.kind?.[0] === "order" ? ("order" as const) : undefined,
         orderNumber: next.orderNumber?.[0] === undefined ? undefined : Number(next.orderNumber[0]),
         invoiceNumber: next.invoiceNumber?.[0] === undefined ? undefined : Number(next.invoiceNumber[0]),
+        topCodes: (next.tops ?? []).length > 0 ? (next.tops ?? []).map(Number) : undefined,
+        companyCodes: (next.companies ?? []).length > 0 ? (next.companies ?? []).map(Number) : undefined,
+        loadOrderFrom: next.loadOrderFrom?.[0] === undefined ? undefined : Number(next.loadOrderFrom[0]),
+        loadOrderTo: next.loadOrderTo?.[0] === undefined ? undefined : Number(next.loadOrderTo[0]),
       }),
     );
   };
@@ -411,24 +446,55 @@ export function OrdersPage({ params: urlParams, onSearchChange, onOpenOrder }: O
           <TableCaption>Pedidos</TableCaption>
           <TableHeader>
             <TableRow>
-              <SortMenuHead type="number" direction={sortDirection(currentSort, "nunota")} onSort={(dir) => change({ sort: sortValue("nunota", dir) })}>
+              <SortMenuHead
+                type="number"
+                direction={sortDirection(currentSort, "nunota")}
+                onSort={(dir) => change({ sort: sortValue("nunota", dir) })}
+                filter={{ kind: "range", min: params.orderNumberFrom?.toString(), max: params.orderNumberTo?.toString(), onChange: (min, max) => change({ orderNumberFrom: asInt(min, 0), orderNumberTo: asInt(max, 0) }) }}
+              >
                 Pedido
               </SortMenuHead>
-              <SortMenuHead type="text" direction={sortDirection(currentSort, "customer")} onSort={(dir) => change({ sort: sortValue("customer", dir) })}>
+              <SortMenuHead
+                type="text"
+                direction={sortDirection(currentSort, "customer")}
+                onSort={(dir) => change({ sort: sortValue("customer", dir) })}
+                filter={{ kind: "text", value: params.customerName, onChange: (customerName) => change({ customerName }) }}
+              >
                 Cliente
               </SortMenuHead>
               <SortMenuHead type="date" direction={sortDirection(currentSort, "createdAt")} onSort={(dir) => change({ sort: sortValue("createdAt", dir) })}>
                 Data
               </SortMenuHead>
-              <SortMenuHead type="category" direction={sortDirection(currentSort, "stage")} onSort={(dir) => change({ sort: sortValue("stage", dir) })}>
+              <SortMenuHead
+                type="category"
+                direction={sortDirection(currentSort, "stage")}
+                onSort={(dir) => change({ sort: sortValue("stage", dir) })}
+                filter={{
+                  kind: "list",
+                  options: SENT_ORDER_STAGES.map((code) => ({ value: code, label: stageText(code) })),
+                  selected: pickedStages,
+                  onChange: (values) => change({ stages: values.length > 0 ? values.filter((value): value is (typeof ORDER_STAGE_FILTERS)[number] => asOneOf(value, ORDER_STAGE_FILTERS) !== undefined) : undefined, group: values.length > 0 ? "sent" : params.group }),
+                }}
+              >
                 Situação
               </SortMenuHead>
               <TableHead numeric>Nota</TableHead>
               <TableHead>Vendedor</TableHead>
               <TableHead>Tipo de negociação</TableHead>
-              <TableHead>Tipo de operação</TableHead>
+              <SortMenuHead
+                filter={{
+                  kind: "list",
+                  options: (filterOptions?.operations ?? []).map((operation) => ({ value: String(operation.code), label: operation.name })),
+                  selected: pickedTops.map(String),
+                  onChange: (values) => change({ topCodes: values.length > 0 ? values.map(Number) : undefined }),
+                }}
+              >
+                Tipo de operação
+              </SortMenuHead>
               <TableHead numeric>Itens</TableHead>
-              <TableHead numeric>Total</TableHead>
+              <SortMenuHead type="number" numeric filter={{ kind: "range", min: params.totalFrom, max: params.totalTo, onChange: (min, max) => change({ totalFrom: asAmount(min), totalTo: asAmount(max) }) }}>
+                Total
+              </SortMenuHead>
               <SortMenuHead type="date" direction={sortDirection(currentSort, "updatedAt")} onSort={(dir) => change({ sort: sortValue("updatedAt", dir) })}>
                 Atualizado em
               </SortMenuHead>

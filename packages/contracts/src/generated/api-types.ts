@@ -1083,6 +1083,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/customers/filter-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Values offered by the Clientes filters (seller groups inside the caller scope) */
+        get: operations["listCustomerFilterOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/customers/registrations": {
         parameters: {
             query?: never;
@@ -1521,6 +1538,26 @@ export interface paths {
          * @description Idempotent on `clientRequestId`: 201 when created, 200 with the original order on a replay of the same payload, 409 idempotency_conflict when the id was used with a different payload. Prices are always computed server-side. `expectedDataset` is required: 409 dataset_mismatch (nothing is written) when it differs from the dataset the server declares, or the server declares none.
          */
         post: operations["createOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/filter-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Operations and companies offered by the Vendas filters (scoped)
+         * @description Only values that appear in the orders the caller may see; operations come with their name.
+         */
+        get: operations["listOrderFilterOptions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2597,6 +2634,12 @@ export interface components {
             monthlyCreditLimit: components["schemas"]["DecimalString"] | null;
             syncedAt: components["schemas"]["IsoTimestamp"];
         };
+        CustomerFilterOptions: {
+            groups: {
+                code: number;
+                name: string;
+            }[];
+        };
         CustomerFinancial: {
             customerCode: number;
             creditLimit: components["schemas"]["DecimalString"] | null;
@@ -3486,6 +3529,8 @@ export interface components {
             external?: boolean;
             topCode: number | null;
             topName?: string | null;
+            companyCode?: number | null;
+            loadOrder?: number | null;
             canConvert?: boolean;
             carrierCode: number | null;
             freightType: components["schemas"]["FreightType"] | null;
@@ -3635,6 +3680,16 @@ export interface components {
                 };
             };
         };
+        OrderFilterOptions: {
+            operations: {
+                code: number;
+                name: string;
+            }[];
+            companies: {
+                code: number;
+                name: string;
+            }[];
+        };
         /** @enum {string} */
         OrderGroup: "unsent" | "sent";
         OrderIpi: {
@@ -3695,6 +3750,8 @@ export interface components {
             external?: boolean;
             topCode: number | null;
             topName?: string | null;
+            companyCode?: number | null;
+            loadOrder?: number | null;
             canConvert?: boolean;
             carrierCode: number | null;
             freightType: components["schemas"]["FreightType"] | null;
@@ -7693,6 +7750,14 @@ export interface operations {
                 state?: string;
                 city?: string;
                 financial?: "overdue";
+                situations?: string;
+                purchase?: "bought" | "not_bought" | "idle_6m";
+                purchaseFrom?: string;
+                purchaseTo?: string;
+                groupCodes?: string;
+                codeFrom?: number;
+                codeTo?: number;
+                nameContains?: string;
                 initial?: string;
                 sort?: components["schemas"]["CustomerSort"];
                 page?: number;
@@ -7850,6 +7915,14 @@ export interface operations {
                 state?: string;
                 city?: string;
                 financial?: "overdue";
+                situations?: string;
+                purchase?: "bought" | "not_bought" | "idle_6m";
+                purchaseFrom?: string;
+                purchaseTo?: string;
+                groupCodes?: string;
+                codeFrom?: number;
+                codeTo?: number;
+                nameContains?: string;
             };
             header?: never;
             path?: never;
@@ -7906,6 +7979,14 @@ export interface operations {
                 state?: string;
                 city?: string;
                 financial?: "overdue";
+                situations?: string;
+                purchase?: "bought" | "not_bought" | "idle_6m";
+                purchaseFrom?: string;
+                purchaseTo?: string;
+                groupCodes?: string;
+                codeFrom?: number;
+                codeTo?: number;
+                nameContains?: string;
             };
             header?: never;
             path?: never;
@@ -7929,6 +8010,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listCustomerFilterOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Opções de filtro */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerFilterOptions"];
                 };
             };
             /** @description Não autenticado */
@@ -9279,6 +9398,15 @@ export interface operations {
                 kind?: "quote" | "order";
                 orderNumber?: number;
                 invoiceNumber?: number;
+                topCodes?: string;
+                companyCodes?: string;
+                orderNumberFrom?: number;
+                orderNumberTo?: number;
+                loadOrderFrom?: number;
+                loadOrderTo?: number;
+                totalFrom?: string;
+                totalTo?: string;
+                customerName?: string;
                 sort?: components["schemas"]["OrderSort"];
                 page?: number;
                 pageSize?: number;
@@ -9396,6 +9524,44 @@ export interface operations {
             };
             /** @description Conflito de estado */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listOrderFilterOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Opções de filtro */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderFilterOptions"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

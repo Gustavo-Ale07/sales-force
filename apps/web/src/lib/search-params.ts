@@ -9,6 +9,12 @@ export function asString(value: unknown, maxLength = 100): string | undefined {
   return trimmed && trimmed.length <= maxLength ? trimmed : undefined;
 }
 
+/** A non-negative amount as typed (`1234.50`, comma accepted): kept as text, never a float; anything else is dropped. */
+export function asAmount(value: unknown): string | undefined {
+  const text = asString(value, 16)?.replace(",", ".");
+  return text !== undefined && /^\d{1,12}(\.\d{1,2})?$/.test(text) ? text : undefined;
+}
+
 export function asInt(value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): number | undefined {
   const number = typeof value === "number" ? value : typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value) : undefined;
   return number !== undefined && Number.isInteger(number) && number >= min && number <= max ? number : undefined;

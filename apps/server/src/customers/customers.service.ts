@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { contactVersionOf } from './contact-version.js';
 import type {
   CustomerDetail,
+  CustomerFilterOptions,
   CustomerFinancial,
   CustomerListItem,
   CustomersQuery,
@@ -20,7 +21,7 @@ import { CLOCK, type Clock } from '../platform/tokens.js';
 import { isBlockedRaw, MirrorRepository, type CustomerExtraFilter, type CustomerRow } from '../mirror/mirror.repository.js';
 import { CustomerRegistrationRepository } from './customer-registration.repository.js';
 
-type CustomerExtraQuery = Partial<Pick<CustomersQuery, 'segment' | 'personType' | 'state' | 'city' | 'financial'>>;
+type CustomerExtraQuery = Partial<Pick<CustomersQuery, 'segment' | 'personType' | 'state' | 'city' | 'financial' | 'situations' | 'purchase' | 'purchaseFrom' | 'purchaseTo' | 'groupCodes' | 'codeFrom' | 'codeTo' | 'nameContains'>>;
 
 function toListItem(row: CustomerRow, overdue = false): CustomerListItem {
   return {
@@ -86,9 +87,23 @@ export class CustomersService {
       state: query.state,
       city: query.city,
       overdueOnly: query.financial === 'overdue' && shown ? true : undefined,
+      situations: query.situations?.filter((s) => s !== 'overdue' || shown),
+      purchase: query.purchase,
+      purchaseFrom: query.purchaseFrom,
+      purchaseTo: query.purchaseTo,
+      groupCodes: query.groupCodes,
+      codeFrom: query.codeFrom,
+      codeTo: query.codeTo,
+      nameContains: query.nameContains,
       windows: customerSegmentWindows(this.clock()),
       quoteTopCodes: quoteTopCodesOf(configuration.sales),
     };
+  }
+
+  /** Seller groups the caller can filter by: those of the sellers inside the scope (a seller sees none: one group, no choice). */
+  async filterOptions(user: CurrentUser): Promise<CustomerFilterOptions> {
+    const { scope } = await this.policy.accessContext(user);
+    return { groups: await this.mirror.sellerGroups(scope) };
   }
 
   async segments(user: CurrentUser, query: CustomerSegmentsQuery): Promise<CustomerSegmentsResponse> {

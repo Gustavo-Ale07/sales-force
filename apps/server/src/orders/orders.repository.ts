@@ -52,6 +52,17 @@ export interface OrderListFilter {
   readonly kind?: 'quote' | 'order' | undefined;
   readonly orderNumber?: number | undefined;
   readonly invoiceNumber?: number | undefined;
+  /** Operation (TOP) and company, several at once (owner 2026-12-15). */
+  readonly topCodes?: readonly number[] | undefined;
+  readonly companyCodes?: readonly number[] | undefined;
+  /** Column filters of the list header: inclusive ranges of the ERP order number, the load order and the estimated total; customer name contains. */
+  readonly orderNumberFrom?: number | undefined;
+  readonly orderNumberTo?: number | undefined;
+  readonly loadOrderFrom?: number | undefined;
+  readonly loadOrderTo?: number | undefined;
+  readonly totalFrom?: string | undefined;
+  readonly totalTo?: string | undefined;
+  readonly customerName?: string | undefined;
   readonly sort: OrderListSort;
 }
 
@@ -481,6 +492,15 @@ export class OrdersRepository {
       kindCondition(filter.kind, filter.quoteTopCodes ?? []),
       filter.orderNumber === undefined || !fitsPgInt(filter.orderNumber) ? (filter.orderNumber === undefined ? undefined : sql`false`) : sql`${salesOrder.erpNumber} = ${filter.orderNumber}`,
       filter.invoiceNumber === undefined ? undefined : sql`(${salesOrder.erpInvoiceNumber} = ${filter.invoiceNumber} or ${salesOrderErpStage.invoiceNumber} = ${filter.invoiceNumber})`,
+      filter.topCodes === undefined ? undefined : inArray(salesOrder.topCode, [...filter.topCodes]),
+      filter.companyCodes === undefined ? undefined : inArray(salesOrder.companyCode, [...filter.companyCodes]),
+      filter.orderNumberFrom === undefined ? undefined : !fitsPgInt(filter.orderNumberFrom) ? sql`false` : sql`${salesOrder.erpNumber} >= ${filter.orderNumberFrom}`,
+      filter.orderNumberTo === undefined ? undefined : sql`${salesOrder.erpNumber} <= ${Math.min(filter.orderNumberTo, Number.MAX_SAFE_INTEGER)}`,
+      filter.loadOrderFrom === undefined ? undefined : !fitsPgInt(filter.loadOrderFrom) ? sql`false` : sql`${salesOrder.loadOrder} >= ${filter.loadOrderFrom}`,
+      filter.loadOrderTo === undefined ? undefined : sql`${salesOrder.loadOrder} <= ${Math.min(filter.loadOrderTo, 2_147_483_647)}`,
+      filter.totalFrom === undefined ? undefined : sql`${salesOrder.estimatedTotal} >= ${filter.totalFrom}::numeric`,
+      filter.totalTo === undefined ? undefined : sql`${salesOrder.estimatedTotal} <= ${filter.totalTo}::numeric`,
+      filter.customerName === undefined ? undefined : containsText(erpCustomer.name, filter.customerName),
       // Situation marks: unsent statuses and sent stages may be mixed (group "Todos"); any mark matches.
       filter.statuses === undefined && filter.stages === undefined
         ? undefined
@@ -550,6 +570,16 @@ export class OrdersRepository {
       .from(salesOrder)
       .where(and(sellerScopeOnly(scope), inArray(salesOrder.id, [...ids]), sql`${salesOrder.erpRemovedAt} is not null`));
     return rows.map((row) => row.id);
+  }
+
+  /** Operations and companies that appear in the orders inside the scope (what the Vendas filters offer). */
+  async filterOptionCodes(scope: CustomerScope): Promise<{ topCodes: number[]; companyCodes: number[] }> {
+    const [tops, companies] = await Promise.all([
+      this.db.selectDistinct({ code: salesOrder.topCode }).from(salesOrder).where(and(scopeCondition(scope), sql`${salesOrder.topCode} is not null`)),
+      this.db.selectDistinct({ code: salesOrder.companyCode }).from(salesOrder).where(and(scopeCondition(scope), sql`${salesOrder.companyCode} is not null`)),
+    ]);
+    const codes = (rows: { code: number | null }[]) => rows.flatMap((row) => (row.code === null ? [] : [row.code])).sort((a, b) => a - b);
+    return { topCodes: codes(tops), companyCodes: codes(companies) };
   }
 
   async countByStatus(scope: CustomerScope): Promise<OrderCounts> {

@@ -7,6 +7,7 @@ import {
   paginated,
   paginationQueryShape,
   queryBoolean,
+  queryDate,
   queryInt,
   queryIntList,
   querySearch,
@@ -33,6 +34,25 @@ const customerExtraFilters = {
   city: z.string().trim().min(1).max(80).optional(),
   /** Financeiro: `overdue` = has at least one overdue title (only where the installation shows overdue titles). */
   financial: z.enum(['overdue']).optional(),
+  /** Situação (owner 2026-12-15), several at once: `overdue` has an overdue title, `current` has none, `no_seller` has no seller. */
+  situations: z
+    .string()
+    .transform((value) => [...new Set(value.split(','))])
+    .pipe(z.array(z.enum(['overdue', 'current', 'no_seller'])).min(1).max(3))
+    .optional(),
+  /**
+   * Vendas (owner 2026-12-15): `bought` / `not_bought` in the period `purchaseFrom`..`purchaseTo` (both required, a purchase is a sent
+   * sale order that is not a quote, or an invoice); `idle_6m` has no purchase in the last six months (and needs no period).
+   */
+  purchase: z.enum(['bought', 'not_bought', 'idle_6m']).optional(),
+  purchaseFrom: queryDate().optional(),
+  purchaseTo: queryDate().optional(),
+  /** Grupo: the group of the customer's seller (as the management panel groups the sellers), several at once. */
+  groupCodes: queryIntList(50).optional(),
+  /** Column filters of the list header (inclusive code range, name contains). */
+  codeFrom: queryInt(0).optional(),
+  codeTo: queryInt(0).optional(),
+  nameContains: querySearch().optional(),
 };
 
 export const CustomersQuerySchema = z.object({
@@ -76,6 +96,14 @@ export const CustomerSegmentsQuerySchema = z.object({
   state: customerExtraFilters.state,
   city: customerExtraFilters.city,
   financial: customerExtraFilters.financial,
+  situations: customerExtraFilters.situations,
+  purchase: customerExtraFilters.purchase,
+  purchaseFrom: customerExtraFilters.purchaseFrom,
+  purchaseTo: customerExtraFilters.purchaseTo,
+  groupCodes: customerExtraFilters.groupCodes,
+  codeFrom: customerExtraFilters.codeFrom,
+  codeTo: customerExtraFilters.codeTo,
+  nameContains: customerExtraFilters.nameContains,
 });
 export type CustomerSegmentsQuery = z.infer<typeof CustomerSegmentsQuerySchema>;
 
@@ -91,6 +119,13 @@ export const CustomerSegmentsResponseSchema = named(
   }),
 );
 export type CustomerSegmentsResponse = z.infer<typeof CustomerSegmentsResponseSchema>;
+
+/** What the Clientes filters offer: the seller groups seen from the caller's scope (empty for a seller, who has one). */
+export const CustomerFilterOptionsSchema = named(
+  'CustomerFilterOptions',
+  z.object({ groups: z.array(z.object({ code: z.number().int(), name: z.string() })) }),
+);
+export type CustomerFilterOptions = z.infer<typeof CustomerFilterOptionsSchema>;
 
 /**
  * Registry data of the customer as the ERP records it, for the order PDF (spike §9.70). Every field is `null` when the ERP holds

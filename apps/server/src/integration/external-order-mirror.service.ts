@@ -109,6 +109,8 @@ function documentOf(header: ExternalOrder) {
     carrierCode: header.carrierCode,
     erpCarrierName: header.carrierName,
     notes: header.notes,
+    companyCode: header.companyCode,
+    loadOrder: header.loadOrder,
   };
 }
 
@@ -169,7 +171,7 @@ export class ExternalOrderMirrorService {
     const numbers = headers.map((h) => h.erpNumber);
 
     // Everything the Force already holds under these numbers (any origin): Force-born orders are never touched here.
-    const known = new Map<number, { id: string; origin: string; customerCode: number; sellerCode: number | null; topCode: number | null; estimatedTotal: string; erpIpiAmount: string | null; removedAt: Date | null; negotiationTypeCode: number | null; updatedAt: Date; erpFreightAmount: string | null; freightType: string | null; carrierCode: number | null; erpCarrierName: string | null; notes: string | null }>();
+    const known = new Map<number, { id: string; origin: string; customerCode: number; sellerCode: number | null; topCode: number | null; estimatedTotal: string; erpIpiAmount: string | null; removedAt: Date | null; negotiationTypeCode: number | null; updatedAt: Date; erpFreightAmount: string | null; freightType: string | null; carrierCode: number | null; erpCarrierName: string | null; notes: string | null; companyCode: number | null; loadOrder: number | null }>();
     for (let start = 0; start < numbers.length; start += 1000) {
       const chunk = numbers.slice(start, start + 1000);
       const rows = await db.db
@@ -190,6 +192,8 @@ export class ExternalOrderMirrorService {
           carrierCode: salesOrder.carrierCode,
           erpCarrierName: salesOrder.erpCarrierName,
           notes: salesOrder.notes,
+          companyCode: salesOrder.companyCode,
+          loadOrder: salesOrder.loadOrder,
         })
         .from(salesOrder)
         .where(inArray(salesOrder.erpNumber, chunk));
@@ -259,7 +263,9 @@ export class ExternalOrderMirrorService {
         sameText(existing.freightType, document.freightType) &&
         sameText(existing.carrierCode, document.carrierCode) &&
         sameText(existing.erpCarrierName, document.erpCarrierName) &&
-        sameText(existing.notes, document.notes);
+        sameText(existing.notes, document.notes) &&
+        sameText(existing.companyCode, document.companyCode) &&
+        sameText(existing.loadOrder, document.loadOrder);
       const sameHeader =
         sameDocument &&
         existing.customerCode === header.customerCode &&

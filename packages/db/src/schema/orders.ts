@@ -99,6 +99,9 @@ export const salesOrder = pgTable(
     /** Only on orders born in the ERP (read-only mirror): freight value and carrier name as the ERP has them. */
     erpFreightAmount: numeric('erp_freight_amount', { precision: 14, scale: 2 }),
     erpCarrierName: text('erp_carrier_name'),
+    /** Company (TGFCAB.CODEMP) and load order (TGFCAB.ORDEMCARGA) of the note as the ERP last reported them; null = not read yet or none. Read-only mirror, never edited. */
+    companyCode: integer('company_code'),
+    loadOrder: integer('load_order'),
     /** Discount authority routing computed by the server from the stored lines and the saving account's role (DISC-2). */
     discountAuthority: text('discount_authority').notNull().default('not_evaluated'),
     /** Optimistic concurrency counter. */

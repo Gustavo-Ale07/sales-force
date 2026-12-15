@@ -6,6 +6,7 @@ import {
   type CustomerDetail,
   type CnpjLookup,
   type CustomerFinancial,
+  type CustomerFilterOptions,
   type CustomerLettersResponse,
   type CustomerSegmentsResponse,
   type CustomerRegistrationsResponse,
@@ -52,6 +53,11 @@ export class CustomersController {
     @Contract() contract: RequestContract<typeof routes.listCustomerLetters>,
   ): Promise<CustomerLettersResponse> {
     return this.customers.letters(user, contract.query);
+  }
+
+  @ApiRoute(routes.listCustomerFilterOptions)
+  filterOptions(@CurrentUserParam() user: CurrentUser): Promise<CustomerFilterOptions> {
+    return this.customers.filterOptions(user);
   }
 
   @ApiRoute(routes.getCustomerSegments)

@@ -12,6 +12,7 @@ import {
   paginationQueryShape,
   queryBoolean,
   queryDate,
+  queryDecimalFilter,
   queryInt,
   queryIntList,
   queryUuidList,
@@ -215,6 +216,19 @@ export const OrdersQuerySchema = z.object({
   orderNumber: queryInt(0).optional(),
   /** Exact invoice number (`erpInvoiceNumber` or the stage's invoice number). */
   invoiceNumber: queryInt(0).optional(),
+  /** Operation (TOP) of the order, several at once (owner 2026-12-15); the names come from `GET /orders/filter-options`. */
+  topCodes: queryIntList(50).optional(),
+  /** Company of the note as the worker last read it, several at once. */
+  companyCodes: queryIntList(50).optional(),
+  /** Column filters of the list header (inclusive ranges, text contains): they narrow the whole list on the server, never only the page. */
+  orderNumberFrom: queryInt(0).optional(),
+  orderNumberTo: queryInt(0).optional(),
+  loadOrderFrom: queryInt(0).optional(),
+  loadOrderTo: queryInt(0).optional(),
+  totalFrom: queryDecimalFilter().optional(),
+  totalTo: queryDecimalFilter().optional(),
+  /** Customer name contains. */
+  customerName: querySearch().optional(),
   sort: OrderSortSchema.default('-updatedAt'),
   ...paginationQueryShape,
 });
@@ -258,6 +272,9 @@ export const OrderListItemSchema = named(
      * configuration sync; a neutral text when Sankhya gave none). `null` only when `topCode` is `null`. Additive.
      */
     topName: z.string().nullable().optional(),
+    /** Company and load order of the note as the ERP last reported them; `null`/absent when not read or none (additive, owner 2026-12-15). */
+    companyCode: z.number().int().nullable().optional(),
+    loadOrder: z.number().int().nullable().optional(),
     /**
      * Owner 2026-11-30 ("Transformar em pedido"): true when the document is a quote (saved or already sent) that can still be edited
      * (same rule as `canEdit` for a sent one) and the installation has a non-quote TOP to turn it into. Absent = false. Additive.
@@ -371,6 +388,16 @@ export const OrderListItemSchema = named(
   }),
 );
 export type OrderListItem = z.infer<typeof OrderListItemSchema>;
+
+/** Values the Vendas filters offer, from the orders inside the caller's scope: the operations (by name, never the code alone) and the companies. */
+export const OrderFilterOptionsSchema = named(
+  'OrderFilterOptions',
+  z.object({
+    operations: z.array(z.object({ code: z.number().int(), name: z.string() })),
+    companies: z.array(z.object({ code: z.number().int(), name: z.string() })),
+  }),
+);
+export type OrderFilterOptions = z.infer<typeof OrderFilterOptionsSchema>;
 
 /**
  * RT-1: `removedIds` answers a list asked with `ids`: the requested orders (inside the caller's scope) whose ERP note no longer exists in

@@ -120,6 +120,15 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
   const foreground = useForeground();
   const [filters, setFilters] = useState<SalesFilters>({ group: "all", ...DEFAULT_SALES_FILTERS });
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [operations, setOperations] = useState<readonly { code: number; name: string }[]>([]);
+  useEffect(() => {
+    if (!filtersOpen) return;
+    let alive = true;
+    void localOrders.topOptions?.().then((found) => alive && setOperations(found), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [filtersOpen, localOrders]);
   const [opened, setOpened] = useState<{ id: string; signal: number } | null>(null);
   const openId = opened !== null && opened.signal === resetSignal ? opened.id : null;
   const setOpenId = useCallback((id: string | null) => setOpened(id === null ? null : { id, signal: resetSignal }), [resetSignal]);
@@ -188,6 +197,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
         filters={filters}
         customers={customers}
         products={products}
+        operations={operations}
         onUnauthenticated={onUnauthenticated}
         onApply={(next) => {
           setFilters(next);

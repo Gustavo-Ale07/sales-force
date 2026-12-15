@@ -21,7 +21,7 @@ function setup() {
   return { gateway, mock };
 }
 
-const HEADER_COLUMNS = ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER', 'VLRFRETE', 'CIF_FOB', 'CODTRANSP', 'NOMETRANSP', 'OBSERVACAO'];
+const HEADER_COLUMNS = ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER', 'VLRFRETE', 'CIF_FOB', 'CODTRANSP', 'NOMETRANSP', 'OBSERVACAO', 'CODEMP', 'ORDEMCARGA'];
 const ITEM_COLUMNS = ['NUNOTA', 'SEQUENCIA', 'CODPROD', 'DESCRPROD', 'CODVOL', 'QTDNEG', 'VLRUNIT', 'PERCDESC', 'VLRLIQ', 'VLRIPI'];
 
 describe('external orders: generated SQL', () => {
@@ -32,7 +32,7 @@ describe('external orders: generated SQL', () => {
     const [page, count] = mock.queries().map((q) => q.sql ?? '');
     expect(page).toBe(
       "SELECT C.NUNOTA AS NUNOTA, C.CODPARC AS CODPARC, NVL(C.CODVEND, 0) AS CODVEND, C.CODTIPOPER AS CODTIPOPER, TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DTNEG, " +
-        'NVL(C.VLRNOTA, 0) AS VLRNOTA, C.VLRIPI AS VLRIPI, C.CODTIPVENDA AS CODTIPVENDA, TO_CHAR(C.DTALTER, \'YYYY-MM-DD HH24:MI:SS\') AS DTALTER, C.VLRFRETE AS VLRFRETE, C.CIF_FOB AS CIF_FOB, T.CODPARC AS CODTRANSP, T.NOMEPARC AS NOMETRANSP, SUBSTR(C.OBSERVACAO, 1, 2000) AS OBSERVACAO ' +
+        'NVL(C.VLRNOTA, 0) AS VLRNOTA, C.VLRIPI AS VLRIPI, C.CODTIPVENDA AS CODTIPVENDA, TO_CHAR(C.DTALTER, \'YYYY-MM-DD HH24:MI:SS\') AS DTALTER, C.VLRFRETE AS VLRFRETE, C.CIF_FOB AS CIF_FOB, T.CODPARC AS CODTRANSP, T.NOMEPARC AS NOMETRANSP, SUBSTR(C.OBSERVACAO, 1, 2000) AS OBSERVACAO, C.CODEMP AS CODEMP, C.ORDEMCARGA AS ORDEMCARGA ' +
         'FROM TGFCAB C LEFT JOIN TGFPAR T ON T.CODPARC = C.CODPARCTRANSP AND C.CODPARCTRANSP > 0 ' +
         "WHERE C.TIPMOV = 'P' AND NVL(C.CANCELADO, 'N') <> 'S' AND C.CODPARC > 0 AND C.CODTIPOPER IN (SELECT T.CODTIPOPER FROM TGFTOP T WHERE T.AD_MOBILIDADE = 'S') " +
         "AND C.DTNEG >= TO_DATE('2026-11-01', 'YYYY-MM-DD') ORDER BY NUNOTA OFFSET 0 ROWS FETCH NEXT 500 ROWS ONLY",
@@ -72,15 +72,15 @@ describe('external orders: mapping', () => {
     const { gateway, mock } = setup();
     mock.forced.push(
       ok(HEADER_COLUMNS, [
-        [100, 7, 0, 2309, '2026-11-03', 1250.5, null, null, null, null, null, null, null, null],
-        [101, 8, 12, 2309, '2026-11-04', '10.00', '1.50', 11, '2026-11-05 07:47:58', 15, 'F', 6129, 'Transportadora sintetica', 'entregar cedo'],
+        [100, 7, 0, 2309, '2026-11-03', 1250.5, null, null, null, null, null, null, null, null, 0, null],
+        [101, 8, 12, 2309, '2026-11-04', '10.00', '1.50', 11, '2026-11-05 07:47:58', 15, 'F', 6129, 'Transportadora sintetica', 'entregar cedo', 2, 880],
       ]),
       ok(['TOTAL'], [[2]]),
     );
     const rows = (await collect(gateway.readExternalOrders({ since: '2026-11-01' }))).rows;
     expect(rows).toEqual([
-      { erpNumber: 100, customerCode: 7, sellerCode: null, topCode: 2309, negotiatedAt: '2026-11-03', totalAmount: '1250.5', ipiAmount: null, negotiationTypeCode: null, changedAt: null, freightAmount: null, freightType: null, carrierCode: null, carrierName: null, notes: null },
-      { erpNumber: 101, customerCode: 8, sellerCode: 12, topCode: 2309, negotiatedAt: '2026-11-04', totalAmount: '10', ipiAmount: '1.5', negotiationTypeCode: 11, changedAt: '2026-11-05T07:47:58-03:00', freightAmount: '15', freightType: 'FOB', carrierCode: 6129, carrierName: 'Transportadora sintetica', notes: 'entregar cedo' },
+      { erpNumber: 100, customerCode: 7, sellerCode: null, topCode: 2309, negotiatedAt: '2026-11-03', totalAmount: '1250.5', ipiAmount: null, negotiationTypeCode: null, changedAt: null, freightAmount: null, freightType: null, carrierCode: null, carrierName: null, notes: null, companyCode: null, loadOrder: null },
+      { erpNumber: 101, customerCode: 8, sellerCode: 12, topCode: 2309, negotiatedAt: '2026-11-04', totalAmount: '10', ipiAmount: '1.5', negotiationTypeCode: 11, changedAt: '2026-11-05T07:47:58-03:00', freightAmount: '15', freightType: 'FOB', carrierCode: 6129, carrierName: 'Transportadora sintetica', notes: 'entregar cedo', companyCode: 2, loadOrder: 880 },
     ]);
   });
 

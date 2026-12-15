@@ -4,6 +4,7 @@ import {
   routes,
   type CustomerOrderHabits,
   type OrderDetail,
+  type OrderFilterOptions,
   type OrderPriceReview,
   type OrderRefreshAccepted,
   type OrdersResponse,
@@ -28,6 +29,11 @@ export class OrdersController {
     @Contract() contract: RequestContract<typeof routes.listOrders>,
   ): Promise<OrdersResponse> {
     return this.orders.list(user, contract.query);
+  }
+
+  @ApiRoute(routes.listOrderFilterOptions)
+  filterOptions(@CurrentUserParam() user: CurrentUser): Promise<OrderFilterOptions> {
+    return this.orders.filterOptions(user);
   }
 
   @ApiRoute(routes.createOrder)

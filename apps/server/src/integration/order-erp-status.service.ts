@@ -516,6 +516,22 @@ export async function runOrderStageOnce(deps: OrderErpStatusDeps, options: Order
     );
     // The header follows Sankhya together with the stage (orders born in Sankhya are kept by their own mirror).
     const headerChanged = row.origin !== 'erp' && (await refreshOrderHeader(deps, row, reading, options.signal));
+    // Company and load order of the note, for the Vendas filters: stored apart (no version or update-time move; the devices do not hold them).
+    if (row.origin !== 'erp') {
+      const company = reading.header?.companyCode;
+      const loadOrder = reading.orderCargo !== null && reading.orderCargo > 0 ? reading.orderCargo : null;
+      await db.db
+        .update(salesOrder)
+        .set({ loadOrder, ...(company === undefined ? {} : { companyCode: company }) })
+        .where(
+          and(
+            eq(salesOrder.id, row.id),
+            company === undefined
+              ? sql`${salesOrder.loadOrder} is distinct from ${loadOrder}`
+              : sql`(${salesOrder.loadOrder} is distinct from ${loadOrder} or ${salesOrder.companyCode} is distinct from ${company})`,
+          ),
+        );
+    }
     await reconfirmWhenReleased(deps, row.id, reading, stage.code === 'quotation', confirmAfterInclude, reconfirmKeys);
     // Release queue: the pending lines of an order held by Pedidos/Financeiro; any other stage (released, in invoicing, invoiced,
     // quotation) has none, so a line released in Sankhya leaves the queue on this very read.

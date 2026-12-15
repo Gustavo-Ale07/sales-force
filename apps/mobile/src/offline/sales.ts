@@ -47,6 +47,8 @@ export interface SalesFilters {
   readonly sort?: DraftSort;
   /** Orçamento or Pedido de venda (by the operation's rules kept on the device). Absent = both. */
   readonly kind?: "quote" | "sale";
+  /** Operations (TOP codes) of the order, by name in the screen; absent/empty = every operation. */
+  readonly operations?: readonly number[];
   /** Sankhya order number (NUNOTA), digits, contains. */
   readonly orderNumber?: string;
   /** Invoice number (nota), digits, contains; only orders whose invoice is known on the device. */
@@ -64,11 +66,11 @@ export const SALES_FIELDS: readonly FieldDef<SalesRow>[] = [
 
 /** Whether the list needs the device-side pass (those filters are not columns of the local query). */
 export function needsDeviceFilter(filters: SalesFilters): boolean {
-  return filters.kind !== undefined || (filters.orderNumber ?? "").trim() !== "" || (filters.invoiceNumber ?? "").trim() !== "" || (filters.fields !== undefined && countFieldFilters(filters.fields) > 0);
+  return filters.kind !== undefined || (filters.operations?.length ?? 0) > 0 || (filters.orderNumber ?? "").trim() !== "" || (filters.invoiceNumber ?? "").trim() !== "" || (filters.fields !== undefined && countFieldFilters(filters.fields) > 0);
 }
 
 export function countSalesDeviceFilters(filters: SalesFilters): number {
-  return (filters.kind !== undefined ? 1 : 0) + ((filters.orderNumber ?? "").trim() !== "" ? 1 : 0) + ((filters.invoiceNumber ?? "").trim() !== "" ? 1 : 0) + (filters.fields === undefined ? 0 : countFieldFilters(filters.fields));
+  return (filters.kind !== undefined ? 1 : 0) + ((filters.operations?.length ?? 0) > 0 ? 1 : 0) + ((filters.orderNumber ?? "").trim() !== "" ? 1 : 0) + ((filters.invoiceNumber ?? "").trim() !== "" ? 1 : 0) + (filters.fields === undefined ? 0 : countFieldFilters(filters.fields));
 }
 
 /** The operation rules the device downloaded (offline); none stored = no rule. */
@@ -83,8 +85,21 @@ export async function cachedTops(db: SqlDatabase): Promise<DocumentTopRules | nu
   }
 }
 
+/** The operations (code and name) of the downloaded configuration; empty when none is stored. */
+export async function cachedTopOptions(db: SqlDatabase): Promise<{ code: number; name: string }[]> {
+  try {
+    const cached = await getMeta(db, META_KEYS.entryConfiguration);
+    if (cached === null || cached === "null") return [];
+    const parsed = JSON.parse(cached) as { sales?: { orderTops?: { options?: { code: number; name: string }[] } | null } };
+    return (parsed.sales?.orderTops?.options ?? []).map((option) => ({ code: option.code, name: option.name }));
+  } catch {
+    return [];
+  }
+}
+
 export function passesDeviceFilters(row: SalesRow, filters: SalesFilters, tops: DocumentTopRules | null): boolean {
   if (filters.kind !== undefined && (isQuotationDraft(row.draft, tops) ? "quote" : "sale") !== filters.kind) return false;
+  if ((filters.operations?.length ?? 0) > 0 && (row.draft.topCode === null || row.draft.topCode === undefined || !filters.operations?.includes(row.draft.topCode))) return false;
   const order = (filters.orderNumber ?? "").trim();
   if (order !== "" && !String(erpNumberOfDraft(row.draft) ?? "").includes(order)) return false;
   const invoice = (filters.invoiceNumber ?? "").trim();

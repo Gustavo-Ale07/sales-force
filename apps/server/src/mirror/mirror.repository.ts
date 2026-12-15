@@ -6,6 +6,7 @@ import {
   erpPriceTableVersion,
   erpProduct,
   erpSeller,
+  erpPanelSeller,
   erpCarrier,
   erpCity,
   erpNeighborhood,
@@ -103,6 +104,17 @@ export interface CustomerExtraFilter {
   readonly city?: string | undefined;
   /** Only customers with an overdue title; the caller passes it only where the installation shows overdue titles. */
   readonly overdueOnly?: boolean | undefined;
+  /** Situação, several at once (any matches): overdue title, no overdue title, no seller. `overdue` is passed only where overdue titles are shown. */
+  readonly situations?: readonly ('overdue' | 'current' | 'no_seller')[] | undefined;
+  /** Vendas: bought / did not buy inside `purchaseFrom`..`purchaseTo`, or no purchase in the six months up to `windows.today`. */
+  readonly purchase?: 'bought' | 'not_bought' | 'idle_6m' | undefined;
+  readonly purchaseFrom?: string | undefined;
+  readonly purchaseTo?: string | undefined;
+  /** Grupo: group codes of the customer's seller in the management panel. */
+  readonly groupCodes?: readonly number[] | undefined;
+  readonly codeFrom?: number | undefined;
+  readonly codeTo?: number | undefined;
+  readonly nameContains?: string | undefined;
   readonly windows: CustomerSegmentWindows;
   /** Quote TOP codes: a quote is never a purchase. */
   readonly quoteTopCodes: readonly number[];
@@ -149,9 +161,38 @@ function segmentCondition(segment: NonNullable<CustomerExtraFilter['segment']>, 
   }
 }
 
+/** A purchase of the customer between two business dates (inclusive): a sent non-quote order or an invoice of the panel. */
+function purchasedBetween(extra: CustomerExtraFilter, from: SQL, to: SQL): SQL {
+  const quotes = extra.quoteTopCodes.length === 0 ? sql`true` : sql`so.top_code is null or not (so.top_code in (${sql.join(extra.quoteTopCodes.map((code) => sql`${code}`), sql`, `)}))`;
+  return sql`(exists (select 1 from sales_order so where so.customer_code = ${erpCustomer.code} and so.status = 'sent' and so.erp_removed_at is null and (${quotes}) and (so.created_at at time zone 'America/Sao_Paulo')::date between ${from} and ${to})
+    or exists (select 1 from erp_panel_document d where d.customer_code = ${erpCustomer.code} and d.kind = 'invoice' and d.date between ${from} and ${to}))`;
+}
+
+function purchaseCondition(extra: CustomerExtraFilter): SQL | undefined {
+  if (extra.purchase === undefined) return undefined;
+  if (extra.purchase === 'idle_6m') return sql`not ${purchasedBetween(extra, sql`(${extra.windows.today}::date - interval '6 months')::date`, sql`${extra.windows.today}::date`)}`;
+  if (extra.purchaseFrom === undefined || extra.purchaseTo === undefined) return undefined;
+  const bought = purchasedBetween(extra, sql`${extra.purchaseFrom}::date`, sql`${extra.purchaseTo}::date`);
+  return extra.purchase === 'bought' ? bought : sql`not ${bought}`;
+}
+
 function extraConditions(extra: CustomerExtraFilter | undefined, withSegment = true): (SQL | undefined)[] {
   if (extra === undefined) return [];
+  const situationMarks = (extra.situations ?? []).map((situation) => {
+    const overdue = sql`exists (select 1 from erp_open_title t where t.customer_code = ${erpCustomer.code} and t.deleted_at is null and t.due_date < ${extra.windows.today}::date and t.amount > t.paid_amount)`;
+    if (situation === 'overdue') return overdue;
+    if (situation === 'current') return sql`not ${overdue}`;
+    return sql`(${erpCustomer.sellerCode} is null or ${erpCustomer.sellerCode} = 0)`;
+  });
   return [
+    situationMarks.length === 0 ? undefined : or(...situationMarks),
+    purchaseCondition(extra),
+    extra.groupCodes === undefined
+      ? undefined
+      : sql`exists (select 1 from erp_panel_seller ps where ps.seller_code = ${erpCustomer.sellerCode} and ps.group_code in (${sql.join(extra.groupCodes.map((code) => sql`${code}`), sql`, `)}))`,
+    extra.codeFrom === undefined ? undefined : sql`${erpCustomer.code} >= ${extra.codeFrom}`,
+    extra.codeTo === undefined ? undefined : sql`${erpCustomer.code} <= ${extra.codeTo}`,
+    extra.nameContains === undefined ? undefined : containsText(erpCustomer.name, extra.nameContains),
     withSegment && extra.segment !== undefined ? segmentCondition(extra.segment, extra) : undefined,
     extra.personType === undefined ? undefined : eq(erpCustomer.personType, extra.personType),
     extra.state === undefined ? undefined : sql`upper(${erpCustomer.state}) = ${extra.state.toUpperCase()}`,
@@ -523,6 +564,16 @@ export class MirrorRepository {
   }
 
   /** Which of these (already scoped) customers have at least one overdue open title (due date before `today`). */
+  /** Groups of the sellers that have customers inside the scope. */
+  async sellerGroups(scope: CustomerScope): Promise<{ code: number; name: string }[]> {
+    const rows = await this.db
+      .selectDistinct({ code: erpPanelSeller.groupCode, name: erpPanelSeller.groupName })
+      .from(erpPanelSeller)
+      .innerJoin(erpCustomer, eq(erpCustomer.sellerCode, erpPanelSeller.sellerCode))
+      .where(and(scopeCondition(scope), sql`${erpPanelSeller.groupCode} is not null`));
+    return rows.flatMap((row) => (row.code === null ? [] : [{ code: row.code, name: row.name ?? `Grupo ${row.code}` }])).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  }
+
   async overdueCustomerCodes(codes: readonly number[], today: string): Promise<Set<number>> {
     const usable = [...new Set(codes.filter(fitsPgInt))];
     if (usable.length === 0) return new Set();

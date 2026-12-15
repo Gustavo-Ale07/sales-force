@@ -80,6 +80,7 @@ const MATRIX: Readonly<Record<string, Readonly<Record<AccountRole, Expectation>>
   // ASSUMPTION (pending owner confirmation): a read of the same catalog as listProducts, open to every role.
   resolveProducts: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   listOrders: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  listOrderFilterOptions: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   createOrder: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   getOrderImportTemplate: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   previewImport: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
@@ -138,6 +139,7 @@ listCustomerRegistrations: { admin: 'allow', manager: 'allow', seller: 'allow', 
   createCustomerUsualShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   getCustomerUsualItems: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   getCustomerSegments: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
+  listCustomerFilterOptions: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   listCustomerShareLinks: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   revokeShareLink: { admin: 'allow', manager: 'allow', seller: 'allow', technical: 'deny', operations: 'deny' },
   // Management panel: manager only, admin excluded (login list and data proofs: management-panel.test.ts).

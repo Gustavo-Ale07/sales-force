@@ -82,6 +82,13 @@ describe("sales device filters", () => {
     expect(passesDeviceFilters(draft({}), { group: "all", ...DEFAULT_SALES_FILTERS, invoiceNumber: "77" }, null)).toBe(true);
     expect(passesDeviceFilters(draft({}), { group: "all", ...DEFAULT_SALES_FILTERS, invoiceNumber: "78" }, null)).toBe(false);
   });
+  it("operation: only the chosen operations stay, one without an operation never does", () => {
+    const filters = { group: "all" as const, ...DEFAULT_SALES_FILTERS, operations: [2309, 1010] };
+    expect(needsDeviceFilter(filters)).toBe(true);
+    expect(passesDeviceFilters(draft({ topCode: 2309 }), filters, null)).toBe(true);
+    expect(passesDeviceFilters(draft({ topCode: 1001 }), filters, null)).toBe(false);
+    expect(passesDeviceFilters(draft({ topCode: null }), filters, null)).toBe(false);
+  });
   it("kind and Hoje preserved by default", () => {
     expect(needsDeviceFilter({ group: "all", ...DEFAULT_SALES_FILTERS })).toBe(false);
     expect(DEFAULT_SALES_FILTERS.period).toBe("today");

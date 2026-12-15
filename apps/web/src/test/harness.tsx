@@ -45,6 +45,12 @@ function matchPath(pattern: string, path: string): Record<string, string> | null
   return params;
 }
 
+/** Answers every screen gets without a test asking for it: the option lists of the list filters (they would otherwise match `/:id`). */
+const DEFAULT_HANDLERS: Handlers = {
+  "GET /orders/filter-options": { body: { operations: [], companies: [] } },
+  "GET /customers/filter-options": { body: { groups: [] } },
+};
+
 /** In-memory API: a `fetch` answering from handlers keyed `"GET /customers/:code"`, recording every request. */
 export function createMockApi(handlers: Handlers) {
   const calls: MockRequest[] = [];
@@ -58,7 +64,7 @@ export function createMockApi(handlers: Handlers) {
     }
     const record: MockRequest = { method: input.method, path, search: url.searchParams, body, headers: input.headers };
     calls.push(record);
-    for (const [key, handler] of Object.entries(handlers)) {
+    for (const [key, handler] of Object.entries({ ...DEFAULT_HANDLERS, ...handlers })) {
       const [method, pattern] = key.split(" ") as [string, string];
       if (method !== input.method) continue;
       const params = matchPath(pattern, path);

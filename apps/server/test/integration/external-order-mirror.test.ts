@@ -34,6 +34,8 @@ const header = (erpNumber: number, over: Partial<ExternalOrder> = {}): ExternalO
   carrierCode: null,
   carrierName: null,
   notes: null,
+  companyCode: null,
+  loadOrder: null,
   ...over,
 });
 const line = (erpNumber: number, lineNo: number, over: Partial<ExternalOrderItem> = {}): ExternalOrderItem => ({

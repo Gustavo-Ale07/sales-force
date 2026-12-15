@@ -1292,10 +1292,10 @@ export class RealSankhyaGateway implements SankhyaGateway {
         });
       });
       // Header of the note (operation is above): negotiation, values and last change. SOFT: a refused query keeps the stage valid.
-      const extraColumns = ['NUNOTA', 'CODTIPVENDA', 'VLRNOTA', 'VLRIPI', 'DTALTER'] as const;
+      const extraColumns = ['NUNOTA', 'CODTIPVENDA', 'VLRNOTA', 'VLRIPI', 'DTALTER', 'CODEMP'] as const;
       try {
         const extra = await this.#query(
-          `SELECT NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, TO_CHAR(DTALTER, 'YYYY-MM-DD HH24:MI:SS') DTALTER FROM TGFCAB WHERE NUNOTA IN (${list})`,
+          `SELECT NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, TO_CHAR(DTALTER, 'YYYY-MM-DD HH24:MI:SS') DTALTER, CODEMP FROM TGFCAB WHERE NUNOTA IN (${list})`,
           extraColumns,
           signal,
         );
@@ -1307,6 +1307,7 @@ export class RealSankhyaGateway implements SankhyaGateway {
             totalAmount: row.nullableDecimal('VLRNOTA'),
             ipiAmount: row.nullableDecimal('VLRIPI'),
             changedAt: changed === null ? null : `${changed[1]}T${changed[2]}-03:00`,
+            companyCode: ((code) => (code !== null && code > 0 ? code : null))(row.nullableInt('CODEMP')),
           });
         });
       } catch (error) {

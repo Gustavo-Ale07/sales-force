@@ -32,6 +32,10 @@ export interface ExternalOrder {
   readonly carrierCode: number | null;
   readonly carrierName: string | null;
   readonly notes: string | null;
+  /** Company of the note; `null` when the ERP holds none. */
+  readonly companyCode: number | null;
+  /** Load order of the note; `null` when empty. */
+  readonly loadOrder: number | null;
 }
 
 export interface ExternalOrderItem {

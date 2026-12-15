@@ -638,6 +638,13 @@
       "when": 1797341650830,
       "tag": "0090_force_config_commission_outside",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797358106266,
+      "tag": "0091_sales_order_company_load_order",
+      "breakpoints": true
     }
   ]
 }

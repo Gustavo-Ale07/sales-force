@@ -8,6 +8,7 @@ import type {
   DiscountAuthorityStatus,
   DuplicateAsOrderRequest,
   OrderDetail,
+  OrderFilterOptions,
   OrdersQuery,
   OrdersResponse,
   RepeatLastOrderRequest,
@@ -274,12 +275,31 @@ export class OrdersService {
         quoteTopCodes: quoteTopCodesOf(configuration.sales),
         orderNumber: query.orderNumber,
         invoiceNumber: query.invoiceNumber,
+        topCodes: query.topCodes,
+        companyCodes: query.companyCodes,
+        orderNumberFrom: query.orderNumberFrom,
+        orderNumberTo: query.orderNumberTo,
+        loadOrderFrom: query.loadOrderFrom,
+        loadOrderTo: query.loadOrderTo,
+        totalFrom: query.totalFrom,
+        totalTo: query.totalTo,
+        customerName: query.customerName,
         sort: query.sort,
       },
       { page: query.page, pageSize: query.pageSize },
     );
     const removedIds = query.ids === undefined ? [] : await this.orders.removedIdsOf(scope, query.ids);
     return { items: await this.listItemsOf(rows), page: query.page, pageSize: query.pageSize, total, removedIds };
+  }
+
+  /** Operations (by name) and companies of the orders the caller may see: the options of the Vendas filters. */
+  async filterOptions(user: CurrentUser): Promise<OrderFilterOptions> {
+    const { scope, configuration } = await this.policy.accessContext(user);
+    const { topCodes, companyCodes } = await this.orders.filterOptionCodes(scope);
+    return {
+      operations: topCodes.map((code) => ({ code, name: topNameOf(code, configuration.sales) ?? TOP_NAME_FALLBACK })),
+      companies: companyCodes.map((code) => ({ code, name: `Empresa ${code}` })),
+    };
   }
 
   async get(user: CurrentUser, id: string): Promise<OrderDetail> {

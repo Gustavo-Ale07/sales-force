@@ -14,6 +14,7 @@ import {
   StatusBadge,
   StatusDot,
   SortMenuHead,
+  DatePicker,
   StatGrid,
   StatTile,
   Table,
@@ -46,13 +47,13 @@ import { useCustomerWriteFlags } from "../lib/use-customer-write";
 import { MetricValueText, METRIC_VISUALS } from "../components/metric-value";
 import { showsCustomerBlock } from "../lib/phase1";
 import { QueryError } from "../components/query-error";
-import { customerLettersQueryOptions, customerSegmentsQueryOptions,
+import { customerFilterOptionsQueryOptions, customerLettersQueryOptions, customerSegmentsQueryOptions,
   customersQueryOptions, dashboardQueryOptions, sellersQueryOptions, type CustomersParams } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
 import { SearchFilterRow, SearchPill } from "../components/search-pill";
-import { sellerListOf, sellerQueryOf, type CustomersSearch } from "../lib/route-search";
-import { compact } from "../lib/search-params";
+import { CUSTOMER_SITUATIONS, purchaseOf, sellerListOf, sellerQueryOf, type CustomersSearch } from "../lib/route-search";
+import { asInt, asOneOfList, compact } from "../lib/search-params";
 import { useSearchBox } from "../lib/use-search-box";
 
 export interface CustomersPageProps {
@@ -92,14 +93,28 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importingItems, setImportingItems] = useState(false);
-  const { sellerCode: _sc, sellerCodes: _scs, ...restParams } = params;
-  const apiParams: CustomersParams = { ...restParams, ...sellerQueryOf(params), page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "name" };
+  const { sellerCode: _sc, sellerCodes: _scs, situations, groupCodes, ...restParams } = params;
+  const pickedSituations = situations ?? [];
+  const pickedGroups = groupCodes ?? [];
+  const listFilters = {
+    ...(pickedSituations.length > 0 ? { situations: pickedSituations.join(",") } : {}),
+    ...(pickedGroups.length > 0 ? { groupCodes: pickedGroups.join(",") } : {}),
+    ...(params.purchase === undefined ? {} : { purchase: params.purchase }),
+    ...(params.purchaseFrom === undefined ? {} : { purchaseFrom: params.purchaseFrom }),
+    ...(params.purchaseTo === undefined ? {} : { purchaseTo: params.purchaseTo }),
+    ...(params.codeFrom === undefined ? {} : { codeFrom: params.codeFrom }),
+    ...(params.codeTo === undefined ? {} : { codeTo: params.codeTo }),
+    ...(params.nameContains === undefined ? {} : { nameContains: params.nameContains }),
+  };
+  const apiParams: CustomersParams = { ...restParams, ...listFilters, ...sellerQueryOf(params), page: params.page ?? 1, pageSize: params.pageSize ?? 25, sort: params.sort ?? "name" };
+  const groupOptions = useQuery(customerFilterOptionsQueryOptions(api)).data?.groups ?? [];
   const query = useQuery(customersQueryOptions(api, apiParams));
   const lettersQuery = useQuery(
     customerLettersQueryOptions(api, {
       ...(params.search === undefined ? {} : { search: params.search }),
       ...sellerQueryOf(params),
       ...(params.hasPriceTable === undefined ? {} : { hasPriceTable: params.hasPriceTable }),
+      ...listFilters,
     }),
   );
   const letters = lettersQuery.data?.letters ?? [];
@@ -112,6 +127,7 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
       ...(params.state === undefined ? {} : { state: params.state }),
       ...(params.city === undefined ? {} : { city: params.city }),
       ...(params.financial === undefined ? {} : { financial: params.financial }),
+      ...listFilters,
     }),
   );
   const segmentCounts = segmentsQuery.data;
@@ -140,7 +156,9 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
   const sellerOptions = sellers.data?.items ?? [];
   const withSellers = showSeller && sellerOptions.length > 1;
   const sellerSelected = sellerListOf(params).length > 0;
-  const extraFilters = params.segment !== undefined || params.personType !== undefined || params.state !== undefined || params.city !== undefined || params.financial !== undefined;
+  const newFilterCount = (pickedSituations.length > 0 ? 1 : 0) + (params.purchase === undefined ? 0 : 1) + (pickedGroups.length > 0 ? 1 : 0);
+  const headerFilters = params.codeFrom !== undefined || params.codeTo !== undefined || params.nameContains !== undefined;
+  const extraFilters = newFilterCount > 0 || headerFilters || params.segment !== undefined || params.personType !== undefined || params.state !== undefined || params.city !== undefined || params.financial !== undefined;
   const hasFilters =
     params.search !== undefined || sellerSelected || params.hasPriceTable !== undefined || params.initial !== undefined || extraFilters;
   const filtersBeyondSearch = sellerSelected || params.hasPriceTable !== undefined || params.initial !== undefined || extraFilters;
@@ -162,6 +180,43 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
     ...(letters.length > 0 ? [{ key: "letter", label: "Letra", mode: "single" as const, options: letters.map((entry) => ({ value: entry.letter, label: entry.letter })) }] : []),
     { key: "noTable", label: "Sem tabela de preço", mode: "toggle", options: [{ value: "false", label: "Sem tabela de preço" }] },
     { key: "financial", label: "Financeiro", mode: "single", options: [{ value: "overdue", label: "Com títulos vencidos" }] },
+    {
+      key: "situations",
+      label: "Situação",
+      mode: "multiple",
+      options: [
+        { value: "overdue", label: "Com título vencido" },
+        { value: "current", label: "Em dia" },
+        { value: "no_seller", label: "Sem vendedor" },
+      ],
+    },
+    {
+      key: "purchase",
+      label: "Vendas",
+      mode: "single",
+      options: [
+        { value: "bought", label: "Com compra no período" },
+        { value: "not_bought", label: "Sem compra no período" },
+        { value: "idle_6m", label: "Sem compra há mais de 6 meses" },
+      ],
+    },
+    {
+      key: "purchaseFrom",
+      label: "Período de compra: de",
+      mode: "custom",
+      options: [],
+      hidden: (draft) => draft.purchase?.[0] !== "bought" && draft.purchase?.[0] !== "not_bought",
+      render: ({ draft, set }) => <DatePicker label="Data inicial" value={draft.purchaseFrom?.[0]} clearable onChange={(value) => set("purchaseFrom", value === undefined ? [] : [value])} />,
+    },
+    {
+      key: "purchaseTo",
+      label: "Período de compra: até",
+      mode: "custom",
+      options: [],
+      hidden: (draft) => draft.purchase?.[0] !== "bought" && draft.purchase?.[0] !== "not_bought",
+      render: ({ draft, set }) => <DatePicker label="Data final" value={draft.purchaseTo?.[0]} min={draft.purchaseFrom?.[0]} clearable onChange={(value) => set("purchaseTo", value === undefined ? [] : [value])} />,
+    },
+    ...(groupOptions.length > 0 ? [{ key: "groups", label: "Grupo", mode: "multiple" as const, options: groupOptions.map((group) => ({ value: String(group.code), label: group.name })) }] : []),
     {
       key: "personType",
       label: "Tipo de cliente",
@@ -209,12 +264,17 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
     letter: params.initial === undefined ? [] : [params.initial],
     noTable: params.hasPriceTable === "false" ? ["false"] : [],
     financial: params.financial === undefined ? [] : [params.financial],
+    situations: pickedSituations,
+    purchase: params.purchase === undefined ? [] : [params.purchase],
+    purchaseFrom: params.purchaseFrom === undefined ? [] : [params.purchaseFrom],
+    purchaseTo: params.purchaseTo === undefined ? [] : [params.purchaseTo],
+    groups: pickedGroups.map(String),
     personType: params.personType === undefined ? [] : [params.personType],
     state: params.state === undefined ? [] : [params.state],
     city: params.city === undefined ? [] : [params.city],
   };
   // The default order (A-Z) is not a filter: only what narrows or reverses the list is counted.
-  const sheetCount = (sellerSelected ? 1 : 0) + (params.initial === undefined ? 0 : 1) + (params.hasPriceTable === undefined ? 0 : 1) + (params.sort === "-name" ? 1 : 0) + [params.financial, params.personType, params.state, params.city].filter((value) => value !== undefined).length;
+  const sheetCount = newFilterCount + (sellerSelected ? 1 : 0) + (params.initial === undefined ? 0 : 1) + (params.hasPriceTable === undefined ? 0 : 1) + (params.sort === "-name" ? 1 : 0) + [params.financial, params.personType, params.state, params.city].filter((value) => value !== undefined).length;
   const applySheet = (next: FilterSheetValues) => {
     const order = next.sort?.[0];
     const seller = (next.seller ?? []).map(Number);
@@ -225,6 +285,12 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
       initial: next.letter?.[0],
       hasPriceTable: next.noTable?.length ? "false" : undefined,
       financial: next.financial?.[0] === "overdue" ? "overdue" : undefined,
+      situations: (next.situations ?? []).length > 0 ? asOneOfList(next.situations, CUSTOMER_SITUATIONS) : undefined,
+      purchase: undefined,
+      purchaseFrom: undefined,
+      purchaseTo: undefined,
+      ...purchaseOf({ purchase: next.purchase?.[0], purchaseFrom: next.purchaseFrom?.[0], purchaseTo: next.purchaseTo?.[0] }),
+      groupCodes: (next.groups ?? []).length > 0 ? (next.groups ?? []).map(Number) : undefined,
       personType: next.personType?.[0] === "F" ? "F" : next.personType?.[0] === "J" ? "J" : undefined,
       state: next.state?.[0],
       city: next.city?.[0],
@@ -355,10 +421,10 @@ export function CustomersPage({ params, onSearchChange, onOpenCustomer }: Custom
                   />
                 </TableHead>
               ) : null}
-              <SortMenuHead type="number" direction={sortDirection(params.sort, "code")} onSort={(dir) => change({ sort: sortValue("code", dir) })}>
+              <SortMenuHead type="number" direction={sortDirection(params.sort, "code")} onSort={(dir) => change({ sort: sortValue("code", dir) })} filter={{ kind: "range", min: params.codeFrom?.toString(), max: params.codeTo?.toString(), onChange: (min, max) => change({ codeFrom: asInt(min, 0), codeTo: asInt(max, 0) }) }}>
                 Código
               </SortMenuHead>
-              <SortMenuHead type="text" direction={sortDirection(params.sort ?? "name", "name")} onSort={(dir) => change({ sort: sortValue("name", dir) })}>
+              <SortMenuHead type="text" direction={sortDirection(params.sort ?? "name", "name")} onSort={(dir) => change({ sort: sortValue("name", dir) })} filter={{ kind: "text", value: params.nameContains, onChange: (nameContains) => change({ nameContains }) }}>
                 Cliente
               </SortMenuHead>
               <TableHead>Documento</TableHead>

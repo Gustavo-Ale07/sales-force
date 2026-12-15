@@ -6,7 +6,7 @@ import { FakeGateway, FakeOrderBook, RealSankhyaGateway, Secret, SankhyaGatewayE
 import { MockSankhya, TEST_CREDENTIALS, erpTablesFromDataset, httpStatus, ok, type ClockRef } from './support/mock-sankhya.js';
 
 const HEADER_COLUMNS = ['NUNOTA', 'CODTIPOPER', 'STATUSNOTA', 'PENDENTE', 'ORDEMCARGA'];
-const EXTRA_COLUMNS = ['NUNOTA', 'CODTIPVENDA', 'VLRNOTA', 'VLRIPI', 'DTALTER'];
+const EXTRA_COLUMNS = ['NUNOTA', 'CODTIPVENDA', 'VLRNOTA', 'VLRIPI', 'DTALTER', 'CODEMP'];
 const RELEASE_COLUMNS = ['NUCHAVE', 'EVENTO', 'SEQCASCATA'];
 const ASSIGNEE_COLUMNS = ['NUCHAVE', 'EVENTO', 'SEQCASCATA', 'CODUSULIB'];
 const ALL_LINE_COLUMNS = ['NUCHAVE', 'EVENTO', 'SEQCASCATA', 'DHLIB', 'REPROVADO'];
@@ -35,7 +35,7 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
   it('issues exactly the five SELECTs of the stage read and maps header, pending releases, assignee and invoice link', async () => {
     const { gateway, mock } = setup();
     mock.forced.push(ok(HEADER_COLUMNS, [[2506, 1001, 'A', 'S', 0], [2507, 1001, 'L', 'N', 7]]));
-    mock.forced.push(ok(EXTRA_COLUMNS, [[2506, 2, 2811.8, 249.8, '2026-12-07 07:47:58']]));
+    mock.forced.push(ok(EXTRA_COLUMNS, [[2506, 2, 2811.8, 249.8, '2026-12-07 07:47:58', 2]]));
     mock.forced.push(ok(RELEASE_COLUMNS, [[2506, 44, 1], [2506, 3, null]]));
     mock.forced.push(ok(ASSIGNEE_COLUMNS, [[2506, 44, 1, 120], [2506, 3, null, null]]));
     mock.forced.push(ok(LINK_COLUMNS, [[2507, 9100], [2507, 9101]]));
@@ -45,7 +45,7 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
     const sqls = mock.queries().map((query) => query.sql);
     expect(sqls).toEqual([
       'SELECT NUNOTA, CODTIPOPER, STATUSNOTA, PENDENTE, ORDEMCARGA FROM TGFCAB WHERE NUNOTA IN (2506,2507,9999)',
-      "SELECT NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, TO_CHAR(DTALTER, 'YYYY-MM-DD HH24:MI:SS') DTALTER FROM TGFCAB WHERE NUNOTA IN (2506,2507,9999)",
+      "SELECT NUNOTA, CODTIPVENDA, VLRNOTA, VLRIPI, TO_CHAR(DTALTER, 'YYYY-MM-DD HH24:MI:SS') DTALTER, CODEMP FROM TGFCAB WHERE NUNOTA IN (2506,2507,9999)",
       "SELECT NUCHAVE, EVENTO, SEQCASCATA FROM TSILIB WHERE TABELA = 'TGFCAB' AND DHLIB IS NULL AND NUCHAVE IN (2506,2507,9999)",
       "SELECT NUCHAVE, EVENTO, SEQCASCATA, CODUSULIB FROM TSILIB WHERE TABELA = 'TGFCAB' AND DHLIB IS NULL AND NUCHAVE IN (2506,2507,9999)",
       'SELECT NUNOTAORIG, NUNOTA FROM TGFVAR WHERE NUNOTAORIG IN (2506,2507,9999)',
@@ -58,7 +58,7 @@ describe('RealSankhyaGateway.readOrderStageFacts (SELECT only, batched)', () => 
         erpOrderNumber: 2506,
         found: true,
         codtipoper: 1001,
-        header: { negotiationTypeCode: 2, totalAmount: expect.stringMatching(/^2811.80?$/), ipiAmount: expect.stringMatching(/^249.80?$/), changedAt: '2026-12-07T07:47:58-03:00' },
+        header: { negotiationTypeCode: 2, totalAmount: expect.stringMatching(/^2811.80?$/), ipiAmount: expect.stringMatching(/^249.80?$/), changedAt: '2026-12-07T07:47:58-03:00', companyCode: 2 },
         statusNota: 'A',
         pending: 'S',
         orderCargo: 0,

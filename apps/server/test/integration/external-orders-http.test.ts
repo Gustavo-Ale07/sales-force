@@ -41,6 +41,8 @@ beforeAll(async () => {
     carrierCode: null,
     carrierName: null,
     notes: null,
+    companyCode: erpNumber === NUMBERS.a2 ? 2 : 1,
+    loadOrder: erpNumber === NUMBERS.a2 ? 7700 : null,
     // a2 carries the whole document, as the ERP gives it
     ...(erpNumber === NUMBERS.a2 ? { totalAmount: '234.50', ipiAmount: '19.50', freightAmount: '15.00', freightType: 'FOB' as const, carrierCode: 6129, carrierName: 'Transportadora sintetica', notes: 'entregar cedo' } : {}),
   });
@@ -123,6 +125,21 @@ describe('orders born in Sankhya: listing and scope', () => {
     expect((await ctx.call('seller1', 'GET', `/orders/${erpIds.b1}`)).status).toBe(404);
     expect((await ctx.call('seller2', 'GET', `/orders/${erpIds.a1}`)).status).toBe(404);
     expect((await ctx.call('seller1', 'GET', `/orders/${erpIds.a1}`)).status).toBe(200);
+  });
+
+  it('the Vendas filters narrow on the server: company, load order, operation, total, number and customer name', async () => {
+    expect((await list('manager', 'companyCodes=2')).ids).toEqual([erpIds.a2]);
+    expect((await list('manager', 'loadOrderFrom=7000&loadOrderTo=8000')).ids).toEqual([erpIds.a2]);
+    expect((await list('manager', 'loadOrderFrom=7701')).ids).toEqual([]);
+    expect((await list('manager', 'totalFrom=234.5')).ids).toEqual([erpIds.a2]);
+    expect((await list('manager', 'totalTo=199.99')).ids).not.toContain(erpIds.a1);
+    expect((await list('manager', `orderNumberFrom=${NUMBERS.a2}&orderNumberTo=${NUMBERS.a2}`)).ids).toEqual([erpIds.a2]);
+    expect((await list('manager', 'topCodes=1001')).ids).toEqual(expect.arrayContaining([erpIds.a1, erpIds.a2, erpIds.b1]));
+    expect((await list('manager', 'topCodes=1')).ids).toEqual([]);
+    expect((await list('manager', 'customerName=zzzz-nao-existe')).ids).toEqual([]);
+    const options = (await ctx.call('manager', 'GET', '/orders/filter-options')).body;
+    expect(options.companies.map((c: { code: number }) => c.code)).toEqual(expect.arrayContaining([1, 2]));
+    expect(options.operations.find((o: { code: number }) => o.code === 1001)?.name).toEqual(expect.any(String));
   });
 
   it('the manager sees every ERP order and narrows by sellerCode', async () => {

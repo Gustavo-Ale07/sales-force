@@ -1,5 +1,5 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
-import { asDate, asInt, asIntList, asOneOf, asOneOfList, asPageSize, asString, compact } from "./search-params";
+import { asAmount, asDate, asInt, asIntList, asOneOf, asOneOfList, asPageSize, asString, compact } from "./search-params";
 
 /**
  * URL search parameters of the list screens. Kept apart from the screens so the router can validate the
@@ -16,6 +16,18 @@ export interface CustomersSearch {
   state?: string;
   city?: string;
   financial?: "overdue";
+  /** Situação (overdue title, up to date, no seller), several at once. */
+  situations?: (typeof CUSTOMER_SITUATIONS)[number][];
+  /** Vendas: with / without a purchase in `purchaseFrom`..`purchaseTo`, or none in the last six months. */
+  purchase?: (typeof CUSTOMER_PURCHASE_MODES)[number];
+  purchaseFrom?: string;
+  purchaseTo?: string;
+  /** Group of the customer's seller, several at once. */
+  groupCodes?: number[];
+  /** Column filters of the header: code range, name contains. */
+  codeFrom?: number;
+  codeTo?: number;
+  nameContains?: string;
   hasPriceTable?: "true" | "false";
   /** A-Z index: initial letter of the name (`A`-`Z`, or `#` for any other start). */
   initial?: string;
@@ -45,6 +57,17 @@ export function sellerQueryOf(search: { sellerCode?: number; sellerCodes?: numbe
 
 export const CUSTOMER_SEGMENTS = ["month", "week", "today", "no_orders_30d", "never"] as const;
 export const CUSTOMER_SORTS = ["name", "-name", "code", "-code"] as const;
+export const CUSTOMER_SITUATIONS = ["overdue", "current", "no_seller"] as const;
+export const CUSTOMER_PURCHASE_MODES = ["bought", "not_bought", "idle_6m"] as const;
+
+/** The purchase filter needs its period (except "sem compra há mais de 6 meses", which has none); an incomplete one is dropped. */
+export function purchaseOf(raw: Record<string, unknown>): Pick<CustomersSearch, "purchase" | "purchaseFrom" | "purchaseTo"> {
+  const purchase = asOneOf(raw.purchase, CUSTOMER_PURCHASE_MODES);
+  if (purchase === "idle_6m") return { purchase };
+  const from = asDate(raw.purchaseFrom);
+  const to = asDate(raw.purchaseTo);
+  return purchase !== undefined && from !== undefined && to !== undefined && from <= to ? { purchase, purchaseFrom: from, purchaseTo: to } : {};
+}
 
 export function parseCustomersSearch(raw: Record<string, unknown>): CustomersSearch {
   const page = asInt(raw.page, 1);
@@ -57,6 +80,12 @@ export function parseCustomersSearch(raw: Record<string, unknown>): CustomersSea
     state: typeof raw.state === "string" && /^[A-Za-z]{2}$/.test(raw.state) ? raw.state.toUpperCase() : undefined,
     city: asString(raw.city, 80),
     financial: asOneOf(raw.financial, ["overdue"] as const),
+    situations: asOneOfList(raw.situations, CUSTOMER_SITUATIONS),
+    ...purchaseOf(raw),
+    groupCodes: asIntList(raw.groupCodes, 50),
+    codeFrom: asInt(raw.codeFrom, 0),
+    codeTo: asInt(raw.codeTo, 0),
+    nameContains: asString(raw.nameContains),
     hasPriceTable: asOneOf(raw.hasPriceTable === true ? "true" : raw.hasPriceTable === false ? "false" : raw.hasPriceTable, ["true", "false"] as const),
     initial: typeof raw.initial === "string" && /^[A-Z#]$/.test(raw.initial) ? raw.initial : undefined,
     sort: asOneOf(raw.sort, CUSTOMER_SORTS),
@@ -95,6 +124,17 @@ export interface OrdersSearch {
   /** Exact ERP order number and invoice number. */
   orderNumber?: number;
   invoiceNumber?: number;
+  /** Operations (by name in the screen) and companies of the order. */
+  topCodes?: number[];
+  companyCodes?: number[];
+  /** Column filters of the header, applied by the API: ranges of the order number, load order and total; customer name contains. */
+  orderNumberFrom?: number;
+  orderNumberTo?: number;
+  loadOrderFrom?: number;
+  loadOrderTo?: number;
+  totalFrom?: string;
+  totalTo?: string;
+  customerName?: string;
   sort?: ApiSchema<"OrderSort">;
   page?: number;
   pageSize?: number;
@@ -150,6 +190,15 @@ export function parseOrdersSearch(raw: Record<string, unknown>): OrdersSearch {
     kind: asOneOf(raw.kind, ["quote", "order"] as const),
     orderNumber: asInt(raw.orderNumber, 0),
     invoiceNumber: asInt(raw.invoiceNumber, 0),
+    topCodes: asIntList(raw.topCodes, 50),
+    companyCodes: asIntList(raw.companyCodes, 50),
+    orderNumberFrom: asInt(raw.orderNumberFrom, 0),
+    orderNumberTo: asInt(raw.orderNumberTo, 0),
+    loadOrderFrom: asInt(raw.loadOrderFrom, 0),
+    loadOrderTo: asInt(raw.loadOrderTo, 0),
+    totalFrom: asAmount(raw.totalFrom),
+    totalTo: asAmount(raw.totalTo),
+    customerName: asString(raw.customerName),
     sort: asOneOf(raw.sort, ORDER_SORTS),
     page: page !== undefined && page > 1 ? page : undefined,
     pageSize: pageSize !== 25 ? pageSize : undefined,

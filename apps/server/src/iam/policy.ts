@@ -123,6 +123,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   listCustomers: { roles: EVERY_ROLE },
   listCustomerLetters: { roles: EVERY_ROLE },
   getCustomerSegments: { roles: EVERY_ROLE },
+  listCustomerFilterOptions: { roles: EVERY_ROLE },
   getCustomer: { roles: EVERY_ROLE },
   // Read-only financial area (D-I): same roles and the same customer scope as getCustomer; the installation
   // configuration decides whether it exists at all (404 when not shown).
@@ -148,6 +149,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   // same catalog as listProducts, so it is open to every role; the customer scope still applies to prices.
   resolveProducts: { roles: EVERY_ROLE },
   listOrders: { roles: EVERY_ROLE },
+  listOrderFilterOptions: { roles: EVERY_ROLE },
   createOrder: { roles: EVERY_ROLE },
   getOrder: { roles: EVERY_ROLE },
   replaceOrder: { roles: EVERY_ROLE },

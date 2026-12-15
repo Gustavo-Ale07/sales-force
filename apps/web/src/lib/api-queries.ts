@@ -53,6 +53,8 @@ export const queryKeys = {
   order: (id: string) => ["orders", "detail", id] as const,
   orderPriceReview: (id: string) => ["orders", "price-review", id] as const,
   ordersAll: ["orders"] as const,
+  orderFilterOptions: ["orders", "filter-options"] as const,
+  customerFilterOptions: ["customers", "filter-options"] as const,
   orderTemplates: (customerCode: number) => ["order-templates", "list", customerCode] as const,
   orderTemplate: (id: string) => ["order-templates", "detail", id] as const,
   orderTemplatesAll: ["order-templates"] as const,
@@ -377,6 +379,24 @@ export function ordersQueryOptions(api: ApiClient, params: OrdersParams) {
 }
 
 export const ORDERS_LIST_REFETCH_MS = 30_000;
+
+/** Operations (by name) and companies the Vendas filter offers. */
+export function orderFilterOptionsQueryOptions(api: ApiClient) {
+  return queryOptions({
+    queryKey: queryKeys.orderFilterOptions,
+    queryFn: () => callApi(() => api.GET("/orders/filter-options")),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Seller groups the Clientes filter offers. */
+export function customerFilterOptionsQueryOptions(api: ApiClient) {
+  return queryOptions({
+    queryKey: queryKeys.customerFilterOptions,
+    queryFn: () => callApi(() => api.GET("/customers/filter-options")),
+    staleTime: 5 * 60_000,
+  });
+}
 export const ORDER_DETAIL_REFETCH_MS = 15_000;
 
 /** P-09: lines of a draft whose table price changed (empty when nothing to review). */

@@ -1078,6 +1078,9 @@ function externalOrderWhere(since: string): string {
   ].join(' AND ');
 }
 
+/** A code the ERP leaves empty or at zero means "none". */
+const positiveOrNull = (value: number | null): number | null => (value !== null && value > 0 ? value : null);
+
 export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
   return {
     entity: 'externalOrders',
@@ -1097,8 +1100,10 @@ export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
       'T.CODPARC AS CODTRANSP',
       'T.NOMEPARC AS NOMETRANSP',
       'SUBSTR(C.OBSERVACAO, 1, 2000) AS OBSERVACAO',
+      'C.CODEMP AS CODEMP',
+      'C.ORDEMCARGA AS ORDEMCARGA',
     ],
-    columns: ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER', 'VLRFRETE', 'CIF_FOB', 'CODTRANSP', 'NOMETRANSP', 'OBSERVACAO'],
+    columns: ['NUNOTA', 'CODPARC', 'CODVEND', 'CODTIPOPER', 'DTNEG', 'VLRNOTA', 'VLRIPI', 'CODTIPVENDA', 'DTALTER', 'VLRFRETE', 'CIF_FOB', 'CODTRANSP', 'NOMETRANSP', 'OBSERVACAO', 'CODEMP', 'ORDEMCARGA'],
     where: externalOrderWhere(since),
     orderBy: 'NUNOTA',
     map: (row) => {
@@ -1124,6 +1129,8 @@ export function externalOrderSpec(since: string): EntitySpec<ExternalOrder> {
         carrierCode: row.nullableInt('CODTRANSP'),
         carrierName: row.nullableText('NOMETRANSP'),
         notes: row.nullableText('OBSERVACAO'),
+        companyCode: positiveOrNull(row.nullableInt('CODEMP')),
+        loadOrder: positiveOrNull(row.nullableInt('ORDEMCARGA')),
       };
     },
     keyOf: (order) => [order.erpNumber],

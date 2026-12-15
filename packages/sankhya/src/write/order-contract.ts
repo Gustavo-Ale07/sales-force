@@ -234,6 +234,8 @@ export interface ErpOrderStageReading {
     readonly totalAmount: DecimalString | null;
     readonly ipiAmount: DecimalString | null;
     readonly changedAt: string | null;
+    /** TGFCAB.CODEMP; null when empty. Absent on older readings. */
+    readonly companyCode?: number | null;
   };
   readonly statusNota: string | null;
   readonly pending: string | null;

@@ -37,7 +37,7 @@ import { describeDuplicateFailure, type DuplicateFailure } from "../data/order-h
 import { sellerLimitApplier } from "./seller-discount-limit";
 import type { DuplicateAsOrderRequest, DuplicateAsOrderResult, ListPriceContext, Page, ProductListItem } from "../data/ports";
 import { toRemoteOrder } from "./transport";
-import { listSales, summarizeSales, type SalesFilters, type SalesRow, type SalesSummary } from "./sales";
+import { cachedTopOptions, listSales, summarizeSales, type SalesFilters, type SalesRow, type SalesSummary } from "./sales";
 
 export interface SaveLocalDraftInput {
   /** `null` = a new draft. */
@@ -77,6 +77,8 @@ export interface LocalOrdersPort {
   list(): Promise<DraftRecord[]>;
   /** One page of the sales list (Central de Vendas): filtered, counted and paged in SQLite. */
   listSales(filters: SalesFilters, request: { search: string; page: number; pageSize: number }): Promise<Page<SalesRow>>;
+  /** Operations (by name) the device knows from the downloaded configuration: the options of the Tipo de operação filter. */
+  topOptions?(): Promise<readonly { readonly code: number; readonly name: string }[]>;
   /** Counters and value of the same filters, for the summary above the list. */
   summarizeSales(filters: SalesFilters, search: string): Promise<SalesSummary>;
   /** One draft with its stored state, or `null` (used by the sale detail). */
@@ -260,6 +262,7 @@ export function createLocalOrdersPort(deps: {
     // Only normal work for the confirmed dataset: legacy / other-dataset orders are not resumable orders (they are not listed on any screen; they are only counted in the sync indicator's attention counter).
     list: async () => listOperationalDrafts(db, ownerAccountId, await readExpectedDataset(db)),
     listSales: async (filters, request) => listSales(db, ownerAccountId, filters, request, env.now(), await readExpectedDataset(db)),
+    topOptions: () => cachedTopOptions(db),
     summarizeSales: async (filters, search) => summarizeSales(db, ownerAccountId, filters, search, env.now(), await readExpectedDataset(db)),
     async get(localId) {
       const draft = await getDraft(db, localId);

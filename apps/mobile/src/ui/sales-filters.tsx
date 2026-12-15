@@ -74,12 +74,14 @@ interface BodyProps {
   readonly filters: SalesFilters;
   readonly customers: CustomerRepository;
   readonly products: ProductRepository;
+  /** Operations the device knows (code and name): the Tipo de operação filter; absent or empty hides it. */
+  readonly operations?: readonly { readonly code: number; readonly name: string }[];
   readonly onUnauthenticated: () => void;
   readonly onApply: (next: SalesFilters) => void;
 }
 
 /** Mounted only while the sheet is open, so the draft always starts from the applied filters. */
-function Body({ filters, customers, products, onUnauthenticated, onApply }: BodyProps) {
+function Body({ filters, customers, products, operations = [], onUnauthenticated, onApply }: BodyProps) {
   const [draft, setDraft] = useState<SalesFilters>(filters);
   const [picking, setPicking] = useState(false);
   const [pickingProducts, setPickingProducts] = useState(false);
@@ -194,6 +196,20 @@ function Body({ filters, customers, products, onUnauthenticated, onApply }: Body
           </View>
         )}
         <Options<"all" | "quote" | "sale"> label="Tipo" options={KIND_OPTIONS} value={draft.kind ?? "all"} onSelect={(kind) => setDraft(withKind(draft, kind))} />
+        {operations.length > 0 && (
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Tipo de operação</Text>
+            <SearchSelectField
+              emptyLabel="Tipo de operação"
+              searchLabel="Pesquisar tipo de operação"
+              optionPrefix="Tipo de operação"
+              options={operations.map((operation) => ({ code: operation.code, label: operation.name }))}
+              selectedCode={null}
+              onSelect={() => undefined}
+              multi={{ selectedCodes: draft.operations ?? [], onChange: (codes) => setDraft({ ...draft, operations: codes }) }}
+            />
+          </View>
+        )}
         <View style={styles.group}>
           <Text style={styles.groupTitle}>Nº do pedido</Text>
           <TextInput style={styles.input} value={draft.orderNumber ?? ""} onChangeText={(text) => setDraft({ ...draft, orderNumber: text.replace(/\D/g, "") })} keyboardType="number-pad" accessibilityLabel="Nº do pedido" />

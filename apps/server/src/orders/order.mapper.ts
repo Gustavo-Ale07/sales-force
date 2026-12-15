@@ -271,6 +271,8 @@ export function toOrderListItem(row: OrderListRow, grandTotalEstimated?: string)
     status: order.status as OrderStatus,
     ...originOf(order),
     topCode: order.topCode,
+    companyCode: order.companyCode,
+    loadOrder: order.loadOrder,
     carrierCode: order.carrierCode,
     freightType: freightTypeOf(order.freightType),
     discountAboveLimitAccepted: order.discountAboveLimitAccepted,

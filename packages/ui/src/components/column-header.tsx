@@ -94,43 +94,124 @@ export function ColumnHead<T>({ controls, column, numeric, children, className, 
 export interface SortMenuHeadProps extends Omit<ComponentProps<"th">, "onClick"> {
   type?: ColumnType;
   /** Current direction of THIS column (sorted by the server), or null. */
-  direction: "asc" | "desc" | null;
+  direction?: "asc" | "desc" | null;
   /** Asks the owner (URL/API) to sort; `null` clears the sort of this column. */
-  onSort: (direction: "asc" | "desc" | null) => void;
+  onSort?: (direction: "asc" | "desc" | null) => void;
   numeric?: boolean;
+  /** Filter of this column applied by the server (the list is paged, so it never filters only the page). */
+  filter?: ServerColumnFilter;
+}
+
+/** Filter a column sends to the server: text contains, inclusive range (above / below / between) or a list of values. */
+export type ServerColumnFilter =
+  | { kind: "text"; value: string | undefined; onChange: (value: string | undefined) => void }
+  | { kind: "range"; min: string | undefined; max: string | undefined; onChange: (min: string | undefined, max: string | undefined) => void }
+  | { kind: "list"; options: { value: string; label: string }[]; selected: string[]; onChange: (values: string[]) => void };
+
+function filterActive(filter: ServerColumnFilter | undefined): boolean {
+  if (!filter) return false;
+  if (filter.kind === "text") return (filter.value ?? "") !== "";
+  if (filter.kind === "range") return (filter.min ?? "") !== "" || (filter.max ?? "") !== "";
+  return filter.selected.length > 0;
+}
+
+function ServerFilterEditor({ filter, onDone }: { filter: ServerColumnFilter; onDone: () => void }) {
+  const [text, setText] = useState(filter.kind === "text" ? (filter.value ?? "") : "");
+  const [mode, setMode] = useState<"above" | "below" | "between">(filter.kind === "range" ? ((filter.min ?? "") !== "" && (filter.max ?? "") === "" ? "above" : (filter.max ?? "") !== "" && (filter.min ?? "") === "" ? "below" : "between") : "between");
+  const [min, setMin] = useState(filter.kind === "range" ? (filter.min ?? "") : "");
+  const [max, setMax] = useState(filter.kind === "range" ? (filter.max ?? "") : "");
+  const [picked, setPicked] = useState<string[]>(filter.kind === "list" ? filter.selected : []);
+  const apply = () => {
+    if (filter.kind === "text") filter.onChange(text.trim() === "" ? undefined : text.trim());
+    else if (filter.kind === "range") filter.onChange(mode === "below" || min.trim() === "" ? undefined : min.trim(), mode === "above" || max.trim() === "" ? undefined : max.trim());
+    else filter.onChange(picked);
+    onDone();
+  };
+  const clear = () => {
+    if (filter.kind === "text") filter.onChange(undefined);
+    else if (filter.kind === "range") filter.onChange(undefined, undefined);
+    else filter.onChange([]);
+    onDone();
+  };
+  return (
+    <form
+      className="mt-1 flex flex-col gap-2 border-t border-line pt-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply();
+      }}
+    >
+      {filter.kind === "text" ? <Input size="sm" aria-label="Contém" placeholder="Contém" startSlot={<Filter size={14} aria-hidden="true" />} value={text} onChange={(event) => setText(event.target.value)} /> : null}
+      {filter.kind === "range" ? (
+        <>
+          <div role="group" aria-label="Tipo de filtro" className="flex gap-1">
+            {(["above", "below", "between"] as const).map((item) => (
+              <button key={item} type="button" aria-pressed={mode === item} className={cn("flex-1 rounded-md border px-2 py-1 text-xs", mode === item ? "border-accent bg-accent-weak text-fg" : "border-line text-fg-muted")} onClick={() => setMode(item)}>
+                {item === "above" ? "Acima de" : item === "below" ? "Abaixo de" : "Entre"}
+              </button>
+            ))}
+          </div>
+          {mode !== "below" ? <Input size="sm" inputMode="decimal" aria-label={mode === "between" ? "Mínimo" : "Acima de"} placeholder={mode === "between" ? "De" : "Valor"} value={min} onChange={(event) => setMin(event.target.value)} /> : null}
+          {mode !== "above" ? <Input size="sm" inputMode="decimal" aria-label={mode === "between" ? "Máximo" : "Abaixo de"} placeholder={mode === "between" ? "Até" : "Valor"} value={max} onChange={(event) => setMax(event.target.value)} /> : null}
+        </>
+      ) : null}
+      {filter.kind === "list" ? (
+        <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+          {filter.options.map((option) => (
+            <label key={option.value} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-surface-2">
+              <input type="checkbox" checked={picked.includes(option.value)} onChange={() => setPicked((current) => (current.includes(option.value) ? current.filter((v) => v !== option.value) : [...current, option.value]))} />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <Button type="button" size="sm" variant="ghost" onClick={clear}>
+          Limpar
+        </Button>
+        <Button type="submit" size="sm" variant="primary">
+          Aplicar
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 /** Column head whose name opens a sort-only menu: for tables sorted by the server, which cannot filter by column. */
-export function SortMenuHead({ type = "text", direction, onSort, numeric, children, className, ...props }: SortMenuHeadProps) {
+export function SortMenuHead({ type = "text", direction = null, onSort, numeric, filter, children, className, ...props }: SortMenuHeadProps) {
   const [open, setOpen] = useState(false);
   const [asc, desc] = SORT_LABELS[type];
   const pick = (dir: "asc" | "desc") => {
-    onSort(direction === dir ? null : dir);
+    onSort?.(direction === dir ? null : dir);
     setOpen(false);
   };
   return (
     <TableHead numeric={numeric} aria-sort={direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none"} className={className} {...props}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button type="button" aria-haspopup="dialog" className={cn("-mx-1 inline-flex items-center gap-1 rounded-sm px-1 hover:text-fg", direction && "text-fg")}>
+          <button type="button" aria-haspopup="dialog" className={cn("-mx-1 inline-flex items-center gap-1 rounded-sm px-1 hover:text-fg", (direction || filterActive(filter)) && "text-fg")}>
             {children}
+            {filterActive(filter) ? <Filter size={12} aria-label="Filtrado" role="img" /> : null}
             {direction === "asc" ? <ArrowUp size={12} aria-label="Ordenado crescente" role="img" /> : null}
             {direction === "desc" ? <ArrowDown size={12} aria-label="Ordenado decrescente" role="img" /> : null}
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-56 p-2">
-          <div className="flex flex-col gap-0.5">
-            <button type="button" className={itemClass} onClick={() => pick("asc")}>
-              <ArrowUp size={14} aria-hidden="true" />
-              {asc}
-              {direction === "asc" ? <Check size={14} className="ml-auto" aria-label="Ativo" role="img" /> : null}
-            </button>
-            <button type="button" className={itemClass} onClick={() => pick("desc")}>
-              <ArrowDown size={14} aria-hidden="true" />
-              {desc}
-              {direction === "desc" ? <Check size={14} className="ml-auto" aria-label="Ativo" role="img" /> : null}
-            </button>
-          </div>
+          {onSort ? (
+            <div className="flex flex-col gap-0.5">
+              <button type="button" className={itemClass} onClick={() => pick("asc")}>
+                <ArrowUp size={14} aria-hidden="true" />
+                {asc}
+                {direction === "asc" ? <Check size={14} className="ml-auto" aria-label="Ativo" role="img" /> : null}
+              </button>
+              <button type="button" className={itemClass} onClick={() => pick("desc")}>
+                <ArrowDown size={14} aria-hidden="true" />
+                {desc}
+                {direction === "desc" ? <Check size={14} className="ml-auto" aria-label="Ativo" role="img" /> : null}
+              </button>
+            </div>
+          ) : null}
+          {filter ? <ServerFilterEditor key={String(open)} filter={filter} onDone={() => setOpen(false)} /> : null}
         </PopoverContent>
       </Popover>
     </TableHead>

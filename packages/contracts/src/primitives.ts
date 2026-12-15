@@ -51,6 +51,9 @@ export const queryBoolean = () => z.enum(['true', 'false']).transform((v) => v =
 
 export const querySearch = () => z.string().trim().min(1).max(100);
 
+/** A non-negative amount typed in a column filter (`1234.50`): at most 12 digits and 2 decimals, never a float. */
+export const queryDecimalFilter = () => z.string().trim().regex(/^\d{1,12}(\.\d{1,2})?$/, 'Expected a non-negative amount');
+
 /** Calendar date `YYYY-MM-DD` (no time, no zone): the server reads it in the business time zone. */
 export const queryDate = () => z.iso.date();
 
