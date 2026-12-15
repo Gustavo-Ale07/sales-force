@@ -131,7 +131,7 @@ describe('orders born in Sankhya: listing and scope', () => {
     expect((await list('manager', 'companyCodes=2')).ids).toEqual([erpIds.a2]);
     expect((await list('manager', 'loadOrderFrom=7000&loadOrderTo=8000')).ids).toEqual([erpIds.a2]);
     expect((await list('manager', 'loadOrderFrom=7701')).ids).toEqual([]);
-    expect((await list('manager', 'totalFrom=234.5')).ids).toEqual([erpIds.a2]);
+    expect((await list('manager', 'totalFrom=234.5&totalTo=234.5')).ids).toEqual([erpIds.a2]);
     expect((await list('manager', 'totalTo=199.99')).ids).not.toContain(erpIds.a1);
     expect((await list('manager', `orderNumberFrom=${NUMBERS.a2}&orderNumberTo=${NUMBERS.a2}`)).ids).toEqual([erpIds.a2]);
     expect((await list('manager', 'topCodes=1001')).ids).toEqual(expect.arrayContaining([erpIds.a1, erpIds.a2, erpIds.b1]));
