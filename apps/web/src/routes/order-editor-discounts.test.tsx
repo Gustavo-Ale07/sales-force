@@ -109,6 +109,7 @@ describe("Desconto por item", () => {
     await showCart(user);
     await user.type(discountField("Balão látex vermelho"), "10");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
     const [created] = callsTo(calls, "POST", "/orders");
     expect(created?.body).toMatchObject({

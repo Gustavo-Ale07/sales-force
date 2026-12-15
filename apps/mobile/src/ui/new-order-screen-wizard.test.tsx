@@ -113,6 +113,8 @@ describe("NewOrderScreen as a 4-step wizard", () => {
     await pressAndSettle(await screen.findByRole("button", { name: "Adicionar Copo 200 ml ao carrinho" }));
     await pressAndSettle(next());
     await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+    const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+    if (approve !== null) await pressAndSettle(approve);
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ notes: "Entregar pela manhã" }));
   });
 

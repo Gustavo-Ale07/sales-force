@@ -21,6 +21,8 @@ async function saveFromSummary() {
   const next = screen.queryByRole("button", { name: "Próximo" });
   if (next !== null) await pressAndSettle(next);
   await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+  const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+  if (approve !== null) await pressAndSettle(approve);
 }
 
 afterEach(async () => {
@@ -170,6 +172,7 @@ describe("NewOrderScreen — reopening a saved draft for editing (PUT /orders/{i
       const replace = jest.fn();
       await mount(fakeOrders({ get: async () => sentOrder, edit, replace }));
       await pressAndSettle(await screen.findByRole("button", { name: "Confirmar" }));
+      await pressAndSettle(await screen.findByRole("button", { name: "Sim, enviar" }));
       expect(await screen.findByText("Edição enviada ao Sankhya")).toBeTruthy();
       expect(replace).not.toHaveBeenCalled();
       const [id, request] = edit.mock.calls[0]! as unknown as [string, { clientRequestId: string; expectedVersion: number; customerCode: number }];
@@ -187,8 +190,11 @@ describe("NewOrderScreen — reopening a saved draft for editing (PUT /orders/{i
       });
       await mount(fakeOrders({ get: async () => sentOrder, edit }));
       await pressAndSettle(await screen.findByRole("button", { name: "Confirmar" }));
+      await pressAndSettle(await screen.findByRole("button", { name: "Sim, enviar" }));
       expect(await screen.findByText("Pedido não pode ser editado")).toBeTruthy();
+      await pressAndSettle(screen.getByRole("button", { name: "Fechar" }));
       await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+      await pressAndSettle(await screen.findByRole("button", { name: "Sim, enviar" }));
       expect(ids).toHaveLength(2);
       expect(ids[0]).toBe(ids[1]);
     });

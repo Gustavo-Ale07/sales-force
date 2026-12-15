@@ -12,3 +12,4 @@ export * from './notifications.js';
 export * from './force-config.js';
 export * from './price-version.js';
 export * from './outbound-email.js';
+export * from './order-preview.js';

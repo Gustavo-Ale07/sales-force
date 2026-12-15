@@ -804,6 +804,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               <NewOrderScreen
                 enforceDiscountLimit={session.account.role === "seller"}
                 controlRef={orderControl}
+                {...(dependencies.orderPdf !== undefined ? { orderPdf: dependencies.orderPdf } : {})}
                 repositories={repositories}
                 onUnauthenticated={expire}
                 {...(services === null

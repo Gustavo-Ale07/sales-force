@@ -16,6 +16,8 @@ async function saveFromSummary() {
   const next = screen.queryByRole("button", { name: "Próximo" });
   if (next !== null) await pressAndSettle(next);
   await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+  const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+  if (approve !== null) await pressAndSettle(approve);
 }
 afterEach(async () => {
   await new Promise<void>((resolve) => setTimeout(() => resolve(), 400));
@@ -145,6 +147,8 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
     expect(screen.queryByRole("button", { name: /^Salvar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Enviar" })).toBeNull();
     await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+    const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+    if (approve !== null) await pressAndSettle(approve);
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ topCode: 1000 }));
     expect(screen.getByText("Orçamento salvo")).toBeTruthy();
   });
@@ -154,6 +158,8 @@ describe("NewOrderScreen order options (D-A, D-B)", () => {
     expect(screen.queryByRole("button", { name: /^Salvar/ })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Confirmar" })).toHaveLength(1);
     await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+    const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+    if (approve !== null) await pressAndSettle(approve);
     expect(screen.getByText("Pedido salvo")).toBeTruthy();
   });
 });

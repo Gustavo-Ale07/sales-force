@@ -25,6 +25,9 @@ async function saveFromSummary() {
   const next = screen.queryByRole("button", { name: "Próximo" });
   if (next !== null) await pressAndSettle(next);
   await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+  // A sales order asks whether the customer approved it (owner 2026-12-15); a quote does not.
+  const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+  if (approve !== null) await pressAndSettle(approve);
 }
 
 // CustomerPicker/ProductPicker mount a real FlatList (VirtualizedList), which schedules an internal setTimeout
@@ -203,9 +206,14 @@ describe("NewOrderScreen", () => {
 
     // Retry with the exact same payload (e.g. the request actually landed server-side but the response was lost):
     // must reuse the same clientRequestId so the server can replay instead of rejecting a duplicate.
+    await pressAndSettle(screen.getByRole('button', { name: 'Fechar' }));
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(() => resolve(), 400));
+    });
     await saveFromSummary();
     expect(capturedIds).toHaveLength(2);
     expect(capturedIds[1]).toBe(capturedIds[0]);
+    await pressAndSettle(screen.getByRole("button", { name: "Fechar" }));
 
     // Now the cart changes (a discount is applied): the payload differs, so a fresh id must be minted —
     // otherwise the server would answer idempotency_conflict forever and the user could never save again.

@@ -172,6 +172,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/order-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link to read the document of an order still being assembled
+         * @description Session. The customer must be inside the caller scope (else 404). The link is public, read-only, expires in 7 days and is shown once; nothing is written to the ERP. The server stamps the seal "Não confirmado".
+         */
+        post: operations["createOrderPreviewLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/order-preview/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public: the document of an order not yet confirmed, by token
+         * @description PUBLIC, authorised by the token alone. Unknown or expired links answer the same 404. HTML for reading and printing; `Cache-Control: no-store`, `X-Robots-Tag: noindex`.
+         */
+        get: operations["getPublicOrderPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/tracking/{code}": {
         parameters: {
             query?: never;
@@ -2535,6 +2575,10 @@ export interface components {
             minimumValue: string;
             action: components["schemas"]["MinimumOrderAction"];
         };
+        CreateOrderPreviewLinkRequest: {
+            document: components["schemas"]["OrderPreviewDocument"];
+            brand: components["schemas"]["OrderPreviewBrand"];
+        };
         CreateOrderRequest: {
             /** Format: uuid */
             clientRequestId: string;
@@ -3822,6 +3866,68 @@ export interface components {
             createdAt: components["schemas"]["IsoTimestamp"];
             updatedAt: components["schemas"]["IsoTimestamp"];
         };
+        OrderPreviewBrand: {
+            name: string;
+            company?: {
+                legalName?: string;
+                cnpj?: string;
+                address?: string;
+                phone?: string;
+                email?: string;
+            };
+            sellerName?: string;
+        };
+        OrderPreviewDocument: {
+            /** @enum {string} */
+            kind?: "order" | "quote";
+            conditions?: {
+                label: string;
+                value: string;
+            }[];
+            customerCode: number;
+            customerName: string;
+            customerRegistry?: {
+                postalCode?: string | null;
+                street?: string | null;
+                number?: string | null;
+                complement?: string | null;
+                neighborhood?: string | null;
+                city?: string | null;
+                state?: string | null;
+                mobile?: string | null;
+                phone?: string | null;
+                email?: string | null;
+            };
+            carrierName?: string | null;
+            createdAt: string;
+            notes?: string | null;
+            items: {
+                lineNo: number;
+                productCode: number;
+                productDescription: string;
+                unit: string;
+                quantity: string;
+                unitListPrice: string | null;
+                discountPercent: string;
+                estimatedLineTotal: string | null;
+                ipiPercent?: string | null;
+                barcode?: string | null;
+            }[];
+            totals: {
+                estimatedTotal: string;
+                isPartial: boolean;
+                unpricedLineCount: number;
+            };
+            ipi?: {
+                ipiEstimated: string;
+                grandTotalEstimated: string;
+                isPartial: boolean;
+            };
+        };
+        OrderPreviewLink: {
+            path: string;
+            expiresAt: string;
+        };
         OrderPriceReview: {
             /** Format: uuid */
             orderId: string;
@@ -5093,6 +5199,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareLinkPage"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Muitas tentativas */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createOrderPreviewLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrderPreviewLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Link criado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPreviewLink"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Muitas tentativas */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPublicOrderPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Documento */
+            200: {
+                headers: {
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    /** @description inline */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
                 };
             };
             /** @description Recurso não encontrado (ou fora do escopo do usuário) */

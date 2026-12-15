@@ -204,6 +204,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   listPriceExceptions: { roles: EVERY_ROLE },
   getPriceExceptionPrices: { roles: EVERY_ROLE },
   createCustomerShareLink: { roles: EVERY_ROLE },
+  createOrderPreviewLink: { roles: EVERY_ROLE },
   createCustomerUsualShareLink: { roles: EVERY_ROLE },
   getCustomerUsualItems: { roles: EVERY_ROLE },
   listCustomerShareLinks: { roles: EVERY_ROLE },

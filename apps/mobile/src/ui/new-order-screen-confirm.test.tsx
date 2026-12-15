@@ -70,6 +70,11 @@ async function toSummary(
 }
 
 const confirmButton = () => screen.getByRole("button", { name: "Confirmar" });
+// A sales order asks whether the customer approved it before it goes (owner 2026-12-15); a quote does not.
+const approveIfAsked = async () => {
+  const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+  if (approve !== null) await pressAndSettle(approve);
+};
 
 describe("NewOrderScreen Confirmar (local path)", () => {
   it("ends with TWO buttons: 'Confirmar' (primary) and 'Salvar e sair'; no 'Salvar rascunho/pedido/orçamento' and no 'Enviar'", async () => {
@@ -106,6 +111,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
     const { save, confirm } = await toSummary({ kind: "sent", erpNumber: 4321 });
     const before = save.mock.calls.length; // the wizard auto-saves while moving between steps
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(save.mock.calls.length - before).toBe(1);
     expect(confirm).toHaveBeenCalledWith("l1");
     expect(await screen.findByText("Enviado ao Sankhya")).toBeTruthy();
@@ -117,6 +123,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
   it("post-confirmation buttons: 'Ver pedido' opens that order, 'Voltar ao início' goes home, 'Novo pedido' starts over", async () => {
     const { viewOrder, goHome } = await toSummary({ kind: "sent", erpNumber: 4321 }, false, { navigation: true });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     await pressAndSettle(await screen.findByRole("button", { name: "Ver pedido" }));
     expect(viewOrder).toHaveBeenCalledWith("l1");
     await pressAndSettle(screen.getByRole("button", { name: "Voltar ao início" }));
@@ -134,6 +141,10 @@ describe("NewOrderScreen Confirmar (local path)", () => {
       jest.useFakeTimers();
       await act(async () => {
         fireEvent.press(confirmButton());
+        await jest.advanceTimersByTimeAsync(10);
+      });
+      await act(async () => {
+        fireEvent.press(screen.getByRole("button", { name: "Sim, enviar" }));
         await jest.advanceTimersByTimeAsync(10);
       });
       return ctx;
@@ -190,6 +201,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
   it("a quotation says 'Enviado ao Sankhya' too, following the configured quotation TOP", async () => {
     await toSummary({ kind: "sent", erpNumber: 7 }, true);
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Enviado ao Sankhya")).toBeTruthy();
     expect(screen.queryByText("Pedido enviado")).toBeNull();
   });
@@ -197,6 +209,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
   it("offline / queued: a neutral 'Enviando ao Sankhya' notice (never 'não enviado'), the order is 'aguardando envio' and BLOCKED for editing", async () => {
     await toSummary({ kind: "queued" });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
     expect(screen.queryByText(/não enviado/i)).toBeNull();
     expect(screen.getByText("O pedido ficou salvo neste aparelho e será enviado em instantes.")).toBeTruthy();
@@ -207,6 +220,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
   it("Sankhya down (503): the standard popup 'Sankhya indisponível' with 'Tentar de novo'; the order stays queued and blocked", async () => {
     await toSummary({ kind: "queued", reason: "sankhya_unavailable" });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Sankhya indisponível")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
     expect(screen.queryByText("Erro ao sincronizar")).toBeNull();
@@ -216,6 +230,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
   it("a quotation that is queued uses the quotation words", async () => {
     await toSummary({ kind: "queued" }, true);
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
     expect(screen.getByText("O orçamento ficou salvo neste aparelho e será enviado em instantes.")).toBeTruthy();
   });
@@ -223,6 +238,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
   it("still sending after the wait: 'Enviando ao Sankhya', read-only", async () => {
     await toSummary({ kind: "sending" });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Editar pedido" })).toBeNull();
   });
@@ -230,6 +246,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
   it("awaiting a manager's discount approval is its own state, not 'enviado'", async () => {
     await toSummary({ kind: "awaiting_approval" });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Aguardando aprovação")).toBeTruthy();
     expect(screen.queryByText("Enviado ao Sankhya")).toBeNull();
   });
@@ -239,6 +256,7 @@ describe("NewOrderScreen Confirmar (local path)", () => {
       throw new Error("network down");
     });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Enviando ao Sankhya")).toBeTruthy();
   });
 
@@ -249,6 +267,10 @@ describe("NewOrderScreen Confirmar (local path)", () => {
     await act(async () => {
       fireEvent.press(button);
       fireEvent.press(button);
+      await new Promise<void>((resolve) => setTimeout(() => resolve(), 50));
+    });
+    await pressAndSettle(await screen.findByRole("button", { name: "Sim, enviar" }));
+    await act(async () => {
       await new Promise<void>((resolve) => setTimeout(() => resolve(), 400));
     });
     expect(save.mock.calls.length - before).toBe(1);
@@ -260,6 +282,7 @@ describe("NewOrderScreen Confirmar: definitive refusals (popup with the fix, no 
   it("customer without seller (5020): popup 'Cliente sem vendedor' with 'Trocar cliente'; one delivery attempt only", async () => {
     const { confirm } = await toSummary({ kind: "refused", code: "customer_without_seller", message: null });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Cliente sem vendedor")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Trocar cliente" })).toBeTruthy();
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -273,6 +296,7 @@ describe("NewOrderScreen Confirmar: definitive refusals (popup with the fix, no 
   it("discount_blocked: popup 'Desconto bloqueado' leading back to the items", async () => {
     await toSummary({ kind: "refused", code: "discount_blocked", message: null });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Desconto bloqueado")).toBeTruthy();
     await pressAndSettle(screen.getByRole("button", { name: "Revisar itens" }));
     expect(screen.getByLabelText("Etapa 3 de 4: Produtos")).toBeTruthy();
@@ -281,6 +305,7 @@ describe("NewOrderScreen Confirmar: definitive refusals (popup with the fix, no 
   it("erp_submission_disabled: popup 'Envio ao Sankhya desligado', the order stays saved", async () => {
     await toSummary({ kind: "refused", code: "erp_submission_disabled", message: null });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Envio ao Sankhya desligado")).toBeTruthy();
     expect(screen.getByText(/nada foi enviado/)).toBeTruthy();
     expect(screen.queryByText("Enviado ao Sankhya")).toBeNull();
@@ -289,6 +314,7 @@ describe("NewOrderScreen Confirmar: definitive refusals (popup with the fix, no 
   it("header_not_eligible: popup with the server's text and a way back to the negotiation step", async () => {
     await toSummary({ kind: "refused", code: "header_not_eligible", message: "A transportadora não está mais disponível." });
     await pressAndSettle(confirmButton());
+    await approveIfAsked();
     expect(await screen.findByText("Operação indisponível")).toBeTruthy();
     expect(screen.getByText("A transportadora não está mais disponível.")).toBeTruthy();
   });

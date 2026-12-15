@@ -20,6 +20,8 @@ async function saveFromSummary() {
   const next = screen.queryByRole("button", { name: "Próximo" });
   if (next !== null) await pressAndSettle(next);
   await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+  const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+  if (approve !== null) await pressAndSettle(approve);
 }
 
 afterEach(async () => {

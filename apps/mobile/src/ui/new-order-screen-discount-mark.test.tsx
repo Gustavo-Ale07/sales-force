@@ -30,9 +30,13 @@ async function openSavedOrderForEdit(saved: ReturnType<typeof orderDetail>, repl
   await pressAndSettle(screen.getByRole("tab", { name: "Carrinho (1)" }));
   await pressAndSettle(screen.getByRole("button", { name: "Próximo" }));
   await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+  const approve = screen.queryByRole("button", { name: "Sim, enviar" });
+  if (approve !== null) await pressAndSettle(approve);
   expect(await screen.findByText("Pedido salvo")).toBeTruthy();
   await pressAndSettle(screen.getByRole("button", { name: "Editar pedido" }));
   await pressAndSettle(screen.getByRole("button", { name: "Confirmar" }));
+  const approveEdit = screen.queryByRole("button", { name: "Sim, enviar" });
+  if (approveEdit !== null) await pressAndSettle(approveEdit);
 }
 
 const line = () => orderItem({ productCode: 5, productDescription: "Copo 200 ml", quantity: "1", unitListPrice: "10.00", discountPercent: "0" });

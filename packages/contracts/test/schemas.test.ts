@@ -527,6 +527,7 @@ describe('route registry', () => {
     expect(publicRoutes).toEqual([
       'checkServerCode',
       'getHealth',
+      'getPublicOrderPreview',
       'getPublicShareLink',
       'getPublicShareProductImage',
       'getPublicTracking',

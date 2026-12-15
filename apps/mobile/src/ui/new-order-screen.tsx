@@ -1,3 +1,4 @@
+import { askCustomerApproval } from "./ask-approval";
 import { askMinimum } from "./ask-minimum";
 import type { CustomerPlace } from "@salesforce/domain";
 import { minimumOrderOf, placeOfCustomer, type CachedMinimumOrder } from "../data/minimum-order";
@@ -41,6 +42,7 @@ import { NOTES_MAX, NotesField, SummaryBlock, SummaryRow, WIZARD_STEPS, WizardFo
 import { isQuotationTop, newDocumentTop, topLabel } from "../data/order-header";
 import { describeListPrice } from "../lib/money";
 import { colors, control, radius, spacing } from "../theme";
+import { shareUnconfirmedOrderPdf, type OrderPdfPort } from "../offline/order-pdf";
 import { Icon } from "./icons";
 import { CartView, OrderTotals } from "./cart-view";
 import { Thumb } from "./product-views";
@@ -103,6 +105,8 @@ export interface NewOrderScreenProps {
   readonly templates?: OrderTemplatesPort;
   /** Only the seller role is limited by the discount ceiling (owner 2026-12-09); managers/admins pass `false`. */
   readonly enforceDiscountLimit?: boolean;
+  /** "Enviar para o cliente": PDF of the order being assembled, sealed "Não confirmado", shared from the device (works offline). */
+  readonly orderPdf?: OrderPdfPort;
 }
 
 /** What the shell can ask of the wizard. */
@@ -144,6 +148,7 @@ export function NewOrderScreen({
   onOrderUpdated,
   templates,
   enforceDiscountLimit = true,
+  orderPdf,
 }: NewOrderScreenProps) {
   const [step, setStep] = useState<Step>("customer");
   /** Step 3 shows either the catalog or the cart as its own view (never both, never a permanent panel). */
@@ -831,6 +836,42 @@ export function NewOrderScreen({
     return minimum === null ? Promise.resolve(true) : askMinimum(modal, minimum);
   }
 
+  /** Minimum first, then (sales order only) whether the customer approved it; only then the action runs. */
+  async function passChecksThen(action: () => unknown, quotation: boolean) {
+    if (!(await passMinimum())) return;
+    if (!quotation && !(await askCustomerApproval(modal))) return;
+    await action();
+  }
+
+  const [sharingPreview, setSharingPreview] = useState(false);
+  /** PDF of the order as it is now, before confirming: nothing is saved or sent to Sankhya. */
+  async function sharePreviewPdf() {
+    if (orderPdf === undefined || customer === null || sharingPreview) return;
+    setSharingPreview(true);
+    const sales = config.status === "ready" ? config.value.sales : null;
+    const result = await shareUnconfirmedOrderPdf(
+      orderPdf,
+      { customerCode: customer.code, customerName: customer.name, negotiationTypeCode, carrierCode, freightType, notes: notesValue === "" ? null : notesValue },
+      lines,
+      { kind: isQuotation ? "quote" : "order", ipiFree, ...(sales === null ? {} : { negotiationTypes: sales.negotiationTypes }), ...(carriers === null || carriers === undefined ? {} : { carriers }) },
+    );
+    setSharingPreview(false);
+    if (!result.ok) {
+      if (result.reason === "empty") modal.show({ variant: "error", title: "PDF não gerado", message: "Este pedido não tem itens." });
+      else errors.reportCode("pdf_failed", { retry: () => void sharePreviewPdf() });
+    }
+  }
+
+  function renderSharePreviewButton() {
+    if (orderPdf === undefined || customer === null || lines.length === 0) return null;
+    return (
+      <Pressable style={[styles.sharePreviewButton, sharingPreview && styles.toolbarButtonDisabled]} onPress={() => void sharePreviewPdf()} disabled={sharingPreview} accessibilityRole="button" accessibilityLabel="Enviar para o cliente" accessibilityState={{ disabled: sharingPreview, busy: sharingPreview }}>
+        <Icon name="send" color={colors.navy} size={18} />
+        <Text style={styles.toolbarButtonText} numberOfLines={1}>Enviar para o cliente</Text>
+      </Pressable>
+    );
+  }
+
   function setDiscountText(key: string, text: string) {
     const line = latest.current.lines.find((candidate) => candidate.key === key);
     // A value above the limit is never accepted: the field keeps the previous value, or is cleared when that one is above the
@@ -1471,6 +1512,7 @@ export function NewOrderScreen({
                 )}
               </View>
             )}
+            {renderSharePreviewButton()}
             <CartView
               lines={lines}
               preview={preview}
@@ -1538,6 +1580,8 @@ export function NewOrderScreen({
 
         <OrderTotals preview={preview} />
 
+        {renderSharePreviewButton()}
+
         {templates !== undefined && customer !== null && lines.length > 0 && (
           <Pressable style={styles.recurringButton} onPress={() => void saveAsRecurring()} accessibilityRole="button" accessibilityLabel="Salvar como recorrente">
             <Text style={styles.recurringText}>Salvar como recorrente</Text>
@@ -1577,14 +1621,14 @@ export function NewOrderScreen({
         localOrders !== undefined && !erpEdit ? (
           <WizardFooter
             onBack={goBack}
-            onNext={() => void passMinimum().then((ok) => (ok ? confirmOrder() : undefined))}
+            onNext={() => void passChecksThen(confirmOrder, isQuotation)}
             nextLabel={saveLabel}
             nextDisabled={!orderable || saving}
             busy={saving}
             {...(onExit === undefined ? {} : { secondaryLabel: "Salvar e sair", onSecondary: () => void saveAndExit() })}
           />
         ) : (
-          <WizardFooter onBack={goBack} onNext={() => void passMinimum().then((ok) => (ok ? save() : undefined))} nextLabel={saveLabel} nextDisabled={!orderable || saving} busy={saving} />
+          <WizardFooter onBack={goBack} onNext={() => void passChecksThen(save, isQuotation)} nextLabel={saveLabel} nextDisabled={!orderable || saving} busy={saving} />
         )
       ) : (
         <WizardFooter
@@ -1640,6 +1684,7 @@ export function NewOrderScreen({
 }
 
 const styles = StyleSheet.create({
+  sharePreviewButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16, marginVertical: spacing.sm, borderRadius: 8, borderWidth: 1, borderColor: colors.navy },
   recurringButton: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16, marginTop: spacing.sm },
   recurringText: { fontWeight: "700", fontSize: 14, textDecorationLine: "underline" },
   flex: { flex: 1 },

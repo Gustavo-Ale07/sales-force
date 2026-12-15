@@ -137,6 +137,8 @@ export const documentStatusLabels = {
   sent: 'Enviado ao Sankhya',
   rejected: 'Precisa de correção',
   unknown: 'Conferindo envio',
+  /** The document of an order still being assembled, sent to the customer to read (owner 2026-12-15). */
+  unconfirmed: 'Não confirmado',
 } as const;
 
 /** Freight type texts of the "Condições" box; one wording for web and mobile (PAR-1). */

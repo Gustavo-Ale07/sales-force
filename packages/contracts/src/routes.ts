@@ -150,6 +150,7 @@ import {
   SubmitShareOrderRequestSchema,
   SubmitShareOrderResponseSchema,
 } from './customer-share.js';
+import { CreateOrderPreviewLinkRequestSchema, OrderPreviewLinkSchema, OrderPreviewTokenPathSchema } from './order-preview.js';
 import { TrackingCodePathSchema, TrackingViewSchema } from './order-tracking.js';
 import { SessionAppConfigSchema } from './app-config.js';
 import { ErpSubmissionDisabledErrorSchema, type ErrorStatus } from './errors.js';
@@ -372,6 +373,35 @@ export const routes = {
     auth: 'public',
     request: { params: ShareTokenPathSchema },
     responses: { 200: { description: 'Página do cliente', schema: ShareLinkPageSchema } },
+    errors: [404, 429],
+  }),
+  createOrderPreviewLink: defineRoute({
+    operationId: 'createOrderPreviewLink',
+    method: 'post',
+    path: '/order-previews',
+    tags: ['order-preview'],
+    summary: 'Link to read the document of an order still being assembled',
+    description:
+      'Session. The customer must be inside the caller scope (else 404). The link is public, read-only, expires in 7 days and is shown once; nothing is written to the ERP. The server stamps the seal "Não confirmado".',
+    auth: 'session',
+    request: { body: CreateOrderPreviewLinkRequestSchema },
+    maxBodyBytes: 262144,
+    responses: { 201: { description: 'Link criado', schema: OrderPreviewLinkSchema } },
+    errors: [400, 401, 403, 404, 429],
+  }),
+  getPublicOrderPreview: defineRoute({
+    operationId: 'getPublicOrderPreview',
+    method: 'get',
+    path: '/public/order-preview/{token}',
+    tags: ['public-share'],
+    summary: 'Public: the document of an order not yet confirmed, by token',
+    description:
+      'PUBLIC, authorised by the token alone. Unknown or expired links answer the same 404. HTML for reading and printing; `Cache-Control: no-store`, `X-Robots-Tag: noindex`.',
+    auth: 'public',
+    request: { params: OrderPreviewTokenPathSchema },
+    responses: {
+      200: { description: 'Documento', binary: { contentTypes: ['text/html'] }, headers: { 'Cache-Control': 'no-store', 'Content-Disposition': 'inline' } },
+    },
     errors: [404, 429],
   }),
   getPublicTracking: defineRoute({

@@ -121,6 +121,66 @@ export function buildOrderPdfHtml(draft: DraftRecord, lines: readonly EditorLine
 
 export type ShareOrderPdfResult = { readonly ok: true } | { readonly ok: false; readonly reason: "empty" | "customer_unavailable" | "failed" };
 
+/** Seal of the PDF sent to the customer BEFORE the order is confirmed (owner 2026-12-15); the same words as the site. */
+export const UNCONFIRMED_PDF_LABEL = "Não confirmado";
+
+/** The order being assembled, as the wizard holds it: nothing is saved or sent to build the document. */
+export interface UnconfirmedOrderInput {
+  readonly customerCode: number;
+  readonly customerName: string;
+  readonly negotiationTypeCode: number | null;
+  readonly carrierCode: number | null;
+  readonly freightType: DraftRecord["freightType"];
+  readonly notes: string | null;
+}
+
+/** Document of an order still being assembled: same layout as the order PDF, seal "Não confirmado", no number. */
+export function unconfirmedOrderDocumentOf(input: UnconfirmedOrderInput, lines: readonly EditorLine[], extras: OrderPdfExtras = {}): OrderDocumentModel {
+  const ipiFree = extras.ipiFree === true;
+  const preview = previewDraft(lines, { ipiFree });
+  const items = preview.lines.flatMap((entry, index) =>
+    entry.item === null ? [] : [{ ...entry.item, ipiPercent: ipiFree ? null : documentIpiPercent(lines[index]?.ipi), barcode: lines[index]?.barcode ?? null }],
+  );
+  return toOrderDocument({
+    ...(extras.kind === undefined ? {} : { kind: extras.kind }),
+    erpNumber: null,
+    customerCode: input.customerCode,
+    customerName: input.customerName,
+    carrierName: carrierNameOf({ carrierCode: input.carrierCode }, extras),
+    ...(extras.customerRegistry === undefined ? {} : { customerRegistry: extras.customerRegistry }),
+    conditions: orderDocumentConditions({
+      negotiationTypeCode: input.negotiationTypeCode,
+      ...(extras.negotiationTypes === undefined ? {} : { negotiationTypes: extras.negotiationTypes }),
+      freightLabel: input.freightType === null ? null : documentFreightLabels[input.freightType],
+    }),
+    statusLabel: UNCONFIRMED_PDF_LABEL,
+    createdAt: extras.issuedAt ?? new Date().toISOString(),
+    notes: input.notes,
+    items,
+    totals: { estimatedTotal: preview.totals.estimatedTotal, isPartial: preview.totals.unpricedLineCount > 0, unpricedLineCount: preview.totals.unpricedLineCount },
+    ipi: { ipiEstimated: preview.ipi.ipiEstimated, grandTotalEstimated: preview.ipi.grandTotalEstimated, isPartial: preview.ipi.isPartial },
+  });
+}
+
+/** Generates the PDF of the order being assembled on the device and opens the share sheet (works offline). */
+export async function shareUnconfirmedOrderPdf(
+  port: OrderPdfPort,
+  input: UnconfirmedOrderInput,
+  lines: readonly EditorLine[],
+  extras: OrderPdfExtras = {},
+): Promise<ShareOrderPdfResult> {
+  if (lines.length === 0) return { ok: false, reason: "empty" };
+  try {
+    const logoSrc = port.logoDataUri === undefined ? null : await port.logoDataUri().catch(() => null);
+    const issuedAt = new Date().toISOString();
+    const html = renderOrderHtml(unconfirmedOrderDocumentOf(input, lines, { issuedAt, ...extras }), { ...(logoSrc === null ? {} : { logoSrc }), brandName: "PLAC", issuedAt });
+    await port.sharePdf(html, "pedido-nao-confirmado");
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
+}
+
 export async function shareOrderPdf(
   port: OrderPdfPort,
   draft: DraftRecord,
