@@ -11,7 +11,10 @@ import { useRemote } from "./use-remote";
 
 type Seller = ManagementCommission["sellers"][number];
 
-const isZero = (value: string): boolean => Number(value) === 0;
+const isZero = (value: string | null): boolean => value === null || Number(value) === 0;
+
+/** A commission figure; null = calculated outside the Force. */
+const commissionText = (value: string | null): string => (value === null ? "—" : signedMoneyText(value));
 
 /** Discount range of one registered band: the ceiling is inclusive and the floor is the previous ceiling. */
 function bandTitle(band: CommissionBand): string {
@@ -40,7 +43,7 @@ function SellerDetail({ seller }: { seller: Seller }) {
         <Row title="Faturado" value={moneyText(seller.invoiced)} />
         <Row title="Desconto médio" value={percentText(seller.averageDiscountPercent)} />
       </ListCard>
-      {byRule(seller.bands).map(([key, rule]) => (
+      {!seller.outsideForce && byRule(seller.bands).map(([key, rule]) => (
         <ListCard key={key} title={rule.name} aside="Comissão">
           {rule.groups !== "" && <Text style={parts.none}>{rule.groups}</Text>}
           {rule.bands.map((band, index) => (
@@ -54,13 +57,15 @@ function SellerDetail({ seller }: { seller: Seller }) {
           ))}
         </ListCard>
       ))}
-      <ListCard>
-        <Row title="Convencional" value={signedMoneyText(seller.conventional)} />
-        <Row title="Promo" subtitle={`Base ${signedMoneyText(seller.promoBase)}`} value={signedMoneyText(seller.promo)} />
-        {!isZero(seller.billing) && <Row title="Faturamento" value={signedMoneyText(seller.billing)} />}
-        <Row title="A pagar" value={signedMoneyText(seller.payable)} />
-        <Row title="Previsto" value={signedMoneyText(seller.forecast)} />
-      </ListCard>
+      {!seller.outsideForce && (
+        <ListCard>
+          <Row title="Convencional" value={commissionText(seller.conventional)} />
+          <Row title="Promo" subtitle={`Base ${signedMoneyText(seller.promoBase)}`} value={commissionText(seller.promo)} />
+          {!isZero(seller.billing) && <Row title="Faturamento" value={commissionText(seller.billing)} />}
+          <Row title="A pagar" value={commissionText(seller.payable)} />
+          <Row title="Previsto" value={commissionText(seller.forecast)} />
+        </ListCard>
+      )}
     </View>
   );
 }
@@ -81,17 +86,17 @@ function Content({ data }: { data: ManagementCommission }) {
   return (
     <View style={parts.stack}>
       <KpiRow>
-        <Kpi target={{ card: "commissionConventional" }} label="Convencional" value={signedMoneyText(total.conventional)} />
-        <Kpi target={{ card: "commissionPromo" }} label="Promo" value={signedMoneyText(total.promo)} />
+        <Kpi target={{ card: "commissionConventional" }} label="Convencional" value={commissionText(total.conventional)} />
+        <Kpi target={{ card: "commissionPromo" }} label="Promo" value={commissionText(total.promo)} />
       </KpiRow>
       {!isZero(total.billing) && (
         <KpiRow>
-          <Kpi target={{ card: "commissionBilling" }} label="Faturamento" value={signedMoneyText(total.billing)} />
+          <Kpi target={{ card: "commissionBilling" }} label="Faturamento" value={commissionText(total.billing)} />
         </KpiRow>
       )}
       <KpiRow>
-        <Kpi target={{ card: "commissionPayable" }} label="A pagar" value={signedMoneyText(total.payable)} />
-        <Kpi label="Previsto" value={signedMoneyText(total.forecast)} />
+        <Kpi target={{ card: "commissionPayable" }} label="A pagar" value={commissionText(total.payable)} />
+        <Kpi label="Previsto" value={commissionText(total.forecast)} />
       </KpiRow>
       <SearchableListCard title="Representantes" aside="A pagar">
         {(match) => (
@@ -103,8 +108,8 @@ function Content({ data }: { data: ManagementCommission }) {
                   key={item.sellerCode}
                   title={item.name}
                   {...(item.region === null ? {} : { subtitle: item.region })}
-                  value={signedMoneyText(item.payable)}
-                  detail={`Previsto ${signedMoneyText(item.forecast)}`}
+                  value={commissionText(item.payable)}
+                  detail={`Previsto ${commissionText(item.forecast)}`}
                   onPress={() => open(item.sellerCode)}
                   accessibilityLabel={`Abrir comissão de ${item.name}`}
                 />

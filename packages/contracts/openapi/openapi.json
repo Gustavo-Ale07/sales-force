@@ -1786,6 +1786,106 @@
         }
       }
     },
+    "/force-config/commission-outside-sellers": {
+      "get": {
+        "operationId": "getCommissionOutsideSellers",
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Sellers whose commission is calculated outside the Force (admin and manager)",
+        "responses": {
+          "200": {
+            "description": "Lista (vazia por padrão)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionOutsideSellers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateCommissionOutsideSellers",
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Replace the whole list of sellers with commission outside the Force (admin and manager, audited)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCommissionOutsideSellersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lista salva",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionOutsideSellers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seller-discount-rules": {
       "get": {
         "operationId": "listSellerDiscountRules",
@@ -10734,10 +10834,56 @@
         ],
         "additionalProperties": false
       },
+      "CommissionOutsideSellers": {
+        "type": "object",
+        "properties": {
+          "sellers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sellerCode": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "sellerCode",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IsoTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sellers",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
       "CommissionSimulation": {
         "type": "object",
         "properties": {
           "available": {
+            "type": "boolean"
+          },
+          "outsideForce": {
             "type": "boolean"
           },
           "scenarios": {
@@ -10776,6 +10922,7 @@
         },
         "required": [
           "available",
+          "outsideForce",
           "scenarios"
         ],
         "additionalProperties": false
@@ -14648,20 +14795,38 @@
                 "invoiced": {
                   "$ref": "#/components/schemas/DecimalString"
                 },
+                "outsideForce": {
+                  "type": "boolean"
+                },
                 "conventional": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "promo": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "billing": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "payable": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "forecast": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "averageDiscountPercent": {
                   "type": [
@@ -14684,6 +14849,7 @@
                 "name",
                 "region",
                 "invoiced",
+                "outsideForce",
                 "conventional",
                 "promo",
                 "billing",
@@ -15442,6 +15608,9 @@
           "available": {
             "type": "boolean"
           },
+          "outsideForce": {
+            "type": "boolean"
+          },
           "sellerCode": {
             "anyOf": [
               {
@@ -15515,6 +15684,7 @@
         },
         "required": [
           "available",
+          "outsideForce",
           "sellerCode",
           "sellerName",
           "base",
@@ -22046,6 +22216,24 @@
         },
         "required": [
           "token"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateCommissionOutsideSellersRequest": {
+        "type": "object",
+        "properties": {
+          "sellerCodes": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        },
+        "required": [
+          "sellerCodes"
         ],
         "additionalProperties": false
       },

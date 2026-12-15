@@ -65,8 +65,19 @@ export interface CommissionBand {
   readonly value: DecimalString;
 }
 
-export interface CommissionSeller extends CommissionAmounts {
+/** The seller's commission is calculated outside the Force (configuration): the Force shows and sums none of it. */
+export const isCommissionOutsideSeller = (outsideSellerCodes: ReadonlySet<number> | undefined, sellerCode: number): boolean =>
+  outsideSellerCodes?.has(sellerCode) === true;
+
+export interface CommissionSeller extends Omit<CommissionAmounts, 'conventional' | 'promo' | 'billing' | 'payable' | 'forecast'> {
   readonly sellerCode: number;
+  /** True: every commission field is null, no bands, and the seller is out of the totals (except invoiced). */
+  readonly outsideForce: boolean;
+  readonly conventional: DecimalString | null;
+  readonly promo: DecimalString | null;
+  readonly billing: DecimalString | null;
+  readonly payable: DecimalString | null;
+  readonly forecast: DecimalString | null;
   /** Value-weighted over every item (promo included); null when the base is zero. */
   readonly averageDiscountPercent: string | null;
   /** Conventional commission only; general rule first, then by ceiling. */
@@ -163,8 +174,11 @@ export function commissionPanel(input: {
   readonly open?: readonly Pick<CommissionLine, 'sellerCode' | 'base' | 'commission'>[];
   readonly rules?: readonly CommissionRule[];
   readonly groupNames?: ReadonlyMap<number, string>;
+  /** Sellers whose commission is calculated outside the Force; prevails over any rule. */
+  readonly outsideSellerCodes?: ReadonlySet<number>;
 }): { sellers: CommissionSeller[]; total: CommissionAmounts } {
   const rules = input.rules ?? [];
+  const outside = (sellerCode: number): boolean => isCommissionOutsideSeller(input.outsideSellerCodes, sellerCode);
   const bySeller = new Map<number, Raw>();
   const rawOf = (sellerCode: number): Raw => {
     let raw = bySeller.get(sellerCode);
@@ -179,8 +193,10 @@ export function commissionPanel(input: {
     const raw = rawOf(item.sellerCode);
     raw.base = raw.base.plus(item.base);
     // Billing-only seller: the base still feeds the billing forecast, but no item commission or discount figure is kept.
-    if (isBillingOnlySeller(rules, item.sellerCode)) continue;
+    // Outside the Force: the discount figure stays, no commission is kept.
+    if (isBillingOnlySeller(rules, item.sellerCode) && !outside(item.sellerCode)) continue;
     raw.discountWeight = raw.discountWeight.plus(item.discountWeight);
+    if (outside(item.sellerCode)) continue;
     if (item.promo) {
       raw.promo = raw.promo.plus(item.commission);
       raw.promoBase = raw.promoBase.plus(item.base);
@@ -190,14 +206,15 @@ export function commissionPanel(input: {
   }
   for (const line of input.billing) {
     const raw = rawOf(line.sellerCode);
-    raw.billing = raw.billing.plus(line.commission);
+    if (!outside(line.sellerCode)) raw.billing = raw.billing.plus(line.commission);
   }
   for (const line of input.open ?? []) {
     const raw = rawOf(line.sellerCode);
     raw.openBase = raw.openBase.plus(line.base);
     if (!isBillingOnlySeller(rules, line.sellerCode)) raw.openCommission = raw.openCommission.plus(line.commission);
   }
-  for (const line of input.lines ?? []) if (!line.promo && !isBillingOnlySeller(rules, line.sellerCode)) bySeller.get(line.sellerCode)?.lines.push(line);
+  for (const line of input.lines ?? [])
+    if (!line.promo && !isBillingOnlySeller(rules, line.sellerCode) && !outside(line.sellerCode)) bySeller.get(line.sellerCode)?.lines.push(line);
   for (const sale of input.invoiced) {
     const raw = bySeller.get(sale.sellerCode);
     if (raw !== undefined) raw.invoiced = raw.invoiced.plus(sale.invoiced);
@@ -207,6 +224,22 @@ export function commissionPanel(input: {
   const sellers = [...bySeller.entries()]
     .sort(([a], [b]) => a - b)
     .map(([sellerCode, raw]): CommissionSeller => {
+      if (outside(sellerCode)) {
+        total.invoiced = total.invoiced.plus(raw.invoiced);
+        return {
+          sellerCode,
+          outsideForce: true,
+          invoiced: money(raw.invoiced),
+          conventional: null,
+          promo: null,
+          billing: null,
+          payable: null,
+          forecast: null,
+          averageDiscountPercent: raw.base.isZero() ? null : fixed(raw.discountWeight.div(raw.base), 1),
+          bands: [],
+          promoBase: money(ZERO),
+        };
+      }
       const billingRule = rules.some((rule) => rule.kind === 'billing' && (rule.sellers.length === 0 || rule.sellers.includes(sellerCode)));
       const billingForecast =
         raw.openBase.isZero() || !billingRule
@@ -216,6 +249,7 @@ export function commissionPanel(input: {
       for (const field of ['invoiced', 'conventional', 'promo', 'billing', 'forecast'] as const) total[field] = total[field].plus(raw[field]);
       return {
         sellerCode,
+        outsideForce: false,
         ...amountsOf(raw),
         averageDiscountPercent: raw.base.isZero() || isBillingOnlySeller(rules, sellerCode) ? null : fixed(raw.discountWeight.div(raw.base), 1),
         bands: bandsOf(raw.lines, rules, input.groupNames ?? new Map()),
@@ -238,6 +272,7 @@ export function forecastCommission(
   rules: readonly CommissionRule[],
   sellerCode: number,
   lines: readonly ForecastLine[],
+  outsideSellerCodes?: ReadonlySet<number>,
 ): {
   lines: { ratePercent: DecimalString; commission: DecimalString; ruleName: string | null }[];
   base: DecimalString;
@@ -248,7 +283,9 @@ export function forecastCommission(
   let base = ZERO;
   let commission = ZERO;
   const priced = lines.map((line) => {
-    const found = itemCommission(rules, { sellerCode, groupCode: line.groupCode, value: line.base, discountPercent: line.discountPercent });
+    const found = isCommissionOutsideSeller(outsideSellerCodes, sellerCode)
+      ? { rule: null, ratePercent: '0', commission: '0.00' }
+      : itemCommission(rules, { sellerCode, groupCode: line.groupCode, value: line.base, discountPercent: line.discountPercent });
     base = base.plus(line.base);
     commission = commission.plus(found.commission);
     return { ratePercent: new Decimal(found.ratePercent).toFixed(2), commission: found.commission, ruleName: found.rule?.name ?? null };

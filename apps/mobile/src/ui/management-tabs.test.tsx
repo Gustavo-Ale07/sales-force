@@ -93,6 +93,7 @@ const commission: ManagementCommission = {
       name: "Vendedor Alfa",
       region: "PE - Recife",
       invoiced: "1000.00",
+      outsideForce: false,
       conventional: "-5.00",
       promo: "10.00",
       billing: "0.00",
@@ -120,6 +121,8 @@ function port(overrides: Partial<ManagementPort> = {}) {
     products: jest.fn(),
     orderCommission: jest.fn(),
     simulate: jest.fn(),
+    outsideSellers: jest.fn(),
+    saveOutsideSellers: jest.fn(),
     ...overrides,
   };
 }
@@ -198,6 +201,31 @@ describe("Gestão: the other tabs", () => {
     expect(screen.getByText("Copos, Pratos")).toBeTruthy();
     expect(screen.getByText("Acima de 15,46%")).toBeTruthy();
     expect(screen.queryByText(/\bIR\b/)).toBeNull();
+  });
+
+  it("Comissão: a seller outside the Force shows dashes in the list and no calculation in the detail", async () => {
+    const outside = {
+      ...commission.sellers[0]!,
+      sellerCode: 2,
+      name: "Vendedor Fora",
+      outsideForce: true,
+      conventional: null,
+      promo: null,
+      billing: null,
+      payable: null,
+      forecast: null,
+      bands: [],
+    };
+    await open(port({ commission: jest.fn(async () => ({ ...commission, sellers: [outside] })) }), "Comissão");
+
+    expect(await screen.findByText("Previsto —")).toBeTruthy();
+    expect(screen.getByText("—")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Abrir comissão de Vendedor Fora" }));
+    expect(screen.getByText("Vendedor Fora")).toBeTruthy();
+    expect(screen.getByText("Faturado")).toBeTruthy();
+    expect(screen.queryByText("Convencional")).toBeNull();
+    expect(screen.queryByText("A pagar")).toBeNull();
+    expect(screen.queryByText("Escalonado")).toBeNull();
   });
 
   it("the Filtro button applies group and supervisor to the month and to the open tab", async () => {

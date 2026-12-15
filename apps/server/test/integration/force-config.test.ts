@@ -45,6 +45,30 @@ describe('GET/PUT /force-config', () => {
   });
 });
 
+describe('/force-config/commission-outside-sellers', () => {
+  const path = '/force-config/commission-outside-sellers';
+
+  it('starts empty, is closed to sellers and rejects bad lists', async () => {
+    expect((await ctx.call('manager', 'GET', path)).body).toMatchObject({ sellers: [] });
+    expect((await ctx.call('seller1', 'GET', path)).status).toBe(403);
+    expect((await ctx.call('seller1', 'PUT', path, { sellerCodes: [SELLER] })).status).toBe(403);
+    expect((await ctx.call('manager', 'PUT', path, { sellerCodes: [SELLER, SELLER] })).status).toBe(400);
+    expect((await ctx.call('manager', 'PUT', path, { sellerCodes: [0] })).status).toBe(400);
+    expect((await ctx.call('manager', 'PUT', path, { sellerCodes: [1.5] })).status).toBe(400);
+  });
+
+  it('saves the whole list in code order with the seller name, and audits it', async () => {
+    const saved = await ctx.call('manager', 'PUT', path, { sellerCodes: [SELLER, 999991] });
+    expect(saved.status).toBe(200);
+    expect(saved.body.sellers.map((s: { sellerCode: number }) => s.sellerCode)).toEqual([SELLER, 999991]);
+    expect(saved.body.sellers[1].name).toBeNull();
+    expect((await ctx.call('admin', 'GET', path)).body.sellers).toHaveLength(2);
+    const rows = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'config.force_changed'));
+    expect(rows.at(-1)?.detail).toMatchObject({ setting: 'commissionOutsideSellers', sellerCodes: `${SELLER},999991`, previousSellerCodes: '' });
+    expect((await ctx.call('admin', 'PUT', path, { sellerCodes: [] })).body.sellers).toEqual([]);
+  });
+});
+
 describe('/seller-discount-rules', () => {
   let ruleId = '';
 

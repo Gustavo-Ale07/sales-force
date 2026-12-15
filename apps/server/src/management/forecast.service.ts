@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CommissionSimulation, CommissionSimulationRequest, ManagementOrderCommission } from '@salesforce/contracts';
 import { erpSeller, salesOrder, salesOrderItem, type Database } from '@salesforce/db';
-import { computeLineTotal, discountedValue, displayName, forecastCommission } from '@salesforce/domain';
+import { computeLineTotal, discountedValue, displayName, forecastCommission, isCommissionOutsideSeller } from '@salesforce/domain';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { AppError } from '../http/app-error.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { DATABASE } from '../platform/tokens.js';
+import { ForceConfigRepository } from '../force-config/force-config.repository.js';
 import { CommissionRulesRepository } from './commission-rules.repository.js';
 import { ManagementContext } from './context.service.js';
 import { ManagementRepository } from './management.repository.js';
@@ -24,6 +25,7 @@ export class ForecastService {
     @Inject(ManagementRepository) private readonly management: ManagementRepository,
     @Inject(CommissionRulesRepository) private readonly commissionRules: CommissionRulesRepository,
     @Inject(DATABASE) private readonly db: Database,
+    @Inject(ForceConfigRepository) private readonly forceConfig: ForceConfigRepository,
   ) {}
 
   async order(user: CurrentUser, id: string): Promise<ManagementOrderCommission> {
@@ -36,10 +38,15 @@ export class ForecastService {
 
     const { sellerCode } = order;
     const sellerName = sellerCode === null ? null : await this.sellerName(sellerCode);
+    const outside = new Set((await this.forceConfig.commissionOutsideSellers()).codes);
+    // Commission calculated outside the Force: nothing is shown for the order.
+    if (sellerCode !== null && isCommissionOutsideSeller(outside, sellerCode)) {
+      return { available: false, outsideForce: true, sellerCode, sellerName, base: '0.00', commission: '0.00', lines: [] };
+    }
     const { rules, reliable } = await this.commissionRules.load();
     // Without a representative there is no rule to apply.
     if (!reliable || sellerCode === null) {
-      return { available: false, sellerCode, sellerName, base: '0.00', commission: '0.00', lines: [] };
+      return { available: false, outsideForce: false, sellerCode, sellerName, base: '0.00', commission: '0.00', lines: [] };
     }
 
     const items = await this.db.select().from(salesOrderItem).where(eq(salesOrderItem.orderId, id)).orderBy(asc(salesOrderItem.lineNo));
@@ -52,9 +59,10 @@ export class ForecastService {
       base: item.estimatedLineTotal ?? '0.00',
       groupCode: products.get(item.productCode)?.parentGroup ?? null,
     }));
-    const priced = forecastCommission(rules, sellerCode, lines);
+    const priced = forecastCommission(rules, sellerCode, lines, outside);
     return {
       available: true,
+      outsideForce: false,
       sellerCode,
       sellerName,
       base: priced.base,
@@ -67,11 +75,14 @@ export class ForecastService {
     this.context.assertAllowed(user);
     assertRanges(request);
     const { rules, reliable } = await this.commissionRules.load();
-    if (!reliable) return { available: false, scenarios: [] };
+    if (!reliable) return { available: false, outsideForce: false, scenarios: [] };
+    const outside = new Set((await this.forceConfig.commissionOutsideSellers()).codes);
+    const outsideForce = isCommissionOutsideSeller(outside, request.sellerCode);
 
     const products = await this.commissionRules.products(request.lines.flatMap((line) => (line.productCode === null ? [] : [line.productCode])));
     return {
       available: true,
+      outsideForce,
       scenarios: request.scenarios.map((scenario) => {
         const lines = request.lines.map((line) => {
           const discountPercent = scenario.discountPercent ?? line.discountPercent;
@@ -81,7 +92,7 @@ export class ForecastService {
             base: discountedValue(line.gross, discountPercent),
           };
         });
-        const priced = forecastCommission(rules, request.sellerCode, lines);
+        const priced = forecastCommission(rules, request.sellerCode, lines, outside);
         return { discountPercent: scenario.discountPercent, base: priced.base, commission: priced.commission, ratePercent: priced.ratePercent };
       }),
     };

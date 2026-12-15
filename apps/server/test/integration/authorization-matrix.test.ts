@@ -32,6 +32,8 @@ const MATRIX: Readonly<Record<string, Readonly<Record<AccountRole, Expectation>>
   updateDiscountLimits: { admin: 'allow', manager: 'deny', seller: 'deny', technical: 'deny', operations: 'deny' },
   getForceSettings: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   updateForceSettings: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  getCommissionOutsideSellers: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  updateCommissionOutsideSellers: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   listSellerDiscountRules: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   createSellerDiscountRule: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   updateSellerDiscountRule: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },

@@ -212,7 +212,7 @@ function Form({
               return (
                 <View key={index} style={[parts.card, styles.result]} testID={`simulation-${index}`}>
                   <Text style={parts.label}>{title}</Text>
-                  <Text style={parts.kpiValue}>{signedMoneyText(scenario.commission)}</Text>
+                  <Text style={parts.kpiValue}>{result.outsideForce ? "—" : signedMoneyText(scenario.commission)}</Text>
                   <Text style={parts.label}>{rateText(scenario.ratePercent)}</Text>
                   <Text style={parts.label}>{`Base ${moneyText(scenario.base)}`}</Text>
                 </View>

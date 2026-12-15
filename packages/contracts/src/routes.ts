@@ -116,7 +116,9 @@ import {
   UpdateDiscountLimitsRequestSchema,
 } from './discount-limits.js';
 import {
+  CommissionOutsideSellersSchema,
   CreateSellerDiscountRuleRequestSchema,
+  UpdateCommissionOutsideSellersRequestSchema,
   ForceSettingsSchema,
   SellerDiscountRulePathSchema,
   SellerDiscountRuleRecordSchema,
@@ -602,6 +604,28 @@ export const routes = {
     auth: 'session',
     request: { body: UpdateForceSettingsRequestSchema },
     responses: { 200: { description: 'Configuração salva', schema: ForceSettingsSchema } },
+    errors: [400, 401, 403],
+  }),
+  getCommissionOutsideSellers: defineRoute({
+    operationId: 'getCommissionOutsideSellers',
+    method: 'get',
+    path: '/force-config/commission-outside-sellers',
+    tags: ['configuration'],
+    summary: 'Sellers whose commission is calculated outside the Force (admin and manager)',
+    auth: 'session',
+    request: {},
+    responses: { 200: { description: 'Lista (vazia por padrão)', schema: CommissionOutsideSellersSchema } },
+    errors: [401, 403],
+  }),
+  updateCommissionOutsideSellers: defineRoute({
+    operationId: 'updateCommissionOutsideSellers',
+    method: 'put',
+    path: '/force-config/commission-outside-sellers',
+    tags: ['configuration'],
+    summary: 'Replace the whole list of sellers with commission outside the Force (admin and manager, audited)',
+    auth: 'session',
+    request: { body: UpdateCommissionOutsideSellersRequestSchema },
+    responses: { 200: { description: 'Lista salva', schema: CommissionOutsideSellersSchema } },
     errors: [400, 401, 403],
   }),
   listSellerDiscountRules: defineRoute({

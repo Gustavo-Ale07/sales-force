@@ -60,8 +60,9 @@ function byRule(bands: readonly Band[]): { key: string; name: string; groups: st
 const cell = "px-3 last:pr-5";
 const stickyCell = "sticky left-0 z-[1] border-b border-line py-2 pl-5 pr-3 text-left max-sm:max-w-[150px] max-sm:pl-4 [tr:last-child>&]:border-b-0";
 
-function Amount({ value, strong }: { value: string; strong?: boolean }) {
-  const text = amountCell(value);
+function Amount({ value, strong }: { value: string | null; strong?: boolean }) {
+  // Null: commission calculated outside the Force.
+  const text = value === null ? NONE : amountCell(value);
   return (
     <TableCell numeric className={cn(cell, strong && "font-semibold", text === NONE && "text-fg-faint")}>
       {text}
@@ -178,6 +179,7 @@ function SellerPanel({ seller }: { seller: Seller }) {
         <h2 className="m-0 text-[15px] font-semibold">{name}</h2>
         {seller.region ? <span className="text-sm text-fg-faint">{seller.region}</span> : null}
       </div>
+      {seller.outsideForce ? null : (
       <PaneScroll label={`Detalhe de ${name}`}>
       <Table label={`Comissão de ${name}`} className="w-full">
         <TableCaption>{`Comissão de ${name}`}</TableCaption>
@@ -214,20 +216,21 @@ function SellerPanel({ seller }: { seller: Seller }) {
               ))}
             </Fragment>
           ))}
-          <TotalLine label="Convencional" base={commissionBaseTotal(seller.bands)} value={seller.conventional} />
-          <TotalLine label="Promo" base={seller.promoBase} value={seller.promo} />
-          {isZeroAmount(seller.billing) ? null : <TotalLine label="Faturamento" value={seller.billing} />}
+          <TotalLine label="Convencional" base={commissionBaseTotal(seller.bands)} value={seller.conventional ?? "0"} />
+          <TotalLine label="Promo" base={seller.promoBase} value={seller.promo ?? "0"} />
+          {seller.billing === null || isZeroAmount(seller.billing) ? null : <TotalLine label="Faturamento" value={seller.billing} />}
         </TableBody>
       </Table>
       <div className="flex items-baseline gap-3 border-t border-line px-5 py-4">
         <span className="flex-1 text-[15px] font-semibold">A pagar</span>
-        <span className="whitespace-nowrap text-[26px] font-semibold leading-[34px] tracking-[-0.02em] tabular-nums">{money(seller.payable)}</span>
+        <span className="whitespace-nowrap text-[26px] font-semibold leading-[34px] tracking-[-0.02em] tabular-nums">{money(seller.payable ?? "0")}</span>
       </div>
       <div className="flex items-baseline gap-3 border-t border-line px-5 py-3">
         <span className="flex-1 font-semibold">Previsto</span>
-        <span className="whitespace-nowrap text-lg font-semibold tabular-nums">{money(seller.forecast)}</span>
+        <span className="whitespace-nowrap text-lg font-semibold tabular-nums">{money(seller.forecast ?? "0")}</span>
       </div>
       </PaneScroll>
+      )}
     </Card>
   );
 }
@@ -261,7 +264,7 @@ export function CommissionTab({ params }: { params: ManagementMonthParams }) {
   }
   const selected = data.sellers.find((seller) => seller.sellerCode === chosen) ?? first;
   // Opposite signs may cancel in the total, so the column follows the rows.
-  const billing = data.sellers.some((seller) => !isZeroAmount(seller.billing));
+  const billing = data.sellers.some((seller) => seller.billing !== null && !isZeroAmount(seller.billing));
   const { total } = data;
   const tile = (label: string, value: string, detalhe: "commissionConventional" | "commissionPromo" | "commissionBilling" | "commissionPayable") => (
     <>

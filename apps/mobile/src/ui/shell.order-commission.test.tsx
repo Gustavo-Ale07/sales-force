@@ -12,6 +12,7 @@ const ORDER_ID = "0190a0c0-0000-7000-8000-000000000001";
 const idle: SyncStatus = { phase: "idle", pending: 0, needsAttention: 0, lastSyncedAt: null, lastError: null };
 const answer = {
   available: true,
+  outsideForce: false,
   sellerCode: 32,
   sellerName: "Claudio",
   base: "900.00",
@@ -97,6 +98,7 @@ describe("order screen: the commission block", () => {
 
   it.each([
     ["the rules are not available", 200, { ...answer, available: false }],
+    ["the seller is calculated outside the Force", 200, { ...answer, outsideForce: true }],
     ["the server refuses (403)", 403, null],
   ])("shows nothing when %s", async (_label, status, body) => {
     const management = recordedManagement(status, body);

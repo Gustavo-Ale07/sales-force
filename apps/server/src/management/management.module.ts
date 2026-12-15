@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ForceConfigRepository } from '../force-config/force-config.repository.js';
 import { ForecastController } from './forecast.controller.js';
 import { ForecastService } from './forecast.service.js';
 import { ProductsController } from './products.controller.js';
@@ -26,6 +27,6 @@ import { ManagementService } from './management.service.js';
 /** API only. `AuditService` comes from the identity module, exactly as the other exports use it. */
 @Module({
   controllers: [ProductsController, ForecastController, ManagementController, CustomersController, RegionsController, CommissionController, PortfolioController, DetailController],
-  providers: [ProductsRepository, ProductsService, CommissionRulesRepository, ForecastService, PortfolioRepository, PortfolioService, ManagementRepository, ManagementContext, ManagementService, CustomersService, RegionsService, RegionsRepository, CommissionService, DetailRepository, DetailService],
+  providers: [ForceConfigRepository, ProductsRepository, ProductsService, CommissionRulesRepository, ForecastService, PortfolioRepository, PortfolioService, ManagementRepository, ManagementContext, ManagementService, CustomersService, RegionsService, RegionsRepository, CommissionService, DetailRepository, DetailService],
 })
 export class ManagementModule {}

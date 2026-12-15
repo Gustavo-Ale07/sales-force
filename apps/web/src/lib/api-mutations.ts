@@ -59,6 +59,10 @@ export function updateForceSettings(api: ApiClient, body: ApiSchema<"UpdateForce
   return callApi(() => api.PUT("/force-config", { body }));
 }
 
+export function updateOutsideForceSellers(api: ApiClient, body: ApiSchema<"UpdateCommissionOutsideSellersRequest">) {
+  return callApi(() => api.PUT("/force-config/commission-outside-sellers", { body }));
+}
+
 export function updateMinimumOrderAction(api: ApiClient, negotiationAction: ApiSchema<"UpdateMinimumOrderActionRequest">["negotiationAction"]) {
   return callApi(() => api.PUT("/minimum-order/negotiation-action", { body: { negotiationAction } }));
 }

@@ -25,6 +25,7 @@ const figures = {
 
 const loaded: ApiSchema<"ManagementOrderCommission"> = {
   available: true,
+  outsideForce: false,
   sellerCode: 7,
   sellerName: "Vendedor Alfa",
   base: "950.00",
@@ -115,6 +116,19 @@ describe("Gestão: Simulador", () => {
     expect(screen.queryByRole("option", { name: /Antigo/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("option", { name: /Vendedor Alfa/ }, wait));
     await waitFor(() => expect(callsTo(calls, "POST", "/management/commission/simulate").at(-1)?.body).toMatchObject({ lines: [{ productCode: null, gross: "100", discountPercent: "0" }] }), wait);
+  }, 30_000);
+
+  it("shows no commission for a seller whose commission is calculated outside the Force", async () => {
+    render(`/gestao?aba=simulador&pedido=${ORDER_ID}`, {
+      "POST /management/commission/simulate": {
+        body: { available: true, outsideForce: true, scenarios: [{ discountPercent: null, base: "950.00", commission: "0.00", ratePercent: null }] },
+      },
+    });
+    await screen.findByRole("textbox", { name: "Valor do item 1 (R$)" }, wait);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(column("Atual")).toHaveTextContent("—");
+    expect(column("Atual")).not.toHaveTextContent("0,00");
+    expect(column("Atual")).not.toHaveTextContent("950,00");
   }, 30_000);
 
   it("says when the rules are not available", async () => {

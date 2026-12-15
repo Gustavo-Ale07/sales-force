@@ -28,7 +28,7 @@ function Loaded({ access, orderId, stamp }: { access: OrderCommissionAccess; ord
   const remote = useRemote(load, access.onUnauthenticated);
   // Any failure (403 included) and rules that cannot be trusted (`available` false) show nothing.
   const data = remote.error !== null ? null : (remote.data ?? remote.last);
-  if (data === null || !data.available) return null;
+  if (data === null || data.outsideForce || !data.available) return null;
   return (
     <View style={parts.stack} testID="order-commission">
       <ListCard title="Comissão" aside={signedMoneyText(data.commission)}>

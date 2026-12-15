@@ -18,6 +18,8 @@ export const forceConfig = pgTable(
     defaultPriceTableCode: integer('default_price_table_code').notNull().default(5),
     /** Below the negotiation type's own minimum: refuse (`block`) or ask (`warn`). Starts as `warn`. */
     negotiationMinimumAction: text('negotiation_minimum_action').notNull().default('warn'),
+    /** Seller codes whose commission is calculated outside the Force (empty by default; set by a manager). */
+    commissionOutsideSellers: integer('commission_outside_sellers').array().notNull().default(sql`'{}'::integer[]`),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => account.id),
   },

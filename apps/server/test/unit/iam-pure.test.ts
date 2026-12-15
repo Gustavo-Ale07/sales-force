@@ -174,7 +174,7 @@ describe('central policy', () => {
     const known = new Set<string>(Object.values(routes).map((route) => route.operationId));
     for (const operationId of granted) expect(known.has(operationId), operationId).toBe(true);
     // The three register exports exist for admin and manager only; the management panel export (decisions §3.43) for the
-    // manager only. Any other cost, margin, commission or export grant fails.
+    // manager only; the "Comissão fora do Força" setting (read and write) is admin and manager. Any other cost, margin, commission or export grant fails.
     const sensitive = granted.filter((operationId) => /export|cost|margin|commission/i.test(operationId));
     expect(sensitive.sort()).toEqual([
       'exportCustomers',
@@ -185,9 +185,11 @@ describe('central policy', () => {
       'exportManagementRegions',
       'exportOrders',
       'exportProducts',
+      'getCommissionOutsideSellers',
       'getManagementCommission',
       'getManagementOrderCommission',
       'simulateManagementCommission',
+      'updateCommissionOutsideSellers',
     ]);
     for (const operationId of sensitive) {
       const expected = /Management/.test(operationId) ? ['manager'] : ['admin', 'manager'];

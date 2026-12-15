@@ -77,6 +77,7 @@ const products: ManagementProducts = {
 };
 const orderCommission: ManagementOrderCommission = {
   available: true,
+  outsideForce: false,
   sellerCode: 32,
   sellerName: "Claudio",
   base: "900.00",
@@ -103,8 +104,11 @@ function port() {
     detail: jest.fn(async (query: ManagementDetailQuery) => detailAnswer(query)),
     products: jest.fn(async (_query: ManagementProductsQuery) => products),
     orderCommission: jest.fn(async () => orderCommission),
+    outsideSellers: jest.fn(),
+    saveOutsideSellers: jest.fn(),
     simulate: jest.fn(async (request: CommissionSimulationRequest) => ({
       available: true,
+      outsideForce: false,
       scenarios: request.scenarios.map((scenario, index) => ({ discountPercent: scenario.discountPercent, base: "900.00", commission: `${60 - index * 10}.00`, ratePercent: "7.00" })),
     })),
   } satisfies ManagementPort;
@@ -202,6 +206,25 @@ describe("Gestão: Produtos", () => {
 });
 
 describe("Gestão: Simulador", () => {
+  it("shows no commission for a seller calculated outside the Force", async () => {
+    const management = port();
+    (management.simulate as jest.Mock).mockImplementationOnce(async (request: CommissionSimulationRequest) => ({
+      available: true,
+      outsideForce: true,
+      scenarios: request.scenarios.map((scenario) => ({ discountPercent: scenario.discountPercent, base: "900.00", commission: "0.00", ratePercent: null })),
+    }));
+    await open(management, "Simulador");
+    await fireEvent.press(screen.getByRole("button", { name: "Representante" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Representante Adriana" }));
+    await fireEvent.changeText(screen.getByLabelText("Valor 1"), "1000");
+    await fireEvent.changeText(screen.getByLabelText("Desconto % 1"), "5");
+    await fireEvent.press(screen.getByRole("button", { name: "Simular" }));
+
+    expect(await screen.findByTestId("simulation-0")).toBeTruthy();
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    expect(screen.queryByText("R$ 0,00")).toBeNull();
+  });
+
   it("sends the typed lines and scenarios and shows them side by side", async () => {
     const management = port();
     await open(management, "Simulador");

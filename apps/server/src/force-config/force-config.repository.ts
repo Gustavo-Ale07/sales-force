@@ -70,6 +70,31 @@ export class ForceConfigRepository {
       .onConflictDoUpdate({ target: forceConfig.id, set: { ...values, updatedAt: now, updatedBy: actorAccountId } });
   }
 
+  /* ---------- commission outside the Force ---------- */
+
+  /** Seller codes (ascending) and when the row last changed; empty when the row is missing. Cheap: one row by primary key. */
+  async commissionOutsideSellers(reader: Reader = this.db): Promise<{ codes: number[]; updatedAt: Date | null }> {
+    const [row] = await reader
+      .select({ codes: forceConfig.commissionOutsideSellers, updatedAt: forceConfig.updatedAt })
+      .from(forceConfig)
+      .where(eq(forceConfig.id, 1));
+    return { codes: [...(row?.codes ?? [])].sort((a, b) => a - b), updatedAt: row?.updatedAt ?? null };
+  }
+
+  async saveCommissionOutsideSellers(codes: readonly number[], actorAccountId: string, now: Date, writer: Pick<Database, 'insert'> = this.db): Promise<void> {
+    const sorted = [...codes].sort((a, b) => a - b);
+    await writer
+      .insert(forceConfig)
+      .values({ id: 1, commissionOutsideSellers: sorted, updatedAt: now, updatedBy: actorAccountId })
+      .onConflictDoUpdate({ target: forceConfig.id, set: { commissionOutsideSellers: sorted, updatedAt: now, updatedBy: actorAccountId } });
+  }
+
+  async sellerNames(codes: readonly number[], reader: Reader = this.db): Promise<Map<number, string>> {
+    if (codes.length === 0) return new Map();
+    const rows = await reader.select({ code: erpSeller.code, name: erpSeller.name }).from(erpSeller).where(inArray(erpSeller.code, [...codes]));
+    return new Map(rows.map((row) => [row.code, row.name]));
+  }
+
   /* ---------- minimum order (owner 2026-12-10) ---------- */
 
   /** What happens below the negotiation type's own minimum; `warn` when the settings row is missing. */

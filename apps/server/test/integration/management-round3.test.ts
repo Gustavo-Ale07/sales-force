@@ -489,6 +489,7 @@ describe('order commission and simulator', () => {
     // Own discounts: 920 at 4 % + 97 at 7.319 %. No discount: 1000 at 4 % + 100 at 10 %.
     expect(body).toEqual({
       available: true,
+      outsideForce: false,
       scenarios: [
         { discountPercent: null, base: '1017.00', commission: '43.90', ratePercent: '4.32' },
         { discountPercent: '0', base: '1100.00', commission: '50.00', ratePercent: '4.55' },
@@ -508,7 +509,7 @@ describe('order commission and simulator', () => {
       const order = await get('manager', `/management/orders/${ORDER_ID}/commission`);
       expect(order.body).toMatchObject({ available: false, base: '0.00', commission: '0.00', lines: [] });
       const simulation = await ctx.call('manager', 'POST', '/management/commission/simulate', SIMULATION);
-      expect(simulation.body).toEqual({ available: false, scenarios: [] });
+      expect(simulation.body).toEqual({ available: false, outsideForce: false, scenarios: [] });
     } finally {
       await setCheck(true);
     }

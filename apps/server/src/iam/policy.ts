@@ -66,6 +66,8 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   // Owner ruling 2026-11-27: the Force own configuration (settings, per-seller discount rules) is edited on the site by the management profiles.
   getForceSettings: { roles: ['admin', 'manager'] },
   updateForceSettings: { roles: ['admin', 'manager'] },
+  getCommissionOutsideSellers: { roles: ['admin', 'manager'] },
+  updateCommissionOutsideSellers: { roles: ['admin', 'manager'] },
   listSellerDiscountRules: { roles: ['admin', 'manager'] },
   createSellerDiscountRule: { roles: ['admin', 'manager'] },
   updateSellerDiscountRule: { roles: ['admin', 'manager'] },

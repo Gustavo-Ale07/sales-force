@@ -43,6 +43,7 @@ const commission: ManagementCommission = {
       name: "Vendedor Alfa",
       region: "PE - Recife",
       invoiced: "1000.00",
+      outsideForce: false,
       conventional: "-5.00",
       promo: "10.00",
       billing: "0.00",
@@ -66,6 +67,8 @@ function port(): ManagementPort {
     products: jest.fn(),
     orderCommission: jest.fn(),
     simulate: jest.fn(),
+    outsideSellers: jest.fn(),
+    saveOutsideSellers: jest.fn(),
   } as unknown as ManagementPort;
 }
 

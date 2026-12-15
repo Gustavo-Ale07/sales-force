@@ -8,6 +8,7 @@ afterEach(cleanup);
 
 const commission: ApiSchema<"ManagementOrderCommission"> = {
   available: true,
+  outsideForce: false,
   sellerCode: 7,
   sellerName: "Vendedor Alfa",
   base: "950.00",

@@ -161,7 +161,14 @@ export const ManagementCommissionSchema = named(
         sellerCode: codeInt(),
         name: z.string(),
         region: z.string().nullable(),
-        ...CommissionAmounts,
+        invoiced: DecimalStringSchema,
+        /** True = commission calculated outside the Force: every commission field below is null, no bands, not in the totals. */
+        outsideForce: z.boolean(),
+        conventional: z.string().nullable(),
+        promo: z.string().nullable(),
+        billing: z.string().nullable(),
+        payable: z.string().nullable(),
+        forecast: z.string().nullable(),
         averageDiscountPercent: z.string().nullable(),
         /** Conventional commission by the band of the rule registered in the ERP, general rule first, then by ceiling. */
         bands: z.array(CommissionBandSchema),
@@ -341,6 +348,8 @@ export const ManagementOrderCommissionSchema = named(
   z.object({
     /** False while the rules were never read, or when the rules read do not reproduce the ERP function: show nothing. */
     available: z.boolean(),
+    /** True = the seller's commission is calculated outside the Force: `available` is false and nothing is shown. */
+    outsideForce: z.boolean(),
     sellerCode: codeInt().nullable(),
     sellerName: z.string().nullable(),
     base: DecimalStringSchema,
@@ -369,6 +378,8 @@ export const CommissionSimulationSchema = named(
   'CommissionSimulation',
   z.object({
     available: z.boolean(),
+    /** True = the seller's commission is calculated outside the Force: scenarios keep base, commission is '0.00', rate null. */
+    outsideForce: z.boolean(),
     scenarios: z.array(
       z.object({ discountPercent: z.string().nullable(), base: DecimalStringSchema, commission: z.string(), ratePercent: z.string().nullable() }),
     ),

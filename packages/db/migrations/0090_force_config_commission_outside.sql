@@ -1,0 +1,1 @@
+ALTER TABLE "force_config" ADD COLUMN "commission_outside_sellers" integer[] DEFAULT '{}'::integer[] NOT NULL;

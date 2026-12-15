@@ -248,11 +248,11 @@ function SimulatorForm({ loaded }: { loaded: Loaded | undefined }) {
                   />
                 )}
                 <div className={cn("whitespace-nowrap text-[26px] font-semibold leading-[34px] tracking-[-0.02em] tabular-nums", !scenario && "text-fg-faint")}>
-                  {scenario ? money(scenario.commission) : "—"}
+                  {scenario && !data?.outsideForce ? money(scenario.commission) : "—"}
                 </div>
                 <dl className="m-0 flex flex-col gap-1">
-                  <Figure label="Base" value={scenario ? money(scenario.base) : "—"} />
-                  <Figure label="Comissão (%)" value={scenario ? ratePercent(scenario.ratePercent) : "—"} />
+                  <Figure label="Base" value={scenario && !data?.outsideForce ? money(scenario.base) : "—"} />
+                  <Figure label="Comissão (%)" value={scenario && !data?.outsideForce && scenario.ratePercent !== null ? ratePercent(scenario.ratePercent) : "—"} />
                 </dl>
               </Card>
             );

@@ -7,6 +7,7 @@ import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { render, type Cell, type Table } from '../imports/tabular.js';
 import { DATABASE } from '../platform/tokens.js';
+import { ForceConfigRepository } from '../force-config/force-config.repository.js';
 import { CommissionRulesRepository } from './commission-rules.repository.js';
 import { ManagementContext } from './context.service.js';
 import { ManagementRepository } from './management.repository.js';
@@ -23,6 +24,7 @@ export class CommissionService {
     @Inject(DATABASE) private readonly db: Database,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CommissionRulesRepository) private readonly commissionRules: CommissionRulesRepository,
+    @Inject(ForceConfigRepository) private readonly forceConfig: ForceConfigRepository,
   ) {}
 
   async commission(user: CurrentUser, query: ManagementMonthQuery): Promise<ManagementCommission> {
@@ -53,6 +55,7 @@ export class CommissionService {
       open: kept(open),
       rules: mirrored.rules,
       groupNames,
+      outsideSellerCodes: new Set((await this.forceConfig.commissionOutsideSellers()).codes),
     });
 
     return {
@@ -67,7 +70,7 @@ export class CommissionService {
         .filter((row) =>
           panel.listed(
             row.sellerCode,
-            [row.invoiced, row.conventional, row.promo, row.billing, row.forecast].some((value) => Number(value) !== 0),
+            [row.invoiced, row.conventional, row.promo, row.billing, row.forecast].some((value) => value !== null && Number(value) !== 0),
           ),
         )
         .map(({ sellerCode, ...amounts }) => {
@@ -88,8 +91,9 @@ export class CommissionService {
     const panel = await this.commission(user, query);
     // Spreadsheet cells are numbers so they can be summed; this is output formatting only, no arithmetic happens on them.
     const cell = (value: string | null): Cell => (value === null ? null : Number(value));
-    const billing = panel.sellers.some((seller) => Number(seller.billing) !== 0);
-    const line = (label: string, region: string | null, amounts: ManagementCommission['total'], discount: string | null): Cell[] => [
+    // Sellers with commission outside the Force have blank commission cells (null), same as the screen's "—".
+    const billing = panel.sellers.some((seller) => Number(seller.billing ?? 0) !== 0);
+    const line = (label: string, region: string | null, amounts: { [K in keyof ManagementCommission['total']]: string | null }, discount: string | null): Cell[] => [
       label,
       region,
       cell(amounts.invoiced),

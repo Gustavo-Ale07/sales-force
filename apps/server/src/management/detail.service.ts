@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { ManagementDetail, ManagementDetailCard, ManagementDetailItem, ManagementDetailQuery } from '@salesforce/contracts';
 import {
   commissionPanel,
+  isCommissionOutsideSeller,
   isBillingOnlySeller,
   inRegion,
   invoicedWeeksFromDocuments,
@@ -20,6 +21,7 @@ import {
 } from '@salesforce/domain';
 import { AppError } from '../http/app-error.js';
 import type { CurrentUser } from '../iam/current-user.js';
+import { ForceConfigRepository } from '../force-config/force-config.repository.js';
 import { CommissionRulesRepository } from './commission-rules.repository.js';
 import { ManagementContext } from './context.service.js';
 import { CustomersService } from './customers.service.js';
@@ -118,6 +120,7 @@ export class DetailService {
     @Inject(CustomersService) private readonly customers: CustomersService,
     @Inject(ProductsService) private readonly products: ProductsService,
     @Inject(CommissionRulesRepository) private readonly commissionRules: CommissionRulesRepository,
+    @Inject(ForceConfigRepository) private readonly forceConfig: ForceConfigRepository,
   ) {}
 
   async detail(user: CurrentUser, query: ManagementDetailQuery): Promise<ManagementDetail> {
@@ -458,17 +461,21 @@ export class DetailService {
       ? await Promise.all([this.repository.commissionNotes(panel.month), this.repository.commissionBilling(panel.month)])
       : [[], []];
     const rules = synced ? (await this.commissionRules.load()).rules : [];
+    // Sellers with commission calculated outside the Force have no document or line in any commission list.
+    const outsideSellerCodes = new Set((await this.forceConfig.commissionOutsideSellers()).codes);
+    const inForce = (sellerCode: number): boolean => !isCommissionOutsideSeller(outsideSellerCodes, sellerCode);
     const notes = allNotes.filter(
       (note) =>
         keeps(note.sellerCode) &&
+        inForce(note.sellerCode) &&
         // Billing-only sellers take no item commission; the rule lives in the domain, shared with the tab.
         !isBillingOnlySeller(rules, note.sellerCode) &&
         card !== 'commissionBilling' &&
         (card === 'commissionPayable' || note.promo === (card === 'commissionPromo')),
     );
-    const billing = card === 'commissionBilling' || card === 'commissionPayable' ? allBilling.filter((row) => keeps(row.sellerCode)) : [];
+    const billing = card === 'commissionBilling' || card === 'commissionPayable' ? allBilling.filter((row) => keeps(row.sellerCode) && inForce(row.sellerCode)) : [];
     const field = COMMISSION_OF[card];
-    const figures = commissionPanel({ items: notes, billing, invoiced: [], rules });
+    const figures = commissionPanel({ items: notes, billing, invoiced: [], rules, outsideSellerCodes });
 
     const byNote = new Map<string, typeof notes>();
     for (const note of notes) {
@@ -518,7 +525,7 @@ export class DetailService {
       unit: 'money',
       total: figures.total[field],
       bySeller: largestFirst(
-        figures.sellers.map((row) => ({ sellerCode: row.sellerCode, name: sellerName(panel, row.sellerCode), value: row[field] })),
+        figures.sellers.map((row) => ({ sellerCode: row.sellerCode, name: sellerName(panel, row.sellerCode), value: row[field] ?? '0.00' })),
       ),
       parts: [],
       items: byValue(items),

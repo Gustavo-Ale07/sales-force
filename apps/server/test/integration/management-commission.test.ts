@@ -139,6 +139,40 @@ describe('management commission', () => {
     for (const marker of MARKERS) expect(JSON.stringify(rows[0])).not.toContain(marker);
   });
 
+  it('keeps a seller with commission outside the Force listed, blank, out of the totals and the export', async () => {
+    expect((await ctx.call('manager', 'PUT', '/force-config/commission-outside-sellers', { sellerCodes: [103] })).status).toBe(200);
+    try {
+      const { body } = await get('manager', '/management/commission');
+      expect(ManagementCommissionSchema.safeParse(body).success).toBe(true);
+      const outside = body.sellers.find((s: { sellerCode: number }) => s.sellerCode === 103);
+      expect(outside).toMatchObject({
+        outsideForce: true,
+        invoiced: '4500.30',
+        averageDiscountPercent: '6.0',
+        conventional: null,
+        promo: null,
+        billing: null,
+        payable: null,
+        forecast: null,
+        bands: [],
+      });
+      expect(body.sellers.find((s: { sellerCode: number }) => s.sellerCode === 107)).toMatchObject({ outsideForce: false, conventional: '-5.00' });
+      expect(body.total).toEqual({ invoiced: '4500.30', conventional: '-5.00', promo: '0.00', billing: '0.00', payable: '-5.00', forecast: '-5.00' });
+
+      const detail = await get('manager', '/management/detail?card=commissionConventional');
+      expect(detail.status).toBe(200);
+      expect(JSON.stringify(detail.body)).not.toContain('731973');
+
+      const response = await ctx.app.inject({ method: 'GET', url: '/api/v1/management/commission.xlsx', headers: { cookie: ctx.cookies.manager } });
+      const [sheet] = (await readXlsxFile(response.rawPayload)) as { data: unknown[][] }[];
+      const row = sheet?.data.find((r) => r[0] === 'Zulmira');
+      expect(row?.[2]).toBe(4500.3);
+      expect(row?.slice(4).every((cell) => cell === null)).toBe(true);
+    } finally {
+      await ctx.call('manager', 'PUT', '/force-config/commission-outside-sellers', { sellerCodes: [] });
+    }
+  });
+
   it('puts no commission in any response a device reads, nor in the seller portfolio', async () => {
     const paths = [
       '/auth/session', '/goals', '/orders', '/dashboard', '/customers', '/products', '/product-groups',

@@ -4,6 +4,7 @@ import {
   commissionPanel,
   discountedValue,
   forecastCommission,
+  isCommissionOutsideSeller,
   type CommissionItemBucket,
   type CommissionLine,
 } from '../src/commission-panel.js';
@@ -118,7 +119,7 @@ describe('commissionPanel', () => {
     const amounts = { invoiced: '4500.30', conventional: '0.30', promo: '15.00', billing: '100.00', payable: '115.30', forecast: '115.30' };
     expect(total).toEqual(amounts);
     // 27000 / 4500
-    expect(sellers).toEqual([{ sellerCode: 1, ...amounts, averageDiscountPercent: '6.0', bands: [], promoBase: '500.00' }]);
+    expect(sellers).toEqual([{ sellerCode: 1, outsideForce: false, ...amounts, averageDiscountPercent: '6.0', bands: [], promoBase: '500.00' }]);
   });
 
   it('groups the invoiced items by the registered band of the rule that covers each, general rule first', () => {
@@ -200,6 +201,69 @@ describe('commissionPanel', () => {
     expect(commissionPanel({ items: [], billing: [], invoiced: [{ sellerCode: 1, invoiced: '1.00' }] })).toEqual({
       sellers: [],
       total: { invoiced: '0.00', conventional: '0.00', promo: '0.00', billing: '0.00', payable: '0.00', forecast: '0.00' },
+    });
+  });
+});
+
+describe('commission outside the Force', () => {
+  const outside = new Set([1]);
+  const items = [
+    row({ sellerCode: 1, base: '1000.00', discountWeight: '30000.0000', commission: '70.00' }),
+    row({ sellerCode: 2, base: '1000.00', discountWeight: '10000.0000', commission: '100.00' }),
+  ];
+  const panel = commissionPanel({
+    items,
+    billing: [{ sellerCode: 1, commission: '5.00' }],
+    invoiced: [
+      { sellerCode: 1, invoiced: '1000.00' },
+      { sellerCode: 2, invoiced: '1000.00' },
+    ],
+    lines: [line({ sellerCode: 1, base: '1000.00', commission: '70.00' })],
+    open: [{ sellerCode: 1, base: '50.00', commission: '2.00' }],
+    rules: RULES,
+    outsideSellerCodes: outside,
+  });
+
+  it('lists the seller with invoiced and average discount, without any commission or band', () => {
+    expect(panel.sellers[0]).toMatchObject({
+      sellerCode: 1,
+      outsideForce: true,
+      invoiced: '1000.00',
+      averageDiscountPercent: '30.0',
+      conventional: null,
+      promo: null,
+      billing: null,
+      payable: null,
+      forecast: null,
+      bands: [],
+    });
+    expect(panel.sellers[1]).toMatchObject({ sellerCode: 2, outsideForce: false, conventional: '100.00', payable: '100.00' });
+  });
+
+  it('keeps the seller out of the commission totals but not out of the invoiced total', () => {
+    expect(panel.total).toEqual({ invoiced: '2000.00', conventional: '100.00', promo: '0.00', billing: '0.00', payable: '100.00', forecast: '100.00' });
+  });
+
+  it('is decided by the code in the set', () => {
+    expect(isCommissionOutsideSeller(outside, 1)).toBe(true);
+    expect(isCommissionOutsideSeller(outside, 2)).toBe(false);
+    expect(isCommissionOutsideSeller(new Set(), 1)).toBe(false);
+  });
+
+  it('prevails over a billing-only rule and gives no forecast', () => {
+    const only = commissionPanel({
+      items: [row({ sellerCode: 6, base: '100.00' })],
+      billing: [{ sellerCode: 6, commission: '9.00' }],
+      invoiced: [],
+      rules: RULES,
+      outsideSellerCodes: new Set([6]),
+    });
+    expect(only.sellers[0]).toMatchObject({ outsideForce: true, billing: null, payable: null });
+    expect(only.total.billing).toBe('0.00');
+    expect(forecastCommission(RULES, 1, [{ groupCode: null, base: '100.00', discountPercent: '3' }], outside)).toMatchObject({
+      commission: '0.00',
+      ratePercent: '0.00',
+      lines: [{ ratePercent: '0.00', commission: '0.00', ruleName: null }],
     });
   });
 });

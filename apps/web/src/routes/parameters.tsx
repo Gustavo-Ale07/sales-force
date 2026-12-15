@@ -6,9 +6,10 @@ import { sessionQueryOptions } from "../lib/auth-client";
 import { ForceSettingsPage } from "./force-settings";
 import { MetasPage } from "./metas";
 import { MinimumOrderRulesPage } from "./minimum-order-rules";
+import { OutsideForceCommissionPage } from "./outside-force-commission";
 import { SellerDiscountRulesPage } from "./seller-discount-rules";
 
-export const PARAMETER_TABS = ["metas", "descontos", "pedido-minimo", "geral"] as const;
+export const PARAMETER_TABS = ["metas", "descontos", "pedido-minimo", "geral", "comissao-fora"] as const;
 export type ParameterTab = (typeof PARAMETER_TABS)[number];
 
 /** `?aba=` of the route; anything else is dropped (the first tab opens). */
@@ -30,6 +31,7 @@ export function parameterTabsFor(role: string | undefined): { value: ParameterTa
     { value: "descontos", label: "Descontos" },
     { value: "pedido-minimo", label: "Pedido mínimo" },
     { value: "geral", label: "Geral" },
+    { value: "comissao-fora", label: "Comissão fora do Force" },
   ];
   return tabs;
 }
@@ -67,6 +69,9 @@ export function ParametersPage() {
         </TabsContent>
         <TabsContent value="geral">
           <ForceSettingsPage embedded />
+        </TabsContent>
+        <TabsContent value="comissao-fora">
+          <OutsideForceCommissionPage />
         </TabsContent>
       </Tabs>
     </>

@@ -1,5 +1,5 @@
 import { Controller, Inject } from '@nestjs/common';
-import { API_BASE_PATH, routes, type ForceSettings, type SellerDiscountRuleRecord, type SellerDiscountRulesResponse } from '@salesforce/contracts';
+import { API_BASE_PATH, routes, type CommissionOutsideSellers, type ForceSettings, type SellerDiscountRuleRecord, type SellerDiscountRulesResponse } from '@salesforce/contracts';
 import { ApiRoute, Contract, type RequestContract } from '../http/route.js';
 import { CurrentUserParam, type CurrentUser } from '../iam/current-user.js';
 import { ForceConfigService } from './force-config.service.js';
@@ -17,6 +17,19 @@ export class ForceConfigController {
   @ApiRoute(routes.updateForceSettings)
   saveSettings(@CurrentUserParam() user: CurrentUser, @Contract() contract: RequestContract<typeof routes.updateForceSettings>): Promise<ForceSettings> {
     return this.service.saveSettings(user, contract.body);
+  }
+
+  @ApiRoute(routes.getCommissionOutsideSellers)
+  outsideSellers(): Promise<CommissionOutsideSellers> {
+    return this.service.getCommissionOutsideSellers();
+  }
+
+  @ApiRoute(routes.updateCommissionOutsideSellers)
+  saveOutsideSellers(
+    @CurrentUserParam() user: CurrentUser,
+    @Contract() contract: RequestContract<typeof routes.updateCommissionOutsideSellers>,
+  ): Promise<CommissionOutsideSellers> {
+    return this.service.saveCommissionOutsideSellers(user, contract.body);
   }
 
   @ApiRoute(routes.listSellerDiscountRules)

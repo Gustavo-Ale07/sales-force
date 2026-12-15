@@ -25,6 +25,7 @@ export const queryKeys = {
   orderEntryConfiguration: ["order-entry-configuration"] as const,
   discountLimits: ["discount-limits"] as const,
   forceSettings: ["force-config"] as const,
+  outsideForce: ["outside-force-commission"] as const,
   sellerDiscountRules: ["seller-discount-rules"] as const,
   minimumOrder: ["minimum-order"] as const,
   myDiscountLimits: ["my-discount-limits"] as const,
@@ -96,6 +97,14 @@ export function forceSettingsQueryOptions(api: ApiClient) {
   return queryOptions({
     queryKey: queryKeys.forceSettings,
     queryFn: () => callApi(() => api.GET("/force-config")),
+  });
+}
+
+/** Sellers whose commission is calculated outside the Force (admin and manager). */
+export function outsideForceQueryOptions(api: ApiClient) {
+  return queryOptions({
+    queryKey: queryKeys.outsideForce,
+    queryFn: () => callApi(() => api.GET("/force-config/commission-outside-sellers")),
   });
 }
 

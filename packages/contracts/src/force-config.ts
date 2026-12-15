@@ -29,6 +29,31 @@ export const UpdateForceSettingsRequestSchema = named(
 );
 export type UpdateForceSettingsRequest = z.infer<typeof UpdateForceSettingsRequestSchema>;
 
+/* ---------- "Comissão fora do Force": sellers whose commission is calculated outside the Force ---------- */
+
+/** `GET /force-config/commission-outside-sellers` and the result of its `PUT`. Stable order: by seller code. */
+export const CommissionOutsideSellersSchema = named(
+  'CommissionOutsideSellers',
+  z.object({
+    /** `name` comes from the ERP seller mirror; null when the code is not (or no longer) there. */
+    sellers: z.array(z.object({ sellerCode: codeInt(), name: z.string().nullable() })),
+    updatedAt: IsoTimestampSchema.nullable(),
+  }),
+);
+export type CommissionOutsideSellers = z.infer<typeof CommissionOutsideSellersSchema>;
+
+/** `PUT`: the whole list (empty = nobody). Positive integers, no duplicates. Audited. */
+export const UpdateCommissionOutsideSellersRequestSchema = named(
+  'UpdateCommissionOutsideSellersRequest',
+  z.strictObject({
+    sellerCodes: z
+      .array(z.number().int().min(1).max(2_147_483_647))
+      .max(200)
+      .refine((codes) => new Set(codes).size === codes.length, { message: 'Código de vendedor repetido.' }),
+  }),
+);
+export type UpdateCommissionOutsideSellersRequest = z.infer<typeof UpdateCommissionOutsideSellersRequestSchema>;
+
 /* ---------- per-seller discount rules (kept in the Force database; managed on the site) ---------- */
 
 /** What the rule applies to: one product, a subgroup, a group, or `none` = the seller's general rule. */

@@ -631,6 +631,13 @@
       "when": 1797331389036,
       "tag": "0089_sales_order_customer_created_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797341650830,
+      "tag": "0090_force_config_commission_outside",
+      "breakpoints": true
     }
   ]
 }

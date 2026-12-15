@@ -442,6 +442,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/force-config/commission-outside-sellers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sellers whose commission is calculated outside the Force (admin and manager) */
+        get: operations["getCommissionOutsideSellers"];
+        /** Replace the whole list of sellers with commission outside the Force (admin and manager, audited) */
+        put: operations["updateCommissionOutsideSellers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/seller-discount-rules": {
         parameters: {
             query?: never;
@@ -2252,8 +2270,16 @@ export interface components {
             base: string;
             value: string;
         };
+        CommissionOutsideSellers: {
+            sellers: {
+                sellerCode: number;
+                name: string | null;
+            }[];
+            updatedAt: components["schemas"]["IsoTimestamp"] | null;
+        };
         CommissionSimulation: {
             available: boolean;
+            outsideForce: boolean;
             scenarios: {
                 discountPercent: string | null;
                 base: components["schemas"]["DecimalString"];
@@ -3005,11 +3031,12 @@ export interface components {
                 name: string;
                 region: string | null;
                 invoiced: components["schemas"]["DecimalString"];
-                conventional: string;
-                promo: string;
-                billing: string;
-                payable: string;
-                forecast: string;
+                outsideForce: boolean;
+                conventional: string | null;
+                promo: string | null;
+                billing: string | null;
+                payable: string | null;
+                forecast: string | null;
                 averageDiscountPercent: string | null;
                 bands: components["schemas"]["CommissionBand"][];
                 promoBase: string;
@@ -3136,6 +3163,7 @@ export interface components {
         };
         ManagementOrderCommission: {
             available: boolean;
+            outsideForce: boolean;
             sellerCode: number | null;
             sellerName: string | null;
             base: components["schemas"]["DecimalString"];
@@ -4354,6 +4382,9 @@ export interface components {
         };
         UnregisterPushDeviceRequest: {
             token: string;
+        };
+        UpdateCommissionOutsideSellersRequest: {
+            sellerCodes: number[];
         };
         UpdateCustomerPriceVersionRequest: {
             versionId: number | null;
@@ -5774,6 +5805,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForceSettings"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCommissionOutsideSellers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista (vazia por padrão) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionOutsideSellers"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateCommissionOutsideSellers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCommissionOutsideSellersRequest"];
+            };
+        };
+        responses: {
+            /** @description Lista salva */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionOutsideSellers"];
                 };
             };
             /** @description Requisição inválida (validation_failed) */

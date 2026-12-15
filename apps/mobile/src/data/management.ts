@@ -11,6 +11,8 @@ import type {
   ManagementProductsQuery,
   ManagementRegions,
   ManagementSellerDetail,
+  CommissionOutsideSellers,
+  UpdateCommissionOutsideSellersRequest,
 } from "@salesforce/contracts";
 import { callApi, type ApiClient } from "./api";
 
@@ -47,6 +49,9 @@ export interface ManagementPort {
   orderCommission(orderId: string): Promise<ManagementOrderCommission>;
   /** Commission scenarios; writes nothing. */
   simulate(request: CommissionSimulationRequest): Promise<CommissionSimulation>;
+  /** Sellers whose commission is calculated outside the Force (manager reads and replaces the list). */
+  outsideSellers(): Promise<CommissionOutsideSellers>;
+  saveOutsideSellers(body: UpdateCommissionOutsideSellersRequest): Promise<CommissionOutsideSellers>;
 }
 
 export function createManagementPort(api: ApiClient): ManagementPort {
@@ -60,5 +65,7 @@ export function createManagementPort(api: ApiClient): ManagementPort {
     products: (query) => callApi(() => api.GET("/management/products", { params: { query: { ...query } } })),
     orderCommission: (id) => callApi(() => api.GET("/management/orders/{id}/commission", { params: { path: { id } } })),
     simulate: (body) => callApi(() => api.POST("/management/commission/simulate", { body })),
+    outsideSellers: () => callApi(() => api.GET("/force-config/commission-outside-sellers")),
+    saveOutsideSellers: (body) => callApi(() => api.PUT("/force-config/commission-outside-sellers", { body })),
   };
 }

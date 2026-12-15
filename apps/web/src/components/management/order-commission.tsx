@@ -28,7 +28,8 @@ function Block({ orderId, version }: { orderId: string; version: number }) {
     );
   }
   const data = query.data;
-  if (!data.available) return null;
+  // Commission calculated outside the Force: the server answers available=false.
+  if (!data.available || data.outsideForce) return null;
   return (
     <Card aria-label="Comissão" className="min-w-0 overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">

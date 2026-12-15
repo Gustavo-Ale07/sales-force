@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  CommissionOutsideSellers,
+  UpdateCommissionOutsideSellersRequest,
   CreateSellerDiscountRuleRequest,
   ForceSettings,
   SellerDiscountRuleRecord,
@@ -86,6 +88,36 @@ export class ForceConfigService {
       );
     });
     return this.getSettings();
+  }
+
+  /* ---------- commission outside the Force ---------- */
+
+  /** The set read by every commission response (panel, detail, export, simulator, order). */
+  async commissionOutsideSet(): Promise<ReadonlySet<number>> {
+    return new Set((await this.repo.commissionOutsideSellers()).codes);
+  }
+
+  async getCommissionOutsideSellers(): Promise<CommissionOutsideSellers> {
+    const { codes, updatedAt } = await this.repo.commissionOutsideSellers();
+    const names = await this.repo.sellerNames(codes);
+    return { sellers: codes.map((sellerCode) => ({ sellerCode, name: names.get(sellerCode) ?? null })), updatedAt: updatedAt?.toISOString() ?? null };
+  }
+
+  async saveCommissionOutsideSellers(actor: ConfigActor, next: UpdateCommissionOutsideSellersRequest): Promise<CommissionOutsideSellers> {
+    const now = this.clock();
+    await this.repo.transaction(async (tx) => {
+      const before = await this.repo.commissionOutsideSellers(tx);
+      await this.repo.saveCommissionOutsideSellers(next.sellerCodes, actor.accountId, now, tx);
+      await this.audit.record(
+        {
+          action: AUDIT_ACTIONS.forceConfigChanged,
+          actorAccountId: actor.accountId,
+          detail: { setting: 'commissionOutsideSellers', sellerCodes: [...next.sellerCodes].sort((a, b) => a - b).join(','), previousSellerCodes: before.codes.join(',') },
+        },
+        tx,
+      );
+    });
+    return this.getCommissionOutsideSellers();
   }
 
   /* ---------- per-seller discount rules ---------- */

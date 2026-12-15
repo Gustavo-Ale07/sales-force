@@ -24,6 +24,7 @@ const seller = (code: number, name: string, over: Partial<Seller> = {}): Seller 
   name,
   region: `Região ${code}`,
   invoiced: "4500.30",
+  outsideForce: false,
   conventional: "230.00",
   promo: "15.00",
   billing: "0.00",
@@ -131,6 +132,31 @@ describe("Gestão: Comissão", () => {
 
     await user.click(screen.getByRole("button", { name: "Exportar" }));
     expect(downloadFile).toHaveBeenCalledWith("/management/commission.xlsx", { month: "2026-11" }, "gestao-comissao-2026-11.xlsx");
+  });
+
+  it("lists a seller with commission outside the Force with dashes, no detail and unchanged totals", async () => {
+    const outside = seller(3, "Carlos", {
+      outsideForce: true,
+      conventional: null,
+      promo: null,
+      billing: null,
+      payable: null,
+      forecast: null,
+      bands: [],
+      promoBase: "0.00",
+    });
+    const base = commission();
+    const { user } = render({ "GET /management/commission": { body: { ...base, sellers: [...base.sellers, outside] } } });
+    const table = within(await screen.findByRole("table", { name: "Representantes" }, wait));
+    expect(texts(rowOf(table, /Carlos/))).toEqual(["4.500,30", "6,0%", "—", "—", "—", "—"]);
+    // Totals come from the server as sent.
+    expect(screen.getByText("R$ 240,00")).toBeInTheDocument();
+    expect(screen.getByText("R$ 410,00")).toBeInTheDocument();
+
+    await user.click(table.getByRole("button", { name: /Carlos/ }));
+    expect(screen.getByRole("heading", { name: "Carlos" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Comissão de Carlos" })).not.toBeInTheDocument();
+    expect(screen.queryByText("A pagar", { selector: "span" })).not.toBeInTheDocument();
   });
 
   it("keeps the list mounted, scrolled and sticky when another representative is chosen", async () => {
