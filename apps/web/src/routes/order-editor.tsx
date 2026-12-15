@@ -1,3 +1,4 @@
+import { ApproveOrderDialog } from "../components/approve-order-dialog";
 import { MinimumOrderDialog, minimumWarningOf } from "../components/minimum-order-dialog";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import {
@@ -588,6 +589,12 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       : null;
   const minimumBlocked = minimum?.action === "block";
   const [minimumPrompt, setMinimumPrompt] = useState<{ mode: "confirm" | "draft" } | null>(null);
+  // A sales order (not a quote) is sent only after the seller says the customer approved it (owner 2026-12-15).
+  const [approvalPrompt, setApprovalPrompt] = useState(false);
+  const confirmSend = () => {
+    if (docKind === "quote") save.mutate("confirm");
+    else setApprovalPrompt(true);
+  };
   const canSaveTemplate = customer !== null && lines.length > 0 && preview.valid;
   // Owner ruling 2026-11-13: lines that lost mobility or price block the sending of the SAVED document. Once the seller edits
   // the lines the list is stale (line numbers move), so the button is released and the server (authoritative) answers on save.
@@ -620,7 +627,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       setMinimumPrompt({ mode: "confirm" });
       return;
     }
-    save.mutate("confirm");
+    confirmSend();
   };
 
   // "Salvar e sair": saves on the server without sending; needs a customer and valid lines, not the sending-only header fields.
@@ -1554,7 +1561,16 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         onConfirm={() => {
           const mode = minimumPrompt?.mode ?? "confirm";
           setMinimumPrompt(null);
-          save.mutate(mode);
+          if (mode === "confirm") confirmSend();
+          else save.mutate(mode);
+        }}
+      />
+      <ApproveOrderDialog
+        open={approvalPrompt}
+        onCancel={() => setApprovalPrompt(false)}
+        onConfirm={() => {
+          setApprovalPrompt(false);
+          save.mutate("confirm");
         }}
       />
       <MinimumOrderDialog

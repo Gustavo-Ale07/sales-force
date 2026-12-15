@@ -331,6 +331,7 @@ describe("Novo pedido", () => {
     await user.clear(quantity);
     await user.type(quantity, "0.2");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
     expect(callsTo(calls, "POST", "/orders")[0]?.body).toMatchObject({ items: [{ productCode: 2001, quantity: "0.2" }] });
   });
@@ -677,6 +678,7 @@ describe("Novo pedido", () => {
     await user.clear(quantity);
     await user.type(quantity, "2");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/pedidos/${ORDER_ID}`));
     const [created] = callsTo(calls, "POST", "/orders");
     expect(created?.body).toMatchObject({ customerCode: 1001, items: [{ productCode: 2001, quantity: "2" }] });
@@ -701,8 +703,10 @@ describe("Novo pedido", () => {
     });
     await addProduct(user, "Balão");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText("req-s-1")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(2));
     const [first, second] = callsTo(calls, "POST", "/orders").map((call) => (call.body as { clientRequestId: string }).clientRequestId);
     expect(first).toBe(second);
@@ -719,6 +723,7 @@ describe("Novo pedido", () => {
     });
     await addProduct(user, "Balão");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText("Corrija os itens")).toBeInTheDocument();
     expect(screen.getByText("Item 1: Produto indisponível para venda.")).toBeInTheDocument();
   });
@@ -919,6 +924,7 @@ describe("Rascunho existente", () => {
     await user.clear(quantity);
     await user.type(quantity, "3");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText("Item 1: Produto sem preço")).toBeInTheDocument();
     expect(screen.getAllByText("Produto sem preço").length).toBeGreaterThan(0);
   });
@@ -930,6 +936,7 @@ describe("Rascunho existente", () => {
       }),
     });
     await user.click(await screen.findByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText(SUBMIT_DISABLED_MESSAGE)).toBeInTheDocument();
     expect(screen.getByText("Envio ao Sankhya indisponível")).toBeInTheDocument();
     expect(screen.getByText("Envio ao Sankhya desligado")).toBeInTheDocument(); // never silent (D-AA)
@@ -945,6 +952,7 @@ describe("Rascunho existente", () => {
       }),
     });
     await user.click(await screen.findByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText("req-sub-2")).toBeInTheDocument();
     expect(screen.queryByText(SUBMIT_DISABLED_MESSAGE)).not.toBeInTheDocument();
   });
@@ -960,6 +968,7 @@ describe("Rascunho existente", () => {
       handlers: existing(orderDetail(), { "POST /orders/:id/submit": { body: waiting } }),
     });
     await user.click(await screen.findByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText(SUBMIT_AWAITING_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText(SUBMIT_DISABLED_MESSAGE)).not.toBeInTheDocument();
   });
@@ -971,6 +980,7 @@ describe("Rascunho existente", () => {
       }),
     });
     await user.click(await screen.findByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText(SUBMIT_BLOCKED_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText("req-sub-3")).not.toBeInTheDocument();
   });
@@ -988,6 +998,24 @@ describe("Rascunho existente", () => {
     expect(screen.getByLabelText("Quantidade de Balão látex 9 pol. vermelho")).not.toBeDisabled();
   });
 
+  it("asks whether the customer approved the order before anything is saved or sent; Voltar sends nothing", async () => {
+    const { user, calls } = renderApp(`/pedidos/${ORDER_ID}`, {
+      handlers: existing(orderDetail(), {
+        "PUT /orders/:id": { body: orderDetail({ version: 2 }) },
+        "POST /orders/:id/submit": { body: orderDetail({ version: 2, status: "queued" }) },
+      }),
+    });
+    const quantity = await screen.findByLabelText("Quantidade de Balão látex 9 pol. vermelho");
+    await user.clear(quantity);
+    await user.type(quantity, "3");
+    await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    const dialog = await screen.findByRole("dialog", { name: "O cliente aprovou este pedido?" });
+    expect(within(dialog).getByText("Depois de enviado ao Sankhya, o pedido não poderá mais ser alterado.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    expect(callsTo(calls, "PUT", `/orders/${ORDER_ID}`)).toHaveLength(0);
+    expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+  });
+
   it("D-AA: one click on 'Confirmar pedido' replaces the lines and then sends, in this order, once", async () => {
     const { user, calls } = renderApp(`/pedidos/${ORDER_ID}`, {
       handlers: existing(orderDetail(), {
@@ -1000,6 +1028,7 @@ describe("Rascunho existente", () => {
     await user.type(quantity, "3");
     expect(screen.queryByRole("button", { name: "Enviar ao Sankhya" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText("Enviado ao Sankhya")).toBeInTheDocument();
     expect(callsTo(calls, "PUT", `/orders/${ORDER_ID}`)).toHaveLength(1);
     expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(1);
@@ -1021,6 +1050,7 @@ describe("Rascunho existente", () => {
       await rendered.user.clear(quantity);
       await rendered.user.type(quantity, "3");
       await rendered.user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+      await rendered.user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
       return rendered;
     };
 
@@ -1070,6 +1100,7 @@ describe("Rascunho existente", () => {
     await user.clear(quantity);
     await user.type(quantity, "3");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText("Enviado ao Sankhya")).toBeInTheDocument();
     const [put] = callsTo(calls, "PUT", `/orders/${ORDER_ID}`);
     expect(put?.body).toMatchObject({ expectedVersion: 1, customerCode: 1001, items: [{ productCode: 2001, quantity: "3" }] });
@@ -1085,6 +1116,7 @@ describe("Rascunho existente", () => {
     await user.clear(quantity);
     await user.type(quantity, "3");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     expect(await screen.findByText("Pedido alterado em outro lugar")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
   });
@@ -1119,8 +1151,10 @@ describe("Rascunho existente", () => {
       await user.clear(quantity);
       await user.type(quantity, "3");
       await user.click(screen.getByRole("button", { name: /^Confirmar/ }));
+      await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
       expect(await screen.findByText("Este pedido não pode mais ser editado.")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: /^Confirmar/ }));
+      await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
       await waitFor(() => expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/edit`)).toHaveLength(2));
       const [first, second] = callsTo(calls, "POST", `/orders/${ORDER_ID}/edit`);
       expect(first?.body).toMatchObject({ expectedVersion: 1, items: [{ productCode: 2001, quantity: "3" }] });
@@ -1217,6 +1251,9 @@ describe("Rascunho existente", () => {
     const dialog = await screen.findByRole("dialog", { name: "Pedido abaixo do mínimo" });
     expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: "Seguir assim mesmo" }));
+    // The customer's approval is asked after the minimum warning, and only then it goes.
+    expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(1));
   });
 

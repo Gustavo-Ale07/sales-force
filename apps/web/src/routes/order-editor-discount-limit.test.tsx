@@ -80,6 +80,7 @@ describe("Desconto acima do permitido: por item (vendedor)", () => {
     await typeDiscount(user, "Item A", "12");
     expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
     const body = callsTo(calls, "POST", "/orders")[0]?.body;
     expect(body).toMatchObject({ items: [{ productCode: 4158, discountPercent: "12" }] });
@@ -101,6 +102,7 @@ describe("Desconto acima do permitido: por item (vendedor)", () => {
     expect(field("Item A")).toHaveValue("40");
     noDialog();
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
   });
 
@@ -115,7 +117,7 @@ describe("Desconto acima do permitido: por item (vendedor)", () => {
     });
     expect(await screen.findByLabelText("Desconto de Item A (%)")).toHaveValue("30");
     expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
-    const confirm = screen.getByRole("button", { name: /^(Confirmar|Enviar)/ });
+    const confirm = screen.getByRole("button", { name: /^(Confirmar|Enviar)(?! para o cliente)/ });
     expect(confirm).toBeDisabled();
     await typeDiscount(user, "Item A", "12");
     await waitFor(() => expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument());
