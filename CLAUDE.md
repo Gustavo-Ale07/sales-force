@@ -82,6 +82,13 @@ Documentation-heavy project; these rules keep sessions small and are not optiona
 - **Quality:** errors actionable for users, detailed in logs; integration errors classified (unavailable / auth / validation / rate limit / temporary / permanent — never retry permanent failures blindly). Priority when uncertain: correctness → data integrity → security → maintainability → simplicity → performance → speed. Audit sensitive actions (auth events, lockouts, user/permission/device changes, approvals, discount limits, imports, exports, automation and admin changes).
 - **Done — design batch:** owner approval recorded; documents consistent; nothing PROPOSED/NEEDS VALIDATION presented as fact; no secrets; no implementation code; blueprint rebuilt with a clean report when parts changed; diff inspected; committed and pushed to `design/blueprint`. **Done — implementation task:** behavior implemented within boundaries and business rules; security review when `security-model.md` §15 triggers; tests, typecheck, lint, build pass with real output; user-visible behavior verified; docs updated; reviewed.
 - Never say "done", "fixed" or "working" without verification. **Final report:** what changed, important files, validation performed, open risks. No celebratory summaries.
+- **Velocidade — regra permanente do dono (2026-12-15; refina o "Done" acima: a CI é a suíte completa).**
+  - **Mudança só de tela** (sem servidor, banco ou regra de negócio): tipos, lint e os testes do que mudou; publique o site e o OTA direto; a CI roda em paralelo e, se falhar, corrija na hora.
+  - **Mudança de servidor, banco, comissão ou pedido:** testes do que mudou, push, CI verde e então publique.
+  - **Nunca rode a suíte completa local;** a CI é a suíte completa.
+  - **Nada de editar código com `sed`** (nem awk/python em lote): use as ferramentas de edição.
+  - **Teste antigo que descreve um comportamento que o dono mandou mudar:** reescreva direto para o novo, sem investigar o antigo.
+  - **Não use agentes para mudança pequena.**
 
 ## 7. Git safety
 

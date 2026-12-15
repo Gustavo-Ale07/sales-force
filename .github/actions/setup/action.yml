@@ -1,0 +1,25 @@
+# Node, pnpm and a frozen install with the pnpm store cached between runs (key = the lockfile hash, so a changed lockfile never
+# reuses a stale store). Local composite action: no third-party code beyond the pinned official actions below.
+name: setup
+description: Node from .nvmrc, pnpm through corepack, cached pnpm store, frozen install
+runs:
+  using: composite
+  steps:
+    # actions/setup-node v6.5.0 (same pinned commit as the other jobs)
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      with:
+        node-version-file: .nvmrc
+    - run: corepack enable
+      shell: bash
+    - id: store
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      shell: bash
+    # actions/cache v6.1.0
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-store-${{ runner.os }}-
+    - run: pnpm install --frozen-lockfile
+      shell: bash

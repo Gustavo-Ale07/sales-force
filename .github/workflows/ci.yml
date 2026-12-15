@@ -2,6 +2,9 @@
 # CI only: no deploy, no Sankhya (fake gateway). Publishing is done by deploy/scripts (the old deploy-staging workflow was removed 2026-12-09).
 # The repository is PUBLIC on purpose (reusable product): job public-safety blocks secrets and first-customer data (docs/public-repo-policy.md).
 # The server integration suite (Testcontainers, one PostgreSQL per file) is split into shards that run at the same time.
+# Speed (owner 2026-12-15): the pnpm store is cached between runs (local action .github/actions/setup); a change confined to one
+# app runs only that app's jobs (scripts/ci-scope.sh: anything shared, unknown or empty runs everything); public-safety always runs;
+# each job builds only the packages it needs; the old "packages and clients" job is split in three that run side by side.
 name: ci
 
 on:
@@ -37,8 +40,34 @@ jobs:
         env:
           SF_PRIVATE_TERMS: ${{ secrets.SF_PRIVATE_TERMS }}
 
+  changes:
+    name: changes (which jobs this push needs)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      all: ${{ steps.scope.outputs.all }}
+      code: ${{ steps.scope.outputs.code }}
+      packages: ${{ steps.scope.outputs.packages }}
+      server: ${{ steps.scope.outputs.server }}
+      db: ${{ steps.scope.outputs.db }}
+      web: ${{ steps.scope.outputs.web }}
+      mobile: ${{ steps.scope.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        run: bash scripts/ci-scope.sh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+
   static:
     name: static (build, types, lint, contracts, boundaries)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -46,11 +75,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm run build
       - run: pnpm run typecheck
       - run: pnpm run lint
@@ -58,19 +83,17 @@ jobs:
       - run: node packages/domain/scripts/check-boundaries.mjs
 
   packages:
-    name: packages and clients (domain, contracts, sankhya, mobile-db, web, mobile, server unit)
+    name: packages (domain, contracts, sankhya, mobile-db, server unit)
+    needs: changes
+    if: ${{ needs.changes.outputs.packages == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter "@salesforce/server..." --filter "@salesforce/mobile-db..." run build
       - name: Packages
         run: |
           pnpm --filter @salesforce/domain run test
@@ -80,49 +103,67 @@ jobs:
       - name: Server unit
         if: ${{ !cancelled() }}
         run: pnpm --filter @salesforce/server exec vitest run test/unit
-      - name: Web
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @salesforce/web exec vitest run --testTimeout=30000
-      - name: Mobile
-        if: ${{ !cancelled() }}
-        # The app formats dates for the seller in São Paulo time; the runner is UTC (reproduced in Node 22 on Linux, 2026-12-09).
-        env:
-          TZ: America/Sao_Paulo
-        run: pnpm --filter @salesforce/mobile exec jest --maxWorkers=2
 
-  db:
-    name: db (migrations, constraints, roles - Testcontainers)
+  web:
+    name: web (site tests)
+    needs: changes
+    if: ${{ needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter "@salesforce/web^..." run build
+      - run: pnpm --filter @salesforce/web exec vitest run --testTimeout=30000
+
+  mobile:
+    name: mobile (app tests)
+    needs: changes
+    if: ${{ needs.changes.outputs.mobile == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter "@salesforce/mobile^..." run build
+      # The app formats dates for the seller in São Paulo time; the runner is UTC (reproduced in Node 22 on Linux, 2026-12-09).
+      - run: pnpm --filter @salesforce/mobile exec jest --maxWorkers=2
+        env:
+          TZ: America/Sao_Paulo
+
+  db:
+    name: db (migrations, constraints, roles - Testcontainers)
+    needs: changes
+    if: ${{ needs.changes.outputs.db == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter "@salesforce/db..." run build
       - run: pnpm --filter @salesforce/db run test
 
   server-integration:
-    name: server integration (shard ${{ matrix.shard }}/8)
+    name: server integration (shard ${{ matrix.shard }}/12)
+    needs: changes
+    if: ${{ needs.changes.outputs.server == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter "@salesforce/server..." run build
       - name: Server integration (Testcontainers, PostgreSQL 17)
-        run: pnpm --filter @salesforce/server exec vitest run test/integration --shard=${{ matrix.shard }}/8
+        run: pnpm --filter @salesforce/server exec vitest run test/integration --shard=${{ matrix.shard }}/12
