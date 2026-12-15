@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { canUseCommercial } from "@salesforce/contracts";
-import { LoadingScreen, toast } from "@salesforce/ui";
-import { useState } from "react";
+import { toast } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Outlet,
@@ -17,7 +16,6 @@ import { AppShell } from "./components/app-shell";
 import { ServerCodeGate } from "./components/server-code-gate";
 import { NotFound, RouteError, RoutePending } from "./components/route-states";
 import { useAppServices } from "./lib/app-context";
-import { useFirstLoad } from "./lib/first-load";
 import { sessionQueryOptions, type AuthClient } from "./lib/auth-client";
 import { parseCustomersSearch, parseOrdersSearch, parseProductsSearch, parseReleaseQueueSearch } from "./lib/route-search";
 import { isOperationsRole, OPERATIONS_HOME, OPERATIONS_PROFILE } from "./lib/operations-role";
@@ -58,25 +56,10 @@ function AuthenticatedLayout() {
     // The session may still be valid: stay signed in and say so instead of pretending to have left.
     onError: () => toast({ title: "Não foi possível encerrar a sessão", description: "Tente novamente.", tone: "danger" }),
   });
-  const user = session.data ?? null;
-  const [dismissed, setDismissed] = useState(false);
-  const firstLoad = useFirstLoad(user !== null && !isOperationsRole(user.role) && canUseCommercial(user.role));
   return (
-    <>
-      <AppShell user={user} onLogout={() => logout.mutate()}>
-        <Outlet />
-      </AppShell>
-      {firstLoad.needed && !dismissed ? (
-        <LoadingScreen
-          percent={firstLoad.percent}
-          steps={firstLoad.steps}
-          done={firstLoad.done}
-          error={firstLoad.error}
-          onRetry={firstLoad.retry}
-          onDone={() => setDismissed(true)}
-        />
-      ) : null}
-    </>
+    <AppShell user={session.data ?? null} onLogout={() => logout.mutate()}>
+      <Outlet />
+    </AppShell>
   );
 }
 

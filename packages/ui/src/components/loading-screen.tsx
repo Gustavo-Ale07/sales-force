@@ -46,6 +46,8 @@ export interface LoadingScreenProps {
   /** A load error opens a popup with the message, the solution and a retry button. */
   error?: LoadingScreenError | null;
   onRetry?: () => void;
+  /** When given, the error popup also offers "Fechar" (leaves the screen without retrying). */
+  onCloseError?: () => void;
   /** Same-origin URL of the Plac symbol (circle with the P cut out). */
   symbolSrc?: string;
   holdMs?: number;
@@ -63,28 +65,21 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 function Symbol({ src, className, style }: { src: string; className: string; style?: CSSProperties }) {
   return (
-    <span
+    // The image is already white with the P cut out: drawn as is, no mask or filter.
+    <img
+      src={src}
+      alt=""
       aria-hidden="true"
       data-loading-symbol=""
-      className={cn("pointer-events-none absolute block bg-white", className)}
-      style={{
-        opacity: LOADING_SCREEN_SYMBOL_OPACITY,
-        maskImage: `url(${src})`,
-        WebkitMaskImage: `url(${src})`,
-        maskRepeat: "no-repeat",
-        WebkitMaskRepeat: "no-repeat",
-        maskSize: "contain",
-        WebkitMaskSize: "contain",
-        maskPosition: "center",
-        WebkitMaskPosition: "center",
-        ...style,
-      }}
+      draggable={false}
+      className={cn("pointer-events-none absolute block object-contain", className)}
+      style={{ opacity: LOADING_SCREEN_SYMBOL_OPACITY, ...style }}
     />
   );
 }
 
 /**
- * First-load screen: navy with two white Plac symbols, a white progress circle with the real percentage and a box with
+ * Data-sync screen: navy with two white Plac symbols, a white progress circle with the real percentage and a box with
  * the real stages. On finish it turns green ("Tudo pronto!"), holds about a second and fades out, then calls `onDone`.
  */
 export function LoadingScreen({
@@ -94,7 +89,8 @@ export function LoadingScreen({
   onDone,
   error = null,
   onRetry,
-  symbolSrc = "/brand/icon-p.png",
+  onCloseError,
+  symbolSrc = "/brand/plac-mark-mono.png",
   holdMs = LOADING_SCREEN_HOLD_MS,
   fadeMs = LOADING_SCREEN_FADE_MS,
 }: LoadingScreenProps): ReactNode {
@@ -224,7 +220,16 @@ export function LoadingScreen({
             <RadixDialog.Description id="loading-error-description" className="m-0 mt-2 text-sm text-slate-700">
               {error?.description}
             </RadixDialog.Description>
-            <div className="mt-5 flex justify-end">
+            <div className="mt-5 flex justify-end gap-2">
+              {onCloseError ? (
+                <button
+                  type="button"
+                  onClick={onCloseError}
+                  className="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                >
+                  Fechar
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={onRetry}

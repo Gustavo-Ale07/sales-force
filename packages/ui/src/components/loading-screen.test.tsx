@@ -18,7 +18,13 @@ describe("LoadingScreen", () => {
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "33");
     expect(screen.getByText("33%")).toBeInTheDocument();
     expect(container.querySelector("[data-loading-screen]")).toHaveStyle({ backgroundColor: LOADING_SCREEN_NAVY.toLowerCase() });
-    expect(container.querySelectorAll("[data-loading-symbol]")).toHaveLength(2);
+    const symbols = container.querySelectorAll("img[data-loading-symbol]");
+    expect(symbols).toHaveLength(2);
+    for (const symbol of symbols) {
+      expect(symbol).toHaveAttribute("src", "/brand/plac-mark-mono.png");
+      expect((symbol as HTMLElement).style.opacity).toBe("0.07");
+      expect((symbol as HTMLElement).style.maskImage ?? "").toBe("");
+    }
   });
 
   it("lists the stages in order with done / current / pending states", () => {

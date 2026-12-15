@@ -1,4 +1,4 @@
-import { Button, FullScreenLoading } from "@salesforce/ui";
+import { LoadingScreen } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { startSyncRefresh } from "../lib/api-mutations";
@@ -8,9 +8,7 @@ import { describeApiError } from "../lib/error-message";
 import {
   REFRESH_POLL_MS,
   REFRESH_STALLED_AFTER_S,
-  REFRESH_WAITING_AFTER_S,
-  clockTime,
-  seesRefreshDetail,
+  refreshScreenSteps,
   stepProgress,
   type SyncRefresh,
 } from "../lib/sync-refresh";
@@ -28,7 +26,7 @@ export interface RefreshDataDialogProps {
  * row per entity. No X and no "não feche" text: the dialog only blocks while the worker is reading. A failed entity keeps
  * its old data and says so; it is never silent.
  */
-export function RefreshDataDialog({ open, onClose, role }: RefreshDataDialogProps) {
+export function RefreshDataDialog({ open, onClose }: RefreshDataDialogProps) {
   const api = useApi();
   const queryClient = useQueryClient();
   const started = useRef(false);
@@ -90,10 +88,8 @@ export function RefreshDataDialog({ open, onClose, role }: RefreshDataDialogProp
   const loadError = progress.isError && !progress.data ? describeApiError(progress.error, "Não foi possível acompanhar a atualização") : null;
   const running = !startError && !done && !loadError;
   const stalled = running && quiet >= REFRESH_STALLED_AFTER_S;
-  const busy = running && !stalled;
 
   const detail: SyncRefresh | null = refresh && "steps" in refresh ? (refresh as SyncRefresh) : null;
-  const wantsDetail = detail !== null || (refresh === undefined && seesRefreshDetail(role));
   const hasWarnings = detail ? detail.steps.some((step) => step.status === "failed") : refresh !== undefined && "hasWarnings" in refresh && refresh.hasWarnings;
   const retry = () => {
     advancedAt.current = Date.now();
@@ -105,56 +101,27 @@ export function RefreshDataDialog({ open, onClose, role }: RefreshDataDialogProp
   const steps = detail?.steps ?? [];
   // Manager: finished steps / total. Seller: the API's progressPercent (the basic datum he may see).
   const percent = detail ? stepProgress(steps).percent : refresh && "progressPercent" in refresh ? refresh.progressPercent : 0;
-  const hasProgress = detail ? steps.some((step) => step.status !== "pending") : percent > 0;
-  const waiting = running && !hasProgress && quiet >= REFRESH_WAITING_AFTER_S;
-  const action = stalled
-    ? "Está demorando mais que o normal. Os dados anteriores continuam disponíveis."
-    : waiting
-      ? "Aguardando o serviço de atualização…"
-      : done
-        ? hasWarnings
-          ? wantsDetail
-            ? "Atualização concluída com avisos"
-            : "Não foi possível atualizar tudo agora."
-          : "Pronto"
-        : "Sincronizando…";
-  const dataTime = done && refresh?.finishedAt ? `Dados de ${clockTime(refresh.finishedAt)}` : null;
-  const meta = done && hasWarnings ? "Os dados anteriores continuam disponíveis. Tente de novo em instantes." : dataTime;
 
-  const attention = Boolean(startError || loadError || hasWarnings || stalled);
+  // Errors, a stalled run and a finished run with warnings open the popup (message + solution); the green screen only for a clean finish.
+  const problem = startError ?? loadError;
+  const error = problem
+    ? { title: problem.title, description: problem.description }
+    : stalled
+      ? { title: "Está demorando mais que o normal", description: "Os dados anteriores continuam disponíveis. Tente de novo ou feche e volte mais tarde." }
+      : done && hasWarnings
+        ? { title: "Não foi possível atualizar tudo agora", description: "Os dados anteriores continuam disponíveis. Tente de novo em instantes." }
+        : null;
 
-  const errorTitle = startError?.title ?? loadError?.title ?? null;
-  const errorText = startError?.description ?? loadError?.description ?? null;
-  const ghost = "border-white/50 bg-transparent text-white hover:bg-white/10";
-  const solid = "border-transparent bg-white text-[var(--sf-navy)] hover:bg-white/90";
-
+  if (!open) return null;
   return (
-    <FullScreenLoading
-      open={open}
-      onClose={onClose}
-      busy={busy}
-      title={wantsDetail ? "Atualizando dados do Sankhya" : "Sincronizando"}
-      label="Progresso da atualização"
+    <LoadingScreen
       percent={percent}
-      action={errorTitle ?? action}
-      meta={errorText ?? meta}
-      outcome={errorTitle ? "warn" : done ? (hasWarnings ? "warn" : "ok") : null}
-      actions={
-        busy ? undefined : attention ? (
-          <>
-            <Button variant="secondary" className={ghost} onClick={retry}>
-              Tentar de novo
-            </Button>
-            <Button variant="primary" className={solid} onClick={onClose}>
-              Fechar
-            </Button>
-          </>
-        ) : (
-          <Button variant="primary" className={solid} onClick={onClose}>
-            Concluir
-          </Button>
-        )
-      }
+      steps={refreshScreenSteps(detail ?? (refresh && "phase" in refresh ? refresh : undefined))}
+      done={done && !hasWarnings && !problem}
+      error={error}
+      onRetry={retry}
+      onCloseError={onClose}
+      onDone={onClose}
     />
   );
 }

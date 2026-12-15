@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, Image, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Svg, { Circle } from "react-native-svg";
+import PLAC_MARK from "../../assets/brand/plac-mark-mono.png";
 import type { SellerStep } from "../offline/sync-steps-text";
 import { loadingColors, spacing } from "../theme";
 import { Icon } from "./icons";
@@ -18,20 +19,17 @@ const SYMBOL_OPACITY = 0.07;
 
 const STATE_TEXT: Readonly<Record<SellerStep["state"], string>> = { pending: "aguardando", running: "em andamento", done: "concluído" };
 
-/**
- * The Plac symbol in one color: a white disc with the P cut out (the P is painted with the screen color, so the background shows through),
- * at 7 % opacity. Drawn with Views and a letter because the shipped icon-p.png is a flat red/navy artwork with no transparent P to cut.
- */
-function PlacMark({ size, color, style }: { size: number; color: string; style: object }) {
+/** The Plac symbol (white, P cut out, transparent background: shipped as is, no tint) at 7 % opacity. */
+function PlacMark({ size, style }: { size: number; style: object }) {
   return (
-    <View
-      pointerEvents="none"
+    <Image
+      source={PLAC_MARK}
+      resizeMode="contain"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[{ position: "absolute", width: size, height: size, borderRadius: size / 2, backgroundColor: loadingColors.onColor, opacity: SYMBOL_OPACITY, alignItems: "center", justifyContent: "center" }, style]}
-    >
-      <Text style={{ fontSize: size * 0.72, fontWeight: "900", color, includeFontPadding: false }}>P</Text>
-    </View>
+      testID="loading-mark"
+      style={[{ position: "absolute", width: size, height: size, opacity: SYMBOL_OPACITY }, style]}
+    />
   );
 }
 
@@ -120,8 +118,8 @@ export function LoadingScreen({ percent, steps, done, onDone, error = false }: L
       style={[styles.screen, { backgroundColor: background, opacity: fade, paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xl }]}
       testID="loading-screen"
     >
-      <PlacMark size={big} color={background} style={{ left: -big * 0.6, top: height * 0.3 - big / 2 }} />
-      <PlacMark size={small} color={background} style={{ right: -small * 0.25, top: insets.top - small * 0.25 }} />
+      <PlacMark size={big} style={{ left: -big * 0.6, top: height * 0.3 - big / 2 }} />
+      <PlacMark size={small} style={{ right: -small * 0.25, top: insets.top - small * 0.25 }} />
       {done ? (
         <View style={styles.center}>
           <Animated.View style={[styles.ring, styles.ringDone, { transform: [{ scale: pulse }] }]} testID="loading-done-check">

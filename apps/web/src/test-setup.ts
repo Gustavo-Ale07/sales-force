@@ -2,7 +2,6 @@ import "@testing-library/jest-dom/vitest";
 import { clearToasts } from "@salesforce/ui";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
-import { markFirstLoadCompleted } from "./lib/first-load";
 import { clearGuardedImageCache } from "./lib/guarded-image";
 import { TEST_SERVER_CODE } from "./test/server-code";
 
@@ -15,8 +14,6 @@ vi.stubGlobal("scrollTo", vi.fn());
 // Every test starts in a browser that already has a server code (the gate tests clear it). Seeded before any spy a test installs.
 beforeEach(() => {
   window.localStorage.setItem("sf.serverCode", TEST_SERVER_CODE);
-  // The first-load screen has its own tests; every other test starts after it.
-  markFirstLoadCompleted();
 });
 
 afterEach(() => {

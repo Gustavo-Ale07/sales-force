@@ -173,7 +173,8 @@ describe("Meu perfil e atualização de dados", () => {
   });
 
   it("shows the Sincronização and Sobre blocks, and Sincronizar agora opens the refresh overlay", async () => {
-    const { user } = renderApp("/perfil", { handlers: { ...shell, "POST /sync/refresh": { body: { id: "0190a000-0000-7000-8000-0000000000f1", status: "pending", phase: "cadastros", progressPercent: 0, requestedAt: "2026-11-06T17:00:00.000Z", startedAt: null, finishedAt: null, hasWarnings: false, reused: false } } } });
+    const pending = { id: "0190a000-0000-7000-8000-0000000000f1", status: "pending", phase: "cadastros", progressPercent: 0, requestedAt: "2026-11-06T17:00:00.000Z", startedAt: null, finishedAt: null, hasWarnings: false };
+    const { user } = renderApp("/perfil", { handlers: { ...shell, "POST /sync/refresh": { body: { ...pending, reused: false } }, "GET /sync/refresh/0190a000-0000-7000-8000-0000000000f1": { body: pending } } });
     expect(await screen.findByRole("heading", { name: "Sincronização" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Sobre" })).toBeInTheDocument();
     expect(screen.getByText("Versão")).toBeInTheDocument();
@@ -181,7 +182,8 @@ describe("Meu perfil e atualização de dados", () => {
     expect(screen.queryByText(/Sincronizado às/)).not.toBeInTheDocument();
     expect(screen.getByText(/^(Última sincronização \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}|Ainda não sincronizado)$/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sincronizar agora" }));
-    expect(await screen.findByRole("progressbar", { name: "Progresso da atualização" })).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar", { name: "Progresso do carregamento" })).toBeInTheDocument();
+    expect(screen.getByText("Preparando o Force")).toBeInTheDocument();
   });
 
   it("says plainly when the account has no seller link", async () => {
@@ -231,21 +233,17 @@ describe("Meu perfil e atualização de dados", () => {
     });
     await waitFor(() => expect(callsTo(calls, "GET", "/goals")).toHaveLength(1));
     await openRefresh(user);
-    expect(await screen.findByText("Atualizando dados do Sankhya")).toBeInTheDocument();
-    expect(await screen.findByText("Pronto")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Andamento por informação" })).toBeNull();
-    expect(screen.getByRole("progressbar", { name: "Progresso da atualização" })).toHaveAttribute("aria-valuenow", "100");
-    expect(screen.getByText("Dados de 14:00")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ver detalhes" })).toBeNull();
-    expect(within(screen.getByRole("dialog")).queryByText("Clientes")).toBeNull();
+    // A clean finish turns the whole screen green: check, "Tudo pronto!", then it fades out by itself.
+    expect(await screen.findByRole("heading", { name: "Tudo pronto!" })).toBeInTheDocument();
+    expect(screen.getByText("Seus dados estão atualizados")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Progresso do carregamento" })).toHaveAttribute("aria-valuenow", "100");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Fechar" })).toBeNull();
-    expect(screen.queryByText(/Não feche/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Concluir" })).toBeInTheDocument();
     expect(callsTo(calls, "POST", "/sync/refresh")).toHaveLength(1);
     await waitFor(() => expect(callsTo(calls, "GET", "/goals").length).toBeGreaterThanOrEqual(2));
   });
 
-  it("manager: progress ring and a plain action line, no step or count text", async () => {
+  it("manager: the real percentage and the real stages, no counts or entity names", async () => {
     const stepsAt = (finished: number) =>
       refreshBody().steps.map((step: Record<string, unknown>, index: number) => ({
         ...step,
@@ -257,8 +255,11 @@ describe("Meu perfil e atualização de dados", () => {
       handlers: { ...shell, "POST /sync/refresh": { body: { ...running(0), reused: false } }, ["GET /sync/refresh/" + REFRESH_ID]: { body: running(2) } },
     });
     await openRefresh(user);
-    expect(await screen.findByText("Sincronizando…")).toBeInTheDocument();
-    expect(await screen.findByTestId("hero-percent")).toHaveTextContent("18%");
+    expect(await screen.findByText("Preparando o Force")).toBeInTheDocument();
+    expect(await screen.findByTestId("loading-percent")).toHaveTextContent("18%");
+    expect(screen.getByText("Seus clientes").closest("li")).toHaveAttribute("data-step-state", "current");
+    expect(screen.getByText("Catálogo de produtos").closest("li")).toHaveAttribute("data-step-state", "pending");
+    expect(screen.getByText("Tabelas de preço").closest("li")).toHaveAttribute("data-step-state", "pending");
     expect(screen.queryByText(/Lendo|^\d+ de \d+/)).toBeNull();
   });
 
@@ -280,20 +281,21 @@ describe("Meu perfil e atualização de dados", () => {
       vi.spyOn(Date, 'now').mockReturnValue(real + ms);
     };
 
-    it('after 15 s with no step started, the action line says it is waiting for the service', async () => {
+    it('with no step started the screen shows 0% and every stage waiting, and no popup before the 60 s limit', async () => {
       await open('manager');
-      expect(screen.queryByText('Aguardando o serviço de atualização…')).toBeNull();
+      expect(await screen.findByTestId('loading-percent')).toHaveTextContent('0%');
+      expect(screen.getByText('Seus clientes').closest('li')).toHaveAttribute('data-step-state', 'pending');
       jump(16_000);
-      expect(await screen.findByText('Aguardando o serviço de atualização…', {}, { timeout: 3_000 })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Fechar' })).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     for (const role of ['seller', 'manager'] as const) {
-      it(role + ': after 60 s without any advance the dialog unblocks with only the phrase, Tentar de novo and Fechar', async () => {
+      it(role + ': after 60 s without any advance a popup gives the message and the solution, with Tentar de novo and Fechar', async () => {
         const user = await open(role);
         jump(61_000);
-        const phrase = 'Está demorando mais que o normal. Os dados anteriores continuam disponíveis.';
-        expect(await screen.findByText(phrase, {}, { timeout: 3_000 })).toBeInTheDocument();
+        expect(await screen.findByText('Está demorando mais que o normal', {}, { timeout: 3_000 })).toBeInTheDocument();
+        expect(screen.getByText(/Os dados anteriores continuam disponíveis\. Tente de novo ou feche e volte mais tarde\./)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
         if (role === 'seller') expect(within(screen.getByRole('dialog')).queryByText(/Lendo|cadastros|serviço de atualização/i)).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Fechar' }));
@@ -302,7 +304,7 @@ describe("Meu perfil e atualização de dados", () => {
     }
   });
 
-  it("shows the seller only a bar and a sentence: no entity, count or reason", async () => {
+  it("shows the seller only the percentage and the stages: no entity, count or reason", async () => {
     const basic = (over: Record<string, unknown> = {}) => ({
       id: REFRESH_ID,
       status: "running",
@@ -320,13 +322,14 @@ describe("Meu perfil e atualização de dados", () => {
       },
     });
     await openRefresh(user);
-    expect(await screen.findByText("Sincronizando")).toBeInTheDocument();
-    expect(await screen.findByText("Sincronizando…")).toBeInTheDocument();
+    expect(await screen.findByText("Preparando o Force")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
-    expect(screen.getByTestId("hero-percent")).toHaveTextContent("40%");
+    expect(screen.getByTestId("loading-percent")).toHaveTextContent("40%");
+    expect(screen.getByText("Seus clientes").closest("li")).toHaveAttribute("data-step-state", "done");
+    expect(screen.getByText("Tabelas de preço").closest("li")).toHaveAttribute("data-step-state", "current");
+    expect(screen.getByText("Seus pedidos").closest("li")).toHaveAttribute("data-step-state", "pending");
     expect(screen.queryByRole("button", { name: "Ver detalhes" })).toBeNull();
-    expect(within(screen.getByRole("dialog")).queryByText(/ de d+ · /)).toBeNull();
-    expect(within(screen.getByRole("dialog")).queryByText("Clientes")).toBeNull();
+    expect(screen.queryByText(/ de d+ · |Lendo/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Fechar" })).toBeNull();
   });
 
@@ -336,7 +339,7 @@ describe("Meu perfil e atualização de dados", () => {
       handlers: { ...shell, "POST /sync/refresh": { body: { ...basic, reused: false } }, ["GET /sync/refresh/" + REFRESH_ID]: { body: basic } },
     });
     await openRefresh(user);
-    expect(await screen.findByText("Não foi possível atualizar tudo agora.")).toBeInTheDocument();
+    expect(await screen.findByText("Não foi possível atualizar tudo agora")).toBeInTheDocument();
     expect(screen.getByText(/dados anteriores continuam disponíveis/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
@@ -351,7 +354,7 @@ describe("Meu perfil e atualização de dados", () => {
       },
     });
     await openRefresh(user);
-    expect(await screen.findByText("Atualização concluída com avisos")).toBeInTheDocument();
+    expect(await screen.findByText("Não foi possível atualizar tudo agora")).toBeInTheDocument();
     expect(screen.queryByText(/Sankhya indisponível/)).toBeNull();
     expect(screen.getByText(/dados anteriores continuam disponíveis/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
