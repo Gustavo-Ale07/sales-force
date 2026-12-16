@@ -14,7 +14,7 @@ describe("Enviar para o cliente on an order already made", () => {
   it("is 'Não confirmado' only while the order is being assembled", () => {
     expect(detailDocumentOf(order({ status: "draft", erpNumber: null })).statusLabel).toBe("Não confirmado");
     expect(detailDocumentOf(order({ status: "awaiting_approval", erpNumber: null })).statusLabel).toBe("Não confirmado");
-    expect(detailDocumentOf(order({ status: "sent", erpNumber: 555 })).statusLabel).toBe("Pedido nº 555 · Enviado ao Sankhya");
+    expect(detailDocumentOf(order({ status: "sent", erpNumber: 555 })).statusLabel).toBe("Pedido nº 555 · Recebido");
   });
 
   it("reads the server each time and shares the PDF with that seal", async () => {
@@ -24,7 +24,7 @@ describe("Enviar para o cliente on an order already made", () => {
     await expect(sendOrderPdf(input)).resolves.toEqual({ ok: true });
     await sendOrderPdf(input);
     expect(read).toHaveBeenCalledTimes(2);
-    expect(sharePdf.mock.calls[0]![0]).toContain("Pedido nº 555 · Enviado ao Sankhya");
+    expect(sharePdf.mock.calls[0]![0]).toContain("Pedido nº 555 · Recebido");
     expect(sharePdf.mock.calls[0]![1]).toBe("pedido-555");
   });
 

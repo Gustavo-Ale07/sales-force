@@ -1,5 +1,5 @@
 import { erpCustomer, salesOrder, salesOrderErpStage, type Database } from '@salesforce/db';
-import { documentStatusLabels, isCustomerInScope, type CustomerScope, type OrderDocumentModel } from '@salesforce/domain';
+import { customerSituationLabel, documentStatusLabels, isCustomerInScope, type CustomerScope, type OrderDocumentModel } from '@salesforce/domain';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { OrderMailDataReader } from '../mail/order-mail-data.js';
 import { erpStageOf } from '../orders/order.mapper.js';
@@ -14,13 +14,13 @@ const BEING_ASSEMBLED: ReadonlySet<string> = new Set(['draft', 'awaiting_approva
 
 /**
  * The seal follows the stage of the order (owner 2026-12-16): "Não confirmado" while being assembled; afterwards the Sankhya number
- * (when there is one) and the current situation, the same words as the printed order.
+ * (when there is one) and the situation in neutral words (`customerSituationLabel`).
  */
-export function sealed(model: OrderDocumentModel, status: string, stage: { readonly label: string; readonly nunota: number | null } | null = null): OrderDocumentModel {
+export function sealed(model: OrderDocumentModel, status: string, stage: { readonly stage: string; readonly nunota: number | null } | null = null): OrderDocumentModel {
   const number = model.erpNumber ?? stage?.nunota ?? null;
   if (number === null && BEING_ASSEMBLED.has(status)) return { ...model, statusLabel: documentStatusLabels.unconfirmed };
   const word = model.kind === 'quote' ? 'Orçamento' : 'Pedido';
-  const situation = stage?.label ?? model.statusLabel;
+  const situation = customerSituationLabel(stage?.stage, status);
   return { ...model, statusLabel: number === null ? situation : `${word} nº ${number} · ${situation}` };
 }
 

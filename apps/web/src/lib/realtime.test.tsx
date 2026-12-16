@@ -10,8 +10,8 @@ import { AppServicesProvider } from "./app-context";
 import { FALLBACK_POLL_MS, invalidateTopic, parsePing, requestOrderRefresh, resetRefreshCooldowns, useRealtimeSync, useRefreshOrdersInView } from "./realtime";
 import { defaultRuntimeConfig } from "./runtime-config";
 
-class FakeEventSource {
-  static instances: FakeEventSource[] = [];
+const FakeEventSource = vi.hoisted(() => class FakeEventSource {
+  static instances: { url: string; closed: boolean; onopen: (() => void) | null; onerror: (() => void) | null; emit(name: string, data: string): void }[] = [];
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -32,7 +32,9 @@ class FakeEventSource {
   emit(name: string, data: string) {
     for (const fn of this.listeners.get(name) ?? []) fn(new MessageEvent(name, { data }));
   }
-}
+});
+type FakeEventSource = InstanceType<typeof FakeEventSource>;
+vi.mock("./event-stream", () => ({ SyncEventStream: FakeEventSource }));
 
 const live = () => FakeEventSource.instances.filter((source) => !source.closed);
 
@@ -54,7 +56,6 @@ function wrapperFor(queryClient: QueryClient, handlers = {}) {
 
 beforeEach(() => {
   FakeEventSource.instances = [];
-  vi.stubGlobal("EventSource", FakeEventSource);
   resetRefreshCooldowns();
   setVisibility("visible");
 });

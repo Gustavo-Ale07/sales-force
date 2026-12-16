@@ -16,7 +16,7 @@ const emailError = (value: string): string | null => (/^[^\s@]+@[^\s@]+\.[^\s@]+
  * "Enviar para o cliente" on an order already made; can be pressed again at any time. With the Force's e-mail turned on and the
  * order on the server (`serverId`), offers it besides the share list; otherwise builds the PDF and opens the share list.
  */
-export function SendOrderButton({ send, serverId = null }: { send: () => Promise<SendOrderResult>; serverId?: string | null }) {
+export function SendOrderButton({ send, serverId = null, onChangeCustomer }: { send: () => Promise<SendOrderResult>; serverId?: string | null; onChangeCustomer?: () => void }) {
   const mail = useContext(OrderMailContext);
   const modal = useAppModal();
   const errors = useErrorPopup();
@@ -82,7 +82,7 @@ export function SendOrderButton({ send, serverId = null }: { send: () => Promise
     if (result === null || result.ok) return;
     if (result.reason === "empty") modal.show({ variant: "error", title: "PDF não gerado", message: "Este pedido não tem itens." });
     else if (result.reason === "offline") modal.show({ variant: "error", title: "Sem conexão", message: "Conecte-se à internet para enviar este pedido." });
-    else if (result.reason === "customer_unavailable") errors.reportCode("customer_unavailable", {}, undefined, { title: "PDF não gerado" });
+    else if (result.reason === "customer_unavailable") errors.reportCode("customer_unavailable", onChangeCustomer === undefined ? {} : { change_customer: onChangeCustomer }, undefined, { title: "PDF não gerado" });
     else errors.reportCode("pdf_failed", { retry: () => void share() });
   }
 

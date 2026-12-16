@@ -15,7 +15,7 @@ import type { CustomerRepository, OrderEntryConfiguration, OrderRepository } fro
 import { formatBrl } from "../lib/money";
 import type { LocalOrdersPort } from "../offline/local-orders";
 import { erpNumberOfDraft, isQuotationDraft, orderIdentity } from "../offline/order-number";
-import { shareOrderPdf, type OrderPdfExtras, type OrderPdfPort } from "../offline/order-pdf";
+import { type OrderPdfExtras, type OrderPdfPort } from "../offline/order-pdf";
 import { saleValue } from "../offline/sales";
 import { sendOrderPdf } from "../offline/order-send-pdf";
 import { SendOrderButton } from "./send-order-button";
@@ -129,7 +129,6 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   const [missing, setMissing] = useState(false);
   const [reloads, setReloads] = useState(0);
   const [refusedCodes, setRefusedCodes] = useState<readonly number[]>([]);
-  const [sharing, setSharing] = useState(false);
   const offline = connectivity === "offline";
   const foreground = useForeground();
   // The order was deleted in Sankhya while its screen was open: say so once and go back to the list.
@@ -410,19 +409,6 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
   const negotiationTypeCode = fresh?.negotiationTypeCode ?? draft.negotiationTypeCode;
   const updatedAt = fresh?.updatedAt ?? draft.updatedAt;
 
-  async function sharePdf() {
-    if (orderPdf === undefined || sharing) return;
-    setSharing(true);
-    const registryExtras = await pdfRegistryExtras(draft.customerCode, customers, orders);
-    const result = await shareOrderPdf(orderPdf, draft, lines, { kind: isQuotationView ? "quote" : "order", ipiFree, ...(negotiationTypes === null ? {} : { negotiationTypes }), ...registryExtras });
-    setSharing(false);
-    if (!result.ok) {
-      if (result.reason === "empty") modal.show({ variant: "error", title: "PDF não gerado", message: "Este pedido não tem itens." });
-      else if (result.reason === "customer_unavailable") errors.reportCode("customer_unavailable", { change_customer: () => onContinue(draft.localId) }, undefined, { title: "PDF não gerado" });
-      else errors.reportCode("pdf_failed", { retry: () => void sharePdf() });
-    }
-  }
-
   const sendToCustomer = async () => {
     if (orderPdf === undefined) return { ok: false as const, reason: "failed" as const };
     return sendOrderPdf({
@@ -667,12 +653,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
               <Text style={styles.secondaryText}>{confirming ? "Enviando ao Sankhya" : "Tentar de novo"}</Text>
             </Pressable>
           )}
-          {orderPdf !== undefined && lines.length > 0 && (
-            <Pressable style={[styles.secondary, sharing && styles.off]} disabled={sharing} onPress={() => void sharePdf()} accessibilityRole="button" accessibilityLabel="Compartilhar PDF" accessibilityState={{ disabled: sharing, busy: sharing }}>
-              <Text style={styles.secondaryText}>{sharing ? "Gerando PDF..." : "Compartilhar PDF"}</Text>
-            </Pressable>
-          )}
-          {orderPdf !== undefined && lines.length > 0 && <SendOrderButton send={sendToCustomer} serverId={draft.status === "synced" ? draft.remoteId : null} />}
+          {orderPdf !== undefined && lines.length > 0 && <SendOrderButton send={sendToCustomer} onChangeCustomer={() => onContinue(draft.localId)} serverId={draft.status === "synced" ? draft.remoteId : null} />}
           {canConvert && (
             <SearchSelectField
               emptyLabel="Transformar em pedido"

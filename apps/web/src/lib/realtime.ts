@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useApi } from "./app-context";
 import type { ApiClient } from "./api";
+import { SyncEventStream } from "./event-stream";
 
 /**
  * RT-1 on the site: one app-level SSE stream carrying content-free topic pings. A ping never carries data; it only
@@ -90,8 +91,8 @@ export function useRealtimeSync(enabled: boolean = true): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (!enabled || typeof EventSource === "undefined") return;
-    let source: EventSource | null = null;
+    if (!enabled) return;
+    let source: SyncEventStream | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let pollTimer: ReturnType<typeof setInterval> | undefined;
     let delay = BACKOFF_START_MS;
@@ -116,7 +117,7 @@ export function useRealtimeSync(enabled: boolean = true): void {
     };
     const open = () => {
       if (disposed || source || !isVisible()) return;
-      const next = new EventSource(EVENTS_PATH, { withCredentials: true });
+      const next = new SyncEventStream(EVENTS_PATH);
       source = next;
       next.onopen = () => {
         failures = 0;
@@ -131,7 +132,7 @@ export function useRealtimeSync(enabled: boolean = true): void {
       next.addEventListener("ping", onPing);
       next.onmessage = onPing;
       next.onerror = () => {
-        // The browser retries by itself only while the stream is CONNECTING; a closed one is reopened here with backoff.
+        // Reopened here with backoff.
         failures += 1;
         if (failures >= FAILURES_BEFORE_FALLBACK) startPoll();
         next.close();

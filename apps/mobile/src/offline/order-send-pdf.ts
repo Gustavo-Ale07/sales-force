@@ -1,6 +1,7 @@
 import type { DraftRecord } from "@salesforce/mobile-db";
 import type { OrderDetail } from "@salesforce/contracts";
 import {
+  customerSituationLabel,
   documentFreightLabels,
   documentIpiPercent,
   documentKindOfOrder,
@@ -39,7 +40,9 @@ function draftIsAssembling(draft: DraftRecord): boolean {
 /** Seal of the device's copy of an order. */
 export function draftSealOf(draft: DraftRecord, quotation: boolean): string {
   if (draftIsAssembling(draft)) return UNCONFIRMED_PDF_LABEL;
-  return sentSealOf(erpNumberOfDraft(draft), quotation, activeStageView(draft)?.label ?? pdfStatusLabelOf(draft));
+  const stage = activeStageView(draft) === null ? null : draft.erpStage?.stage;
+  const refused = pdfStatusLabelOf(draft) === documentStatusLabels.rejected;
+  return sentSealOf(erpNumberOfDraft(draft), quotation, customerSituationLabel(stage, refused ? "rejected" : "sent"));
 }
 
 export interface DetailPdfExtras extends Pick<OrderPdfExtras, "negotiationTypes" | "carriers" | "customerRegistry" | "customerDefaultCarrierName" | "issuedAt"> {
@@ -69,7 +72,7 @@ export function detailDocumentOf(order: OrderDetail, extras: DetailPdfExtras = {
       ...(extras.negotiationTypes === undefined ? {} : { negotiationTypes: extras.negotiationTypes }),
       freightLabel: order.freightType == null ? null : documentFreightLabels[order.freightType],
     }),
-    statusLabel: assembling ? UNCONFIRMED_PDF_LABEL : sentSealOf(number, quotation, order.erpStage?.label ?? documentStatusLabels[order.status]),
+    statusLabel: assembling ? UNCONFIRMED_PDF_LABEL : sentSealOf(number, quotation, customerSituationLabel(order.erpStage?.stage, order.status)),
     createdAt: order.createdAt,
     // The ERP note of an order born in Sankhya may be internal to the back office: never to the customer (PAR-1).
     notes: order.external === true ? null : order.notes,

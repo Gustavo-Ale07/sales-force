@@ -31,8 +31,11 @@ const pagesOf = (pdf: Buffer): number => (pdf.toString('latin1').match(/\/Type \
 describe('order preview PDF', () => {
   it('is sealed by the stage: Não confirmado while assembled, number and situation afterwards', () => {
     expect(sealed(model([item(1)]), 'draft').statusLabel).toBe('Não confirmado');
-    expect(sealed({ ...model([item(1)]), erpNumber: 123, statusLabel: 'Faturado' }, 'sent').statusLabel).toBe('Pedido nº 123 · Faturado');
-    expect(sealed({ ...model([item(1)]), erpNumber: null, statusLabel: 'Aguardando envio' }, 'queued').statusLabel).toBe('Aguardando envio');
+    expect(sealed({ ...model([item(1)]), erpNumber: 123, statusLabel: 'Faturado' }, 'sent', { stage: 'invoiced', nunota: 123 }).statusLabel).toBe('Pedido nº 123 · Faturado');
+    // Never an internal reason on the customer's document.
+    for (const stage of ['barred', 'financial_check', 'in_review']) expect(sealed({ ...model([item(1)]), erpNumber: 123 }, 'sent', { stage, nunota: 123 }).statusLabel).toBe('Pedido nº 123 · Em análise');
+    expect(sealed({ ...model([item(1)]), erpNumber: 123 }, 'sent', { stage: 'in_invoicing', nunota: 123 }).statusLabel).toBe('Pedido nº 123 · Em separação');
+    expect(sealed({ ...model([item(1)]), erpNumber: null, statusLabel: 'Aguardando envio' }, 'queued').statusLabel).toBe('Recebido');
   });
 
   it('builds a real one-page PDF', async () => {

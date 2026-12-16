@@ -29,6 +29,12 @@ function useOnline(): boolean {
   );
 }
 
+/** No answer or a server error is a failure; a 4xx is the server answering (no permission, not found, too many requests). */
+function isSyncFailure(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  return !(typeof status === "number" && status >= 400 && status < 500);
+}
+
 /** Reads (without fetching) what the cached order lists already say, plus read errors/retries across the cache. */
 function useCacheSignals() {
   const queryClient = useQueryClient();
@@ -41,7 +47,8 @@ function useCacheSignals() {
     let pending = 0;
     let rejected = 0;
     for (const query of cache.getAll()) {
-      if (query.state.status === "error" && query.state.data === undefined) failed = true;
+      // Red only for a real failure of something on screen: not a refusal (4xx), not a read nobody is showing any more.
+      if (query.state.status === "error" && query.state.data === undefined && query.getObserversCount() > 0 && isSyncFailure(query.state.error)) failed = true;
       if (query.state.fetchStatus === "fetching" && query.state.fetchFailureCount > 0) retrying = true;
       if (query.queryKey[0] === "orders" && query.queryKey[1] === "list") {
         const items = (query.state.data as { items?: Array<{ status?: string }> } | undefined)?.items ?? [];

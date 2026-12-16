@@ -129,7 +129,7 @@ describe("SaleDetailScreen Confirmar", () => {
     const orderPdf = { sharePdf: async (_html: string, name: string) => void shared.push(name) };
     await show(draftRecord({ localId: "n1", status: "local_only", remoteDraftNumber: null }), async () => ({ kind: "queued" }), { orderPdf });
     await act(async () => {
-      fireEvent.press(await screen.findByLabelText("Compartilhar PDF"));
+      fireEvent.press(await screen.findByLabelText("Enviar para o cliente"));
     });
     await waitFor(() => expect(shared).toEqual(["pedido"]));
   });

@@ -141,6 +141,18 @@ export const documentStatusLabels = {
   unconfirmed: 'Não confirmado',
 } as const;
 
+/**
+ * The situation as the CUSTOMER reads it on the document sent to them (owner 2026-12-16): neutral words, never an internal reason
+ * such as "Barrado" or "Conferência financeira". `stage` is the Sankhya stage code; without one the Force status decides.
+ */
+export function customerSituationLabel(stage: string | null | undefined, status: string | null | undefined): string {
+  if (stage === 'invoiced') return 'Faturado';
+  if (stage === 'in_dispatch' || stage === 'in_invoicing') return 'Em separação';
+  if (stage === 'in_review' || stage === 'financial_check' || stage === 'barred' || stage === 'send_error') return 'Em análise';
+  if (stage === null || stage === undefined) return status === 'rejected' || status === 'unknown' || status === 'approval_rejected' ? 'Em análise' : 'Recebido';
+  return 'Recebido';
+}
+
 /** Freight type texts of the "Condições" box; one wording for web and mobile (PAR-1). */
 export const documentFreightLabels = {
   CIF: 'CIF (frete por conta de quem vende)',

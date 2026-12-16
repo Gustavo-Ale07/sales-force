@@ -25,7 +25,7 @@ async function share(extra: { customers?: { cached: (code: number) => Promise<un
       onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onSyncNow={noop}
     />,
   );
-  await fireEvent.press(await screen.findByLabelText("Compartilhar PDF"));
+  await fireEvent.press(await screen.findByLabelText("Enviar para o cliente"));
   await waitFor(() => expect(shared).toHaveLength(1));
   return shared[0] ?? "";
 }

@@ -54,7 +54,7 @@ describe("SaleDetailScreen discount approval (M-14)", () => {
   });
 });
 
-describe("SaleDetailScreen Compartilhar PDF", () => {
+describe("SaleDetailScreen Enviar para o cliente", () => {
   const line = { key: "k", productCode: 1, description: "Cabo", unit: "RL", quantityText: "2,5", discountText: "", price: { state: "priced" as const, unitPrice: "10", tableCode: 1, versionId: 1 } };
   const draft = draftRecord({ localId: "x", status: "pending_sync", remoteDraftNumber: 3 });
   const open = () => fakeLocalOrders([draft], { open: async () => ({ draft, lines: [line] }) });
@@ -63,14 +63,14 @@ describe("SaleDetailScreen Compartilhar PDF", () => {
     const shared: string[] = [];
     const orderPdf = { sharePdf: async (html: string, name: string) => void shared.push(`${name}|${!html.includes("Force nº")}`) };
     await renderWithModal(<SaleDetailScreen localId="x" localOrders={open()} connectivity="offline" orderPdf={orderPdf} onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onSyncNow={noop} />);
-    await fireEvent.press(await screen.findByLabelText("Compartilhar PDF"));
+    await fireEvent.press(await screen.findByLabelText("Enviar para o cliente"));
     await waitFor(() => expect(shared).toEqual(["pedido|true"]));
   });
 
   it("explains a failure in plain words", async () => {
     const orderPdf = { sharePdf: async () => { throw new Error("x"); } };
     await renderWithModal(<SaleDetailScreen localId="x" localOrders={open()} connectivity="online" orderPdf={orderPdf} onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onSyncNow={noop} />);
-    await fireEvent.press(await screen.findByLabelText("Compartilhar PDF"));
+    await fireEvent.press(await screen.findByLabelText("Enviar para o cliente"));
     expect(await screen.findByText("PDF não gerado")).toBeTruthy();
     expect(screen.getByText(/Tente de novo/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
@@ -79,7 +79,7 @@ describe("SaleDetailScreen Compartilhar PDF", () => {
   it("has no button when the PDF port is absent", async () => {
     await renderWithModal(<SaleDetailScreen localId="x" localOrders={open()} connectivity="online" onBack={noop} onChanged={noop} onContinue={noop} onDuplicate={noop} onSyncNow={noop} />);
     await screen.findByText("Itens (1)");
-    expect(screen.queryByLabelText("Compartilhar PDF")).toBeNull();
+    expect(screen.queryByLabelText("Enviar para o cliente")).toBeNull();
   });
 });
 

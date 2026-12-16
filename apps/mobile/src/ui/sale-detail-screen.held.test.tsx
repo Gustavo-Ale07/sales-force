@@ -83,7 +83,7 @@ describe("SaleDetailScreen held order (customer unavailable)", () => {
     await show(held, { orderPdf: { sharePdf }, onContinue });
     await fireEvent.press(within(await screen.findByTestId("app-modal")).getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(screen.queryByTestId("app-modal")).toBeNull());
-    await fireEvent.press(await screen.findByLabelText("Compartilhar PDF"));
+    await fireEvent.press(await screen.findByLabelText("Enviar para o cliente"));
     const popup = await screen.findByTestId("app-modal");
     expect(within(popup).getByText("PDF não gerado")).toBeTruthy();
     expect(within(popup).getByRole("button", { name: "Trocar cliente" })).toBeTruthy();
