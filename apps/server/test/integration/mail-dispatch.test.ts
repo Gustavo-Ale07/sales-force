@@ -64,6 +64,8 @@ afterAll(async () => {
 
 async function reset(email: string | null = CUSTOMER_EMAIL): Promise<void> {
   clock.ms = T0;
+  // E-mail already on: what a test queues afterwards is not backlog (turning on discards backlog, tested below).
+  await dispatcher(new InMemoryMailTransport()).activate();
   await sql('delete from sales_order');
   await sql('delete from customer_share_link');
   await sql('delete from auth_throttle');
@@ -384,5 +386,125 @@ describe('dispatcher', () => {
     expect(mail.text).toContain('Destinatário original: 1 endereço(s) ocultado(s)');
     expect(mail.html + mail.text + JSON.stringify(mail.to)).not.toContain(CUSTOMER_EMAIL);
     expect(mail.html + mail.text).not.toContain(REPRESENTATIVE_EMAIL);
+  });
+});
+
+describe('turning e-mail on', () => {
+  const off = () => dispatcher(new InMemoryMailTransport(), { settings: null }).run();
+
+  it('discards what was waiting, sends only what is born afterwards, and a restart discards nothing', async () => {
+    await reset();
+    await off();
+    expect((await ctx.call('seller1', 'GET', '/mail/status')).body).toEqual({ enabled: false });
+    const old = await seedOrder();
+    await enqueueOrderEmail(ctx.database.handle.db, 'order_confirmed', old, new Date(clock.ms));
+
+    clock.ms += MIN;
+    const transport = new InMemoryMailTransport();
+    expect(await dispatcher(transport).run()).toMatchObject({ sent: 0 });
+    expect(await rowOf(old, 'order_confirmed')).toMatchObject({ status: 'failed', last_error_class: 'discarded_before_activation' });
+    expect((await ctx.call('seller1', 'GET', '/mail/status')).body).toEqual({ enabled: true });
+
+    clock.ms += MIN;
+    const fresh = await seedOrder({ erpNumber: 9202 });
+    await enqueueOrderEmail(ctx.database.handle.db, 'order_confirmed', fresh, new Date(clock.ms));
+    clock.ms += MIN;
+    // A new process with e-mail still on.
+    expect(await dispatcher(transport).run()).toMatchObject({ sent: 1 });
+    expect(transport.sent).toHaveLength(1);
+  });
+});
+
+describe('an order e-mailed on request', () => {
+  const TO = 'contato@cliente.example';
+  const requestRow = async (id: string) =>
+    (await sql('select status, recipient, last_error_class from order_email_request where id = $1', [id])).rows[0] as {
+      status: string;
+      recipient: string | null;
+      last_error_class: string | null;
+    };
+
+  /** The API has its own clock: what it queued is pinned to the worker's "now", or it would look hours old. */
+  const bornNow = (requestId: string) => sql('update order_email_request set created_at = $2 where id = $1', [requestId, new Date(clock.ms)]);
+
+  it('is queued by the API, sent by the worker with the PDF, and the address is not kept or audited', async () => {
+    await reset();
+    const order = await seedOrder();
+    const created = await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: TO });
+    expect(created.status).toBe(202);
+    const requestId = created.body.requestId as string;
+    await bornNow(requestId);
+    expect((await ctx.call('seller1', 'GET', `/orders/email-requests/${requestId}`)).body).toEqual({ status: 'pending', problem: null });
+    expect((await ctx.call('seller2', 'GET', `/orders/email-requests/${requestId}`)).status).toBe(404);
+    expect((await ctx.call('seller2', 'POST', `/orders/${order}/email`, { to: TO })).status).toBe(404);
+    expect((await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: 'sem-arroba' })).status).toBe(400);
+
+    const transport = new InMemoryMailTransport();
+    await dispatcher(transport).run();
+    expect(transport.sent).toHaveLength(1);
+    expect(transport.sent[0]!.to).toEqual([TO]);
+    expect(transport.sent[0]!.attachments).toMatchObject([{ filename: 'pedido-9201.pdf', contentType: 'application/pdf' }]);
+    expect(await requestRow(requestId)).toEqual({ status: 'sent', recipient: null, last_error_class: null });
+    expect((await ctx.call('seller1', 'GET', `/orders/email-requests/${requestId}`)).body).toEqual({ status: 'sent', problem: null });
+    expect(JSON.stringify((await sql('select detail from audit_log')).rows)).not.toContain(TO);
+    await dispatcher(transport).run();
+    expect(transport.sent).toHaveLength(1);
+  });
+
+  it('is not sent when the requester no longer reaches the order at send time', async () => {
+    await reset();
+    const order = await seedOrder();
+    const created = await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: TO });
+    await bornNow(created.body.requestId as string);
+    await sql('update sales_order set seller_code = 999999 where id = $1', [order]);
+    const transport = new InMemoryMailTransport();
+    await dispatcher(transport).run();
+    expect(transport.sent).toHaveLength(0);
+    expect(await requestRow(created.body.requestId as string)).toEqual({ status: 'failed', recipient: null, last_error_class: 'order_unavailable' });
+  });
+
+  it('gives back the request still open for the same person, order and address', async () => {
+    await reset();
+    const order = await seedOrder();
+    const first = await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: TO });
+    const again = await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: TO.toUpperCase() });
+    expect(again.status).toBe(202);
+    expect(again.body.requestId).toBe(first.body.requestId);
+    const other = await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: 'outro@cliente.example' });
+    expect(other.body.requestId).not.toBe(first.body.requestId);
+    expect((await sql('select count(*)::int as n from order_email_request')).rows[0].n).toBe(2);
+  });
+
+  it('closes unsent, without the address, a request that waited more than an hour', async () => {
+    await reset();
+    const order = await seedOrder();
+    const id = (await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: TO })).body.requestId as string;
+    // The API clock is its own: age the row against the worker's.
+    await sql('update order_email_request set created_at = $2 where id = $1', [id, new Date(clock.ms - 61 * MIN)]);
+    const transport = new InMemoryMailTransport();
+    await dispatcher(transport).run();
+    expect(transport.sent).toHaveLength(0);
+    expect(await requestRow(id)).toEqual({ status: 'failed', recipient: null, last_error_class: 'expired' });
+    expect((await ctx.call('seller1', 'GET', `/orders/email-requests/${id}`)).body).toEqual({ status: 'failed', problem: 'unavailable' });
+  });
+
+  it.each([
+    ['account', () => `mail:order:day:${ctx.accounts.ids[DEMO_ACCOUNT_EMAILS.seller1]}`, 100],
+    ['installation', () => 'mail:order:day:installation', 500],
+  ])('stops at the daily limit of the %s', async (_scope, key, max) => {
+    await reset();
+    const order = await seedOrder();
+    const first = await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: TO });
+    expect(first.status).toBe(202);
+    await sql('update auth_throttle set failures = $2 where key = $1', [key(), max]);
+    expect((await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: 'outro@cliente.example' })).status).toBe(429);
+    expect((await sql('select count(*)::int as n from order_email_request')).rows[0].n).toBe(1);
+  });
+
+  it('is refused while e-mail is off', async () => {
+    await reset();
+    const order = await seedOrder();
+    await dispatcher(new InMemoryMailTransport(), { settings: null }).run();
+    expect((await ctx.call('seller1', 'POST', `/orders/${order}/email`, { to: TO })).status).toBe(409);
   });
 });

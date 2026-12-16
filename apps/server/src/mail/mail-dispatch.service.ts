@@ -8,6 +8,8 @@ import { decodeReleaseDetail } from '../orders/release-events.js';
 import { ensureTrackingCode } from '../order-tracking/tracking-code.js';
 import type { Clock } from '../platform/tokens.js';
 import { planDelivery } from './delivery-plan.js';
+import { syncMailActivation } from './mail-activation.js';
+import { OrderEmailSender } from './order-email-request.js';
 import { classifyMailFailure, mailBackoffSeconds, MAX_MAIL_ATTEMPTS } from './mail-errors.js';
 import { OrderMailDataReader, type OrderMailData } from './order-mail-data.js';
 import type { MailTransport, OrderPdfRenderer, OutgoingMail } from './ports.js';
@@ -59,25 +61,54 @@ export interface MailDispatchDeps {
 export class MailDispatchService {
   private readonly reader: OrderMailDataReader;
   private readonly auditTrail: AuditService;
+  private readonly requests: OrderEmailSender;
   private inFlight: Promise<MailRunSummary> | null = null;
+  private activation: Promise<void> | null = null;
 
   constructor(private readonly deps: MailDispatchDeps) {
     this.reader = new OrderMailDataReader(deps.db);
     this.auditTrail = new AuditService(deps.db, deps.now);
+    this.requests = new OrderEmailSender({ db: deps.db, transport: deps.transport, now: deps.now, logger: deps.logger, leaseMs: SENDING_LEASE_MS });
+  }
+
+  /**
+   * Records whether e-mail is on, once per process and before anything is sent: turning it on discards the backlog
+   * (`mail-activation.ts`). A failure is retried by the next call, so nothing is claimed before the marker is written.
+   */
+  activate(): Promise<void> {
+    this.activation ??= syncMailActivation(this.deps.db, this.deps.settings !== null, this.deps.now()).then(
+      ({ discarded }) => {
+        if (discarded > 0) this.deps.logger.warn({ discarded }, 'customer e-mail turned on: older waiting e-mails were discarded');
+      },
+      (error: unknown) => {
+        this.activation = null;
+        throw error;
+      },
+    );
+    return this.activation;
   }
 
   /** Concurrent calls (cron + short trigger) join the cycle in progress. */
   run(): Promise<MailRunSummary> {
-    if (this.deps.settings === null) return Promise.resolve(EMPTY);
+    const { settings } = this.deps;
+    if (settings === null) {
+      return this.activate()
+        .then(() => this.requests.expire())
+        .then(() => EMPTY);
+    }
     if (this.inFlight !== null) return this.inFlight;
-    const current = this.runOnce(this.deps.settings).finally(() => {
-      this.inFlight = null;
-    });
+    const current = this.activate()
+      .then(() => this.runOnce(settings))
+      .finally(() => {
+        this.inFlight = null;
+      });
     this.inFlight = current;
     return current;
   }
 
   private async runOnce(settings: MailSettings): Promise<MailRunSummary> {
+    // What a person is waiting for goes first.
+    await this.requests.run(settings);
     await this.sweepStale();
     const totals = { sent: 0, skipped: 0, failed: 0, rescheduled: 0 };
     for (;;) {

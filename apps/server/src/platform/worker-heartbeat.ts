@@ -23,7 +23,8 @@ export const HEARTBEAT_STALE_AFTER_MS = 3 * 60_000;
 export const RESERVED_ENTITY_PREFIX = 'worker.';
 
 export function isReservedSyncEntity(entity: string): boolean {
-  return entity.startsWith(RESERVED_ENTITY_PREFIX);
+  // `mail.activation` is the worker's "e-mail is on" marker (`mail/mail-activation.ts`), not a mirror.
+  return entity.startsWith(RESERVED_ENTITY_PREFIX) || entity === 'mail.activation';
 }
 
 export const WorkerHeartbeatCursorSchema = z.object({

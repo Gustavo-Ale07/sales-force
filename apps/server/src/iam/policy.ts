@@ -154,6 +154,10 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   getOrder: { roles: EVERY_ROLE },
   // 'Enviar para o cliente': scope of the order, enforced by the service.
   createOrderPreviewLink: { roles: EVERY_ROLE },
+  getMailStatus: { roles: ACCOUNT_ROLES },
+  // E-mail of an order: scope of the order, enforced by the service and again by the worker at send time.
+  sendOrderEmail: { roles: EVERY_ROLE },
+  getOrderEmailRequest: { roles: EVERY_ROLE },
   replaceOrder: { roles: EVERY_ROLE },
   /** Owner ruling 2026-11-27 "Editar pedido": scope (own orders for a representative) is enforced by the service, as for replaceOrder. */
   editOrder: { roles: EVERY_ROLE },

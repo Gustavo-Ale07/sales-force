@@ -47,6 +47,7 @@ import { OrderCommissionContext } from "./management-order-commission";
 import { OrderPdfContext } from "./order-readonly-screen";
 import { ManagementScreen } from "./management-screen";
 import { SaleDetailScreen } from "./sale-detail-screen";
+import { OrderMailContext } from "./send-order-button";
 import { PortfolioScreen } from "./portfolio-screen";
 import { isPhase1NotificationRef, showsImportKind, type Phase1Panel } from "../phase1";
 import { NotificationsScreen } from "./notifications-screen";
@@ -614,6 +615,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
       )}
       {/* Android is edge-to-edge: the window no longer resizes for the keyboard, so the body avoids it itself. */}
       <ErrorActionsContext.Provider value={errorActions}>
+      <OrderMailContext.Provider value={connectivityState === "offline" ? undefined : dependencies.orderMail}>
       <SyncProgressOverlay status={syncStatus} onRetry={syncNow} {...(services?.sync.cancel === undefined ? {} : { onCancel: cancelSync })} />
       <ProductImageProvider store={services?.productImages ?? null} online={connectivityState !== "offline"}>
       <OrderCommissionContext.Provider value={orderCommission}>
@@ -960,6 +962,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
       </KeyboardAvoidingView>
       </OrderCommissionContext.Provider>
       </ProductImageProvider>
+      </OrderMailContext.Provider>
       </ErrorActionsContext.Provider>
     </View>
   );

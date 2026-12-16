@@ -652,6 +652,13 @@
       "when": 1797418932146,
       "tag": "0092_order_preview_link",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797424170470,
+      "tag": "0093_order_email_request",
+      "breakpoints": true
     }
   ]
 }

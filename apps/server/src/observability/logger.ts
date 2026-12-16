@@ -98,6 +98,20 @@ export function maskUris(text: string): string {
   return text.replace(URI_PATTERN, (match) => `${match.slice(0, match.indexOf('://') + 3)}${REDACTED_PLACEHOLDER}`);
 }
 
+/**
+ * Query errors end their message with the statement's values after `params:`, personal data among them: all of it is dropped.
+ * A value can hold anything (newlines, something that looks like a stack frame), so a message is cut to its end.
+ */
+export function stripQueryParams(message: string): string {
+  return message.replace(/params:[\s\S]*$/, `params: ${REDACTED_PLACEHOLDER}`);
+}
+
+/** The stack repeats the message: replaced whole. A stack that does not (rewritten message) is cut up to its first frame. */
+function stripStackParams(stack: string, message: string): string {
+  if (message !== '' && stack.includes(message)) return stack.split(message).join(stripQueryParams(message));
+  return stack.replace(/params:[\s\S]*?(?=\n\s+at |$)/, `params: ${REDACTED_PLACEHOLDER}`);
+}
+
 const MAX_CAUSE_DEPTH = 3;
 const MAX_STACK_CHARS = 4000;
 
@@ -129,10 +143,10 @@ export function serializeError(error: unknown, depth = 0): Record<string, unknow
   if (!(error instanceof Error)) return { type: 'NonError' };
   const serialized: Record<string, unknown> = {
     type: error.name,
-    message: maskUris(error.message),
+    message: maskUris(stripQueryParams(error.message)),
     ...identifierFields(error),
   };
-  if (typeof error.stack === 'string') serialized['stack'] = maskUris(error.stack).slice(0, MAX_STACK_CHARS);
+  if (typeof error.stack === 'string') serialized['stack'] = maskUris(stripStackParams(error.stack, error.message)).slice(0, MAX_STACK_CHARS);
   if (error.cause !== undefined && depth < MAX_CAUSE_DEPTH) serialized['cause'] = serializeError(error.cause, depth + 1);
   return serialized;
 }

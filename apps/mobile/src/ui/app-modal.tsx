@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle } from "react-native";
 import { colors, spacing } from "../theme";
+import { TextInput } from "./text-input";
 
 /**
  * The one dialog of the app (owner 2026-11-13: no native dialogs). Mounted once by `AppModalProvider`; screens call
@@ -14,10 +15,22 @@ export type ModalButtonRole = "primary" | "destructive" | "secondary" | "cancel"
 export interface ModalButton {
   readonly label: string;
   readonly role?: ModalButtonRole;
-  readonly onPress?: () => void;
+  /** `input`: the text of the dialog's field, trimmed (empty without one). */
+  readonly onPress?: (input?: string) => void;
+  /** The dialog stays open, showing the field's error, until the field is valid. */
+  readonly needsInput?: boolean;
+}
+
+export interface ModalInput {
+  readonly label: string;
+  readonly initialValue: string;
+  readonly keyboard?: "email-address";
+  /** pt-BR error, or null when the value is accepted. */
+  readonly validate: (value: string) => string | null;
 }
 
 export interface ModalOptions {
+  readonly input?: ModalInput;
   readonly variant?: ModalVariant;
   readonly title: string;
   readonly message?: string;
@@ -151,9 +164,20 @@ export function AppModalView({ options, onClose, copyText }: { options: ModalOpt
     };
   }, [progress]);
 
+  const [value, setValue] = useState(options.input?.initialValue ?? "");
+  const [inputError, setInputError] = useState<string | null>(null);
+
   const press = (button: ModalButton) => {
+    const entered = value.trim();
+    if (button.needsInput === true && options.input !== undefined) {
+      const problem = options.input.validate(entered);
+      if (problem !== null) {
+        setInputError(problem);
+        return;
+      }
+    }
     onClose();
-    button.onPress?.();
+    button.onPress?.(entered);
   };
   // Hardware Back / swipe-back: the cancel button's action; an info dialog just closes.
   const cancel = () => press(buttons.find((button) => button.role === "cancel") ?? { label: "" });
@@ -177,6 +201,24 @@ export function AppModalView({ options, onClose, copyText }: { options: ModalOpt
           </View>
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
             {options.message !== undefined && options.message !== "" && <Text style={styles.message}>{options.message}</Text>}
+            {options.input !== undefined && (
+              <View style={styles.field}>
+                <Text style={styles.fieldLabel}>{options.input.label}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={value}
+                  onChangeText={(text) => {
+                    setValue(text);
+                    setInputError(null);
+                  }}
+                  keyboardType={options.input.keyboard ?? "default"}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  accessibilityLabel={options.input.label}
+                />
+                {inputError !== null && <Text style={styles.fieldError}>{inputError}</Text>}
+              </View>
+            )}
             {options.busy === true && <ActivityIndicator color={colors.navy} size="large" testID="app-modal-busy" />}
             {options.details !== undefined && options.details !== "" && (
               <View>
@@ -233,6 +275,10 @@ const styles = StyleSheet.create({
   body: { flexGrow: 0 },
   bodyContent: { gap: spacing.md },
   message: { fontSize: 15, lineHeight: 21, color: colors.textMuted, textAlign: "center" },
+  field: { gap: spacing.sm },
+  fieldLabel: { fontSize: 13, fontWeight: "700", color: colors.text },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing.md, fontSize: 15, color: colors.text },
+  fieldError: { fontSize: 13, color: colors.red },
   detailsToggle: { minHeight: 36, alignItems: "center", justifyContent: "center" },
   detailsToggleText: { fontSize: 13, fontWeight: "700", color: colors.navy, textDecorationLine: "underline" },
   details: { fontSize: 12, color: colors.textMuted, backgroundColor: colors.background, borderRadius: 8, padding: spacing.md, fontFamily: "monospace" },

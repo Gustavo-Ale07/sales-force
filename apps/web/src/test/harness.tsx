@@ -49,6 +49,7 @@ function matchPath(pattern: string, path: string): Record<string, string> | null
 const DEFAULT_HANDLERS: Handlers = {
   "GET /orders/filter-options": { body: { operations: [], companies: [] } },
   "GET /customers/filter-options": { body: { groups: [] } },
+  "GET /mail/status": { body: { enabled: false } },
 };
 
 /** In-memory API: a `fetch` answering from handlers keyed `"GET /customers/:code"`, recording every request. */

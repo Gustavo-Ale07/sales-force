@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OrderPreviewLink } from '@salesforce/contracts';
-import { account, erpCustomer, orderPreviewLink, salesOrder, salesOrderErpStage, type Database } from '@salesforce/db';
-import { documentStatusLabels, isCustomerInScope, resolveCustomerScopeOutcome, type AccountRole, type CustomerScope, type OrderDocumentModel } from '@salesforce/domain';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { account, orderPreviewLink, type Database } from '@salesforce/db';
+import { resolveCustomerScopeOutcome, type AccountRole, type CustomerScope } from '@salesforce/domain';
+import { desc, eq } from 'drizzle-orm';
 import { ConfigurationVersionService } from '../configuration/configuration-version.service.js';
 import { hashShareToken, newShareToken } from '../customer-share/share-link.js';
 import { AppError } from '../http/app-error.js';
@@ -14,9 +14,9 @@ import { ROUTE_POLICY, toScopeActor } from '../iam/policy.js';
 import { PolicyService } from '../iam/policy.service.js';
 import { ThrottleRepository } from '../iam/throttle.repository.js';
 import { OrderMailDataReader } from '../mail/order-mail-data.js';
-import { erpStageOf } from '../orders/order.mapper.js';
 import { uuidv7 } from '../platform/ids.js';
 import { CLOCK, DATABASE, DOCUMENT_BRAND_NAME, type Clock } from '../platform/tokens.js';
+import { customerDocumentModel, erpFigures, findReachableOrder, sealed } from './order-preview-document.js';
 import { renderOrderPdf } from './order-pdf.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -27,28 +27,7 @@ export const ORDER_PREVIEW_THROTTLE = { createPerAccount: 30, readPerAddress: 60
 /** PDFs drawn at the same time: the rendering is synchronous work on the API's event loop. */
 export const ORDER_PREVIEW_MAX_RENDERS = 2;
 
-/** Force states of an order still being assembled: its document is sealed "Não confirmado". */
-const BEING_ASSEMBLED: ReadonlySet<string> = new Set(['draft', 'awaiting_approval', 'approved', 'approval_rejected']);
-
-/**
- * The seal follows the stage of the order (owner 2026-12-16): "Não confirmado" while being assembled; afterwards the Sankhya number
- * (when there is one) and the current situation, the same words as the printed order.
- */
-export function sealed(model: OrderDocumentModel, status: string, stage: { readonly label: string; readonly nunota: number | null } | null = null): OrderDocumentModel {
-  const number = model.erpNumber ?? stage?.nunota ?? null;
-  if (number === null && BEING_ASSEMBLED.has(status)) return { ...model, statusLabel: documentStatusLabels.unconfirmed };
-  const word = model.kind === 'quote' ? 'Orçamento' : 'Pedido';
-  const situation = stage?.label ?? model.statusLabel;
-  return { ...model, statusLabel: number === null ? situation : `${word} nº ${number} · ${situation}` };
-}
-
-/** An order born in Sankhya shows Sankhya's own total, no local IPI estimate and no ERP note, as in the app (PAR-1). */
-export function erpFigures(model: OrderDocumentModel, erp: { readonly total: string } | undefined): OrderDocumentModel {
-  if (erp === undefined) return model;
-  const { ipi: _estimate, ...rest } = model;
-  // The ERP note may be internal to the back office: it never goes to the customer.
-  return { ...rest, notes: null, totals: { ...model.totals, estimatedTotal: erp.total } };
-}
+export { erpFigures, sealed };
 
 /** A link opens only for the customer it was made for. */
 export function stillOpens(order: { readonly customerCode: number }, link: { readonly customerCode: number }): boolean {
@@ -123,14 +102,9 @@ export class OrderPreviewService {
     if (this.rendering >= ORDER_PREVIEW_MAX_RENDERS) throw new AppError('rate_limited', { retryAfterSeconds: 5 });
     this.rendering += 1;
     try {
-      const data = await this.reader.load(link.orderId);
-      if (data === null) throw new AppError('not_found');
-      const { model: estimated, detail } = await this.reader.documentOf(data);
-      const model = erpFigures(estimated, detail.erpDocument);
-      // Checked again on what is about to be printed: the order may have changed between the two reads.
-      if (model.customerCode !== link.customerCode) throw new AppError('not_found');
-      const [stageRow] = await this.db.select().from(salesOrderErpStage).where(eq(salesOrderErpStage.orderId, order.id));
-      return await renderOrderPdf(sealed(model, order.status, erpStageOf(order, stageRow) ?? null), { brandName: this.brandName, issuedAt: now.toISOString() });
+      const model = await customerDocumentModel(this.db, this.reader, order, link.customerCode);
+      if (model === null) throw new AppError('not_found');
+      return await renderOrderPdf(model, { brandName: this.brandName, issuedAt: now.toISOString() });
     } finally {
       this.rendering -= 1;
     }
@@ -138,16 +112,8 @@ export class OrderPreviewService {
 
   /** The order, only while it exists and both it and its customer sit inside the scope. */
   private async reachableOrder(scope: CustomerScope, orderId: string) {
-    const [order] = await this.db.select().from(salesOrder).where(eq(salesOrder.id, orderId)).limit(1);
-    if (order === undefined || order.erpRemovedAt !== null || !isCustomerInScope({ sellerCode: order.sellerCode }, scope)) {
-      throw new AppError('not_found');
-    }
-    const [customer] = await this.db
-      .select({ sellerCode: erpCustomer.sellerCode })
-      .from(erpCustomer)
-      .where(and(eq(erpCustomer.code, order.customerCode), isNull(erpCustomer.deletedAt)))
-      .limit(1);
-    if (customer === undefined || !isCustomerInScope({ sellerCode: customer.sellerCode }, scope)) throw new AppError('not_found');
+    const order = await findReachableOrder(this.db, scope, orderId);
+    if (order === null) throw new AppError('not_found');
     return order;
   }
 

@@ -149,6 +149,8 @@ export const AUDIT_ACTIONS = {
   /** PRICEVER-1: a manager/admin set, changed or cleared the price table version of a customer (customer, table, before and after: version id and valid-until). */
   customerPriceVersionChanged: 'customer.price_version_changed',
   /** Customer e-mail sent (kind and order id only: never the address nor the content). `actorAccountId` is null (worker). */
+  /** A person asked for an order by e-mail (request id and order id only; never the address). */
+  orderEmailRequested: 'order_email.requested',
   orderEmailSent: 'order_email.sent',
   /** Customer e-mail given up (kind, order id and error class only). */
   orderEmailFailed: 'order_email.failed',

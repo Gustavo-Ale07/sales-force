@@ -152,6 +152,13 @@ import {
 } from './customer-share.js';
 import { TrackingCodePathSchema, TrackingViewSchema } from './order-tracking.js';
 import { OrderPreviewLinkSchema, OrderPreviewTokenPathSchema } from './order-preview.js';
+import {
+  MailStatusSchema,
+  OrderEmailRequestCreatedSchema,
+  OrderEmailRequestPathSchema,
+  OrderEmailRequestStatusSchema,
+  SendOrderEmailRequestSchema,
+} from './mail-requests.js';
 import { SessionAppConfigSchema } from './app-config.js';
 import { ErpSubmissionDisabledErrorSchema, type ErrorStatus } from './errors.js';
 import { HealthResponseSchema, ReadyResponseSchema } from './health.js';
@@ -1518,6 +1525,43 @@ export const routes = {
     request: { params: OrderPathSchema },
     responses: { 201: { description: 'Link criado', schema: OrderPreviewLinkSchema } },
     errors: [400, 401, 403, 404, 409, 429],
+  }),
+  getMailStatus: defineRoute({
+    operationId: 'getMailStatus',
+    method: 'get',
+    path: '/mail/status',
+    tags: ['orders'],
+    summary: 'Whether this installation sends e-mail',
+    description: 'Session, any role. Clients offer sending by e-mail only when `enabled` is true.',
+    auth: 'session',
+    request: {},
+    responses: { 200: { description: 'Situação do envio', schema: MailStatusSchema } },
+    errors: [401, 403],
+  }),
+  sendOrderEmail: defineRoute({
+    operationId: 'sendOrderEmail',
+    method: 'post',
+    path: '/orders/{id}/email',
+    tags: ['orders'],
+    summary: 'Send the PDF of an order by e-mail, attached',
+    description:
+      'Session, same scope as the order. The request is queued and delivered by the server; follow it with `getOrderEmailRequest`. 400 for an invalid address; 409 when this installation does not send e-mail. Nothing changes on the order and nothing is written to the ERP.',
+    auth: 'session',
+    request: { params: OrderPathSchema, body: SendOrderEmailRequestSchema },
+    responses: { 202: { description: 'Envio na fila', schema: OrderEmailRequestCreatedSchema } },
+    errors: [400, 401, 403, 404, 409, 429],
+  }),
+  getOrderEmailRequest: defineRoute({
+    operationId: 'getOrderEmailRequest',
+    method: 'get',
+    path: '/orders/email-requests/{requestId}',
+    tags: ['orders'],
+    summary: 'Status of an e-mail asked for by this account',
+    description: 'Session, only the account that asked (and still reaching the order). The address is never returned.',
+    auth: 'session',
+    request: { params: OrderEmailRequestPathSchema },
+    responses: { 200: { description: 'Situação', schema: OrderEmailRequestStatusSchema } },
+    errors: [400, 401, 403, 404],
   }),
   getOrderPriceReview: defineRoute({
     operationId: 'getOrderPriceReview',

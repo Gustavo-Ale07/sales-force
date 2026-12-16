@@ -381,6 +381,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
           <ExternalOrderView order={externalOrder} tops={tops} negotiationLabel={negotiationLabel} />
           {orderPdf !== undefined && (
             <SendOrderButton
+              serverId={draft.status === "synced" ? draft.remoteId : null}
               send={async () =>
                 sendOrderPdf({
                   port: orderPdf,
@@ -671,7 +672,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
               <Text style={styles.secondaryText}>{sharing ? "Gerando PDF..." : "Compartilhar PDF"}</Text>
             </Pressable>
           )}
-          {orderPdf !== undefined && lines.length > 0 && <SendOrderButton send={sendToCustomer} />}
+          {orderPdf !== undefined && lines.length > 0 && <SendOrderButton send={sendToCustomer} serverId={draft.status === "synced" ? draft.remoteId : null} />}
           {canConvert && (
             <SearchSelectField
               emptyLabel="Transformar em pedido"

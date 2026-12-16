@@ -85,6 +85,7 @@ export function OrderReadonlyScreen({
   const sendButton =
     orderPdf === undefined ? null : (
       <SendOrderButton
+        serverId={orderId}
         send={() => sendOrderPdf({ port: orderPdf, read: orders.get, remoteId: orderId, extras: { tops, negotiationTypes } })}
       />
     );

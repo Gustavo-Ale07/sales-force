@@ -13,6 +13,8 @@ export class SmtpMailTransport implements MailTransport {
       secure: settings.security === 'tls',
       requireTLS: settings.security === 'starttls',
       ignoreTLS: settings.security === 'none',
+      // The certificate and the host name are always verified (also the Node default; stated so it cannot drift).
+      tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
       auth: settings.user === null ? undefined : { user: settings.user, pass: settings.password ?? '' },
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,

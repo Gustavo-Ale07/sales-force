@@ -4,6 +4,7 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { inList } from './_util.js';
+import { account } from './iam.js';
 import { salesOrder } from './orders.js';
 
 export const outboundEmailKinds = ['order_received', 'order_confirmed', 'order_invoiced'] as const;
@@ -39,3 +40,39 @@ export const outboundEmail = pgTable(
   ],
 );
 export type OutboundEmailRow = typeof outboundEmail.$inferSelect;
+
+export const orderEmailRequestStatuses = ['pending', 'sending', 'sent', 'failed'] as const;
+
+/**
+ * 'Enviar para o cliente' by e-mail (owner 2026-12-16): one row per request of a person to send the PDF of an order to an address. No
+ * content is stored; the worker builds the document at send time, after checking the requester still reaches the order. The address
+ * is personal data: it exists only while the request is open (cleared on `sent` and `failed`) and is never logged or audited.
+ */
+export const orderEmailRequest = pgTable(
+  'order_email_request',
+  {
+    id: uuid('id').primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => salesOrder.id, { onDelete: 'cascade' }),
+    /** The customer at the time of the request: not sent if the order moved to another one. */
+    customerCode: integer('customer_code').notNull(),
+    recipient: text('recipient'),
+    requestedByAccountId: uuid('requested_by_account_id')
+      .notNull()
+      .references(() => account.id),
+    status: text('status').notNull().default('pending'),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    lastErrorClass: text('last_error_class'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    check('order_email_request_status_chk', sql`${t.status} in (${inList(orderEmailRequestStatuses)})`),
+    check('order_email_request_recipient_chk', sql`(${t.status} in ('pending', 'sending')) = (${t.recipient} is not null)`),
+    // Serves: the dispatcher's claim of pending rows (oldest first) and the sweep of stale `sending` rows.
+    index('order_email_request_open_idx').on(t.createdAt).where(sql`${t.status} in ('pending', 'sending')`),
+    index('order_email_request_order_idx').on(t.orderId),
+  ],
+);
+export type OrderEmailRequestRow = typeof orderEmailRequest.$inferSelect;

@@ -86,6 +86,7 @@
 --   order_preview_link                    S I         -              order-preview.service ("Enviar para o cliente"): link to the PDF of an order being assembled; only the SHA-256 of the token is stored; never updated; deleted only by the cascade of its order
 --   order_tracking                        S I         S I            tracking-code service (public tracking page): code PLC-XXXXXX created once when the order gets its Sankhya number (worker on delivery; api for the e-mail/link); the code is a bearer secret, never logged or audited; API reads it on the public page
 --   order_stage_event                     S I         S I            first time an order reaches a stage (worker: stage read and delivery; api: reads for the public timeline); no UPDATE or DELETE, rows go with the order
+--   order_email_request                   S I         S U            mail module: "Enviar para o cliente" by e-mail. api: INSERT of the request (address, order, requester) and status reads. worker: sends, closes and clears the address
 --   outbound_email                        S I         S I U          mail module: queue of customer e-mails (kind, order, status; NO content, NO address). api: INSERT of 'order_received' in the submit transaction; worker: INSERT of 'order_confirmed'/'order_invoiced', claims and closes rows (mail.dispatch). account: the worker also reads (id, email, status) by column grant (Reply-To of the representative)
 --   customer_price_version                S I U D     S           price-version module (PRICEVER-1): version of the price table chosen for a customer + valid-until; the worker only reads it
 --   push_device                           S I U       S U            api registers the Expo token; the sweep disables dead tokens (worker S U)
@@ -301,6 +302,8 @@ BEGIN
       ('order_tracking',                  'force_worker', 'SELECT, INSERT'),
       ('order_stage_event',               'force_api',    'SELECT, INSERT'),
       ('order_stage_event',               'force_worker', 'SELECT, INSERT'),
+      ('order_email_request',             'force_api',    'SELECT, INSERT'),
+      ('order_email_request',             'force_worker', 'SELECT, UPDATE'),
       ('outbound_email',                  'force_api',    'SELECT, INSERT'),
       ('outbound_email',                  'force_worker', 'SELECT, INSERT, UPDATE'),
       ('customer_price_version',          'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
@@ -431,9 +434,9 @@ BEGIN
     GRANT SELECT (order_id, created_at, payload_hash) ON public.integration_order_dry_run TO force_api;
   END IF;
   -- notifications.sweep (push dispatch) reads the account status; the customer e-mails (mail.dispatch) read the representative's
-  -- e-mail for the Reply-To. Column grant only, never the password hash or other columns.
+  -- e-mail for the Reply-To and the role of who asked for an order by e-mail. Column grant only, never the password hash or other columns.
   IF to_regclass('public.account') IS NOT NULL THEN
-    GRANT SELECT (id, email, status) ON public.account TO force_worker;
+    GRANT SELECT (id, email, status, role) ON public.account TO force_worker;
   END IF;
   IF to_regclass('public.erp_customer') IS NOT NULL THEN
     GRANT UPDATE (synced_at) ON public.erp_customer TO force_api;
