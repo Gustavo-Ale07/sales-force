@@ -276,10 +276,10 @@ describe('security', () => {
     expect(body).toBe('');
   });
 
-  it('keeps every route of the registry behind the server code except the six public operations', () => {
+  it('keeps every route of the registry behind the server code except the seven public operations', () => {
     const exempt = (Object.values(routes) as RouteDefinition[]).filter((route) => SERVER_CODE_EXEMPT_OPERATIONS.has(route.operationId));
     expect(exempt.map((route) => route.operationId).sort()).toEqual(
-      ['getHealth', 'getPublicShareLink', 'getPublicShareProductImage', 'getPublicTracking', 'getReady', 'submitPublicShareOrder'].sort(),
+      ['getHealth', 'getPublicOrderPreview', 'getPublicShareLink', 'getPublicShareProductImage', 'getPublicTracking', 'getReady', 'submitPublicShareOrder'].sort(),
     );
     // Only the share namespace is public in the exemption sense; every other route (login included) stays behind the code.
     const shareRoutes = (Object.values(routes) as RouteDefinition[]).filter((route) => toColonPath(route).startsWith("/public/share/"));

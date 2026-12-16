@@ -143,6 +143,7 @@ describe('migrations', () => {
         'integration_order_dry_run',
         'integration_outbox',
         'notification',
+        'order_preview_link',
         'order_stage_event',
         'order_tracking',
         'outbound_email',

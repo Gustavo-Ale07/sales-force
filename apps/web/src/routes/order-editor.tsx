@@ -1530,7 +1530,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, onSha
               Remova os itens sem preço para salvar.
             </p>
           ) : null}
-          {!readOnly && !editing ? (
+          {!readOnly && !editing && lines.length > 0 ? (
             <Button
               type="button"
               variant="secondary"
