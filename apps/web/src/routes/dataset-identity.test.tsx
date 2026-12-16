@@ -55,6 +55,7 @@ async function fillAndSave(user: ReturnType<typeof renderApp>["user"], qty = "2"
   await user.clear(quantity);
   await user.type(quantity, qty);
   await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+  await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
 }
 
 describe("Identidade da base de dados nas gravações", () => {
@@ -82,6 +83,7 @@ describe("Identidade da base de dados nas gravações", () => {
     await user.clear(quantity);
     await user.type(quantity, "3");
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+  await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(callsTo(calls, "PUT", `/orders/${ORDER_ID}`)).toHaveLength(1));
     expect(callsTo(calls, "PUT", `/orders/${ORDER_ID}`)[0]?.body).toHaveProperty("expectedDataset", loaded);
   });

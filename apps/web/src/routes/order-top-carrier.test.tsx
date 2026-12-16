@@ -122,6 +122,7 @@ describe("TOP do pedido e transportadora (D-A, D-C)", () => {
     await user.click(await screen.findByRole("button", { name: "Produtos" }));
     await user.click(await screen.findByRole("button", { name: /^Adicionar .*Balão/ }));
     await user.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await user.click(await screen.findByRole("button", { name: "Sim, enviar" }));
     await waitFor(() => expect(callsTo(calls, "POST", "/orders")).toHaveLength(1));
     expect(callsTo(calls, "POST", "/orders")[0]?.body).toMatchObject({ topCode: 1001, carrierCode: 9 });
   });
