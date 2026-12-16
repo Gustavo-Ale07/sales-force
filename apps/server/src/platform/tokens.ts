@@ -7,6 +7,8 @@ export const DATABASE_HANDLE = Symbol('DATABASE_HANDLE');
 export const CLOCK = Symbol('CLOCK');
 /** API only: `MANAGEMENT_PANEL_LOGINS`, the logins allowed into the management panel; `null` = every manager. */
 export const MANAGEMENT_PANEL_LOGINS = Symbol('MANAGEMENT_PANEL_LOGINS');
+/** API only: `DOCUMENT_BRAND_NAME`, the brand printed on documents the API renders. */
+export const DOCUMENT_BRAND_NAME = Symbol('DOCUMENT_BRAND_NAME');
 /** How long `/ready` results are reused (milliseconds; 0 disables the cache). */
 export const READINESS_CACHE_TTL_MS = Symbol('READINESS_CACHE_TTL_MS');
 /** Installation dataset identity from the validated API environment (`DatasetIdentity | null`). */

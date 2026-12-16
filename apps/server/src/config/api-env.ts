@@ -96,6 +96,8 @@ export const ApiEnvSchema = z.object({
   SESSION_ABSOLUTE_TIMEOUT_HOURS: integerField({ min: 1, max: 720 }, 168),
   /** Comma-separated origins allowed to send state-changing requests (CSRF Origin check). */
   ALLOWED_ORIGINS: z.string().optional(),
+  /** Brand printed on documents the API renders itself (the public PDF of an order). */
+  DOCUMENT_BRAND_NAME: z.string().trim().max(60).optional(),
   /** Public origin of this API as clients reach it (e.g. https://api.example.com, no path): goes into the server code as `a`. Unset = rotation answers 503. */
   SF_PUBLIC_API_URL: z.string().trim().optional(),
   ...passwordHashFields,

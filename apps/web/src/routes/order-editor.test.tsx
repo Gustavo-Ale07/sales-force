@@ -1,6 +1,6 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ORDER_ID,
   customer,
@@ -664,6 +664,32 @@ describe("Novo pedido", () => {
       expect(await within(dialog).findByText("Não foi possível conferir os produtos")).toBeInTheDocument();
       expect(screen.queryByLabelText("Quantidade de Balão látex 9 pol. vermelho")).not.toBeInTheDocument();
     });
+  });
+
+  it("'Enviar para o cliente' saves the new order first, links it without sending any content, and only then opens it", async () => {
+    const opened = { location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(opened as unknown as Window);
+    const { user, calls, router } = renderApp("/pedidos/novo?customer=1001", {
+      handlers: newOrderHandlers({
+        "POST /orders": { status: 201, body: orderDetail() },
+        "GET /orders/:id": { body: orderDetail() },
+        "POST /orders/:id/preview-link": { status: 201, body: { path: "/api/v1/public/order-preview/abc", expiresAt: "2026-12-23T12:00:00.000Z" } },
+      }),
+    });
+    await addProduct(user, "Balão");
+    // The customer bar has its own button of the same name (the customer's ordering link); this one is the bottom bar's.
+    await user.click(screen.getAllByRole("button", { name: "Enviar para o cliente" }).at(-1)!);
+    const dialog = await screen.findByRole("dialog", { name: "Enviar para o cliente" });
+    expect(callsTo(calls, "POST", "/orders")).toHaveLength(1);
+    expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/submit`)).toHaveLength(0);
+    await user.clear(within(dialog).getByLabelText("Celular"));
+    await user.type(within(dialog).getByLabelText("Celular"), "11912345678");
+    await user.click(within(dialog).getByRole("button", { name: "WhatsApp" }));
+    await waitFor(() => expect(opened.location.href).toContain("https://wa.me/5511912345678?text="));
+    expect(decodeURIComponent(opened.location.href)).toContain("/api/v1/public/order-preview/abc");
+    expect(callsTo(calls, "POST", `/orders/${ORDER_ID}/preview-link`)[0]?.body).toBeUndefined();
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/pedidos/${ORDER_ID}`));
+    open.mockRestore();
   });
 
   it("saves with product and quantity only (no price in the request) and opens the saved draft", async () => {

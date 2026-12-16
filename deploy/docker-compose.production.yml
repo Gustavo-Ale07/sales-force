@@ -123,6 +123,8 @@ services:
       - ${SF_SECRETS_DIR}/api.env
     environment:
       NODE_ENV: production
+      # Brand printed on the PDF of the public order link.
+      DOCUMENT_BRAND_NAME: ${DOCUMENT_BRAND_NAME:-PLAC}
       # I1: the deployment environment (NODE_ENV is only the run mode). The ERP order-submission switch looks at this, never at NODE_ENV.
       SF_DEPLOY_ENVIRONMENT: production
       LOG_LEVEL: ${LOG_LEVEL:-info}

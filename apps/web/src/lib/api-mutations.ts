@@ -213,3 +213,8 @@ export function setRegistrationSeller(api: ApiClient, registrationId: string, se
 export function startSyncRefresh(api: ApiClient) {
   return callApi(() => api.POST("/sync/refresh"));
 }
+
+/** "Enviar para o cliente": a read-only link (7 days) to the PDF of a saved order; the server builds the document. Nothing goes to Sankhya. */
+export function createOrderPreviewLink(api: ApiClient, id: string) {
+  return callApi(() => api.POST("/orders/{id}/preview-link", { params: { path: { id } } }));
+}

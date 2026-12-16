@@ -23,6 +23,7 @@ type Priv = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE' | 'TRUNCATE' | 'REFERENCES
 const ALL_PRIVS: Priv[] = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 
 const S: Priv[] = ['SELECT'];
+const SI: Priv[] = ['SELECT', 'INSERT'];
 const SIU: Priv[] = ['SELECT', 'INSERT', 'UPDATE'];
 const SIUD: Priv[] = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
 const MIRROR = ['erp_seller', 'erp_directory_user', 'erp_carrier', 'erp_city', 'erp_neighborhood', 'erp_street', 'erp_postal_code', 'erp_force_config', 'erp_force_discount_limit', 'erp_ipi_rate', 'erp_open_title', 'erp_customer', 'erp_product', 'erp_product_group', 'erp_price_table', 'erp_price_table_version', 'erp_list_price'];
@@ -71,6 +72,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   minimum_order_rule: { api: SIUD, worker: [] },
   activity_task: { api: ['SELECT', 'INSERT', 'UPDATE'], worker: ['SELECT', 'UPDATE'] },
   customer_share_link: { api: SIU, worker: [] },
+  order_preview_link: { api: SI, worker: [] },
   customer_price_version: { api: SIUD, worker: S },
   order_tracking: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'INSERT'] },
   order_stage_event: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'INSERT'] },

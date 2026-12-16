@@ -45,6 +45,9 @@ const ALLOWED = [
 function isShareToken(f: { location: string; key: string }): boolean {
   if (f.key.startsWith('/public/share/') && f.location === '#/paths') return true;
   if (f.key === 'token' && f.location.startsWith('#/paths//public/share/')) return true;
+  // "Enviar para o cliente": the same kind of bearer, in the public PDF path.
+  if (f.key.startsWith('/public/order-preview/') && f.location === '#/paths') return true;
+  if (f.key === 'token' && f.location.startsWith('#/paths//public/order-preview/')) return true;
   return f.key === 'token' && f.location === '#/components/schemas/CreateShareLinkResponse/properties';
 }
 
@@ -77,7 +80,7 @@ describe('sensitive-field guard (P-20, P-22)', () => {
   it('no registry route or component id carries a forbidden name', () => {
     for (const route of routeList) {
       expect(route.operationId).not.toMatch(FORBIDDEN);
-      if (!route.path.startsWith('/public/share/')) expect(route.path).not.toMatch(FORBIDDEN);
+      if (!route.path.startsWith('/public/share/') && !route.path.startsWith('/public/order-preview/')) expect(route.path).not.toMatch(FORBIDDEN);
     }
     const schemas = (doc['components'] as { schemas: Record<string, unknown> }).schemas;
     for (const id of Object.keys(schemas)) expect(id).not.toMatch(FORBIDDEN);

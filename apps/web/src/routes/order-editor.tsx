@@ -1,4 +1,5 @@
 import { ApproveOrderDialog } from "../components/approve-order-dialog";
+import { SendToCustomerDialog } from "../components/send-to-customer-dialog";
 import { MinimumOrderDialog, minimumWarningOf } from "../components/minimum-order-dialog";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import {
@@ -39,7 +40,7 @@ import {
 } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
-import { BookmarkPlus, MoreHorizontal, Percent, Save, Trash2, TriangleAlert, X } from "lucide-react";
+import { BookmarkPlus, MoreHorizontal, Percent, Save, Send, Trash2, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { BulkEntryDialog, type BulkEntryItem } from "../components/bulk-entry-dialog";
 import { CustomerContextBar } from "../components/customer-context-bar";
@@ -245,10 +246,21 @@ interface EditorProps {
   onClose: () => void;
   /** D-AB B2: a delivery went to the worker; the page (which survives the editor's re-keying) follows it in a dialog. */
   onSent: (sent: SentDocument) => void;
+  /** "Enviar para o cliente": the saved order to link; held by the page for the same reason as the progress dialog. */
+  onShare: (target: ShareTarget) => void;
   /** Page-level notice shown under the header (e.g. template lines left out of a draft created from a template). */
   notice?: ReactNode;
   /** RT-1: true while the form differs from the loaded order, so a background refetch must not re-seed (discard) it. */
   onUnsavedChange?: (unsaved: boolean) => void;
+}
+
+/** The saved order the "Enviar para o cliente" dialog links to. */
+export interface ShareTarget {
+  id: string;
+  isNew: boolean;
+  customerName: string;
+  mobile: string;
+  email: string;
 }
 
 /** The document the progress dialog follows. */
@@ -259,7 +271,7 @@ export interface SentDocument {
   reference: string;
 }
 
-function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notice, onUnsavedChange }: EditorProps) {
+function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, onShare, notice, onUnsavedChange }: EditorProps) {
   const api = useApi();
   const { authClient } = useAppServices();
   // Owner rule 2026-12-09: only a seller is held to the per-seller maximum discount (the server re-validates).
@@ -451,7 +463,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   /** The navigation that the discard dialog blocked; "Salvar e sair" resumes it once the draft is saved. */
   const proceedRef = useRef<(() => void) | null>(null);
   const save = useMutation({
-    mutationFn: async (mode: "confirm" | "draft" = "confirm") => {
+    mutationFn: async (mode: "confirm" | "draft" | "share" = "confirm") => {
       // The dataset this editor loaded under; unknown identity blocks the write before any request.
       const expectedDataset = requireDataset(loadedDataset);
       let saved: OrderDetail;
@@ -470,7 +482,8 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         saved = await createOrder(api, { clientRequestId: requestIdRef.current.id, expectedDataset, ...body });
       }
       // "Salvar e sair": saved on the server and still editable; nothing goes to Sankhya.
-      if (mode === "draft") return { saved, sent: null, sendError: null, mode };
+      // "Salvar e sair" and "Enviar para o cliente": saved on the server and still editable; nothing goes to Sankhya.
+      if (mode !== "confirm") return { saved, sent: null, sendError: null, mode };
       // D-AA: confirming saves AND sends. The document stays saved whatever happens next; the idempotent submit makes a double click harmless.
       if ((saved.status !== "draft" && saved.status !== "approved") || saved.review !== null) return { saved, sent: null, sendError: null, mode };
       try {
@@ -482,6 +495,19 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
     },
     onSuccess: async ({ saved, sent, sendError, mode }) => {
       const finalOrder = sent ?? saved;
+      if (mode === "share") {
+        if (!order) leavingRef.current = true; // the dialog blocks editing; the page navigates when it closes
+        queryClient.setQueryData(queryKeys.order(finalOrder.id), finalOrder);
+        await queryClient.invalidateQueries({ queryKey: queryKeys.ordersAll });
+        onShare({
+          id: finalOrder.id,
+          isNew: !order,
+          customerName: customer?.name ?? finalOrder.customerName,
+          mobile: customerRegistry?.mobile ?? customerRegistry?.phone ?? "",
+          email: customerRegistry?.email ?? "",
+        });
+        return;
+      }
       if (mode === "draft") {
         leavingRef.current = true;
         queryClient.setQueryData(queryKeys.order(finalOrder.id), finalOrder);
@@ -574,7 +600,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
   // Minimum order (owner 2026-12-10): the negotiation type's own and the seller's rule, against net items plus IPI; sellers only.
   const myMinimum = useQuery({ ...myMinimumOrderQueryOptions(api), enabled: isSeller });
   // The city and state rules follow the customer of the order.
-  const customerRegistry = useQuery({ ...customerQueryOptions(api, customer?.code ?? 0), enabled: isSeller && customer !== null }).data?.registry;
+  const customerRegistry = useQuery({ ...customerQueryOptions(api, customer?.code ?? 0), enabled: customer !== null }).data?.registry;
   const minimum =
     isSeller && !readOnly && preview.valid && lines.length > 0
       ? minimumOrderOutcome(
@@ -588,7 +614,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
         )
       : null;
   const minimumBlocked = minimum?.action === "block";
-  const [minimumPrompt, setMinimumPrompt] = useState<{ mode: "confirm" | "draft" } | null>(null);
+  const [minimumPrompt, setMinimumPrompt] = useState<{ mode: "confirm" | "draft" | "share" } | null>(null);
   // A sales order (not a quote) is sent only after the seller says the customer approved it (owner 2026-12-15).
   const [approvalPrompt, setApprovalPrompt] = useState(false);
   const confirmSend = () => {
@@ -640,6 +666,18 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
       return;
     }
     save.mutate("draft");
+  };
+
+  // "Enviar para o cliente": the link reads the order saved on the server, so anything unsaved is saved first (as "Salvar e sair" does).
+  const canShare =
+    !readOnly && !editing && customer !== null && lines.length > 0 && preview.valid && !hasBlockedLines && !sendBlocked && !anyLineAboveLimit && !minimumBlocked;
+  const shareWithCustomer = () => {
+    if (!canShare || save.isPending) return;
+    if (minimum !== null && (order === null || dirty)) {
+      setMinimumPrompt({ mode: "share" });
+      return;
+    }
+    save.mutate("share");
   };
 
   const requestCustomer = (picked: PickedCustomer | null) => {
@@ -1492,6 +1530,18 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               Remova os itens sem preço para salvar.
             </p>
           ) : null}
+          {!readOnly && !editing ? (
+            <Button
+              type="button"
+              variant="secondary"
+              leftIcon={<Send size={14} aria-hidden="true" />}
+              loading={save.isPending && save.variables === "share"}
+              disabled={!canShare || save.isPending}
+              onClick={shareWithCustomer}
+            >
+              Enviar para o cliente
+            </Button>
+          ) : null}
           <Button type="button" variant="ghost" className="max-sm:hidden" leftIcon={<X size={14} aria-hidden="true" />} onClick={onClose}>
             {readOnly ? "Voltar" : "Cancelar"}
           </Button>
@@ -1542,7 +1592,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, notic
               type="submit"
               variant="primary"
               leftIcon={<Save size={14} aria-hidden="true" />}
-              loading={save.isPending && save.variables !== "draft"}
+              loading={save.isPending && save.variables !== "draft" && save.variables !== "share"}
               disabled={!canSave}
             >
               {unconfirmed ? "Reenviar" : vocab.save}
@@ -1749,7 +1799,7 @@ function LoadingHeader({ title }: { title: string }) {
   );
 }
 
-function ExistingOrder({ orderId, onCreated, onClose, onSent, notice }: { orderId: string; onCreated: (id: string) => void; onClose: () => void; onSent: (sent: SentDocument) => void; notice?: ReactNode }) {
+function ExistingOrder({ orderId, onCreated, onClose, onSent, onShare, notice }: { orderId: string; onCreated: (id: string) => void; onClose: () => void; onSent: (sent: SentDocument) => void; onShare: (target: ShareTarget) => void; notice?: ReactNode }) {
   const api = useApi();
   const query = useQuery(orderQueryOptions(api, orderId));
   const tops = useQuery(orderEntryConfigurationQueryOptions(api)).data?.sales.orderTops;
@@ -1847,6 +1897,7 @@ function ExistingOrder({ orderId, onCreated, onClose, onSent, notice }: { orderI
         onCreated={onCreated}
         onClose={onClose}
         onSent={onSent}
+        onShare={onShare}
         notice={notice}
         onUnsavedChange={markUnsaved}
       />
@@ -1854,7 +1905,13 @@ function ExistingOrder({ orderId, onCreated, onClose, onSent, notice }: { orderI
   );
 }
 
-function NewOrder({ initialCustomerCode, onCreated, onClose, onSent }: Omit<OrderEditorPageProps, "orderId" | "notice"> & { onSent: (sent: SentDocument) => void }) {
+function NewOrder({
+  initialCustomerCode,
+  onCreated,
+  onClose,
+  onSent,
+  onShare,
+}: Omit<OrderEditorPageProps, "orderId" | "notice"> & { onSent: (sent: SentDocument) => void; onShare: (target: ShareTarget) => void }) {
   const api = useApi();
   const customer = useQuery({
     ...customerQueryOptions(api, initialCustomerCode ?? 0),
@@ -1869,7 +1926,7 @@ function NewOrder({ initialCustomerCode, onCreated, onClose, onSent }: Omit<Orde
           Escolha o cliente abaixo para continuar. Se o problema persistir, o cliente pode estar fora da sua carteira.
         </Alert>
       ) : null}
-      <OrderEditor order={null} initialCustomer={initial} onCreated={onCreated} onClose={onClose} onSent={onSent} />
+      <OrderEditor order={null} initialCustomer={initial} onCreated={onCreated} onClose={onClose} onSent={onSent} onShare={onShare} />
     </>
   );
 }
@@ -1879,6 +1936,12 @@ export function OrderEditorPage({ orderId, initialCustomerCode, onCreated, onClo
   const navigate = useNavigate();
   // D-AB B2: held above the editor, which is re-keyed on every server version and would drop the dialog.
   const [sending, setSending] = useState<SentDocument | null>(null);
+  const [sharing, setSharing] = useState<ShareTarget | null>(null);
+  const closeSharing = () => {
+    const current = sharing;
+    setSharing(null);
+    if (current?.isNew) onCreated(current.id);
+  };
   const closeSending = (deleted: boolean) => {
     const current = sending;
     setSending(null);
@@ -1891,10 +1954,13 @@ export function OrderEditorPage({ orderId, initialCustomerCode, onCreated, onClo
   return (
     <>
       {orderId ? (
-        <ExistingOrder orderId={orderId} onCreated={onCreated} onClose={onClose} onSent={setSending} notice={notice} />
+        <ExistingOrder orderId={orderId} onCreated={onCreated} onClose={onClose} onSent={setSending} onShare={setSharing} notice={notice} />
       ) : (
-        <NewOrder initialCustomerCode={initialCustomerCode} onCreated={onCreated} onClose={onClose} onSent={setSending} />
+        <NewOrder initialCustomerCode={initialCustomerCode} onCreated={onCreated} onClose={onClose} onSent={setSending} onShare={setSharing} />
       )}
+      {sharing !== null ? (
+        <SendToCustomerDialog orderId={sharing.id} customerName={sharing.customerName} initialMobile={sharing.mobile} initialEmail={sharing.email} onClose={closeSharing} />
+      ) : null}
       <SendProgressDialog
         orderId={sending?.id ?? null}
         kind={sending?.kind ?? "order"}

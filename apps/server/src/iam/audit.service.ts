@@ -142,6 +142,8 @@ export const AUDIT_ACTIONS = {
   shareLinkOrderReceived: 'share_link.order_received',
   /** SHARE-1: the seller (or a manager/admin) revoked the link (link id only). */
   shareLinkRevoked: 'share_link.revoked',
+  /** 'Enviar para o cliente': a public PDF link of an order was created (link id and order id only). */
+  orderPreviewLinkCreated: 'order_preview_link.created',
   /** Owner ruling 2026-11-27: the server code was rotated (every session revoked; count only, never the code). `actorAccountId` is null for the operator script. */
   serverCodeRotated: 'config.server_code_rotated',
   /** PRICEVER-1: a manager/admin set, changed or cleared the price table version of a customer (customer, table, before and after: version id and valid-until). */

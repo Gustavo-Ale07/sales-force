@@ -151,6 +151,7 @@ import {
   SubmitShareOrderResponseSchema,
 } from './customer-share.js';
 import { TrackingCodePathSchema, TrackingViewSchema } from './order-tracking.js';
+import { OrderPreviewLinkSchema, OrderPreviewTokenPathSchema } from './order-preview.js';
 import { SessionAppConfigSchema } from './app-config.js';
 import { ErpSubmissionDisabledErrorSchema, type ErrorStatus } from './errors.js';
 import { HealthResponseSchema, ReadyResponseSchema } from './health.js';
@@ -372,6 +373,21 @@ export const routes = {
     auth: 'public',
     request: { params: ShareTokenPathSchema },
     responses: { 200: { description: 'Página do cliente', schema: ShareLinkPageSchema } },
+    errors: [404, 429],
+  }),
+  getPublicOrderPreview: defineRoute({
+    operationId: 'getPublicOrderPreview',
+    method: 'get',
+    path: '/public/order-preview/{token}',
+    tags: ['public-share'],
+    summary: 'Public: PDF of an order not yet confirmed, by token',
+    description:
+      'PUBLIC, authorised by the token alone. Unknown or expired links, an owner who lost access and an order that no longer exists answer the same 404. PDF built from the current order; `Cache-Control: no-store`, `X-Robots-Tag: noindex`.',
+    auth: 'public',
+    request: { params: OrderPreviewTokenPathSchema },
+    responses: {
+      200: { description: 'Documento', binary: { contentTypes: ['application/pdf'] }, headers: { 'Cache-Control': 'no-store', 'Content-Disposition': 'inline' } },
+    },
     errors: [404, 429],
   }),
   getPublicTracking: defineRoute({
@@ -1489,6 +1505,19 @@ export const routes = {
     request: { params: OrderPathSchema },
     responses: { 200: { description: 'Pedido', schema: OrderDetailSchema } },
     errors: [400, 401, 403, 404],
+  }),
+  createOrderPreviewLink: defineRoute({
+    operationId: 'createOrderPreviewLink',
+    method: 'post',
+    path: '/orders/{id}/preview-link',
+    tags: ['orders'],
+    summary: 'Link to read the PDF of an order still being assembled',
+    description:
+      'Session, same scope as the order; no body. 409 when the order was already confirmed for Sankhya. The link is public, read-only, expires in 7 days and is shown once; nothing is written to the ERP.',
+    auth: 'session',
+    request: { params: OrderPathSchema },
+    responses: { 201: { description: 'Link criado', schema: OrderPreviewLinkSchema } },
+    errors: [400, 401, 403, 404, 409, 429],
   }),
   getOrderPriceReview: defineRoute({
     operationId: 'getOrderPriceReview',

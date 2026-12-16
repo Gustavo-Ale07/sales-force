@@ -21,6 +21,7 @@ import {
   toOrderDocument,
   type InstallationConfiguration,
   type OrderDocumentCustomerRegistry,
+  type OrderDocumentModel,
 } from '@salesforce/domain';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { validateInstallationConfiguration } from '../configuration/validate.js';
@@ -120,6 +121,17 @@ export class OrderMailDataReader {
    * from the very mapper the order screen uses. Never cost or margin (the allow-list drops them).
    */
   async orderDetailAndHtml(data: OrderMailData, brandName: string, issuedAt: Date): Promise<{ readonly html: string; readonly detail: ReturnType<typeof toOrderDetail> }> {
+    const { model, detail } = await this.documentOf(data);
+    const html = renderOrderHtml(model, {
+      brandName,
+      issuedAt: issuedAt.toISOString(),
+      ...(detail.erpNumber == null ? {} : { title: `${model.kind === 'quote' ? 'Orçamento' : 'Pedido'} ${detail.erpNumber}` }),
+    });
+    return { html, detail };
+  }
+
+  /** The allow-listed document model of the order (no cost, margin or tax id) and the detail it was built from. */
+  async documentOf(data: OrderMailData): Promise<{ readonly model: OrderDocumentModel; readonly detail: ReturnType<typeof toOrderDetail> }> {
     const codes = data.items.map((item) => item.productCode);
     const [ipiLookup, barcodes] = await Promise.all([this.mirror.ipiLookup(codes), this.mirror.productBarcodes(codes)]);
     const sales = data.configuration?.sales;
@@ -159,11 +171,6 @@ export class OrderMailDataReader {
       totals: detail.totals,
       ...(detail.ipi === undefined ? {} : { ipi: detail.ipi }),
     });
-    const html = renderOrderHtml(model, {
-      brandName,
-      issuedAt: issuedAt.toISOString(),
-      ...(detail.erpNumber == null ? {} : { title: `${model.kind === 'quote' ? 'Orçamento' : 'Pedido'} ${detail.erpNumber}` }),
-    });
-    return { html, detail };
+    return { model, detail };
   }
 }
