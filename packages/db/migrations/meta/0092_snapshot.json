@@ -1,5 +1,5 @@
 {
-  "id": "9d3bf997-2f8b-477d-81f2-6750df96809c",
+  "id": "9a6d18e1-2167-46da-aaa3-b3e099105283",
   "prevId": "f02b2560-5780-4d17-940f-c0043ae1a4a4",
   "version": "7",
   "dialect": "postgresql",
@@ -8674,6 +8674,12 @@
         "order_id": {
           "name": "order_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_code": {
+          "name": "customer_code",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },

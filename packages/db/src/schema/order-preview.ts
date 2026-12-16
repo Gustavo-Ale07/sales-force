@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { account } from './iam.js';
 import { salesOrder } from './orders.js';
 
@@ -18,6 +18,8 @@ export const orderPreviewLink = pgTable(
     orderId: uuid('order_id')
       .notNull()
       .references(() => salesOrder.id, { onDelete: 'cascade' }),
+    /** The customer the link was made for: the link stops opening if the order moves to another one. */
+    customerCode: integer('customer_code').notNull(),
     createdByAccountId: uuid('created_by_account_id')
       .notNull()
       .references(() => account.id),

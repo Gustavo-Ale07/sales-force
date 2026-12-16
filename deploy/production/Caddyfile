@@ -15,7 +15,7 @@
 	log {
 		output stderr
 		format filter {
-			request>uri regexp `(/p/|/acompanhar/|/api/v1/public/share/|/api/v1/public/tracking/)[^/?#\s"]+` "${1}:masked"
+			request>uri regexp `(/p/|/acompanhar/|/api/v1/public/share/|/api/v1/public/tracking/|/api/v1/public/order-preview/)[^/?#\s"]+` "${1}:masked"
 			request>uri regexp `\?.*$` ""
 			request>headers>Cookie delete
 			request>headers>Authorization delete
@@ -70,7 +70,7 @@
 
 	# SHARE-1 and order tracking: the link token / tracking code is a bearer secret in the PATH (/p/<token>, /acompanhar/<code>, /api/v1/public/share/<token>, /api/v1/public/tracking/<code>...). Those requests are never
 	# access-logged here: dropping the query string below does not hide a path. The API logs them with the token masked.
-	@sharetoken path /p/* /acompanhar/* /api/v1/public/share/* /api/v1/public/tracking/*
+	@sharetoken path /p/* /acompanhar/* /api/v1/public/share/* /api/v1/public/tracking/* /api/v1/public/order-preview/*
 	log_skip @sharetoken
 
 	log {

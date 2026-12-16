@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { OrderPreviewLink } from '@salesforce/contracts';
 import { account, erpCustomer, orderPreviewLink, salesOrder, type Database } from '@salesforce/db';
 import { documentStatusLabels, isCustomerInScope, resolveCustomerScopeOutcome, type AccountRole, type CustomerScope, type OrderDocumentModel } from '@salesforce/domain';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { ConfigurationVersionService } from '../configuration/configuration-version.service.js';
 import { hashShareToken, newShareToken } from '../customer-share/share-link.js';
 import { AppError } from '../http/app-error.js';
@@ -22,7 +22,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Days the link stays readable (owner 2026-12-15). */
 export const ORDER_PREVIEW_VALID_DAYS = 7;
 const WINDOW_MS = 60_000;
-export const ORDER_PREVIEW_THROTTLE = { createPerAccount: 30, readPerAddress: 60 } as const;
+export const ORDER_PREVIEW_THROTTLE = { createPerAccount: 30, readPerAddress: 60, readPerLink: 10 } as const;
+/** PDFs drawn at the same time: the rendering is synchronous work on the API's event loop. */
+export const ORDER_PREVIEW_MAX_RENDERS = 2;
 
 /** Force states of an order still being assembled: a link is only created for these. */
 const BEING_ASSEMBLED: ReadonlySet<string> = new Set(['draft', 'awaiting_approval', 'approved', 'approval_rejected']);
@@ -30,6 +32,11 @@ const BEING_ASSEMBLED: ReadonlySet<string> = new Set(['draft', 'awaiting_approva
 /** The document a customer reads before confirming: always sealed "Não confirmado", whatever the order says. */
 export function unconfirmed(model: OrderDocumentModel): OrderDocumentModel {
   return { ...model, statusLabel: documentStatusLabels.unconfirmed };
+}
+
+/** A link opens only for the customer it was made for, and only while the order is still being assembled. */
+export function stillOpens(order: { readonly status: string; readonly customerCode: number }, link: { readonly customerCode: number }): boolean {
+  return order.customerCode === link.customerCode && BEING_ASSEMBLED.has(order.status);
 }
 
 /**
@@ -40,6 +47,7 @@ export function unconfirmed(model: OrderDocumentModel): OrderDocumentModel {
 @Injectable()
 export class OrderPreviewService {
   private readonly reader: OrderMailDataReader;
+  private rendering = 0;
 
   constructor(
     @Inject(DATABASE) private readonly db: Database,
@@ -68,24 +76,47 @@ export class OrderPreviewService {
     const id = uuidv7();
     const expiresAt = new Date(now.getTime() + ORDER_PREVIEW_VALID_DAYS * DAY_MS);
     await this.db.transaction(async (tx) => {
-      await tx.insert(orderPreviewLink).values({ id, tokenHash: hashShareToken(token), orderId, createdByAccountId: user.accountId, createdAt: now, expiresAt });
+      await tx
+        .insert(orderPreviewLink)
+        .values({ id, tokenHash: hashShareToken(token), orderId, customerCode: order.customerCode, createdByAccountId: user.accountId, createdAt: now, expiresAt });
       await this.audit.record({ action: AUDIT_ACTIONS.orderPreviewLinkCreated, actorAccountId: user.accountId, detail: { linkId: id, orderId } }, tx);
     });
     return { path: `/api/v1/public/order-preview/${token}`, expiresAt: expiresAt.toISOString() };
   }
 
-  /** Unknown, expired, owner without access and order gone are all the same 404. */
+  /**
+   * Unknown, expired, replaced by a newer link, owner without access, order gone, confirmed or moved to another customer: all the
+   * same 404. Sending again is how a link sent to the wrong number is revoked.
+   */
   async pdf(token: string, ip: string): Promise<Buffer> {
     const now = this.clock();
     const bucket = await this.throttle.bumpWindow(`preview:read:ip:${throttleAddress(ip)}`, now, WINDOW_MS);
     if (bucket.count > ORDER_PREVIEW_THROTTLE.readPerAddress) throw new AppError('rate_limited', { retryAfterSeconds: 60 });
     const [link] = await this.db.select().from(orderPreviewLink).where(eq(orderPreviewLink.tokenHash, hashShareToken(token))).limit(1);
     if (link === undefined || link.expiresAt.getTime() <= now.getTime()) throw new AppError('not_found');
-    await this.reachableOrder(await this.ownerScope(link.createdByAccountId), link.orderId);
-    const data = await this.reader.load(link.orderId);
-    if (data === null) throw new AppError('not_found');
-    const { model } = await this.reader.documentOf(data);
-    return renderOrderPdf(unconfirmed(model), { brandName: this.brandName, issuedAt: now.toISOString() });
+    const perLink = await this.throttle.bumpWindow(`preview:read:link:${link.id}`, now, WINDOW_MS);
+    if (perLink.count > ORDER_PREVIEW_THROTTLE.readPerLink) throw new AppError('rate_limited', { retryAfterSeconds: 60 });
+    const [newest] = await this.db
+      .select({ id: orderPreviewLink.id })
+      .from(orderPreviewLink)
+      .where(eq(orderPreviewLink.orderId, link.orderId))
+      .orderBy(desc(orderPreviewLink.createdAt), desc(orderPreviewLink.id))
+      .limit(1);
+    if (newest?.id !== link.id) throw new AppError('not_found');
+    const order = await this.reachableOrder(await this.ownerScope(link.createdByAccountId), link.orderId);
+    if (!stillOpens(order, link)) throw new AppError('not_found');
+    if (this.rendering >= ORDER_PREVIEW_MAX_RENDERS) throw new AppError('rate_limited', { retryAfterSeconds: 5 });
+    this.rendering += 1;
+    try {
+      const data = await this.reader.load(link.orderId);
+      if (data === null) throw new AppError('not_found');
+      const { model } = await this.reader.documentOf(data);
+      // Checked again on what is about to be printed: the order may have changed between the two reads.
+      if (model.customerCode !== link.customerCode) throw new AppError('not_found');
+      return await renderOrderPdf(unconfirmed(model), { brandName: this.brandName, issuedAt: now.toISOString() });
+    } finally {
+      this.rendering -= 1;
+    }
   }
 
   /** The order, only while it exists and both it and its customer sit inside the scope. */

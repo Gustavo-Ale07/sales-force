@@ -2,6 +2,7 @@ CREATE TABLE "order_preview_link" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"token_hash" text NOT NULL,
 	"order_id" uuid NOT NULL,
+	"customer_code" integer NOT NULL,
 	"created_by_account_id" uuid NOT NULL,
 	"created_at" timestamp with time zone NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL,

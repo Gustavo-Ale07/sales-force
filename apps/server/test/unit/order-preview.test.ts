@@ -1,7 +1,7 @@
 import type { OrderDocumentModel } from '@salesforce/domain';
 import { describe, expect, it } from 'vitest';
 import { orderPdfRows, renderOrderPdf } from '../../src/order-preview/order-pdf.js';
-import { unconfirmed } from '../../src/order-preview/order-preview.service.js';
+import { stillOpens, unconfirmed } from '../../src/order-preview/order-preview.service.js';
 
 const item = (lineNo: number, extra: Partial<OrderDocumentModel['items'][number]> = {}): OrderDocumentModel['items'][number] => ({
   lineNo,
@@ -47,5 +47,16 @@ describe('order preview PDF', () => {
 
   it('writes a line without price as "Sem preço", never zero', () => {
     expect(orderPdfRows(model([item(1, { unitListPrice: null, estimatedLineTotal: null })]))[0]).toContain('Sem preço');
+  });
+});
+
+describe('which order a link still opens', () => {
+  const link = { customerCode: 10 };
+
+  it('only the customer it was made for, while the order is being assembled', () => {
+    expect(stillOpens({ status: 'draft', customerCode: 10 }, link)).toBe(true);
+    expect(stillOpens({ status: 'draft', customerCode: 11 }, link)).toBe(false);
+    expect(stillOpens({ status: 'queued', customerCode: 10 }, link)).toBe(false);
+    expect(stillOpens({ status: 'sent', customerCode: 10 }, link)).toBe(false);
   });
 });

@@ -35,6 +35,8 @@ export function SendToCustomerDialog({ orderId, customerName, initialMobile, ini
     if (channel === "whatsapp" ? whatsappNumber === null : !emailOk) return;
     // Opened now and filled once the link exists: browsers block a window opened after an await.
     const target = window.open("about:blank", "_blank");
+    // The page that receives it gets no handle back to this one.
+    if (target !== null) target.opener = null;
     try {
       const link = await create.mutateAsync();
       if (!link) throw new Error("no link");
