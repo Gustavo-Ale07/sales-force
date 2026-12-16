@@ -29,11 +29,20 @@ export const learnLesson = pgTable(
     summary: text('summary').notNull().default(''),
     durationMinutes: integer('duration_minutes'),
     videoId: text('video_id'),
+    // Server video: the files are `<sha256>.mp4|jpg|srt` in LEARN_MEDIA_DIR, outside the database, the repository and the image.
+    videoSha256: text('video_sha256'),
+    videoBytes: integer('video_bytes'),
+    thumbnailSha256: text('thumbnail_sha256'),
+    captionsSha256: text('captions_sha256'),
     position: integer('position').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   (t) => [
     check('learn_lesson_video_chk', sql`${t.videoId} ~ '^[A-Za-z0-9_-]{11}$'`),
+    check('learn_lesson_video_file_chk', sql`${t.videoSha256} ~ '^[0-9a-f]{64}$' and ${t.videoBytes} > 0`),
+    check('learn_lesson_video_pair_chk', sql`(${t.videoSha256} is null) = (${t.videoBytes} is null)`),
+    check('learn_lesson_thumbnail_chk', sql`${t.thumbnailSha256} ~ '^[0-9a-f]{64}$'`),
+    check('learn_lesson_captions_chk', sql`${t.captionsSha256} ~ '^[0-9a-f]{64}$'`),
     // Serves: the lessons of a module, and the cascade from a deleted module.
     index('learn_lesson_module_idx').on(t.moduleId),
   ],

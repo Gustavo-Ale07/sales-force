@@ -1,6 +1,6 @@
-import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { callsTo, renderApp } from "../test/harness";
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { apiError, callsTo, renderApp } from "../test/harness";
 
 const tracks = {
   tracks: [
@@ -35,6 +35,46 @@ describe("Aprender", () => {
     await user.click(screen.getByRole("button", { name: "Marcar como assistida" }));
     await screen.findByRole("button", { name: "Sumário" });
     expect(callsTo(calls, "PUT", "/learn/lessons/00000000-0000-7000-8000-000000000012/watched")).toHaveLength(1);
+  });
+
+  it("plays a server video from a blob URL, with captions off by default, and offers a retry on failure", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:learn");
+    URL.revokeObjectURL = vi.fn();
+    const id = "00000000-0000-7000-8000-000000000011";
+    const lesson = { id, title: "Entrar no Force", summary: "", durationMinutes: 3, videoId: null, watched: false, video: { version: "v", bytes: 3, thumbnailVersion: "t", captionsVersion: "c" } };
+    const body = { tracks: [{ track: "seller", modules: [{ id: "00000000-0000-7000-8000-000000000001", title: "Comece aqui", lessons: [lesson] }] }] };
+    let attempts = 0;
+    const { user, container } = renderApp(`/aprender?aula=${id}`, {
+      handlers: {
+        "GET /learn": { body },
+        [`GET /learn/lessons/${id}/video`]: () => (++attempts === 1 ? apiError(404, "not_found", "Não encontrado.") : { body: "mp4" }),
+        [`GET /learn/lessons/${id}/thumbnail`]: { body: "jpg" },
+        [`GET /learn/lessons/${id}/captions`]: { body: "WEBVTT" },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /Tentar/ }, { timeout: 8000 }));
+    await waitFor(() => expect(container.querySelector("video track")).not.toBeNull());
+    const video = container.querySelector("video")!;
+    expect(video.getAttribute("src")).toMatch(/^blob:/);
+    await waitFor(() => expect(video.getAttribute("poster")).toMatch(/^blob:/));
+    expect(video.querySelector("track")?.hasAttribute("default")).toBe(false);
+    expect(container.querySelector("iframe")).toBeNull();
+  });
+
+  it("does not offer the link field for a lesson with a server video and keeps what is stored", async () => {
+    const lesson = { id: "00000000-0000-7000-8000-000000000011", title: "Entrar", summary: "", durationMinutes: null, videoId: null, hasVideo: true };
+    const content = { modules: [{ id: "00000000-0000-7000-8000-000000000001", track: "seller", title: "Comece aqui", lessons: [lesson] }] };
+    const { user, calls } = renderApp("/parametros?aba=aprender", {
+      role: "manager",
+      handlers: { "GET /learn/content": { body: content }, [`PUT /learn/lessons/${lesson.id}`]: { body: content } },
+    });
+    expect(await screen.findByText("Vídeo no servidor", undefined, { timeout: 8000 })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Editar Entrar" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByLabelText(/Link do YouTube/)).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(callsTo(calls, "PUT", `/learn/lessons/${lesson.id}`)).toHaveLength(1));
+    expect(callsTo(calls, "PUT", `/learn/lessons/${lesson.id}`)[0]!.body).not.toHaveProperty("youtubeUrl");
   });
 
   it("saves a lesson with its link from Parâmetros", async () => {

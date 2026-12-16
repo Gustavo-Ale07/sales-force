@@ -159,11 +159,14 @@ services:
       # Own profile photos: a WRITABLE volume of the API alone (INTERIM filesystem store, V-05/STACK-7).
       ACCOUNT_PHOTO_DIR: /var/lib/sales-force/account-photos
       PRODUCT_MEDIA_DIR: /var/lib/sales-force/product-media
+      # Lesson videos of "Aprender": files the operator puts on the host; outside the image, so they survive every deploy.
+      LEARN_MEDIA_DIR: /var/lib/sales-force/learn-media
       PRODUCT_MEDIA_MAX_BYTES: ${PRODUCT_MEDIA_MAX_BYTES:-5242880}
       # Largest GENERATED thumbnail served (the worker renders every photo's own 256 px WebP, bounded at 256 KiB).
       PRODUCT_MEDIA_THUMB_MAX_BYTES: ${PRODUCT_MEDIA_THUMB_MAX_BYTES:-262144}
     volumes:
       - product_media:/var/lib/sales-force/product-media:ro
+      - /opt/force-staging/learn-media:/var/lib/sales-force/learn-media:ro
       - account_photos:/var/lib/sales-force/account-photos
     command: ["node", "dist/main-api.js"]
     # `verifier`: the API is the only caller of the internal identity verifier.

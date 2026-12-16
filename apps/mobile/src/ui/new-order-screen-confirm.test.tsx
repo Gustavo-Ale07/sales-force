@@ -25,7 +25,7 @@ const config = orderEntryConfiguration({ sales: { ...base.sales, orderTops: { de
 async function toSummary(
   outcome: ConfirmOutcome | (() => Promise<ConfirmOutcome>),
   quotation = false,
-  extra: { readOrderNumber?: (id: string) => Promise<number | null>; navigation?: boolean } = {},
+  extra: { readOrderNumber?: (id: string) => Promise<number | null>; navigation?: boolean; sharePdf?: (html: string, fileName: string) => Promise<void> } = {},
 ) {
   const saved = draftRecord({ localId: "l1", status: "pending_sync", sendState: "requested", topCode: quotation ? 1000 : 1001 });
   const save = jest.fn(async () => saved);
@@ -54,6 +54,7 @@ async function toSummary(
         localOrders={localOrders}
         onExit={exit}
         {...(extra.navigation === true ? { onViewOrder: viewOrder, onGoHome: goHome } : {})}
+        {...(extra.sharePdf === undefined ? {} : { orderPdf: { sharePdf: extra.sharePdf } })}
       />,
     ),
   );
@@ -96,6 +97,18 @@ describe("NewOrderScreen Confirmar (local path)", () => {
     for (const call of save.mock.calls as unknown as Array<[{ sendRequested?: boolean }]>) expect(call[0].sendRequested).not.toBe(true);
     expect(screen.queryByText("Enviado ao Sankhya")).toBeNull();
     expect(screen.queryByText(/não enviado ao Sankhya/)).toBeNull();
+  });
+
+  it("'Enviar para o cliente' on a new order only shares the PDF: no confirm, no send request, nothing to Sankhya", async () => {
+    const sharePdf = jest.fn(async () => undefined);
+    const { save, confirm, requestSend, exit } = await toSummary({ kind: "sent", erpNumber: 1 }, false, { sharePdf });
+    await pressAndSettle(screen.getByRole("button", { name: "Enviar para o cliente" }));
+    expect(sharePdf).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(requestSend).not.toHaveBeenCalled();
+    for (const call of save.mock.calls as unknown as Array<[{ sendRequested?: boolean }]>) expect(call[0].sendRequested).not.toBe(true);
+    expect(exit).not.toHaveBeenCalled();
+    expect(screen.queryByText("Enviado ao Sankhya")).toBeNull();
   });
 
   it("the header X does exactly 'Salvar e sair': no question, never Sankhya", async () => {

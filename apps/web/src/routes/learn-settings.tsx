@@ -1,6 +1,6 @@
 import { Button, Card, CardBody, Dialog, DialogContent, EmptyState, FormField, Input, Select, SkeletonLines } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Pencil, Plus, Trash2, Video } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { ActionErrorPopup } from "../components/error-popup";
@@ -95,7 +95,14 @@ export function LearnSettingsPage() {
                           title={
                             <span className="block">
                               <span className="block text-base text-fg">{lesson.title}</span>
-                              <span className="block text-sm text-fg-muted">{lesson.videoId === null ? "Sem link" : `youtu.be/${lesson.videoId}`}</span>
+                              {lesson.hasVideo ? (
+                                <span className="flex items-center gap-1 text-sm text-fg-muted">
+                                  <Video size={16} aria-hidden="true" />
+                                  Vídeo no servidor
+                                </span>
+                              ) : (
+                                <span className="block text-sm text-fg-muted">{lesson.videoId === null ? "Sem link" : `youtu.be/${lesson.videoId}`}</span>
+                              )}
                             </span>
                           }
                           first={index === 0}
@@ -243,7 +250,7 @@ function LessonDialog({
   lesson: Lesson | undefined;
   saving: boolean;
   onClose: () => void;
-  onSave: (body: { title: string; summary: string; durationMinutes: number | null; youtubeUrl: string | null }) => void;
+  onSave: (body: { title: string; summary: string; durationMinutes: number | null; youtubeUrl?: string | null }) => void;
 }) {
   const [title, setTitle] = useState(lesson?.title ?? "");
   const [summary, setSummary] = useState(lesson?.summary ?? "");
@@ -256,7 +263,8 @@ function LessonDialog({
     event.preventDefault();
     setShowProblems(true);
     if (title.trim() === "" || !minutesOk || saving) return;
-    onSave({ title: title.trim(), summary: summary.trim(), durationMinutes: minutes, youtubeUrl: url.trim() === "" ? null : url.trim() });
+    // A lesson with a server video has no link field: omitting it keeps what is stored.
+    onSave({ title: title.trim(), summary: summary.trim(), durationMinutes: minutes, ...(lesson?.hasVideo ? {} : { youtubeUrl: url.trim() === "" ? null : url.trim() }) });
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -271,9 +279,11 @@ function LessonDialog({
           <FormField label="Duração (min)" error={showProblems && !minutesOk ? "Informe de 1 a 600." : undefined}>
             <Input size="md" inputMode="numeric" value={duration} onChange={(event) => setDuration(event.target.value)} />
           </FormField>
-          <FormField label="Link do YouTube">
-            <Input size="md" inputMode="url" maxLength={200} value={url} onChange={(event) => setUrl(event.target.value)} />
-          </FormField>
+          {lesson?.hasVideo ? null : (
+            <FormField label="Link do YouTube">
+              <Input size="md" inputMode="url" maxLength={200} value={url} onChange={(event) => setUrl(event.target.value)} />
+            </FormField>
+          )}
           <div>
             <Button type="submit" variant="primary" loading={saving}>
               Salvar

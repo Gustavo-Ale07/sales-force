@@ -83,6 +83,8 @@ describe('API-side enqueue for the ERP (SNK-7 D-5, D-M)', () => {
 
   it('queues an eligible order with its outbox row (origin id = order id) and replays idempotently', async () => {
     const id = await draft(on);
+    // Creating the draft (all "Enviar para o cliente" does) enqueues nothing, even with the switch on.
+    expect(await outboxOf(on, id)).toHaveLength(0);
     await bindToSandbox(on, id);
     const first = await on.call('seller1', 'POST', `/orders/${id}/submit`);
     expect(first.body.status).toBe("queued");

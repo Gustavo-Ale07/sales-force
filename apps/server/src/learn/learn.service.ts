@@ -66,7 +66,7 @@ export class LearnService {
   ) {}
 
   async tracks(user: CurrentUser): Promise<LearnTracks> {
-    const { modules } = await this.content();
+    const modules = await this.modules();
     const marks = await this.db.select({ lessonId: learnWatched.lessonId }).from(learnWatched).where(eq(learnWatched.accountId, user.accountId));
     const watched = new Set(marks.map((mark) => mark.lessonId));
     const tracks = visibleTracks(user).map((track) => ({
@@ -76,20 +76,30 @@ export class LearnService {
         .map((module) => ({
           id: module.id,
           title: module.title,
-          lessons: module.lessons.flatMap((lesson) => (lesson.videoId === null ? [] : [{ ...lesson, videoId: lesson.videoId, watched: watched.has(lesson.id) }])),
+          lessons: module.lessons.flatMap(({ hasVideo, video, ...lesson }) =>
+            lesson.videoId === null && !hasVideo ? [] : [{ ...lesson, video, watched: watched.has(lesson.id) }],
+          ),
         }))
         .filter((module) => module.lessons.length > 0),
     }));
     return { tracks: tracks.filter((track) => track.modules.length > 0) };
   }
 
-  async setWatched(user: CurrentUser, lessonId: string, watched: boolean): Promise<LearnWatched> {
-    const [lesson] = await this.db
-      .select({ track: learnModule.track, videoId: learnLesson.videoId })
+  /** A lesson this account may open: it exists, has a video and is of a visible track. Anything else is the same `not_found`. */
+  async visibleLesson(user: CurrentUser, lessonId: string): Promise<typeof learnLesson.$inferSelect> {
+    const [row] = await this.db
+      .select({ track: learnModule.track, lesson: learnLesson })
       .from(learnLesson)
       .innerJoin(learnModule, eq(learnModule.id, learnLesson.moduleId))
       .where(eq(learnLesson.id, lessonId));
-    if (lesson === undefined || lesson.videoId === null || !visibleTracks(user).includes(lesson.track as LearnTrack)) throw new AppError('not_found');
+    if (row === undefined || (row.lesson.videoId === null && row.lesson.videoSha256 === null) || !visibleTracks(user).includes(row.track as LearnTrack)) {
+      throw new AppError('not_found');
+    }
+    return row.lesson;
+  }
+
+  async setWatched(user: CurrentUser, lessonId: string, watched: boolean): Promise<LearnWatched> {
+    await this.visibleLesson(user, lessonId);
     if (watched) {
       await this.db.insert(learnWatched).values({ accountId: user.accountId, lessonId, watchedAt: this.clock() }).onConflictDoNothing();
     } else {
@@ -100,10 +110,14 @@ export class LearnService {
 
   /** Everything, in order (the editor; lessons without a video included). */
   async content(): Promise<LearnContent> {
+    const modules = await this.modules();
+    return { modules: modules.map((module) => ({ ...module, lessons: module.lessons.map(({ video: _video, ...lesson }) => lesson) })) };
+  }
+
+  private async modules() {
     const modules = await this.db.select().from(learnModule).orderBy(asc(learnModule.track), asc(learnModule.position), asc(learnModule.createdAt));
     const lessons = await this.db.select().from(learnLesson).orderBy(asc(learnLesson.position), asc(learnLesson.createdAt));
-    return {
-      modules: modules.map((module) => ({
+    return modules.map((module) => ({
         id: module.id,
         track: module.track as LearnTrack,
         title: module.title,
@@ -115,9 +129,13 @@ export class LearnService {
             summary: lesson.summary,
             durationMinutes: lesson.durationMinutes,
             videoId: lesson.videoId,
+            hasVideo: lesson.videoSha256 !== null,
+            video:
+              lesson.videoSha256 === null || lesson.videoBytes === null
+                ? null
+                : { version: lesson.videoSha256, bytes: lesson.videoBytes, thumbnailVersion: lesson.thumbnailSha256, captionsVersion: lesson.captionsSha256 },
           })),
-      })),
-    };
+    }));
   }
 
   createModule(user: CurrentUser, input: CreateLearnModule): Promise<LearnContent> {

@@ -158,6 +158,9 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   // management profiles edit, as the rest of Parâmetros.
   getLearnTracks: { roles: ACCOUNT_ROLES },
   setLearnLessonWatched: { roles: ACCOUNT_ROLES },
+  getLearnVideo: { roles: ACCOUNT_ROLES },
+  getLearnThumbnail: { roles: ACCOUNT_ROLES },
+  getLearnCaptions: { roles: ACCOUNT_ROLES },
   getLearnContent: { roles: ['admin', 'manager'] },
   createLearnModule: { roles: ['admin', 'manager'] },
   updateLearnModule: { roles: ['admin', 'manager'] },

@@ -17,7 +17,7 @@ const PRODUCTION = {
   scheme: "salesforce",
   applicationId: "br.com.plac.force",
   version: PRODUCT_VERSION.production,
-  versionCode: 3,
+  versionCode: 4,
 };
 const VARIANTS = new Set(["development", "staging", "production"]);
 const INSTALL_PERMISSION = "android.permission.REQUEST_INSTALL_PACKAGES"; // in-app APK update (stage B, layer 2)

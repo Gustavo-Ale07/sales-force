@@ -52,6 +52,11 @@ Variáveis do worker, em `config/secrets/worker.env`. `MAIL_SMTP_HOST` vazio = n
 
 Os e-mails automáticos (pedido recebido, confirmado, faturado) têm chave própria, **desligada por padrão**: `MAIL_ORDER_STATUS_ENABLED=true` liga. Depois de mudar o arquivo, recriar o worker. Ao ligar, só saem os e-mails de eventos posteriores; os anteriores são descartados.
 
+## Aulas em vídeo (aba Aprender)
+Arquivos em `/opt/force-production/learn-media` (no staging, `/opt/force-staging/learn-media`): fora do repositório e da imagem, permanecem entre deploys. Cada arquivo tem o nome do próprio conteúdo (`<sha256>.mp4|jpg|srt`) e há um `manifest.json` dizendo de qual aula é cada um.
+
+Depois de copiar os arquivos, ligue-os às aulas já cadastradas (não cria nem renomeia nada; pode repetir): `sf-compose-production.sh exec -T api node dist/learn-videos.js`. Vídeo trocado = arquivo novo no manifesto; o app baixa de novo sozinho.
+
 ## Credenciais do Sankhya de produção (somente o dono)
 Só leitura. Editar no servidor, sem colar em chat:
 ```

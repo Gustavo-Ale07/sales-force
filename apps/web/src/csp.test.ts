@@ -22,6 +22,10 @@ describe("web Content-Security-Policy (nginx)", () => {
     for (const policy of documentPolicies) expect(directive(policy, "img-src")).toBe("img-src 'self' data: blob:");
   });
 
+  it("lets the server videos and captions of Aprender play from blob URLs", () => {
+    for (const policy of documentPolicies) expect(directive(policy, "media-src")).toBe("media-src 'self' blob:");
+  });
+
   it("lets the lesson videos of Aprender be framed, and no other external origin", () => {
     for (const policy of documentPolicies) expect(directive(policy, "frame-src")).toBe("frame-src 'self' https://www.youtube-nocookie.com");
   });

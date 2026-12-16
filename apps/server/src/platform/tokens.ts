@@ -65,6 +65,9 @@ export const ACCOUNT_PHOTO_STORE = Symbol('ACCOUNT_PHOTO_STORE');
  */
 export const ERP_USER_PHOTO_STORE = Symbol('ERP_USER_PHOTO_STORE');
 
+/** Directory with the lesson files of "Aprender", or null when the installation has none. The API only reads it. */
+export const LEARN_MEDIA_DIR = Symbol('LEARN_MEDIA_DIR');
+
 /** Injected time source; tests replace it (no hidden `Date.now()` in application services). */
 export type Clock = () => Date;
 export const systemClock: Clock = () => new Date();

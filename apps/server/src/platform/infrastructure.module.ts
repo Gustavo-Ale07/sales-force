@@ -12,6 +12,7 @@ import { EVENT_STREAM_ENABLED, EVENT_STREAM_LIMITS, type EventStreamLimits } fro
 import type { ObjectStore } from '../media/object-store.js';
 import {
   ACCOUNT_PHOTO_STORE,
+  LEARN_MEDIA_DIR,
   CLOCK,
   DATASET_IDENTITY,
   DATABASE,
@@ -46,6 +47,7 @@ export interface InfrastructureDeps {
   readonly productImageSettings?: Partial<ProductImageSettings>;
   /** API only: object store for profile photos (default none: the photo routes answer 503). */
   readonly accountPhotoStore?: ObjectStore;
+  readonly learnMediaDir?: string;
   /** API only: read-only store of the ERP user photos stored by the worker (default none: no ERP photo is served). */
   readonly erpUserPhotoStore?: ObjectStore;
   /** API only: queue submitted orders for the ERP (default false = submission stays disabled, SNK-6). */
@@ -101,6 +103,7 @@ export class InfrastructureModule {
       { provide: EVENT_STREAM_ENABLED, useValue: deps.eventStreamEnabled ?? false },
       { provide: EVENT_STREAM_LIMITS, useValue: { perAccount: 5, total: 200, ...deps.eventStreamLimits } satisfies EventStreamLimits },
       { provide: ACCOUNT_PHOTO_STORE, useValue: deps.accountPhotoStore ?? null },
+      { provide: LEARN_MEDIA_DIR, useValue: deps.learnMediaDir ?? null },
       { provide: ERP_USER_PHOTO_STORE, useValue: deps.erpUserPhotoStore ?? null },
       { provide: PRODUCT_IMAGE_SOURCE, useValue: deps.productImageSource ?? new NoImageSource() },
       { provide: PRODUCT_IMAGE_SETTINGS, useValue: { ...DEFAULT_PRODUCT_IMAGE_SETTINGS, ...deps.productImageSettings } },

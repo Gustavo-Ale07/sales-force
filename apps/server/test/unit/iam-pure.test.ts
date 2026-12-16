@@ -154,7 +154,7 @@ describe('central policy', () => {
       .filter(([, policy]) => policy.roles.includes('operations'))
       .map(([operationId]) => operationId)
       .sort();
-    expect(granted).toEqual(['deleteProfilePhoto', 'getAppConfig', 'getLearnTracks', 'getProfilePhoto', 'getReleaseQueueCount', 'getSyncRefresh', 'listReleaseQueue', 'logout', 'putProfilePhoto', 'setLearnLessonWatched', 'startSyncRefresh']);
+    expect(granted).toEqual(['deleteProfilePhoto', 'getAppConfig', 'getLearnCaptions', 'getLearnThumbnail', 'getLearnTracks', 'getLearnVideo','getProfilePhoto', 'getReleaseQueueCount', 'getSyncRefresh', 'listReleaseQueue', 'logout', 'putProfilePhoto', 'setLearnLessonWatched', 'startSyncRefresh']);
   });
 
   it('a seller is never granted the release queue (owner ruling 2026-11-23)', () => {

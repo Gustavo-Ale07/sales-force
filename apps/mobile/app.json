@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "br.com.plac.salesforce.dev",
-      "versionCode": 6
+      "versionCode": 7
     },
     "extra": {
       "notice": "Identificadores de pacote provisorios de desenvolvimento; o identificador definitivo depende da conta de loja (MOB-3) e nao foi decidido.",

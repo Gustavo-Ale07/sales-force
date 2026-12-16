@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { named } from './primitives.js';
 
 /**
- * "Aprender" (owner 2026-12-16): training tracks made of modules and lessons; each lesson is a YouTube video. The Force keeps only
- * the video id, never an address to put in a frame: clients build the player address themselves.
+ * "Aprender" (owner 2026-12-16): training tracks made of modules and lessons; each lesson has a video
+ * stored on the Force server (owner 2026-12-16). A YouTube video id may still exist on a lesson that has no server video yet:
+ * the Force keeps only the id, never an address to put in a frame.
  */
 export const LearnTrackSchema = z.enum(['seller', 'manager']);
 export type LearnTrack = z.infer<typeof LearnTrackSchema>;
@@ -14,6 +15,13 @@ const title = z.string().trim().min(1).max(120);
 const summary = z.string().trim().max(300);
 const durationMinutes = z.number().int().min(1).max(600).nullable();
 
+/** The server video of a lesson. Every `*Version` is the content hash of the file: it changes when the file does. */
+export const LearnVideoSchema = named(
+  'LearnVideo',
+  z.object({ version: z.string(), bytes: z.number().int(), thumbnailVersion: z.string().nullable(), captionsVersion: z.string().nullable() }),
+);
+export type LearnVideo = z.infer<typeof LearnVideoSchema>;
+
 export const LearnLessonSchema = named(
   'LearnLesson',
   z.object({
@@ -21,7 +29,8 @@ export const LearnLessonSchema = named(
     title: z.string(),
     summary: z.string(),
     durationMinutes: z.number().int().nullable(),
-    videoId: LearnVideoIdSchema,
+    videoId: LearnVideoIdSchema.nullable(),
+    video: LearnVideoSchema.nullable(),
     watched: z.boolean(),
   }),
 );
@@ -59,6 +68,8 @@ export const LearnContentSchema = named(
             summary: z.string(),
             durationMinutes: z.number().int().nullable(),
             videoId: LearnVideoIdSchema.nullable(),
+            /** The video is on the Force server (put there by the operator tool). */
+            hasVideo: z.boolean(),
           }),
         ),
       }),

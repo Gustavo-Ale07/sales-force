@@ -264,7 +264,7 @@ Claude Code and agents never perform or prepare such an inspection without the r
 | GitHub, Expo/EAS | source code, build artifacts; no production data | 0 | — |
 | Expo push service (exp.host) | push token, notification title and body (customer name, order number; never cost, margin or price) | 1 | registered 2026-11-26 (P-22); international transfer pending R67 legal review |
 | CNPJ/CEP providers | company documents, postal codes | 1 | — |
-| YouTube (Google) | viewer IP, browser/device data and the installation origin when a lesson video is opened ("Aprender"); no business data sent by the Force | 1 | registered 2026-12-16 (owner request); international transfer pending R67 legal review |
+| YouTube (Google) | viewer IP, browser/device data and the installation origin when a lesson video is opened ("Aprender"), only for a lesson with no video on the Force server; no business data sent by the Force | 1 | registered 2026-12-16 (owner request); international transfer pending R67 legal review. Lessons now play from the installation's own server (authenticated, manager track refused to other roles) |
 | Google Workspace | user email/calendar content | 2 | — |
 | Anthropic | minimized business data (P-14) | 3 | — |
 

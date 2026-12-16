@@ -100,6 +100,7 @@ function useBoot(): { readonly boot: Boot; readonly resetLocalData: () => Promis
         const running = current.current;
         void (async () => {
           if (running.phase === "ready") await running.dependencies.offline?.session.forget().catch(() => undefined);
+          if (running.phase === "ready") await running.dependencies.learn?.leave().catch(() => undefined);
           await codeStore.clear().catch(() => undefined);
           setServerConnection(null);
           setConnection(null);

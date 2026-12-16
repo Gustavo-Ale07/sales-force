@@ -4,6 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, CircleCheck, CirclePlay } from "lucide-react";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { ActionErrorPopup } from "../components/error-popup";
+import { LearnThumbnail, LearnVideoPlayer } from "../components/learn-media";
 import { QueryError } from "../components/query-error";
 import { useApi } from "../lib/app-context";
 import { learnKeys, learnTracksQueryOptions, setLessonWatched, TRACK_LABEL, youtubeEmbedUrl } from "../lib/learn";
@@ -114,6 +115,7 @@ function Timeline({ track, onOpen }: { track: Track; onOpen: (id: string) => voi
                         ) : (
                           <CirclePlay size={24} strokeWidth={1.75} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
                         )}
+                        {lesson.video?.thumbnailVersion ? <LearnThumbnail lessonId={lesson.id} version={lesson.video.thumbnailVersion} fallback={null} /> : null}
                         <span className="min-w-0 flex-1">
                           <span className="block text-lg font-medium text-fg">{lesson.title}</span>
                           {lesson.summary === "" ? null : <span className="block text-base text-fg-muted">{lesson.summary}</span>}
@@ -147,16 +149,20 @@ function LessonView({ lesson, next, onBack, onOpen }: { lesson: Lesson; next: Le
         </Button>
       </div>
       <h1 className="m-0 text-2xl font-semibold text-fg">{lesson.title}</h1>
-      <div className="aspect-video w-full overflow-hidden rounded-lg bg-surface-3">
-        <iframe
-          src={youtubeEmbedUrl(lesson.videoId)}
-          title={lesson.title}
-          className="size-full border-0"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
-        />
-      </div>
+      {lesson.video ? (
+        <LearnVideoPlayer lessonId={lesson.id} title={lesson.title} video={lesson.video} />
+      ) : lesson.videoId === null ? null : (
+        <div className="aspect-video w-full overflow-hidden rounded-lg bg-surface-3">
+          <iframe
+            src={youtubeEmbedUrl(lesson.videoId)}
+            title={lesson.title}
+            className="size-full border-0"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        </div>
+      )}
       {lesson.summary === "" ? null : <p className="m-0 text-lg text-fg">{lesson.summary}</p>}
       <div className="flex flex-wrap gap-2">
         <Button

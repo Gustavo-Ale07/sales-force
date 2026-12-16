@@ -239,9 +239,26 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   );
   const closeQuarantine = useCallback(() => setQuarantineOpen(false), []);
   const quarantineChanged = useCallback(() => setQuarantineTick((n) => n + 1), []);
+  const learnLibrary = dependencies.learn;
+  const accountId = account?.id;
+  const accountRole = account?.role;
+  const signedOut = session.phase === "anonymous";
+  const online = connectivityState !== "offline";
+  // "Aprender": lessons follow the account (Wi-Fi download in the background); any end of session takes the manager lessons away.
+  useEffect(() => {
+    if (learnLibrary === undefined) return;
+    if (signedOut) void learnLibrary.leave().catch(() => undefined);
+    else if (accountId !== undefined && accountRole !== undefined) {
+      void learnLibrary
+        .use({ id: accountId, role: accountRole })
+        .then(() => (online ? learnLibrary.sync() : undefined))
+        .catch(() => undefined);
+    }
+  }, [learnLibrary, signedOut, accountId, accountRole, online]);
   const syncNow = useCallback(() => {
     void services?.sync.sync("manual");
-  }, [services]);
+    void learnLibrary?.sync();
+  }, [services, learnLibrary]);
   const cancelSync = useCallback(() => {
     services?.sync.cancel?.();
   }, [services]);

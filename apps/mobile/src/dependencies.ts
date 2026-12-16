@@ -7,7 +7,9 @@ import { createCustomerWritePort, type CustomerWritePort } from "./data/customer
 import { createSellerChangePort, type SellerChangePort } from "./data/seller-change";
 import { createDashboardPort, type DashboardPort } from "./data/dashboard";
 import { createOrderMailPort, type OrderMailPort } from "./data/order-mail";
-import { createLearnPort, type LearnPort } from "./data/learn";
+import { createLearnPort } from "./data/learn";
+import { createLearnLibrary, type LearnLibrary } from "./data/learn-library";
+import { createExpoLearnIo } from "./data/learn-library-io";
 import { createServerFiltersPort, type ServerFiltersPort } from "./data/server-filters";
 import { createManagementPort, type ManagementPort } from "./data/management";
 import { createPortfolioPort, type PortfolioPort } from "./data/portfolio";
@@ -66,7 +68,8 @@ export interface AppDependencies {
   readonly serverFilters?: ServerFiltersPort;
   /** E-mail of the order by the Force (online). Absent in test setups: only the share list. */
   readonly orderMail?: OrderMailPort;
-  readonly learn?: LearnPort;
+  /** "Aprender": lessons kept on the phone. Absent in test setups: the row is then hidden. */
+  readonly learn?: LearnLibrary;
 }
 
 /** Production composition: online adapters over the API at `baseUrl` (already including the API base path). */
@@ -104,7 +107,7 @@ export function createAppDependencies(baseUrl: string, db: SqlDatabase): AppDepe
     dashboard: createDashboardPort(api),
     serverFilters: createServerFiltersPort(api),
     orderMail: createOrderMailPort(api),
-    learn: createLearnPort(api),
+    learn: createLearnLibrary({ port: createLearnPort(api), io: createExpoLearnIo(baseUrl) }),
     management: createManagementPort(api),
     portfolio: createPortfolioPort(api),
     customerShare: createCustomerSharePort(createRemoteShareLinkRepository(api), baseUrl),

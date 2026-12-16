@@ -147,6 +147,8 @@ export const ApiEnvSchema = z.object({
    */
   ACCOUNT_PHOTO_DIR: mediaDirField,
   PRODUCT_MEDIA_DIR: mediaDirField,
+  /** Lesson videos of "Aprender": absolute path of a persistent directory the operator fills (mounted read-only). Unset = none served. */
+  LEARN_MEDIA_DIR: mediaDirField,
   PRODUCT_MEDIA_MAX_BYTES: mediaMaxBytesField,
   /** Largest generated thumbnail the API reads and serves (the worker bounds its rendition at 256 KiB; keep this >= that). */
   PRODUCT_MEDIA_THUMB_MAX_BYTES: integerField({ min: MIN_PRODUCT_MEDIA_THUMB_MAX_BYTES, max: 5 * 1024 * 1024 }, DEFAULT_PRODUCT_MEDIA_THUMB_MAX_BYTES),
@@ -284,7 +286,7 @@ export function parseApiEnv(source: EnvSource): ParsedApiEnv {
     if (parsed.SF_PUBLIC_API_URL !== undefined && parsed.SF_PUBLIC_API_URL !== '' && !ServerCodeApiUrlSchema.safeParse(parsed.SF_PUBLIC_API_URL).success) {
       problems.push('SF_PUBLIC_API_URL: must be an http(s) origin such as https://api.example.com (no trailing slash, query or fragment).');
     }
-    problems.push(...origins.problems,...passwordHashProblems(parsed), ...externalLoginProblems(parsed), ...mediaDirProblems(parsed.PRODUCT_MEDIA_DIR), ...mediaDirProblems(parsed.ACCOUNT_PHOTO_DIR).map((p) => p.replace('PRODUCT_MEDIA_DIR', 'ACCOUNT_PHOTO_DIR')));
+    problems.push(...origins.problems,...passwordHashProblems(parsed), ...externalLoginProblems(parsed), ...mediaDirProblems(parsed.PRODUCT_MEDIA_DIR), ...mediaDirProblems(parsed.LEARN_MEDIA_DIR).map((p) => p.replace('PRODUCT_MEDIA_DIR', 'LEARN_MEDIA_DIR')), ...mediaDirProblems(parsed.ACCOUNT_PHOTO_DIR).map((p) => p.replace('PRODUCT_MEDIA_DIR', 'ACCOUNT_PHOTO_DIR')));
     return problems;
   });
   const dataset =
