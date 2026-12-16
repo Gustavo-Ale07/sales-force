@@ -1,7 +1,7 @@
-import { Button, Card, CardBody, EmptyState, PageHeader, SkeletonLines, Tabs, TabsContent, TabsList, TabsTrigger } from "@salesforce/ui";
+import { Button, Card, CardBody, EmptyState, PageHeader, SkeletonLines, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, CirclePlay } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleCheck, CirclePlay } from "lucide-react";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActionErrorPopup } from "../components/error-popup";
@@ -99,6 +99,21 @@ export function LearnPage() {
   );
 }
 
+/** "Assistida": on a computer a green disc with a white check, elsewhere the outline mark. */
+function WatchedMark({ size, label = "Assistida", className = "" }: { size: number; label?: string; className?: string }) {
+  const wide = useWideScreen();
+  if (!wide) return <CircleCheck size={size} strokeWidth={1.75} className={`shrink-0 text-ok ${className}`} aria-label={label} />;
+  return (
+    <span role="img" aria-label={label} style={{ width: size, height: size }} className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ok text-white ${className}`}>
+      <Check size={size - 8} strokeWidth={3} aria-hidden="true" />
+    </span>
+  );
+}
+
+function CompleteSeal() {
+  return <StatusBadge tone="success">Concluído</StatusBadge>;
+}
+
 /** The modules of a track; on a computer, with "Seu progresso" held at the right while they scroll. */
 function Summary({ track, onOpen }: { track: Track; onOpen: (id: string) => void }) {
   const wide = useWideScreen();
@@ -127,7 +142,7 @@ function ProgressCard({ track, onOpen }: { track: Track; onOpen: (id: string) =>
             {done} de {lessons.length} aulas
           </p>
           <div role="progressbar" aria-label="Progresso da trilha" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
-            <div className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
+            <div className="h-full rounded-full bg-ok" style={{ width: `${percent}%` }} />
           </div>
           <Button className="mt-4 w-full" variant="primary" onClick={() => onOpen((pending ?? lessons[0]!).id)}>
             {pending === undefined ? "Rever do início" : done === 0 ? "Começar" : "Continuar"}
@@ -136,7 +151,7 @@ function ProgressCard({ track, onOpen }: { track: Track; onOpen: (id: string) =>
             {track.modules.map((module) => (
               <li key={module.id} className="flex items-center gap-2 text-base text-fg">
                 <span className="min-w-0 flex-1">{module.title}</span>
-                {module.lessons.every((lesson) => lesson.watched) ? <CircleCheck size={20} strokeWidth={1.75} className="shrink-0 text-success" aria-label="Concluído" /> : null}
+                {module.lessons.every((lesson) => lesson.watched) ? <WatchedMark size={20} label="Concluído" /> : null}
               </li>
             ))}
           </ul>
@@ -147,6 +162,7 @@ function ProgressCard({ track, onOpen }: { track: Track; onOpen: (id: string) =>
 }
 
 function Timeline({ track, onOpen }: { track: Track; onOpen: (id: string) => void }) {
+  const wide = useWideScreen();
   return (
     <ol className="m-0 flex max-w-3xl list-none flex-col gap-4 p-0" aria-label={`Trilha ${TRACK_LABEL[track.track]}`}>
       {track.modules.map((module) => {
@@ -159,9 +175,9 @@ function Timeline({ track, onOpen }: { track: Track; onOpen: (id: string) => voi
               <CardBody>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="m-0 text-xl font-semibold text-fg">{module.title}</h2>
-                  <span className="text-base text-fg-muted">
-                    {done}/{module.lessons.length}
-                    {total > 0 ? ` · ${total} min` : ""}
+                  <span className="flex items-center gap-2 text-base text-fg-muted">
+                    {wide && done === module.lessons.length ? <CompleteSeal /> : <span>{done}/{module.lessons.length}</span>}
+                    {total > 0 ? <span>· {total} min</span> : null}
                   </span>
                 </div>
                 <div
@@ -172,14 +188,14 @@ function Timeline({ track, onOpen }: { track: Track; onOpen: (id: string) => voi
                   aria-valuemax={100}
                   className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3"
                 >
-                  <div className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
+                  <div className="h-full rounded-full bg-ok" style={{ width: `${percent}%` }} />
                 </div>
                 <ol className="m-0 mt-3 flex list-none flex-col gap-1 border-l-2 border-line p-0 pl-3">
                   {module.lessons.map((lesson) => (
                     <li key={lesson.id}>
                       <button type="button" onClick={() => onOpen(lesson.id)} className="flex w-full items-start gap-3 rounded-md px-2 py-2 text-left hover:bg-surface-3">
                         {lesson.watched ? (
-                          <CircleCheck size={24} strokeWidth={1.75} className="mt-0.5 shrink-0 text-success" aria-label="Assistida" />
+                          <WatchedMark size={24} className="mt-0.5" />
                         ) : (
                           <CirclePlay size={24} strokeWidth={1.75} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
                         )}
@@ -235,7 +251,7 @@ function ModuleList({ module, current, onOpen }: { module: Module; current: stri
           </span>
         </div>
         <div role="progressbar" aria-label={`Progresso de ${module.title}`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
-          <div className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
+          <div className="h-full rounded-full bg-ok" style={{ width: `${percent}%` }} />
         </div>
         <LessonRows lessons={module.lessons} current={current} onOpen={onOpen} />
       </CardBody>
@@ -255,7 +271,7 @@ function LessonRows({ lessons, current, onOpen }: { lessons: Module["lessons"]; 
             className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left ${lesson.id === current ? "bg-surface-3 font-semibold" : "hover:bg-surface-3"}`}
           >
             {lesson.watched ? (
-              <CircleCheck size={22} strokeWidth={1.75} className="shrink-0 text-success" aria-label="Assistida" />
+              <WatchedMark size={22} />
             ) : (
               <CirclePlay size={22} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden="true" />
             )}
@@ -288,9 +304,13 @@ function TrackList({ track, current, currentModule, onOpen }: { track: Track; cu
                   <button type="button" aria-expanded={expanded} onClick={() => toggle(module.id)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-surface-3">
                     <ChevronDown size={20} strokeWidth={1.75} aria-hidden="true" className={`shrink-0 text-fg-muted ${expanded ? "" : "-rotate-90"}`} />
                     <span className="min-w-0 flex-1 text-lg font-semibold text-fg">{module.title}</span>
-                    <span className="shrink-0 text-base text-fg-muted">
-                      {module.lessons.filter((lesson) => lesson.watched).length} de {module.lessons.length}
-                    </span>
+                    {module.lessons.every((lesson) => lesson.watched) ? (
+                      <CompleteSeal />
+                    ) : (
+                      <span className="shrink-0 text-base text-fg-muted">
+                        {module.lessons.filter((lesson) => lesson.watched).length} de {module.lessons.length}
+                      </span>
+                    )}
                   </button>
                 </h2>
                 {expanded ? <LessonRows lessons={module.lessons} current={current} onOpen={onOpen} /> : null}

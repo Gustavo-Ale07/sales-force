@@ -129,7 +129,8 @@ describe("Aprender", () => {
       expect(screen.getByRole("button", { name: /Módulo B/ })).toHaveAttribute("aria-expanded", "true");
       const closed = screen.getByRole("button", { name: /Módulo A/ });
       expect(closed).toHaveAttribute("aria-expanded", "false");
-      expect(closed).toHaveTextContent("1 de 1");
+      expect(closed).toHaveTextContent("Concluído");
+      expect(screen.getByRole("button", { name: /Módulo B/ })).toHaveTextContent("0 de 1");
       await user.click(closed);
       await user.click(screen.getByRole("button", { name: /Aula um/ }));
       await screen.findByRole("heading", { name: "Aula um", level: 1 });
