@@ -32,7 +32,7 @@ let customer1: number;
 const clock = { ms: T0 };
 
 const settings: MailSettings = {
-  smtp: { host: 'smtp.example.com', port: 587, security: 'starttls', user: 'user', password: 'secret-password-1' },
+  smtp: { host: 'smtp.example.com', port: 587, security: 'starttls', user: 'user', password: 'secret-password-1', name: 'force.example.com' },
   fromName: 'Empresa Teste – Pedidos',
   fromAddress: 'pedidos@example.com',
   publicOrigin: 'https://force.example.com',

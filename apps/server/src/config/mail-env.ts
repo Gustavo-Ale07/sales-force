@@ -11,6 +11,8 @@ export interface MailSettings {
     readonly security: MailSecurity;
     readonly user: string | null;
     readonly password: string | null;
+    /** Client name announced in HELO/EHLO: the host of the public origin (otherwise the library announces a loopback address). */
+    readonly name: string;
   };
   /** Display name of the sender and of the company in the messages (installation configuration, never a literal in code). */
   readonly fromName: string;
@@ -99,7 +101,7 @@ export function parseMailSettings(source: EnvSource): MailSettingsResult {
 
   if (problems.length > 0 || fromName === undefined || fromAddress === undefined) return { settings: null, problems };
   return {
-    settings: { smtp: { host, port, security, user, password }, fromName, fromAddress, publicOrigin, redirectAllTo: redirect, orderStatusEnabled: orderStatus === 'true' },
+    settings: { smtp: { host, port, security, user, password, name: new URL(publicOrigin).hostname }, fromName, fromAddress, publicOrigin, redirectAllTo: redirect, orderStatusEnabled: orderStatus === 'true' },
     problems,
   };
 }

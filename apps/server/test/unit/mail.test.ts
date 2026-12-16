@@ -88,7 +88,7 @@ describe('environment', () => {
   });
 
   it('a complete configuration parses; a missing piece is a clear problem naming the variable only', () => {
-    expect(parseMailSettings(base).settings).toMatchObject({ fromAddress: 'pedidos@example.com', publicOrigin: 'https://force.example.com', redirectAllTo: null, smtp: { port: 587, security: 'starttls' } });
+    expect(parseMailSettings(base).settings).toMatchObject({ fromAddress: 'pedidos@example.com', publicOrigin: 'https://force.example.com', redirectAllTo: null, smtp: { port: 587, security: 'starttls', name: 'force.example.com' } });
     // The automatic order e-mails have their own switch, OFF by default.
     expect(parseMailSettings(base).settings?.orderStatusEnabled).toBe(false);
     expect(parseMailSettings({ ...base, MAIL_ORDER_STATUS_ENABLED: 'true' }).settings?.orderStatusEnabled).toBe(true);

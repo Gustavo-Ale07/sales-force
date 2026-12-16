@@ -10,6 +10,7 @@ export class SmtpMailTransport implements MailTransport {
     this.transporter = createTransport({
       host: settings.host,
       port: settings.port,
+      name: settings.name,
       secure: settings.security === 'tls',
       requireTLS: settings.security === 'starttls',
       ignoreTLS: settings.security === 'none',
