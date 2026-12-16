@@ -1,7 +1,7 @@
 import { canAdministerDiscountLimits, canDecideApprovals, canSeeIntegration, canUseCommercial } from "@salesforce/contracts";
 import { isOperationsRole } from "../lib/operations-role";
 import { isPhase1MenuRoute, isPhase1NavRoute } from "../lib/phase1";
-import { Bell, CalendarCheck, ChartColumn, Hourglass, House, Package, Percent, Plug, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal, Target, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Bell, CalendarCheck, ChartColumn, GraduationCap, Hourglass, House, Package, Percent, Plug, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal, Target, UserRound, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   to: "/" | "/clientes" | "/produtos" | "/pedidos" | "/integracao" | "/configuracoes" | "/aprovacoes" | "/aguardando-liberacao" | "/tarefas" | "/metas" | "/notificacoes" | "/gestao";
@@ -60,7 +60,7 @@ export function navItemsFor(role: string | undefined, approvals = false, release
 }
 
 export interface MenuItem {
-  to: "/perfil" | "/parametros" | "/limites-desconto" | "/integracao" | "/configuracoes";
+  to: "/perfil" | "/aprender" | "/parametros" | "/limites-desconto" | "/integracao" | "/configuracoes";
   label: string;
   icon: LucideIcon;
 }
@@ -71,7 +71,9 @@ export interface MenuItem {
  */
 export function menuItemsFor(role: string | undefined, approvals = false): MenuItem[] {
   const items: MenuItem[] = [{ to: "/perfil", label: "Perfil", icon: UserRound }];
-  if (role === undefined || isOperationsRole(role)) return items;
+  // "Aprender" is for every profile (owner 2026-12-16).
+  if (role !== undefined) items.push({ to: "/aprender", label: "Aprender", icon: GraduationCap });
+  if (role === undefined || isOperationsRole(role)) return items.filter((item) => isPhase1MenuRoute(item.to));
   if (role === "admin" || role === "manager") items.push({ to: "/parametros", label: "Parâmetros", icon: SlidersHorizontal });
   if (approvals && canAdministerDiscountLimits(role)) items.push({ to: "/limites-desconto", label: "Limites de desconto", icon: Percent });
   if (role === "admin" && canSeeIntegration(role)) {

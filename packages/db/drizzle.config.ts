@@ -20,6 +20,7 @@ export default defineConfig({
     './src/schema/price-version.ts',
     './src/schema/outbound-email.ts',
     './src/schema/order-preview.ts',
+    './src/schema/learn.ts',
   ],
   out: './migrations',
 });

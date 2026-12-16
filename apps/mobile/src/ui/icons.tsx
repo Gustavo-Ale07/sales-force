@@ -13,6 +13,7 @@ import {
   EllipsisVertical,
   Eye,
   EyeOff,
+  GraduationCap,
   House,
   Inbox,
   LockKeyhole,
@@ -37,7 +38,7 @@ import {
 
 export type IconName =
   | "home" | "customers" | "sales" | "catalog" | "profile" | "products" | "cart" | "check" | "close" | "select" | "plus" | "arrow" | "back"
-  | "alert" | "filter" | "cloud" | "search" | "refresh" | "bell" | "send" | "edit" | "minus" | "more" | "moreVertical" | "chevronDown" | "chevronRight" | "user" | "lock" | "eye" | "eyeOff" | "empty" | "percent" | "management" | "reached" | "phone" | "repeat";
+  | "alert" | "filter" | "cloud" | "search" | "refresh" | "bell" | "send" | "edit" | "minus" | "more" | "moreVertical" | "chevronDown" | "chevronRight" | "user" | "lock" | "eye" | "eyeOff" | "empty" | "percent" | "management" | "reached" | "phone" | "repeat" | "learn";
 
 /** Every app icon is a Lucide component (same family as the site, lucide-react). No hand-drawn View shapes. */
 export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
@@ -77,6 +78,7 @@ export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
   reached: CircleCheck,
   phone: Phone,
   repeat: Repeat,
+  learn: GraduationCap,
 };
 
 export function Icon({ name, color, size = 24, strokeWidth = 2 }: { name: IconName; color: string; size?: number; strokeWidth?: number }) {

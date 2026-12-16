@@ -20,7 +20,7 @@ const handlers = {
 
 describe("parameterTabsFor", () => {
   it("offers Metas, Descontos and Geral to manager and administrator, nothing to others", () => {
-    for (const role of ["admin", "manager"]) expect(parameterTabsFor(role).map((tab) => tab.label)).toEqual(["Metas", "Descontos", "Pedido mínimo", "Geral", "Comissão fora do Force"]);
+    for (const role of ["admin", "manager"]) expect(parameterTabsFor(role).map((tab) => tab.label)).toEqual(["Metas", "Descontos", "Pedido mínimo", "Geral", "Comissão fora do Force", "Aprender"]);
     expect(parameterTabsFor("seller")).toEqual([]);
   });
 });
@@ -77,6 +77,6 @@ describe("acesso por perfil", () => {
     await screen.findByRole("button", { name: /Menu do usuário/ }, { timeout: 8000 });
     await openUserMenu(user);
     const names = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
-    expect(names).toEqual(["Perfil", "Parâmetros", "Sair"]);
+    expect(names).toEqual(["Perfil", "Aprender", "Parâmetros", "Sair"]);
   });
 });

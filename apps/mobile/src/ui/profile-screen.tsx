@@ -5,6 +5,7 @@ import { APP_ENVIRONMENT_LABEL, APP_VERSION, PRODUCT_NAME } from "../app-info";
 import { colors, radius, spacing } from "../theme";
 import { roleLabel } from "./account-labels";
 import { Avatar } from "./avatar";
+import { Icon } from "./icons";
 import { PHOTO_OFFLINE_MESSAGE, type PhotoSource, type ProfilePhotoService } from "../photo/profile-photo";
 import type { AppUpdateFlow } from "../update/device-update";
 import { AppModalView, useAppModal, type ModalOptions } from "./app-modal";
@@ -12,6 +13,8 @@ import { SyncPanel, type SyncViewProps } from "./sync-status";
 
 export interface ProfileScreenProps extends SyncViewProps {
   readonly account: Account;
+  /** Opens "Aprender". Absent = no such row. */
+  readonly onOpenLearn?: () => void;
   /** Manual update flow (check, then download on request). Absent = no update section. */
   readonly updateFlow?: AppUpdateFlow;
   readonly onSignOut: () => void;
@@ -41,7 +44,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ProfileScreen({ account, updateFlow, onSignOut, onEnableNotifications, loadUnsent, photo, ...sync }: ProfileScreenProps) {
+export function ProfileScreen({ account, onOpenLearn, updateFlow, onSignOut, onEnableNotifications, loadUnsent, photo, ...sync }: ProfileScreenProps) {
   const modal = useAppModal();
   const [photoBusy, setPhotoBusy] = useState(false);
   const offline = sync.connectivity === "offline";
@@ -230,6 +233,14 @@ export function ProfileScreen({ account, updateFlow, onSignOut, onEnableNotifica
         <Text style={styles.role}>{roleLabel(account)}</Text>
       </View>
 
+      {onOpenLearn === undefined ? null : (
+        <Pressable style={styles.learnRow} onPress={onOpenLearn} accessibilityRole="button" accessibilityLabel="Aprender">
+          <Icon name="learn" color={colors.navy} size={24} />
+          <Text style={styles.learnText}>Aprender</Text>
+          <Icon name="chevronRight" color={colors.navy} size={20} />
+        </Pressable>
+      )}
+
       <Section title="Minha conta">
         <InfoRow label="Usuário" value={account.username} />
       </Section>
@@ -268,6 +279,8 @@ export function ProfileScreen({ account, updateFlow, onSignOut, onEnableNotifica
 }
 
 const styles = StyleSheet.create({
+  learnRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 56, paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  learnText: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.navy },
   content: { padding: spacing.lg, gap: spacing.lg },
   identity: { alignItems: "center", gap: spacing.xs },
   avatarBusy: { opacity: 0.5 },

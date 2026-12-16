@@ -23,6 +23,7 @@ import { safeRedirect } from "./lib/safe-redirect";
 import { asInt } from "./lib/search-params";
 import { parseManagementSearch } from "./lib/management";
 import { LoginPage } from "./routes/login";
+import { parseLearnSearch } from "./routes/learn-search";
 import { parseParametersSearch } from "./routes/parameters";
 import { PHASE1_REMOVED_ROUTES } from "./lib/phase1";
 
@@ -77,10 +78,10 @@ const appRoute = createRoute({
     // ROLE-1: the technical profile has no commercial area; in Phase 1 (Integração hidden) it lands on the Início, which
     // shows a plain notice for it. Convenience only: the server denies every commercial route to it.
     if (isOperationsRole(user.role)) {
-      if (location.pathname !== OPERATIONS_HOME && location.pathname !== OPERATIONS_PROFILE) throw redirect({ to: OPERATIONS_HOME });
+      if (location.pathname !== OPERATIONS_HOME && location.pathname !== OPERATIONS_PROFILE && location.pathname !== "/aprender") throw redirect({ to: OPERATIONS_HOME });
       return;
     }
-    const technicalPages = ["/", "/perfil"];
+    const technicalPages = ["/", "/perfil", "/aprender"];
     if (!canUseCommercial(user.role) && !technicalPages.includes(location.pathname)) {
       throw redirect({ to: "/" });
     }
@@ -213,6 +214,14 @@ const profileRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/profile"), "ProfilePage"),
 });
 
+const learnRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/aprender",
+  staticData: { crumb: "Aprender" },
+  validateSearch: (search: Record<string, unknown>) => parseLearnSearch(search),
+  component: lazyRouteComponent(() => import("./routes/learn"), "LearnPage"),
+});
+
 const LazyMetasPage = lazyRouteComponent(() => import("./routes/metas"), "MetasPage");
 const LazyNotificacoesPage = lazyRouteComponent(() => import("./routes/notificacoes"), "NotificacoesPage");
 
@@ -310,6 +319,7 @@ const appChildren = [
   productsRoute,
   ordersRoute.addChildren([ordersIndexRoute, newOrderRoute, orderDetailRoute]),
   profileRoute,
+  learnRoute,
   forceSettingsRoute,
   sellerDiscountRulesRoute,
   ...removedRoutes,

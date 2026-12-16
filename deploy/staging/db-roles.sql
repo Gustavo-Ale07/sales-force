@@ -83,6 +83,8 @@
 --   activity_task                         S I U       S U            tasks.repository (api); the notification sweep reads due tasks and flags the reminder sent (worker S U)
 --   notification                          S I U       S I U          api marks as read and inserts the "Pedido do cliente" notice of a customer-link order (SHARE-1, same transaction); the notification sweep creates and pushes them (worker S I U)
 --   customer_share_link                   S I U       -              customer-share.repository (SHARE-1): link of a customer order page; only the SHA-256 of the token is stored; UPDATE = first open, use, revoke; never deleted
+--   learn_module / learn_lesson           S I U D       -              learn module ("Aprender"): training content edited by admin and manager (audited)
+--   learn_watched                         S I D         -              learn module: "assistida" of each account
 --   order_preview_link                    S I         -              order-preview.service ("Enviar para o cliente"): link to the PDF of an order being assembled; only the SHA-256 of the token is stored; never updated; deleted only by the cascade of its order
 --   order_tracking                        S I         S I            tracking-code service (public tracking page): code PLC-XXXXXX created once when the order gets its Sankhya number (worker on delivery; api for the e-mail/link); the code is a bearer secret, never logged or audited; API reads it on the public page
 --   order_stage_event                     S I         S I            first time an order reaches a stage (worker: stage read and delivery; api: reads for the public timeline); no UPDATE or DELETE, rows go with the order
@@ -298,6 +300,9 @@ BEGIN
       ('notification',                    'force_api',    'SELECT, INSERT, UPDATE'),
       ('customer_share_link',             'force_api',    'SELECT, INSERT, UPDATE'),
       ('order_preview_link',              'force_api',    'SELECT, INSERT'),
+      ('learn_module',                    'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
+      ('learn_lesson',                    'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
+      ('learn_watched',                   'force_api',    'SELECT, INSERT, DELETE'),
       ('order_tracking',                  'force_api',    'SELECT, INSERT'),
       ('order_tracking',                  'force_worker', 'SELECT, INSERT'),
       ('order_stage_event',               'force_api',    'SELECT, INSERT'),

@@ -154,6 +154,8 @@ export const AUDIT_ACTIONS = {
   orderEmailSent: 'order_email.sent',
   /** Customer e-mail given up (kind, order id and error class only). */
   orderEmailFailed: 'order_email.failed',
+  /** Training content of Aprender changed (entity, operation and id). */
+  learnContentChanged: 'learn.content_changed',
 } as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 

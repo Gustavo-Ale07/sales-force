@@ -154,6 +154,20 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   getOrder: { roles: EVERY_ROLE },
   // 'Enviar para o cliente': scope of the order, enforced by the service.
   createOrderPreviewLink: { roles: EVERY_ROLE },
+  // "Aprender" (owner 2026-12-16): every profile that signs in watches (the service keeps the manager track to managers); the
+  // management profiles edit, as the rest of Parâmetros.
+  getLearnTracks: { roles: ACCOUNT_ROLES },
+  setLearnLessonWatched: { roles: ACCOUNT_ROLES },
+  getLearnContent: { roles: ['admin', 'manager'] },
+  createLearnModule: { roles: ['admin', 'manager'] },
+  updateLearnModule: { roles: ['admin', 'manager'] },
+  deleteLearnModule: { roles: ['admin', 'manager'] },
+  moveLearnModule: { roles: ['admin', 'manager'] },
+  createLearnLesson: { roles: ['admin', 'manager'] },
+  updateLearnLesson: { roles: ['admin', 'manager'] },
+  deleteLearnLesson: { roles: ['admin', 'manager'] },
+  moveLearnLesson: { roles: ['admin', 'manager'] },
+  importLearnContent: { roles: ['admin', 'manager'] },
   getMailStatus: { roles: EVERY_ROLE },
   // E-mail of an order: scope of the order, enforced by the service and again by the worker at send time.
   sendOrderEmail: { roles: EVERY_ROLE },

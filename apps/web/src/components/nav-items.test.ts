@@ -54,12 +54,13 @@ describe("navItemsFor", () => {
     expect(navItemsFor("operations", false, false, true)).toEqual([]);
   });
 
-  it("puts Parâmetros between Perfil and the rest of the avatar menu, for manager and administrator only", () => {
+  it("puts Parâmetros after Perfil and Aprender, before the rest of the avatar menu, for manager and administrator only", () => {
     const labels = (role: string | undefined, approvals = false) => menuItemsFor(role, approvals).map((item) => item.label);
-    expect(labels("seller")).toEqual(["Perfil"]);
-    expect(labels("operations")).toEqual(["Perfil"]);
-    expect(labels("manager", true)).toEqual(["Perfil", "Parâmetros"]);
-    expect(labels("admin", false)).toEqual(["Perfil", "Parâmetros"]);
-    expect(labels("admin", true)).toEqual(["Perfil", "Parâmetros"]);
+    expect(labels("seller")).toEqual(["Perfil", "Aprender"]);
+    expect(labels("operations")).toEqual(["Perfil", "Aprender"]);
+    expect(labels("technical")).toEqual(["Perfil", "Aprender"]);
+    expect(labels("manager", true)).toEqual(["Perfil", "Aprender", "Parâmetros"]);
+    expect(labels("admin", false)).toEqual(["Perfil", "Aprender", "Parâmetros"]);
+    expect(labels("admin", true)).toEqual(["Perfil", "Aprender", "Parâmetros"]);
   });
 });

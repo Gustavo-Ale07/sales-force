@@ -45,6 +45,7 @@ import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
 import { OrderCommissionContext } from "./management-order-commission";
 import { OrderPdfContext } from "./order-readonly-screen";
+import { LearnScreen } from "./learn-screen";
 import { ManagementScreen } from "./management-screen";
 import { SaleDetailScreen } from "./sale-detail-screen";
 import { OrderMailContext } from "./send-order-button";
@@ -327,7 +328,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const goalsShown = panel === "goals" && services?.goals !== undefined;
   const notificationsShown = panel === "notifications" && services?.notifications !== undefined;
   const portfolioShown = portfolioOpen && portfolioPort !== undefined;
-  const bodyCovered = quarantineShown || goalsShown || notificationsShown || portfolioShown;
+  const learnShown = panel === "learn" && dependencies.learn !== undefined;
+  const bodyCovered = quarantineShown || goalsShown || notificationsShown || portfolioShown || learnShown;
   // A search box left focused underneath would keep the keyboard open and receive the typing.
   useEffect(() => {
     if (bodyCovered) Keyboard.dismiss();
@@ -924,6 +926,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               {...(photoService === undefined ? {} : { photo: { service: photoService, uri: photoUri, onChanged: photoChanged } })}
               {...(updateAvailable() ? { updateFlow: appUpdateFlow } : {})}
               onSignOut={() => void signOut()}
+              {...(dependencies.learn !== undefined ? { onOpenLearn: () => setPanel("learn") } : {})}
               {...(pushSetup.canOffer ? { onEnableNotifications: pushSetup.offer } : {})}
               {...(account !== null && offline !== undefined ? { loadUnsent: () => offline.unsentWork(account.id) } : {})}
             />
@@ -937,6 +940,11 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           {quarantineOpen && services !== null && (
             <OverlayPanel covered={goalsShown || notificationsShown} testID="shell-quarantine">
               <QuarantineScreen localOrders={services.localOrders} onBack={closeQuarantine} onChanged={quarantineChanged} />
+            </OverlayPanel>
+          )}
+          {learnShown && dependencies.learn !== undefined && (
+            <OverlayPanel>
+              <LearnScreen learn={dependencies.learn} offline={connectivityState === "offline"} onBack={() => setPanel(null)} onUnauthenticated={expire} />
             </OverlayPanel>
           )}
           {panel === "goals" && services?.goals !== undefined && (

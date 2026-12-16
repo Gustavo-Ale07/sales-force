@@ -8,7 +8,7 @@
 export const PHASE1_TABS = ["home", "customers", "sales", "catalog", "management", "profile"] as const;
 
 /** Full-screen panels opened from the header or from the Home. */
-export const PHASE1_PANELS = ["notifications", "goals"] as const;
+export const PHASE1_PANELS = ["notifications", "goals", "learn"] as const;
 export type Phase1Panel = (typeof PHASE1_PANELS)[number];
 
 /** Sections of the Início screen. */

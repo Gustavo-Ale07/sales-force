@@ -659,6 +659,20 @@
       "when": 1797424170470,
       "tag": "0093_order_email_request",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797427918850,
+      "tag": "0094_learn",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797428521383,
+      "tag": "0095_learn_seed",
+      "breakpoints": true
     }
   ]
 }
