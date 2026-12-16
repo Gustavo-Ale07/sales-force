@@ -1,9 +1,9 @@
 import { Button, Card, CardBody, EmptyState, PageHeader, SkeletonLines, Tabs, TabsContent, TabsList, TabsTrigger } from "@salesforce/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, CircleCheck, CirclePlay } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, CirclePlay } from "lucide-react";
 import type { ApiSchema } from "@salesforce/contracts/client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActionErrorPopup } from "../components/error-popup";
 import { LearnThumbnail, LearnVideoPlayer } from "../components/learn-media";
 import { QueryError } from "../components/query-error";
@@ -15,6 +15,19 @@ type Module = Track["modules"][number];
 type Lesson = Module["lessons"][number];
 
 const durationText = (minutes: number | null) => (minutes === null ? null : `${minutes} min`);
+
+/** Computer screen (Tailwind `lg`): the progress card and the whole-track column exist only there (owner 2026-12-16). */
+const WIDE = "(min-width: 1024px)";
+function useWideScreen(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = window.matchMedia?.(WIDE);
+      query?.addEventListener?.("change", changed);
+      return () => query?.removeEventListener?.("change", changed);
+    },
+    () => window.matchMedia?.(WIDE).matches ?? false,
+  );
+}
 
 export function LearnPage() {
   const api = useApi();
@@ -56,7 +69,7 @@ export function LearnPage() {
     const index = lessons.findIndex((lesson) => lesson.id === aula);
     const lesson = lessons[index]!;
     const module = track.modules.find((item) => item.lessons.some((entry) => entry.id === aula))!;
-    return <LessonView key={lesson.id} lesson={lesson} module={module} next={lessons[index + 1]} autoPlay={autoId === lesson.id} onBack={() => open(undefined)} onOpen={open} />;
+    return <LessonView key={lesson.id} lesson={lesson} track={track} module={module} next={lessons[index + 1]} autoPlay={autoId === lesson.id} onBack={() => open(undefined)} onOpen={open} />;
   }
 
   return (
@@ -65,7 +78,7 @@ export function LearnPage() {
       {tracks.length === 0 ? (
         <EmptyState title="Nenhuma aula disponível" />
       ) : tracks.length === 1 ? (
-        <Timeline track={tracks[0]!} onOpen={open} />
+        <Summary track={tracks[0]!} onOpen={open} />
       ) : (
         <Tabs defaultValue={tracks[0]!.track}>
           <TabsList aria-label="Trilhas">
@@ -77,12 +90,59 @@ export function LearnPage() {
           </TabsList>
           {tracks.map((item) => (
             <TabsContent key={item.track} value={item.track}>
-              <Timeline track={item} onOpen={open} />
+              <Summary track={item} onOpen={open} />
             </TabsContent>
           ))}
         </Tabs>
       )}
     </>
+  );
+}
+
+/** The modules of a track; on a computer, with "Seu progresso" held at the right while they scroll. */
+function Summary({ track, onOpen }: { track: Track; onOpen: (id: string) => void }) {
+  const wide = useWideScreen();
+  if (!wide) return <Timeline track={track} onOpen={onOpen} />;
+  return (
+    <div className="grid grid-cols-3 items-start gap-4">
+      <div className="col-span-2 min-w-0">
+        <Timeline track={track} onOpen={onOpen} />
+      </div>
+      <ProgressCard track={track} onOpen={onOpen} />
+    </div>
+  );
+}
+
+function ProgressCard({ track, onOpen }: { track: Track; onOpen: (id: string) => void }) {
+  const lessons = track.modules.flatMap((module) => module.lessons);
+  const done = lessons.filter((lesson) => lesson.watched).length;
+  const percent = Math.round((done / lessons.length) * 100);
+  const pending = lessons.find((lesson) => !lesson.watched);
+  return (
+    <section aria-label="Seu progresso" className="sticky top-[calc(var(--sf-topbar-h)+1rem)]">
+      <Card>
+        <CardBody>
+          <h2 className="m-0 text-xl font-semibold text-fg">Seu progresso</h2>
+          <p className="m-0 mt-1 text-base text-fg-muted">
+            {done} de {lessons.length} aulas
+          </p>
+          <div role="progressbar" aria-label="Progresso da trilha" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
+            <div className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
+          </div>
+          <Button className="mt-4 w-full" variant="primary" onClick={() => onOpen((pending ?? lessons[0]!).id)}>
+            {pending === undefined ? "Rever do início" : done === 0 ? "Começar" : "Continuar"}
+          </Button>
+          <ul className="m-0 mt-4 flex list-none flex-col gap-2 p-0">
+            {track.modules.map((module) => (
+              <li key={module.id} className="flex items-center gap-2 text-base text-fg">
+                <span className="min-w-0 flex-1">{module.title}</span>
+                {module.lessons.every((lesson) => lesson.watched) ? <CircleCheck size={20} strokeWidth={1.75} className="shrink-0 text-success" aria-label="Concluído" /> : null}
+              </li>
+            ))}
+          </ul>
+        </CardBody>
+      </Card>
+    </section>
   );
 }
 
@@ -177,26 +237,67 @@ function ModuleList({ module, current, onOpen }: { module: Module; current: stri
         <div role="progressbar" aria-label={`Progresso de ${module.title}`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
           <div className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
         </div>
-        <ol className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
-          {module.lessons.map((lesson) => (
-            <li key={lesson.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(lesson.id)}
-                aria-current={lesson.id === current ? "true" : undefined}
-                className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left ${lesson.id === current ? "bg-surface-3 font-semibold" : "hover:bg-surface-3"}`}
-              >
-                {lesson.watched ? (
-                  <CircleCheck size={22} strokeWidth={1.75} className="shrink-0 text-success" aria-label="Assistida" />
-                ) : (
-                  <CirclePlay size={22} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden="true" />
-                )}
-                <span className="min-w-0 flex-1 text-base text-fg">{lesson.title}</span>
-                {durationText(lesson.durationMinutes) === null ? null : <span className="shrink-0 text-base text-fg-muted">{durationText(lesson.durationMinutes)}</span>}
-              </button>
-            </li>
-          ))}
-        </ol>
+        <LessonRows lessons={module.lessons} current={current} onOpen={onOpen} />
+      </CardBody>
+    </Card>
+  );
+}
+
+function LessonRows({ lessons, current, onOpen }: { lessons: Module["lessons"]; current: string; onOpen: (id: string) => void }) {
+  return (
+    <ol className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
+      {lessons.map((lesson) => (
+        <li key={lesson.id}>
+          <button
+            type="button"
+            onClick={() => onOpen(lesson.id)}
+            aria-current={lesson.id === current ? "true" : undefined}
+            className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left ${lesson.id === current ? "bg-surface-3 font-semibold" : "hover:bg-surface-3"}`}
+          >
+            {lesson.watched ? (
+              <CircleCheck size={22} strokeWidth={1.75} className="shrink-0 text-success" aria-label="Assistida" />
+            ) : (
+              <CirclePlay size={22} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden="true" />
+            )}
+            <span className="min-w-0 flex-1 text-base text-fg">{lesson.title}</span>
+            {durationText(lesson.durationMinutes) === null ? null : <span className="shrink-0 text-base text-fg-muted">{durationText(lesson.durationMinutes)}</span>}
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The whole track, one section per module: the one being watched comes open, the others closed. */
+function TrackList({ track, current, currentModule, onOpen }: { track: Track; current: string; currentModule: string; onOpen: (id: string) => void }) {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([currentModule]));
+  const toggle = (id: string) => {
+    const next = new Set(opened);
+    if (!next.delete(id)) next.add(id);
+    setOpened(next);
+  };
+  return (
+    <Card>
+      <CardBody>
+        <div className="flex flex-col divide-y divide-line">
+          {track.modules.map((module) => {
+            const expanded = opened.has(module.id);
+            return (
+              <section key={module.id} className="py-2">
+                <h2 className="m-0">
+                  <button type="button" aria-expanded={expanded} onClick={() => toggle(module.id)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-surface-3">
+                    <ChevronDown size={20} strokeWidth={1.75} aria-hidden="true" className={`shrink-0 text-fg-muted ${expanded ? "" : "-rotate-90"}`} />
+                    <span className="min-w-0 flex-1 text-lg font-semibold text-fg">{module.title}</span>
+                    <span className="shrink-0 text-base text-fg-muted">
+                      {module.lessons.filter((lesson) => lesson.watched).length} de {module.lessons.length}
+                    </span>
+                  </button>
+                </h2>
+                {expanded ? <LessonRows lessons={module.lessons} current={current} onOpen={onOpen} /> : null}
+              </section>
+            );
+          })}
+        </div>
       </CardBody>
     </Card>
   );
@@ -204,6 +305,7 @@ function ModuleList({ module, current, onOpen }: { module: Module; current: stri
 
 interface LessonViewProps {
   lesson: Lesson;
+  track: Track;
   module: Module;
   /** Next of the track, the first of the next module after the last of one; `undefined` at the end of the track. */
   next: Lesson | undefined;
@@ -212,8 +314,9 @@ interface LessonViewProps {
   onOpen: (id: string, auto?: boolean) => void;
 }
 
-function LessonView({ lesson, module, next, autoPlay, onBack, onOpen }: LessonViewProps) {
+function LessonView({ lesson, track, module, next, autoPlay, onBack, onOpen }: LessonViewProps) {
   const api = useApi();
+  const wide = useWideScreen();
   const queryClient = useQueryClient();
   const [ended, setEnded] = useState(false);
   const mark = useMutation({
@@ -282,7 +385,11 @@ function LessonView({ lesson, module, next, autoPlay, onBack, onOpen }: LessonVi
             )}
           </div>
         </div>
-        <ModuleList module={module} current={lesson.id} onOpen={onOpen} />
+        {wide ? (
+          <TrackList track={track} current={lesson.id} currentModule={module.id} onOpen={onOpen} />
+        ) : (
+          <ModuleList module={module} current={lesson.id} onOpen={onOpen} />
+        )}
       </div>
       <ActionErrorPopup error={mark.error} title="Não foi possível marcar a aula" onClose={() => mark.reset()} />
     </div>

@@ -102,6 +102,42 @@ describe("Aprender", () => {
     expect(container.querySelector("video")).toBeNull();
   }, 30000);
 
+  it("on a computer shows the progress card and the whole track as an accordion", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((media: string) => ({ matches: media === "(min-width: 1024px)", media, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      const lesson = (id: string, title: string, watched: boolean) => ({ id, title, summary: "", durationMinutes: 2, videoId: "abcdefghijk", watched });
+      const module = (id: string, title: string, lessons: ReturnType<typeof lesson>[]) => ({ id, title, lessons });
+      const body = {
+        tracks: [
+          {
+            track: "seller",
+            modules: [
+              module("00000000-0000-7000-8000-000000000001", "Módulo A", [lesson("00000000-0000-7000-8000-000000000031", "Aula um", true)]),
+              module("00000000-0000-7000-8000-000000000002", "Módulo B", [lesson("00000000-0000-7000-8000-000000000032", "Aula dois", false)]),
+            ],
+          },
+        ],
+      };
+      const { user } = renderApp("/aprender", { handlers: { "GET /learn": { body } } });
+      const card = within(await screen.findByRole("region", { name: "Seu progresso" }, { timeout: 8000 }));
+      expect(card.getByText("1 de 2 aulas")).toBeInTheDocument();
+      expect(card.getAllByLabelText("Concluído")).toHaveLength(1);
+      await user.click(card.getByRole("button", { name: "Continuar" }));
+
+      await screen.findByRole("heading", { name: "Aula dois", level: 1 });
+      expect(screen.getByRole("button", { name: /Módulo B/ })).toHaveAttribute("aria-expanded", "true");
+      const closed = screen.getByRole("button", { name: /Módulo A/ });
+      expect(closed).toHaveAttribute("aria-expanded", "false");
+      expect(closed).toHaveTextContent("1 de 1");
+      await user.click(closed);
+      await user.click(screen.getByRole("button", { name: /Aula um/ }));
+      await screen.findByRole("heading", { name: "Aula um", level: 1 });
+    } finally {
+      window.matchMedia = original;
+    }
+  }, 30000);
+
   it("does not offer the link field for a lesson with a server video and keeps what is stored", async () => {
     const lesson = { id: "00000000-0000-7000-8000-000000000011", title: "Entrar", summary: "", durationMinutes: null, videoId: null, hasVideo: true };
     const content = { modules: [{ id: "00000000-0000-7000-8000-000000000001", track: "seller", title: "Comece aqui", lessons: [lesson] }] };
