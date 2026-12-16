@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type * as ExpoVideo from "expo-video";
 import { cueAt, parseVtt } from "../data/learn-captions";
@@ -9,13 +9,19 @@ interface LearnPlayerProps {
   readonly uri: string;
   /** Downloaded .vtt text; `null` = no captions, no toggle. */
   readonly captions: string | null;
+  /** Came from the previous lesson: starts by itself. */
+  readonly autoPlay: boolean;
+  readonly onEnd: () => void;
+  readonly onPlay: () => void;
+  /** Drawn over the video. */
+  readonly overlay: ReactNode;
 }
 
-export function LearnPlayer({ video, uri, captions }: LearnPlayerProps) {
+export function LearnPlayer({ video, uri, captions, autoPlay, onEnd, onPlay, overlay }: LearnPlayerProps) {
   const { useVideoPlayer, VideoView } = video;
   const player = useVideoPlayer(uri, (created) => {
     created.timeUpdateEventInterval = 0.25;
-    created.play();
+    if (autoPlay) created.play();
   });
   const [on, setOn] = useState(false);
   const [time, setTime] = useState(0);
@@ -24,6 +30,16 @@ export function LearnPlayer({ video, uri, captions }: LearnPlayerProps) {
     const subscription = player.addListener("timeUpdate", (event) => setTime(event.currentTime));
     return () => subscription.remove();
   }, [player]);
+  useEffect(() => {
+    const ended = player.addListener("playToEnd", onEnd);
+    const playing = player.addListener("playingChange", (event) => {
+      if (event.isPlaying) onPlay();
+    });
+    return () => {
+      ended.remove();
+      playing.remove();
+    };
+  }, [player, onEnd, onPlay]);
   const cue = on ? cueAt(cues, time) : null;
   return (
     <View style={styles.screen}>
@@ -35,6 +51,7 @@ export function LearnPlayer({ video, uri, captions }: LearnPlayerProps) {
             <Text style={styles.cue}>{cue}</Text>
           </View>
         )}
+        {overlay}
       </View>
       {cues.length === 0 ? null : (
         <Pressable style={[styles.toggle, on && styles.toggleOn]} onPress={() => setOn(!on)} accessibilityRole="switch" accessibilityState={{ checked: on }}>
@@ -46,8 +63,8 @@ export function LearnPlayer({ video, uri, captions }: LearnPlayerProps) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: spacing.lg, gap: spacing.md },
-  stage: { flex: 1, backgroundColor: "#000000", borderRadius: radius.md, overflow: "hidden" },
+  screen: { gap: spacing.md },
+  stage: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000000", borderRadius: radius.md, overflow: "hidden" },
   video: { flex: 1 },
   cueBox: { position: "absolute", left: spacing.sm, right: spacing.sm, bottom: 72, alignItems: "center" },
   cue: { color: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.75)", fontSize: 18, textAlign: "center", paddingHorizontal: spacing.sm, paddingVertical: 2 },

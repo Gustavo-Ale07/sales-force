@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { apiError, callsTo, renderApp } from "../test/harness";
 
@@ -60,6 +60,47 @@ describe("Aprender", () => {
     expect(video.querySelector("track")?.hasAttribute("default")).toBe(false);
     expect(container.querySelector("iframe")).toBeNull();
   });
+
+  it("marks the lesson when the video ends, counts down to the next one and ends the track back at the summary", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:learn");
+    URL.revokeObjectURL = vi.fn();
+    HTMLMediaElement.prototype.play = vi.fn(async () => undefined);
+    const video = { version: "v", bytes: 3, thumbnailVersion: null, captionsVersion: null };
+    const lesson = (id: string, title: string) => ({ id, title, summary: "", durationMinutes: 1, videoId: null, watched: false, video });
+    const first = lesson("00000000-0000-7000-8000-000000000021", "Última do módulo");
+    const second = lesson("00000000-0000-7000-8000-000000000022", "Primeira do seguinte");
+    const module = (id: string, title: string, item: typeof first) => ({ id, title, lessons: [item] });
+    const body = { tracks: [{ track: "seller", modules: [module("00000000-0000-7000-8000-000000000001", "Módulo A", first), module("00000000-0000-7000-8000-000000000002", "Módulo B", second)] }] };
+    const { user, container, calls } = renderApp(`/aprender?aula=${first.id}`, {
+      handlers: {
+        "GET /learn": { body },
+        [`GET /learn/lessons/${first.id}/video`]: { body: "mp4" },
+        [`GET /learn/lessons/${second.id}/video`]: { body: "mp4" },
+        [`PUT /learn/lessons/${first.id}/watched`]: { body: { watched: true } },
+        [`PUT /learn/lessons/${second.id}/watched`]: { body: { watched: true } },
+      },
+    });
+    const player = () => container.querySelector("video")!;
+    await waitFor(() => expect(container.querySelector("video")).not.toBeNull(), { timeout: 8000 });
+    expect(screen.getByRole("button", { name: /Última do módulo/ })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByText("0 de 1")).toBeInTheDocument();
+
+    // Cancelled: stays on the lesson.
+    fireEvent.ended(player());
+    await user.click(await screen.findByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByText(/Próxima aula em/)).toBeNull();
+    expect(callsTo(calls, "PUT", `/learn/lessons/${first.id}/watched`)).toHaveLength(1);
+
+    fireEvent.ended(player());
+    expect(await screen.findByText("Próxima aula em 3")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Primeira do seguinte" }, { timeout: 8000 });
+    await waitFor(() => expect(player().autoplay).toBe(true));
+
+    fireEvent.ended(player());
+    expect(await screen.findByText("Trilha concluída")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Módulo A" }, { timeout: 8000 });
+    expect(container.querySelector("video")).toBeNull();
+  }, 30000);
 
   it("does not offer the link field for a lesson with a server video and keeps what is stored", async () => {
     const lesson = { id: "00000000-0000-7000-8000-000000000011", title: "Entrar", summary: "", durationMinutes: null, videoId: null, hasVideo: true };

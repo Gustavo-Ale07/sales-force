@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, CircleCheck, CirclePlay } from "lucide-react";
 import type { ApiSchema } from "@salesforce/contracts/client";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionErrorPopup } from "../components/error-popup";
 import { LearnThumbnail, LearnVideoPlayer } from "../components/learn-media";
 import { QueryError } from "../components/query-error";
@@ -10,7 +11,8 @@ import { useApi } from "../lib/app-context";
 import { learnKeys, learnTracksQueryOptions, setLessonWatched, TRACK_LABEL, youtubeEmbedUrl } from "../lib/learn";
 
 type Track = ApiSchema<"LearnTracks">["tracks"][number];
-type Lesson = Track["modules"][number]["lessons"][number];
+type Module = Track["modules"][number];
+type Lesson = Module["lessons"][number];
 
 const durationText = (minutes: number | null) => (minutes === null ? null : `${minutes} min`);
 
@@ -19,7 +21,12 @@ export function LearnPage() {
   const query = useQuery(learnTracksQueryOptions(api));
   const { aula } = useSearch({ strict: false }) as { aula?: string };
   const navigate = useNavigate();
-  const open = (id: string | undefined) => void navigate({ to: "/aprender", search: id === undefined ? {} : { aula: id } });
+  /** The lesson reached by the countdown: it starts playing by itself. */
+  const [autoId, setAutoId] = useState<string>();
+  const open = (id: string | undefined, auto = false) => {
+    setAutoId(auto ? id : undefined);
+    void navigate({ to: "/aprender", search: id === undefined ? {} : { aula: id } });
+  };
 
   if (query.isPending) {
     return (
@@ -48,7 +55,8 @@ export function LearnPage() {
     const lessons = track.modules.flatMap((module) => module.lessons);
     const index = lessons.findIndex((lesson) => lesson.id === aula);
     const lesson = lessons[index]!;
-    return <LessonView key={lesson.id} lesson={lesson} next={lessons[index + 1]} onBack={() => open(undefined)} onOpen={open} />;
+    const module = track.modules.find((item) => item.lessons.some((entry) => entry.id === aula))!;
+    return <LessonView key={lesson.id} lesson={lesson} module={module} next={lessons[index + 1]} autoPlay={autoId === lesson.id} onBack={() => open(undefined)} onOpen={open} />;
   }
 
   return (
@@ -134,51 +142,147 @@ function Timeline({ track, onOpen }: { track: Track; onOpen: (id: string) => voi
   );
 }
 
-function LessonView({ lesson, next, onBack, onOpen }: { lesson: Lesson; next: Lesson | undefined; onBack: () => void; onOpen: (id: string) => void }) {
+/** Over the video when it ends: 3, 2, 1 and the next lesson, or the end of the track and back to the summary. */
+function EndOverlay({ last, onDone, onCancel }: { last: boolean; onDone: () => void; onCancel: () => void }) {
+  const [seconds, setSeconds] = useState(3);
+  useEffect(() => {
+    const timer = setTimeout(() => (seconds === 1 ? onDone() : setSeconds(seconds - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds, onDone]);
+  return (
+    <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-lg bg-black/75 text-white">
+      <p className="m-0 text-2xl font-semibold">{last ? "Trilha concluída" : `Próxima aula em ${seconds}`}</p>
+      {last ? null : (
+        <Button variant="secondary" onClick={onCancel}>
+          Cancelar
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** The lessons of the module being watched. */
+function ModuleList({ module, current, onOpen }: { module: Module; current: string; onOpen: (id: string) => void }) {
+  const done = module.lessons.filter((lesson) => lesson.watched).length;
+  const percent = Math.round((done / module.lessons.length) * 100);
+  return (
+    <Card>
+      <CardBody>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="m-0 text-xl font-semibold text-fg">{module.title}</h2>
+          <span className="text-base text-fg-muted">
+            {done} de {module.lessons.length}
+          </span>
+        </div>
+        <div role="progressbar" aria-label={`Progresso de ${module.title}`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
+          <div className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
+        </div>
+        <ol className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
+          {module.lessons.map((lesson) => (
+            <li key={lesson.id}>
+              <button
+                type="button"
+                onClick={() => onOpen(lesson.id)}
+                aria-current={lesson.id === current ? "true" : undefined}
+                className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left ${lesson.id === current ? "bg-surface-3 font-semibold" : "hover:bg-surface-3"}`}
+              >
+                {lesson.watched ? (
+                  <CircleCheck size={22} strokeWidth={1.75} className="shrink-0 text-success" aria-label="Assistida" />
+                ) : (
+                  <CirclePlay size={22} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden="true" />
+                )}
+                <span className="min-w-0 flex-1 text-base text-fg">{lesson.title}</span>
+                {durationText(lesson.durationMinutes) === null ? null : <span className="shrink-0 text-base text-fg-muted">{durationText(lesson.durationMinutes)}</span>}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </CardBody>
+    </Card>
+  );
+}
+
+interface LessonViewProps {
+  lesson: Lesson;
+  module: Module;
+  /** Next of the track, the first of the next module after the last of one; `undefined` at the end of the track. */
+  next: Lesson | undefined;
+  autoPlay: boolean;
+  onBack: () => void;
+  onOpen: (id: string, auto?: boolean) => void;
+}
+
+function LessonView({ lesson, module, next, autoPlay, onBack, onOpen }: LessonViewProps) {
   const api = useApi();
   const queryClient = useQueryClient();
+  const [ended, setEnded] = useState(false);
   const mark = useMutation({
     mutationFn: (watched: boolean) => setLessonWatched(api, lesson.id, watched),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: learnKeys.tracks }),
+    // The reason stays on screen instead of going on to the next lesson.
+    onError: () => setEnded(false),
   });
+  const finish = () => {
+    if (!lesson.watched) mark.mutate(true);
+    setEnded(true);
+  };
+  // The countdown must not restart when this screen is drawn again.
+  const goOn = useRef(() => {});
+  useEffect(() => {
+    goOn.current = () => (next === undefined ? onBack() : onOpen(next.id, true));
+  });
+  const done = useCallback(() => goOn.current(), []);
   return (
-    <div className="flex max-w-3xl flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div>
         <Button variant="ghost" leftIcon={<ArrowLeft size={18} aria-hidden="true" />} onClick={onBack}>
           Sumário
         </Button>
       </div>
-      <h1 className="m-0 text-2xl font-semibold text-fg">{lesson.title}</h1>
-      {lesson.video ? (
-        <LearnVideoPlayer lessonId={lesson.id} title={lesson.title} video={lesson.video} />
-      ) : lesson.videoId === null ? null : (
-        <div className="aspect-video w-full overflow-hidden rounded-lg bg-surface-3">
-          <iframe
-            src={youtubeEmbedUrl(lesson.videoId)}
-            title={lesson.title}
-            className="size-full border-0"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allow="encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-          />
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-3 lg:col-span-2">
+          {lesson.video ? (
+            <LearnVideoPlayer
+              lessonId={lesson.id}
+              title={lesson.title}
+              video={lesson.video}
+              autoPlay={autoPlay}
+              onEnded={finish}
+              onPlay={() => setEnded(false)}
+              overlay={ended ? <EndOverlay last={next === undefined} onDone={done} onCancel={() => setEnded(false)} /> : null}
+            />
+          ) : lesson.videoId === null ? null : (
+            <div className="aspect-video w-full overflow-hidden rounded-lg bg-surface-3">
+              <iframe
+                src={youtubeEmbedUrl(lesson.videoId)}
+                title={lesson.title}
+                className="size-full border-0"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="encrypted-media; picture-in-picture; fullscreen"
+                allowFullScreen
+              />
+            </div>
+          )}
+          <h1 className="m-0 text-2xl font-semibold text-fg">{lesson.title}</h1>
+          {lesson.summary === "" ? null : <p className="m-0 text-lg text-fg">{lesson.summary}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant={lesson.watched ? "secondary" : "primary"}
+              loading={mark.isPending}
+              aria-pressed={lesson.watched}
+              leftIcon={<CircleCheck size={18} aria-hidden="true" />}
+              onClick={() => mark.mutate(!lesson.watched)}
+            >
+              {lesson.watched ? "Assistida" : "Marcar como assistida"}
+            </Button>
+            {next === undefined ? null : (
+              <Button variant="secondary" rightIcon={<ArrowRight size={18} aria-hidden="true" />} onClick={() => onOpen(next.id)}>
+                Próxima aula
+              </Button>
+            )}
+          </div>
         </div>
-      )}
-      {lesson.summary === "" ? null : <p className="m-0 text-lg text-fg">{lesson.summary}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant={lesson.watched ? "secondary" : "primary"}
-          loading={mark.isPending}
-          aria-pressed={lesson.watched}
-          leftIcon={<CircleCheck size={18} aria-hidden="true" />}
-          onClick={() => mark.mutate(!lesson.watched)}
-        >
-          {lesson.watched ? "Assistida" : "Marcar como assistida"}
-        </Button>
-        {next === undefined ? null : (
-          <Button variant="secondary" rightIcon={<ArrowRight size={18} aria-hidden="true" />} onClick={() => onOpen(next.id)}>
-            Próxima aula
-          </Button>
-        )}
+        <ModuleList module={module} current={lesson.id} onOpen={onOpen} />
       </div>
       <ActionErrorPopup error={mark.error} title="Não foi possível marcar a aula" onClose={() => mark.reset()} />
     </div>

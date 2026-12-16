@@ -7,7 +7,7 @@ import { colors, control, fontSize, radius, spacing } from "../theme";
 import { useAppModal } from "./app-modal";
 import { BackLink } from "./back-link";
 import { Icon } from "./icons";
-import { LearnPlayer } from "./learn-player";
+import { LearnLesson } from "./learn-lesson";
 import { inAppVideo, openInPhonePlayer } from "./learn-video";
 import { Toggle, useBackStep } from "./management-parts";
 
@@ -26,12 +26,12 @@ export function LearnScreen({ learn, offline, onBack, onUnauthenticated }: Learn
   const { tracks, files, downloading } = useSyncExternalStore(learn.subscribe, learn.snapshot);
   const [openId, setOpenId] = useState<string | null>(null);
   const [chosen, setChosen] = useState<LearnTrackData["track"]>("seller");
-  const [playing, setPlaying] = useState<{ uri: string; captions: string | null } | null>(null);
+  /** The lesson reached by the countdown: it starts playing by itself. */
+  const [autoId, setAutoId] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const modal = useAppModal();
   useBackStep(openId === null ? null : () => setOpenId(null));
-  useBackStep(playing === null ? null : () => setPlaying(null));
 
   // The shell passes a new function on every render; it must not restart the read.
   const expired = useRef(onUnauthenticated);
@@ -61,8 +61,7 @@ export function LearnScreen({ learn, offline, onBack, onUnauthenticated }: Learn
     const uri = files[lesson.id]?.video;
     if (uri) {
       try {
-        if (inAppVideo() === null) await openInPhonePlayer(uri);
-        else setPlaying({ uri, captions: await learn.captions(lesson.id).catch(() => null) });
+        await openInPhonePlayer(uri);
       } catch {
         modal.show({ variant: "error", title: "Vídeo não abriu", message: "Instale um aplicativo de vídeo no celular e tente de novo." });
       }
@@ -76,10 +75,14 @@ export function LearnScreen({ learn, offline, onBack, onUnauthenticated }: Learn
   }
 
   function toggle(lesson: LearnLessonData) {
+    mark(lesson, !lesson.watched);
+  }
+
+  function mark(lesson: LearnLessonData, watched: boolean) {
     if (busy) return;
     setBusy(true);
     learn
-      .setWatched(lesson.id, !lesson.watched)
+      .setWatched(lesson.id, watched)
       .catch((error: unknown) => {
         const info = describeDataError(error);
         if (info.kind === "unauthenticated") onUnauthenticated();
@@ -133,34 +136,43 @@ export function LearnScreen({ learn, offline, onBack, onUnauthenticated }: Learn
     const index = lessons.findIndex((lesson) => lesson.id === openId);
     const lesson = lessons[index];
     if (lesson !== undefined) {
+      const module = track.modules.find((item) => item.lessons.some((entry) => entry.id === lesson.id))!;
       const next = lessons[index + 1];
       const local = files[lesson.id];
       const downloadable = lesson.video !== null && !local?.video;
+      const inApp = local?.video ? inAppVideo() : null;
+      const open = (id: string, auto: boolean) => {
+        setAutoId(auto ? id : null);
+        setOpenId(id);
+      };
       return (
-        <ScrollView contentContainerStyle={styles.content}>
-          {local?.thumbnail ? <Image source={{ uri: local.thumbnail }} style={styles.cover} accessibilityLabel={`Capa de ${lesson.title}`} /> : null}
-          <Text style={styles.title} accessibilityRole="header">
-            {lesson.title}
-          </Text>
-          {lesson.summary === "" ? null : <Text style={styles.summary}>{lesson.summary}</Text>}
-          {downloadable ? (
-            downloadButton(true, lesson.id)
-          ) : lesson.video === null && lesson.videoId === null ? null : (
-            <Pressable style={[styles.button, styles.primary]} onPress={() => void play(lesson)} accessibilityRole="button" accessibilityLabel="Assistir">
-              <Text style={styles.primaryText}>Assistir</Text>
-            </Pressable>
-          )}
-          <Pressable style={styles.button} onPress={() => toggle(lesson)} disabled={busy} accessibilityRole="button" accessibilityState={{ selected: lesson.watched, busy }}>
-            {lesson.watched ? <Icon name="reached" color={colors.ok} size={22} /> : null}
-            <Text style={styles.buttonText}>{lesson.watched ? "Assistida" : "Marcar como assistida"}</Text>
-          </Pressable>
-          {next === undefined ? null : (
-            <Pressable style={styles.button} onPress={() => setOpenId(next.id)} accessibilityRole="button">
-              <Text style={styles.buttonText}>Próxima aula</Text>
-              <Icon name="arrow" color={colors.navy} size={20} />
-            </Pressable>
-          )}
-        </ScrollView>
+        <LearnLesson
+          key={lesson.id}
+          learn={learn}
+          lesson={lesson}
+          module={module}
+          next={next}
+          video={inApp}
+          uri={local?.video ?? null}
+          thumbnail={local?.thumbnail ?? null}
+          autoPlay={autoId === lesson.id}
+          busy={busy}
+          play={
+            downloadable ? (
+              downloadButton(true, lesson.id)
+            ) : inApp !== null || (lesson.video === null && lesson.videoId === null) ? null : (
+              <Pressable style={[styles.button, styles.primary]} onPress={() => void play(lesson)} accessibilityRole="button" accessibilityLabel="Assistir">
+                <Text style={styles.primaryText}>Assistir</Text>
+              </Pressable>
+            )
+          }
+          onToggle={() => toggle(lesson)}
+          onFinished={() => {
+            if (!lesson.watched) mark(lesson, true);
+          }}
+          onOpen={open}
+          onSummary={() => setOpenId(null)}
+        />
       );
     }
     const missing = tracks.some((item) => item.modules.some((module) => module.lessons.some((entry) => entry.video !== null && !files[entry.id]?.video)));
@@ -214,17 +226,14 @@ export function LearnScreen({ learn, offline, onBack, onUnauthenticated }: Learn
     );
   }
 
-  const video = playing === null ? null : inAppVideo();
   return (
     <View style={styles.screen}>
-      {playing !== null ? (
-        <BackLink label="Aula" accessibilityLabel="Voltar para a aula" onPress={() => setPlaying(null)} />
-      ) : openId === null ? (
+      {openId === null ? (
         <BackLink label="Perfil" accessibilityLabel="Voltar para Perfil" onPress={onBack} />
       ) : (
         <BackLink label="Sumário" accessibilityLabel="Voltar para o sumário" onPress={() => setOpenId(null)} />
       )}
-      <View style={styles.body}>{playing !== null && video !== null ? <LearnPlayer video={video} uri={playing.uri} captions={playing.captions} /> : content()}</View>
+      <View style={styles.body}>{content()}</View>
     </View>
   );
 }
@@ -236,8 +245,6 @@ const styles = StyleSheet.create({
   offline: { textAlign: "center", fontSize: fontSize.title, color: colors.textMuted, padding: spacing.xl },
   content: { padding: spacing.lg, gap: spacing.md },
   title: { fontSize: fontSize.title, fontWeight: "800", color: colors.navy },
-  summary: { fontSize: 18, color: colors.navy },
-  cover: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.md },
   thumb: { width: 72, height: 40, borderRadius: radius.md },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.xs },
   module: { fontSize: 20, fontWeight: "800", color: colors.navy },

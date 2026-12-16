@@ -34,7 +34,19 @@ export function LearnThumbnail({ lessonId, version, fallback }: { lessonId: stri
   return <img src={url} alt="" width={96} height={54} className="h-[54px] w-24 shrink-0 rounded object-cover" />;
 }
 
-export function LearnVideoPlayer({ lessonId, title, video }: { lessonId: string; title: string; video: Video }) {
+interface PlayerProps {
+  lessonId: string;
+  title: string;
+  video: Video;
+  /** Came from the previous lesson: starts by itself (a browser that refuses leaves the play button). */
+  autoPlay?: boolean;
+  onEnded?: () => void;
+  onPlay?: () => void;
+  /** Drawn over the video. */
+  overlay?: ReactNode;
+}
+
+export function LearnVideoPlayer({ lessonId, title, video, autoPlay = false, onEnded, onPlay, overlay }: PlayerProps) {
   const api = useApi();
   const file = useQuery(learnMediaQueryOptions(api, lessonId, "video", video.version));
   // Poster and captions are extras: the lesson plays without them.
@@ -64,19 +76,29 @@ export function LearnVideoPlayer({ lessonId, title, video }: { lessonId: string;
     );
   }
   return (
-    // The track is there whenever the lesson has captions (subtitles, off until the user turns them on).
-    // eslint-disable-next-line jsx-a11y/media-has-caption
+    <div className="relative">
+    {/* The track is there whenever the lesson has captions (subtitles, off until the user turns them on). */}
+    {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
     <video
       src={src}
+      autoPlay={autoPlay}
+      onPlay={onPlay}
+      onEnded={(event) => {
+        // The overlay is not part of a full screen video.
+        if (document.fullscreenElement === event.currentTarget) void document.exitFullscreen?.();
+        onEnded?.();
+      }}
       poster={poster ?? undefined}
       aria-label={title}
       controls
       playsInline
       preload="metadata"
       onError={() => setUnplayable(true)}
-      className="aspect-video w-full rounded-lg bg-surface-3"
+      className="block aspect-video w-full rounded-lg bg-surface-3"
     >
       {captions === null ? null : <track kind="subtitles" srcLang="pt-BR" label="Português" src={captions} />}
     </video>
+    {overlay}
+    </div>
   );
 }
