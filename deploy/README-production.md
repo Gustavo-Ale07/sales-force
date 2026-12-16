@@ -47,6 +47,11 @@ Volta às imagens da release anterior (mantidas). Migrações são expand→migr
 2. O site do nginx do host da produção é `/etc/nginx/sites-available/force`. Ele está em uso e tem o bloco 443 (certificado), que o repositório não guarda.
 3. `deploy/production/nginx-force.conf` é só um **modelo**, sem o bloco 443. **Nunca** substituir o arquivo do servidor por ele nem rodar `certbot install`. Mudanças (log mascarado, `error_log`, novos `location`) são aplicadas à mão, só as linhas que mudaram, com cópia de segurança antes; depois `sudo nginx -t && sudo systemctl reload nginx`.
 
+## E-mail (somente o dono)
+Variáveis do worker, em `config/secrets/worker.env`. `MAIL_SMTP_HOST` vazio = nenhum e-mail. Com SMTP configurado, só sai o "Enviar para o cliente" (quando o vendedor aperta o botão).
+
+Os e-mails automáticos (pedido recebido, confirmado, faturado) têm chave própria, **desligada por padrão**: `MAIL_ORDER_STATUS_ENABLED=true` liga. Depois de mudar o arquivo, recriar o worker. Ao ligar, só saem os e-mails de eventos posteriores; os anteriores são descartados.
+
 ## Credenciais do Sankhya de produção (somente o dono)
 Só leitura. Editar no servidor, sem colar em chat:
 ```

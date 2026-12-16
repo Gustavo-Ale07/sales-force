@@ -8,7 +8,7 @@ import { decodeReleaseDetail } from '../orders/release-events.js';
 import { ensureTrackingCode } from '../order-tracking/tracking-code.js';
 import type { Clock } from '../platform/tokens.js';
 import { planDelivery } from './delivery-plan.js';
-import { syncMailActivation } from './mail-activation.js';
+import { ORDER_STATUS_DISABLED, syncMailActivation } from './mail-activation.js';
 import { OrderEmailSender } from './order-email-request.js';
 import { classifyMailFailure, mailBackoffSeconds, MAX_MAIL_ATTEMPTS } from './mail-errors.js';
 import { OrderMailDataReader, type OrderMailData } from './order-mail-data.js';
@@ -76,7 +76,7 @@ export class MailDispatchService {
    * (`mail-activation.ts`). A failure is retried by the next call, so nothing is claimed before the marker is written.
    */
   activate(): Promise<void> {
-    this.activation ??= syncMailActivation(this.deps.db, this.deps.settings !== null, this.deps.now()).then(
+    this.activation ??= syncMailActivation(this.deps.db, { mail: this.deps.settings !== null, orderStatus: this.deps.settings?.orderStatusEnabled === true }, this.deps.now()).then(
       ({ discarded }) => {
         if (discarded > 0) this.deps.logger.warn({ discarded }, 'customer e-mail turned on: older waiting e-mails were discarded');
       },
@@ -111,6 +111,11 @@ export class MailDispatchService {
     await this.requests.run(settings);
     await this.sweepStale();
     const totals = { sent: 0, skipped: 0, failed: 0, rescheduled: 0 };
+    if (!settings.orderStatusEnabled) {
+      // Switched off: what the order events queue is closed unsent, so turning it on later never releases a backlog.
+      await this.deps.db.update(outboundEmail).set({ status: 'failed', lastErrorClass: ORDER_STATUS_DISABLED }).where(eq(outboundEmail.status, 'pending'));
+      return totals;
+    }
     for (;;) {
       const rows = await this.claim();
       if (rows.length === 0) break;

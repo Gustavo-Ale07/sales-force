@@ -89,6 +89,9 @@ describe('environment', () => {
 
   it('a complete configuration parses; a missing piece is a clear problem naming the variable only', () => {
     expect(parseMailSettings(base).settings).toMatchObject({ fromAddress: 'pedidos@example.com', publicOrigin: 'https://force.example.com', redirectAllTo: null, smtp: { port: 587, security: 'starttls' } });
+    // The automatic order e-mails have their own switch, OFF by default.
+    expect(parseMailSettings(base).settings?.orderStatusEnabled).toBe(false);
+    expect(parseMailSettings({ ...base, MAIL_ORDER_STATUS_ENABLED: 'true' }).settings?.orderStatusEnabled).toBe(true);
     const missing = parseMailSettings({ MAIL_SMTP_HOST: 'smtp.example.com', SF_DEPLOY_ENVIRONMENT: 'development' });
     expect(missing.settings).toBeNull();
     expect(missing.problems.map((p) => p.split(':')[0]).sort()).toEqual(['MAIL_FROM_ADDRESS', 'MAIL_FROM_NAME', 'MAIL_PUBLIC_ORIGIN', 'MAIL_SMTP_PASSWORD', 'MAIL_SMTP_USER']);

@@ -37,6 +37,7 @@ const settings: MailSettings = {
   fromAddress: 'pedidos@example.com',
   publicOrigin: 'https://force.example.com',
   redirectAllTo: null,
+  orderStatusEnabled: true,
 };
 
 const sql = (text: string, params: unknown[] = []) => ctx.database.handle.pool.query(text, params);
@@ -390,6 +391,29 @@ describe('dispatcher', () => {
 });
 
 describe('turning e-mail on', () => {
+  it('with the automatic e-mails switched off nothing is sent, and turning them on later sends only what is born afterwards', async () => {
+    await reset();
+    const transport = new InMemoryMailTransport();
+    const switchedOff = { settings: { ...settings, orderStatusEnabled: false } };
+    await dispatcher(transport, switchedOff).run();
+    const whileOff = await seedOrder({ erpNumber: 9301 });
+    await enqueueOrderEmail(ctx.database.handle.db, 'order_confirmed', whileOff, new Date(clock.ms));
+    clock.ms += MIN;
+    expect(await dispatcher(transport, switchedOff).run()).toMatchObject({ sent: 0 });
+    expect(transport.sent).toHaveLength(0);
+    expect(await rowOf(whileOff, 'order_confirmed')).toMatchObject({ status: 'failed', last_error_class: 'order_status_disabled' });
+
+    clock.ms += MIN;
+    await dispatcher(transport).run();
+    clock.ms += MIN;
+    const fresh = await seedOrder({ erpNumber: 9302 });
+    await enqueueOrderEmail(ctx.database.handle.db, 'order_confirmed', fresh, new Date(clock.ms + 1));
+    clock.ms += MIN;
+    await dispatcher(transport).run();
+    expect(await rowOf(fresh, 'order_confirmed')).toMatchObject({ status: 'sent' });
+    expect(transport.sent).toHaveLength(1);
+  });
+
   const off = () => dispatcher(new InMemoryMailTransport(), { settings: null }).run();
 
   it('discards what was waiting, sends only what is born afterwards, and a restart discards nothing', async () => {

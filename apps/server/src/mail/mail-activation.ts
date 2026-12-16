@@ -9,39 +9,55 @@ import { and, eq, lte, sql } from 'drizzle-orm';
  * the marker, everything still waiting is closed as failed and never sent.
  */
 export const MAIL_ACTIVATION_ENTITY = 'mail.activation';
+/** Same idea for the automatic order e-mails, which have their own switch. */
+export const ORDER_STATUS_ACTIVATION_ENTITY = 'mail.order_status_activation';
 export const DISCARDED_BEFORE_ACTIVATION = 'discarded_before_activation';
+export const ORDER_STATUS_DISABLED = 'order_status_disabled';
 
 export async function readMailEnabled(db: Database): Promise<boolean> {
   const [row] = await db.select({ since: syncState.lastSuccessAt }).from(syncState).where(eq(syncState.entity, MAIL_ACTIVATION_ENTITY));
   return row !== undefined && row.since !== null;
 }
 
-/** Writes the marker to match the worker's configuration; returns how many waiting e-mails the activation closed. */
-export async function syncMailActivation(db: Database, enabled: boolean, now: Date): Promise<{ readonly discarded: number }> {
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/** Writes one marker to match the configuration; true only on the off -> on transition. A restart is not a transition. */
+async function turnMarker(tx: Tx, entity: string, enabled: boolean, now: Date): Promise<boolean> {
+  await tx.insert(syncState).values({ entity, status: 'idle', lastAttemptAt: now }).onConflictDoNothing();
+  const [row] = await tx.select({ since: syncState.lastSuccessAt }).from(syncState).where(eq(syncState.entity, entity)).for('update');
+  if (!enabled) {
+    await tx.update(syncState).set({ status: 'idle', lastSuccessAt: null, lastAttemptAt: now }).where(eq(syncState.entity, entity));
+    return false;
+  }
+  if (row !== undefined && row.since !== null) return false;
+  await tx.update(syncState).set({ status: 'succeeded', lastSuccessAt: now, lastAttemptAt: now }).where(eq(syncState.entity, entity));
+  return true;
+}
+
+/** Writes the markers to match the worker's configuration; returns how many waiting e-mails an activation closed. */
+export async function syncMailActivation(
+  db: Database,
+  enabled: { readonly mail: boolean; readonly orderStatus: boolean },
+  now: Date,
+): Promise<{ readonly discarded: number }> {
   return db.transaction(async (tx) => {
-    await tx.insert(syncState).values({ entity: MAIL_ACTIVATION_ENTITY, status: 'idle', lastAttemptAt: now }).onConflictDoNothing();
-    const [row] = await tx
-      .select({ since: syncState.lastSuccessAt })
-      .from(syncState)
-      .where(eq(syncState.entity, MAIL_ACTIVATION_ENTITY))
-      .for('update');
-    if (!enabled) {
-      await tx.update(syncState).set({ status: 'idle', lastSuccessAt: null, lastAttemptAt: now }).where(eq(syncState.entity, MAIL_ACTIVATION_ENTITY));
-      return { discarded: 0 };
+    let discarded = 0;
+    if (await turnMarker(tx, MAIL_ACTIVATION_ENTITY, enabled.mail, now)) {
+      const requested = await tx
+        .update(orderEmailRequest)
+        .set({ status: 'failed', recipient: sql`null`, lastErrorClass: DISCARDED_BEFORE_ACTIVATION })
+        .where(and(eq(orderEmailRequest.status, 'pending'), lte(orderEmailRequest.createdAt, now)))
+        .returning({ id: orderEmailRequest.id });
+      discarded += requested.length;
     }
-    // Already on: a restart discards nothing.
-    if (row !== undefined && row.since !== null) return { discarded: 0 };
-    await tx.update(syncState).set({ status: 'succeeded', lastSuccessAt: now, lastAttemptAt: now }).where(eq(syncState.entity, MAIL_ACTIVATION_ENTITY));
-    const queued = await tx
-      .update(outboundEmail)
-      .set({ status: 'failed', lastErrorClass: DISCARDED_BEFORE_ACTIVATION })
-      .where(and(eq(outboundEmail.status, 'pending'), lte(outboundEmail.createdAt, now)))
-      .returning({ id: outboundEmail.id });
-    const requested = await tx
-      .update(orderEmailRequest)
-      .set({ status: 'failed', recipient: sql`null`, lastErrorClass: DISCARDED_BEFORE_ACTIVATION })
-      .where(and(eq(orderEmailRequest.status, 'pending'), lte(orderEmailRequest.createdAt, now)))
-      .returning({ id: orderEmailRequest.id });
-    return { discarded: queued.length + requested.length };
+    if (await turnMarker(tx, ORDER_STATUS_ACTIVATION_ENTITY, enabled.mail && enabled.orderStatus, now)) {
+      const queued = await tx
+        .update(outboundEmail)
+        .set({ status: 'failed', lastErrorClass: DISCARDED_BEFORE_ACTIVATION })
+        .where(and(eq(outboundEmail.status, 'pending'), lte(outboundEmail.createdAt, now)))
+        .returning({ id: outboundEmail.id });
+      discarded += queued.length;
+    }
+    return { discarded };
   });
 }

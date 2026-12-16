@@ -19,6 +19,11 @@ export interface MailSettings {
   readonly publicOrigin: string;
   /** Staging safety: every message goes to this one address instead of the customer. `null` = off. */
   readonly redirectAllTo: string | null;
+  /**
+   * The automatic order e-mails (received, confirmed, invoiced): their own switch, separate from SMTP, OFF unless
+   * `MAIL_ORDER_STATUS_ENABLED=true` (owner 2026-12-16). "Enviar para o cliente" does not depend on it.
+   */
+  readonly orderStatusEnabled: boolean;
 }
 
 export interface MailSettingsResult {
@@ -89,9 +94,12 @@ export function parseMailSettings(source: EnvSource): MailSettingsResult {
     problems.push("MAIL_SMTP_SECURITY: 'none' sends the password and customer data in cleartext and is refused in staging and production.");
   }
 
+  const orderStatus = values['MAIL_ORDER_STATUS_ENABLED'] ?? 'false';
+  if (orderStatus !== 'true' && orderStatus !== 'false') problems.push("MAIL_ORDER_STATUS_ENABLED: must be 'true' or 'false'.");
+
   if (problems.length > 0 || fromName === undefined || fromAddress === undefined) return { settings: null, problems };
   return {
-    settings: { smtp: { host, port, security, user, password }, fromName, fromAddress, publicOrigin, redirectAllTo: redirect },
+    settings: { smtp: { host, port, security, user, password }, fromName, fromAddress, publicOrigin, redirectAllTo: redirect, orderStatusEnabled: orderStatus === 'true' },
     problems,
   };
 }
