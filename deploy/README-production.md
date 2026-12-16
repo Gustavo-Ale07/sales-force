@@ -44,8 +44,8 @@ Volta às imagens da release anterior (mantidas). Migrações são expand→migr
 
 ## TLS e domínio
 1. DNS: registro A `force.example.com` → 203.0.113.10 (dono).
-2. `sudo cp deploy/production/nginx-force.conf /etc/nginx/sites-available/force.example.com` + link em `sites-enabled`; `sudo nginx -t && sudo systemctl reload nginx`.
-3. `sudo certbot --nginx -d force.example.com`.
+2. O site do nginx do host da produção é `/etc/nginx/sites-available/force`. Ele está em uso e tem o bloco 443 (certificado), que o repositório não guarda.
+3. `deploy/production/nginx-force.conf` é só um **modelo**, sem o bloco 443. **Nunca** substituir o arquivo do servidor por ele nem rodar `certbot install`. Mudanças (log mascarado, `error_log`, novos `location`) são aplicadas à mão, só as linhas que mudaram, com cópia de segurança antes; depois `sudo nginx -t && sudo systemctl reload nginx`.
 
 ## Credenciais do Sankhya de produção (somente o dono)
 Só leitura. Editar no servidor, sem colar em chat:
