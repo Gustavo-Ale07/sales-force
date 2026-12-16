@@ -42,6 +42,14 @@ export function sealed(model: OrderDocumentModel, status: string, stage: { reado
   return { ...model, statusLabel: number === null ? situation : `${word} nº ${number} · ${situation}` };
 }
 
+/** An order born in Sankhya shows Sankhya's own total, no local IPI estimate and no ERP note, as in the app (PAR-1). */
+export function erpFigures(model: OrderDocumentModel, erp: { readonly total: string } | undefined): OrderDocumentModel {
+  if (erp === undefined) return model;
+  const { ipi: _estimate, ...rest } = model;
+  // The ERP note may be internal to the back office: it never goes to the customer.
+  return { ...rest, notes: null, totals: { ...model.totals, estimatedTotal: erp.total } };
+}
+
 /** A link opens only for the customer it was made for. */
 export function stillOpens(order: { readonly customerCode: number }, link: { readonly customerCode: number }): boolean {
   return order.customerCode === link.customerCode;
@@ -117,7 +125,8 @@ export class OrderPreviewService {
     try {
       const data = await this.reader.load(link.orderId);
       if (data === null) throw new AppError('not_found');
-      const { model } = await this.reader.documentOf(data);
+      const { model: estimated, detail } = await this.reader.documentOf(data);
+      const model = erpFigures(estimated, detail.erpDocument);
       // Checked again on what is about to be printed: the order may have changed between the two reads.
       if (model.customerCode !== link.customerCode) throw new AppError('not_found');
       const [stageRow] = await this.db.select().from(salesOrderErpStage).where(eq(salesOrderErpStage.orderId, order.id));

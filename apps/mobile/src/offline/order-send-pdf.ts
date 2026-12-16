@@ -71,7 +71,8 @@ export function detailDocumentOf(order: OrderDetail, extras: DetailPdfExtras = {
     }),
     statusLabel: assembling ? UNCONFIRMED_PDF_LABEL : sentSealOf(number, quotation, order.erpStage?.label ?? documentStatusLabels[order.status]),
     createdAt: order.createdAt,
-    notes: order.notes,
+    // The ERP note of an order born in Sankhya may be internal to the back office: never to the customer (PAR-1).
+    notes: order.external === true ? null : order.notes,
     items: order.items.map((item) => ({
       ...item,
       ipiPercent: documentIpiPercent((item as { ipi?: Parameters<typeof documentIpiPercent>[0] }).ipi),

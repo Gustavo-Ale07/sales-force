@@ -1,7 +1,7 @@
 import type { OrderDocumentModel } from '@salesforce/domain';
 import { describe, expect, it } from 'vitest';
 import { orderPdfRows, renderOrderPdf } from '../../src/order-preview/order-pdf.js';
-import { sealed, stillOpens } from '../../src/order-preview/order-preview.service.js';
+import { erpFigures, sealed, stillOpens } from '../../src/order-preview/order-preview.service.js';
 
 const item = (lineNo: number, extra: Partial<OrderDocumentModel['items'][number]> = {}): OrderDocumentModel['items'][number] => ({
   lineNo,
@@ -58,5 +58,16 @@ describe('which order a link still opens', () => {
   it('only the customer it was made for, in any stage', () => {
     expect(stillOpens({ customerCode: 10 }, link)).toBe(true);
     expect(stillOpens({ customerCode: 11 }, link)).toBe(false);
+  });
+});
+
+describe('figures of an order born in Sankhya', () => {
+  it('uses the ERP total and drops the local IPI estimate', () => {
+    const local = { ...model([item(1)]), ipi: { ipiEstimated: '1.00', grandTotalEstimated: '19.00', isPartial: false } };
+    const shown = erpFigures(local, { total: '17.50' });
+    expect(shown.totals.estimatedTotal).toBe('17.50');
+    expect(shown.ipi).toBeUndefined();
+    expect(shown.notes).toBeNull();
+    expect(erpFigures(local, undefined)).toBe(local);
   });
 });
