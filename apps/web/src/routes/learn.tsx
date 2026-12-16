@@ -8,6 +8,7 @@ import { ActionErrorPopup } from "../components/error-popup";
 import { LearnThumbnail, LearnVideoPlayer } from "../components/learn-media";
 import { QueryError } from "../components/query-error";
 import { useApi } from "../lib/app-context";
+import { LearnDesktop } from "./learn-desktop";
 import { learnKeys, learnTracksQueryOptions, setLessonWatched, TRACK_LABEL, youtubeEmbedUrl } from "../lib/learn";
 
 type Track = ApiSchema<"LearnTracks">["tracks"][number];
@@ -36,8 +37,13 @@ export function LearnPage() {
   const navigate = useNavigate();
   /** The lesson reached by the countdown: it starts playing by itself. */
   const [autoId, setAutoId] = useState<string>();
+  const wide = useWideScreen();
+  /** Track tab of the computer summary: coming back from a lesson keeps its track. */
+  const [tab, setTab] = useState<Track["track"]>();
   const open = (id: string | undefined, auto = false) => {
     setAutoId(auto ? id : undefined);
+    const of = query.data?.tracks.find((item) => item.modules.some((module) => module.lessons.some((lesson) => lesson.id === id)));
+    if (of !== undefined) setTab(of.track);
     void navigate({ to: "/aprender", search: id === undefined ? {} : { aula: id } });
   };
 
@@ -72,13 +78,15 @@ export function LearnPage() {
     return <LessonView key={lesson.id} lesson={lesson} track={track} module={module} next={lessons[index + 1]} autoPlay={autoId === lesson.id} onBack={() => open(undefined)} onOpen={open} />;
   }
 
+  if (wide && tracks.length > 0) return <LearnDesktop tracks={tracks} tab={tab} onTab={setTab} onOpen={open} />;
+
   return (
     <>
       <PageHeader title="Aprender" />
       {tracks.length === 0 ? (
         <EmptyState title="Nenhuma aula disponível" />
       ) : tracks.length === 1 ? (
-        <Summary track={tracks[0]!} onOpen={open} />
+        <Timeline track={tracks[0]!} onOpen={open} />
       ) : (
         <Tabs defaultValue={tracks[0]!.track}>
           <TabsList aria-label="Trilhas">
@@ -90,7 +98,7 @@ export function LearnPage() {
           </TabsList>
           {tracks.map((item) => (
             <TabsContent key={item.track} value={item.track}>
-              <Summary track={item} onOpen={open} />
+              <Timeline track={item} onOpen={open} />
             </TabsContent>
           ))}
         </Tabs>
@@ -114,55 +122,7 @@ function CompleteSeal() {
   return <StatusBadge tone="success">Concluído</StatusBadge>;
 }
 
-/** The modules of a track; on a computer, with "Seu progresso" held at the right while they scroll. */
-function Summary({ track, onOpen }: { track: Track; onOpen: (id: string) => void }) {
-  const wide = useWideScreen();
-  if (!wide) return <Timeline track={track} onOpen={onOpen} />;
-  return (
-    <div className="grid grid-cols-3 items-start gap-4">
-      <div className="col-span-2 min-w-0">
-        <Timeline track={track} onOpen={onOpen} />
-      </div>
-      <ProgressCard track={track} onOpen={onOpen} />
-    </div>
-  );
-}
-
-function ProgressCard({ track, onOpen }: { track: Track; onOpen: (id: string) => void }) {
-  const lessons = track.modules.flatMap((module) => module.lessons);
-  const done = lessons.filter((lesson) => lesson.watched).length;
-  const percent = Math.round((done / lessons.length) * 100);
-  const pending = lessons.find((lesson) => !lesson.watched);
-  return (
-    <section aria-label="Seu progresso" className="sticky top-[calc(var(--sf-topbar-h)+1rem)]">
-      <Card>
-        <CardBody>
-          <h2 className="m-0 text-xl font-semibold text-fg">Seu progresso</h2>
-          <p className="m-0 mt-1 text-base text-fg-muted">
-            {done} de {lessons.length} aulas
-          </p>
-          <div role="progressbar" aria-label="Progresso da trilha" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
-            <div className="h-full rounded-full bg-ok" style={{ width: `${percent}%` }} />
-          </div>
-          <Button className="mt-4 w-full" variant="primary" onClick={() => onOpen((pending ?? lessons[0]!).id)}>
-            {pending === undefined ? "Rever do início" : done === 0 ? "Começar" : "Continuar"}
-          </Button>
-          <ul className="m-0 mt-4 flex list-none flex-col gap-2 p-0">
-            {track.modules.map((module) => (
-              <li key={module.id} className="flex items-center gap-2 text-base text-fg">
-                <span className="min-w-0 flex-1">{module.title}</span>
-                {module.lessons.every((lesson) => lesson.watched) ? <WatchedMark size={20} label="Concluído" /> : null}
-              </li>
-            ))}
-          </ul>
-        </CardBody>
-      </Card>
-    </section>
-  );
-}
-
 function Timeline({ track, onOpen }: { track: Track; onOpen: (id: string) => void }) {
-  const wide = useWideScreen();
   return (
     <ol className="m-0 flex max-w-3xl list-none flex-col gap-4 p-0" aria-label={`Trilha ${TRACK_LABEL[track.track]}`}>
       {track.modules.map((module) => {
@@ -176,7 +136,7 @@ function Timeline({ track, onOpen }: { track: Track; onOpen: (id: string) => voi
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="m-0 text-xl font-semibold text-fg">{module.title}</h2>
                   <span className="flex items-center gap-2 text-base text-fg-muted">
-                    {wide && done === module.lessons.length ? <CompleteSeal /> : <span>{done}/{module.lessons.length}</span>}
+                    <span>{done}/{module.lessons.length}</span>
                     {total > 0 ? <span>· {total} min</span> : null}
                   </span>
                 </div>

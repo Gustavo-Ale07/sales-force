@@ -102,7 +102,7 @@ describe("Aprender", () => {
     expect(container.querySelector("video")).toBeNull();
   }, 30000);
 
-  it("on a computer shows the progress card and the whole track as an accordion", async () => {
+  it("on a computer shows where to continue, the modules and the progress, and the whole track beside the lesson", async () => {
     const original = window.matchMedia;
     window.matchMedia = ((media: string) => ({ matches: media === "(min-width: 1024px)", media, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
     try {
@@ -121,9 +121,14 @@ describe("Aprender", () => {
       };
       const { user } = renderApp("/aprender", { handlers: { "GET /learn": { body } } });
       const card = within(await screen.findByRole("region", { name: "Seu progresso" }, { timeout: 8000 }));
-      expect(card.getByText("1 de 2 aulas")).toBeInTheDocument();
-      expect(card.getAllByLabelText("Concluído")).toHaveLength(1);
-      await user.click(card.getByRole("button", { name: "Continuar" }));
+      expect(card.getByText("50%")).toBeInTheDocument();
+      expect(card.getByText("1 de 2")).toBeInTheDocument();
+      expect(card.getByText(/^Falta 1 aula, cerca de 2 minutos,/)).toBeInTheDocument();
+      expect(screen.getByText("50% · 1 de 2 aulas")).toBeInTheDocument();
+      // The current module comes open, the finished one closed.
+      expect(screen.getByRole("button", { name: /^1?Módulo B|Módulo B/, expanded: true })).toHaveTextContent("Não iniciado");
+      expect(screen.getByRole("button", { name: /Módulo A/, expanded: false })).toHaveTextContent("Concluído");
+      await user.click(within(screen.getByRole("region", { name: "Continue de onde parou" })).getByRole("button", { name: "Continuar aula" }));
 
       await screen.findByRole("heading", { name: "Aula dois", level: 1 });
       expect(screen.getByRole("button", { name: /Módulo B/ })).toHaveAttribute("aria-expanded", "true");

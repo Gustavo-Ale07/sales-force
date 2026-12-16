@@ -27,11 +27,11 @@ function useObjectUrl(blob: Blob | undefined): string | null {
 }
 
 /** Decorative: the lesson title is written next to it. `fallback` stays while loading, without a thumbnail or on failure. */
-export function LearnThumbnail({ lessonId, version, fallback }: { lessonId: string; version: string | null; fallback: ReactNode }) {
+export function LearnThumbnail({ lessonId, version, fallback, className = "h-[54px] w-24 rounded object-cover" }: { lessonId: string; version: string | null; fallback: ReactNode; className?: string }) {
   const api = useApi();
   const url = useObjectUrl(useQuery(learnMediaQueryOptions(api, lessonId, "thumbnail", version)).data);
   if (url === null) return fallback;
-  return <img src={url} alt="" width={96} height={54} className="h-[54px] w-24 shrink-0 rounded object-cover" />;
+  return <img src={url} alt="" className={`shrink-0 ${className}`} />;
 }
 
 interface PlayerProps {
