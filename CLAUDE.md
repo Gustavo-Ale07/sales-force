@@ -89,6 +89,7 @@ Documentation-heavy project; these rules keep sessions small and are not optiona
   - **Nada de editar código com `sed`** (nem awk/python em lote): use as ferramentas de edição.
   - **Teste antigo que descreve um comportamento que o dono mandou mudar:** reescreva direto para o novo, sem investigar o antigo.
   - **Não use agentes para mudança pequena.**
+- **VPS — autorização do dono (2026-12-16).** Fazer deploy, publicação e conferências na VPS (`ssh`/`scp`) sem pedir e só avisar o resultado. **Continua proibido:** ler ou mostrar segredos (`worker.env`, `compose.env`, pasta `secrets`), mexer no banco do Sankhya e apagar dados.
 
 ## 7. Git safety
 
