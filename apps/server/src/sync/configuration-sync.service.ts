@@ -2,6 +2,7 @@ import { syncState, type DbHandle } from '@salesforce/db';
 import type { InstallationConfiguration } from '@salesforce/domain';
 import { assertConfigurationFactsComplete, type SankhyaReadPort } from '@salesforce/sankhya';
 import { AUDIT_ACTIONS, type AuditService } from '../iam/audit.service.js';
+import { companyNamesOf, type CompanyName } from '../configuration/company-names.js';
 import { configurationContentHash } from '../configuration/configuration-hash.js';
 import {
   InstallationConfigurationRepository,
@@ -113,6 +114,8 @@ export class ConfigurationSyncService {
     const facts = await gateway.readConfigurationFacts(signal === undefined ? {} : { signal });
     assertConfigurationFactsComplete(facts);
     const overlay = overlayConfigurationFacts({ base: seeded, facts, previous: current });
+    // The overlay already refused a failed Q2 read.
+    const companies = facts.q2Companies.ok ? companyNamesOf(facts.q2Companies.rows) : [];
 
     const validated = validateInstallationConfiguration(structuredClone(overlay.snapshot));
     if (!validated.ok) {
@@ -125,7 +128,7 @@ export class ConfigurationSyncService {
     const finishedAt = (): Date => this.deps.now();
 
     if (contentHash === currentRow.contentHash) {
-      await this.#markSucceeded(startedAt, finishedAt(), overlay);
+      await this.#markSucceeded(startedAt, finishedAt(), overlay, companies);
       logger.info(this.#report(currentRow.versionLabel, contentHash, [], overlay, 'unchanged'), 'configuration sync: nothing changed');
       return { outcome: 'unchanged', contentHash, warnings, mobility: overlay.mobility };
     }
@@ -159,7 +162,7 @@ export class ConfigurationSyncService {
     if (stored.outcome === 'stale') {
       throw new TransientJobError('The installation configuration changed while it was being read; the next run repeats the sync.');
     }
-    await this.#markSucceeded(startedAt, finishedAt(), overlay);
+    await this.#markSucceeded(startedAt, finishedAt(), overlay, companies);
     logger.info(this.#report(snapshot.source.version, contentHash, changedKeys, overlay, 'stored'), 'configuration sync stored a new version');
     return { outcome: 'stored', contentHash, changedKeys, warnings, mobility: overlay.mobility };
   }
@@ -204,13 +207,13 @@ export class ConfigurationSyncService {
       .onConflictDoUpdate({ target: syncState.entity, set: { status: 'running', lastAttemptAt: at } });
   }
 
-  async #markSucceeded(startedAt: Date, finishedAt: Date, overlay: ReturnType<typeof overlayConfigurationFacts>): Promise<void> {
+  async #markSucceeded(startedAt: Date, finishedAt: Date, overlay: ReturnType<typeof overlayConfigurationFacts>, companies: readonly CompanyName[]): Promise<void> {
     const values = {
       status: 'succeeded',
       lastSuccessAt: finishedAt,
       lastAttemptAt: startedAt,
       lastFullReconcileAt: finishedAt,
-      cursor: { strategy: 'configuration', mobility: overlay.mobility, warningCodes: overlay.warnings.map((warning) => warning.code) },
+      cursor: { strategy: 'configuration', mobility: overlay.mobility, warningCodes: overlay.warnings.map((warning) => warning.code), companies },
       lastErrorClass: null,
       lastErrorMessage: null,
     };

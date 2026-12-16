@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { account, erpCustomer, erpSeller, integrationOrderDryRun, integrationOutbox, salesOrder, salesOrderApproval, salesOrderErpStage, salesOrderItem, type AccountRole, type SalesOrderErpStageRow, type ApprovalLevel, type Database } from '@salesforce/db';
+import { account, erpCustomer, erpSeller, integrationOrderDryRun, integrationOutbox, salesOrder, salesOrderApproval, salesOrderErpStage, salesOrderItem, syncState, type AccountRole, type SalesOrderErpStageRow, type ApprovalLevel, type Database } from '@salesforce/db';
 import type { CustomerScope, OrderItem, OrderStageCode } from '@salesforce/domain';
 import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { containsText, digitsOf, eqInt, fitsPgInt, inInts, inSellerCodes, offsetOf } from '../platform/sql.js';
 import { DATABASE } from '../platform/tokens.js';
+import { companyNamesFromCursor } from '../configuration/company-names.js';
+import { CONFIGURATION_SYNC_ENTITY } from '../sync/configuration-sync.service.js';
 
 export type OrderRow = typeof salesOrder.$inferSelect;
 export type OrderItemRow = typeof salesOrderItem.$inferSelect;
@@ -580,6 +582,12 @@ export class OrdersRepository {
     ]);
     const codes = (rows: { code: number | null }[]) => rows.flatMap((row) => (row.code === null ? [] : [row.code])).sort((a, b) => a - b);
     return { topCodes: codes(tops), companyCodes: codes(companies) };
+  }
+
+  /** Company names of the last configuration sync (empty before the first one that stored them). */
+  async companyNames(): Promise<Map<number, string>> {
+    const [row] = await this.db.select({ cursor: syncState.cursor }).from(syncState).where(eq(syncState.entity, CONFIGURATION_SYNC_ENTITY)).limit(1);
+    return companyNamesFromCursor(row?.cursor);
   }
 
   async countByStatus(scope: CustomerScope): Promise<OrderCounts> {

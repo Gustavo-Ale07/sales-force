@@ -295,10 +295,10 @@ export class OrdersService {
   /** Operations (by name) and companies of the orders the caller may see: the options of the Vendas filters. */
   async filterOptions(user: CurrentUser): Promise<OrderFilterOptions> {
     const { scope, configuration } = await this.policy.accessContext(user);
-    const { topCodes, companyCodes } = await this.orders.filterOptionCodes(scope);
+    const [{ topCodes, companyCodes }, companyNames] = await Promise.all([this.orders.filterOptionCodes(scope), this.orders.companyNames()]);
     return {
       operations: topCodes.map((code) => ({ code, name: topNameOf(code, configuration.sales) ?? TOP_NAME_FALLBACK })),
-      companies: companyCodes.map((code) => ({ code, name: `Empresa ${code}` })),
+      companies: companyCodes.map((code) => ({ code, name: companyNames.get(code) ?? `Empresa ${code}` })),
     };
   }
 
