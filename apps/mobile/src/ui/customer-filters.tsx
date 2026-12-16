@@ -7,6 +7,8 @@ import { colors, radius, spacing } from "../theme";
 import { SearchSelectField } from "./search-field";
 import { SelectField } from "./select-field";
 import { useInsets } from "./use-insets";
+import { DateField } from "./date-picker";
+import type { CustomerPurchase, CustomerServerFilters, CustomerSituation } from "../data/server-filters";
 
 const PRICE_TABLE_OPTIONS: ReadonlyArray<{ value: boolean | undefined; label: string }> = [
   { value: undefined, label: "Todos" },
@@ -94,15 +96,85 @@ export interface FieldFilterSetup<Row> {
   readonly state: FieldFilterState;
 }
 
+const PURCHASE_OPTIONS: ReadonlyArray<{ value: CustomerPurchase | undefined; label: string }> = [
+  { value: undefined, label: "Todos" },
+  { value: "bought", label: "Com compra no período" },
+  { value: "not_bought", label: "Sem compra no período" },
+  { value: "idle_6m", label: "Sem compra há mais de 6 meses" },
+];
+
+const SITUATIONS: readonly { readonly value: CustomerSituation; readonly label: string }[] = [
+  { value: "overdue", label: "Com título vencido" },
+  { value: "current", label: "Em dia" },
+  { value: "no_seller", label: "Sem vendedor" },
+];
+
+/** The server-only filters (online): what is chosen and what may be chosen. */
+export interface ServerFilterSetup {
+  readonly state: CustomerServerFilters;
+  readonly groups: readonly { readonly code: number; readonly name: string }[];
+  readonly showsOverdue: boolean;
+}
+
+function ServerSections({ draft, setup, onChange }: { draft: CustomerServerFilters; setup: ServerFilterSetup; onChange: (next: CustomerServerFilters) => void }) {
+  const situations = SITUATIONS.filter((option) => setup.showsOverdue || option.value === "no_seller");
+  const periodic = draft.purchase === "bought" || draft.purchase === "not_bought";
+  return (
+    <>
+      <View style={styles.group}>
+        <Text style={styles.groupTitle}>Situação</Text>
+        <SearchSelectField
+          emptyLabel="Situação"
+          searchLabel="Pesquisar situação"
+          optionPrefix="Situação"
+          options={situations.map((option, index) => ({ code: index + 1, label: option.label }))}
+          selectedCode={null}
+          onSelect={() => undefined}
+          plainUpTo={6}
+          multi={{
+            selectedCodes: (draft.situations ?? []).map((value) => situations.findIndex((option) => option.value === value) + 1).filter((code) => code > 0),
+            onChange: (codes) => onChange({ ...draft, situations: codes.map((code) => situations[code - 1]?.value).filter((value): value is CustomerSituation => value !== undefined) }),
+          }}
+        />
+      </View>
+      <Options label="Vendas" options={PURCHASE_OPTIONS} value={draft.purchase} onSelect={(purchase) => onChange({ ...draft, purchase })} />
+      {periodic && (
+        <View style={styles.actions}>
+          <DateField label="De" accessibilityName="Período de compra, data inicial" value={draft.purchaseFrom ?? null} onChange={(purchaseFrom) => onChange({ ...draft, purchaseFrom, purchaseTo: draft.purchaseTo != null && draft.purchaseTo < purchaseFrom ? purchaseFrom : draft.purchaseTo })} />
+          <DateField label="Até" accessibilityName="Período de compra, data final" value={draft.purchaseTo ?? null} min={draft.purchaseFrom ?? null} onChange={(purchaseTo) => onChange({ ...draft, purchaseTo })} />
+        </View>
+      )}
+      {setup.groups.length > 0 && (
+        <View style={styles.group}>
+          <Text style={styles.groupTitle}>Grupo</Text>
+          <SearchSelectField
+            emptyLabel="Grupo"
+            searchLabel="Pesquisar grupo"
+            optionPrefix="Grupo"
+            options={setup.groups.map((group) => ({ code: group.code, label: group.name }))}
+            selectedCode={null}
+            onSelect={() => undefined}
+            plainUpTo={6}
+            multi={{ selectedCodes: draft.groupCodes ?? [], onChange: (groupCodes) => onChange({ ...draft, groupCodes }) }}
+          />
+        </View>
+      )}
+    </>
+  );
+}
+
 type FiltersBodyProps = {
   filters: CustomerFilters;
   sellers: readonly CustomerSellerOption[];
-  onApply: (next: CustomerFilters, fields?: FieldFilterState) => void;
+  onApply: (next: CustomerFilters, fields?: FieldFilterState, server?: CustomerServerFilters) => void;
   fieldFilter?: FieldFilterSetup<CustomerListItem>;
+  /** Absent offline: the server filters are not shown. */
+  serverFilter?: ServerFilterSetup;
 };
 
 /** Mounted only while the sheet is open, so the draft always starts from the applied filters. */
-function FiltersBody({ filters, sellers, onApply, fieldFilter }: FiltersBodyProps) {
+function FiltersBody({ filters, sellers, onApply, fieldFilter, serverFilter }: FiltersBodyProps) {
+  const [server, setServer] = useState<CustomerServerFilters>(serverFilter?.state ?? {});
   const [draft, setDraft] = useState<CustomerFilters>(filters);
   const [fields, setFields] = useState<FieldFilterState>(fieldFilter?.state ?? EMPTY_FIELD_FILTER);
   const sellerOptions = useMemo(() => sellers.map((seller) => ({ code: seller.code, label: seller.name ?? `Vendedor ${seller.code}` })), [sellers]);
@@ -126,6 +198,7 @@ function FiltersBody({ filters, sellers, onApply, fieldFilter }: FiltersBodyProp
           </View>
         )}
         <Options label="Tabela de preço" options={PRICE_TABLE_OPTIONS} value={draft.hasPriceTable} onSelect={(hasPriceTable) => setDraft({ ...draft, hasPriceTable })} />
+        {serverFilter !== undefined && <ServerSections draft={server} setup={serverFilter} onChange={setServer} />}
         {fieldFilter !== undefined && <FieldFilterSections defs={fieldFilter.defs} categories={fieldFilter.categories} state={fields} onChange={setFields} />}
       </ScrollView>
       <View style={styles.actions}>
@@ -134,13 +207,14 @@ function FiltersBody({ filters, sellers, onApply, fieldFilter }: FiltersBodyProp
           onPress={() => {
             setDraft({});
             setFields(EMPTY_FIELD_FILTER);
+            setServer({});
           }}
           accessibilityRole="button"
           accessibilityLabel="Limpar seleção"
         >
           <Text style={styles.secondaryText}>Limpar</Text>
         </Pressable>
-        <Pressable style={styles.primary} onPress={() => onApply(draft, fieldFilter === undefined ? undefined : fields)} accessibilityRole="button" accessibilityLabel="Aplicar filtros">
+        <Pressable style={styles.primary} onPress={() => onApply(draft, fieldFilter === undefined ? undefined : fields, serverFilter === undefined ? undefined : server)} accessibilityRole="button" accessibilityLabel="Aplicar filtros">
           <Text style={styles.primaryText}>Aplicar</Text>
         </Pressable>
       </View>

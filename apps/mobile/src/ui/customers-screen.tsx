@@ -12,6 +12,9 @@ import { canDiscardPending, describePendingBadge, hasNoSeller, isUnconfirmedCust
 import { colors, control, radius, spacing } from "../theme";
 import { CustomerFiltersSheet, Sheet, countActiveFilters } from "./customer-filters";
 import { FilterButton } from "./filter-sheet";
+import { useOptionalAppModal } from "./app-modal";
+import { countCustomerServerFilters, type CustomerServerFilters, type ServerFiltersPort } from "../data/server-filters";
+import { describeProblem } from "../data/error-catalog";
 import type { CustomerSharePort } from "../data/customer-share";
 import { ShareIconButton } from "./customer-share";
 import { PagedListView } from "./paged-list-view";
@@ -94,19 +97,21 @@ export interface CustomersScreenProps {
   readonly activity?: CustomerActivityPort;
   /** Injectable clock (São Paulo days are taken from it). */
   readonly clock?: () => Date;
+  /** Situação, Vendas and Grupo, answered by the server: offered only with internet. */
+  readonly serverFilters?: ServerFiltersPort;
 }
 
 const noopOpen = () => undefined;
 const systemClock = () => new Date();
 
-type CustomerListRequest = CustomerPageRequest & { readonly card?: CustomerCardKey | null; readonly fields?: FieldFilterState; readonly activity?: CustomerActivity };
+type CustomerListRequest = CustomerPageRequest & { readonly card?: CustomerCardKey | null; readonly fields?: FieldFilterState; readonly activity?: CustomerActivity; readonly serverCodes?: (() => Promise<ReadonlySet<number>>) | null };
 
 /**
  * Customer portfolio (scoped by the server), searchable and filterable offline from the device cache, with an
  * alphabetical index when the repository can compute it locally. Whether this is "the seller's own portfolio" depends
  * on the installation configuration the app does not know, so the title never claims it.
  */
-export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false, onChangeSeller, onOpenPortfolio, activity: activityPort, clock = systemClock }: CustomersScreenProps) {
+export function CustomersScreen({ customers, onUnauthenticated, connectivity, onOpen = noopOpen, onCreate, onImport, onDiscardPending, customerShare, showSeller = false, onChangeSeller, onOpenPortfolio, activity: activityPort, clock = systemClock, serverFilters }: CustomersScreenProps) {
   const online = connectivity !== "offline";
   const offlineSuffix = connectivity === "offline" ? " · dados salvos neste aparelho" : "";
   const [filters, setFilters] = useState<CustomerFilters>({});
@@ -117,7 +122,33 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
   const [fields, setFields] = useState<FieldFilterState>(EMPTY_FIELD_FILTER);
   const [activity, setActivity] = useState<CustomerActivity>(new Map());
   const [everyone, setEveryone] = useState<readonly CustomerListItem[]>([]);
-  const activeFilters = countActiveFilters(filters) + countFieldFilters(fields);
+  const [server, setServer] = useState<CustomerServerFilters>({});
+  const [serverOptions, setServerOptions] = useState<{ readonly groups: readonly { code: number; name: string }[]; readonly showsOverdue: boolean }>({ groups: [], showsOverdue: false });
+  const modal = useOptionalAppModal();
+  const serverAvailable = online && serverFilters !== undefined;
+  // Offline a chosen server filter is not applied (it never hides what the device has).
+  const appliedServer = serverAvailable && countCustomerServerFilters(server) > 0 ? server : null;
+  const activeFilters = countActiveFilters(filters) + countFieldFilters(fields) + (appliedServer === null ? 0 : countCustomerServerFilters(appliedServer));
+  useEffect(() => {
+    if (!filtersOpen || !serverAvailable) return;
+    let current = true;
+    void serverFilters.customerOptions().then((found) => current && setServerOptions(found), () => undefined);
+    return () => {
+      current = false;
+    };
+  }, [filtersOpen, serverAvailable, serverFilters]);
+  // The matching codes are read once per chosen filter, not on every page.
+  const serverCodes = useMemo(() => {
+    let found: Promise<ReadonlySet<number>> | null = null;
+    if (appliedServer === null || serverFilters === undefined) return null;
+    return () =>
+      (found ??= serverFilters.customerCodes(appliedServer).catch((error: unknown) => {
+        found = null;
+        const problem = describeProblem(error);
+        modal?.show({ variant: "error", title: problem.title, message: problem.message, details: problem.details, buttons: [{ label: "Fechar", role: "primary" }] });
+        throw error;
+      }));
+  }, [appliedServer, serverFilters, modal]);
   const defs = useMemo(() => customerFields(activity), [activity]);
   const categories = useMemo(() => customerCategories(everyone, defs), [everyone, defs]);
   const counts = useMemo(() => cardCounts(everyone, activity, clock()), [everyone, activity, clock]);
@@ -158,14 +189,16 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
     };
   }, [customers]);
 
-  const extra = useMemo(() => ({ filters, startAt: 0, card, fields, activity }), [filters, card, fields, activity]);
+  const extra = useMemo(() => ({ filters, startAt: 0, card, fields, activity, serverCodes }), [filters, card, fields, activity, serverCodes]);
   // Cards and field filters run on the device over the whole list (not columns of the cache query); without them the repository pages as before.
   const load = useCallback(
     async (request: CustomerListRequest) => {
-      const deviceSide = request.card != null || (request.fields !== undefined && countFieldFilters(request.fields) > 0);
+      const deviceSide = request.serverCodes != null || request.card != null || (request.fields !== undefined && countFieldFilters(request.fields) > 0);
       if (!deviceSide) return customers.list(request);
       const last = request.activity ?? new Map<number, string>();
-      const all = await loadAllCustomers(customers, request.search, request.filters);
+      const codes = request.serverCodes == null ? null : await request.serverCodes();
+      const listed = await loadAllCustomers(customers, request.search, request.filters);
+      const all = codes === null ? listed : listed.filter((customer) => codes.has(customer.code));
       const now = clock();
       const byCard = request.card == null ? all : all.filter((customer) => cardMatches(request.card as CustomerCardKey, last.get(customer.code), now));
       const shaped = request.fields === undefined ? byCard : applyFieldFilters(byCard, customerFields(last), request.fields);
@@ -199,8 +232,10 @@ export function CustomersScreen({ customers, onUnauthenticated, connectivity, on
         filters={filters}
         sellers={sellers}
         fieldFilter={{ defs, categories, state: fields }}
-        onApply={(next, nextFields) => {
+        {...(serverAvailable ? { serverFilter: { state: server, groups: serverOptions.groups, showsOverdue: serverOptions.showsOverdue } } : {})}
+        onApply={(next, nextFields, nextServer) => {
           setFilters(next);
+          if (nextServer !== undefined) setServer(nextServer);
           if (nextFields !== undefined) setFields(nextFields);
           setFiltersOpen(false);
         }}

@@ -1,3 +1,4 @@
+import type { SalesServerFilters } from "../data/server-filters";
 import {
   countDraftsByGroup,
   getDraftItems,
@@ -55,6 +56,10 @@ export interface SalesFilters {
   readonly invoiceNumber?: string;
   /** Field filters and field sort of the Filtro (value, date, customer); run on the device after the query. */
   readonly fields?: FieldFilterState;
+  /** Empresa / Ordem de carga (server only, online): as chosen on the sheet. */
+  readonly server?: SalesServerFilters;
+  /** Server ids matching `server`, set by the screen for one read; only orders in it are listed. */
+  readonly serverIds?: ReadonlySet<string>;
 }
 
 /** Fields offered by "Ordenar por campo" / "Filtrar por campo" in Vendas. */
@@ -66,7 +71,7 @@ export const SALES_FIELDS: readonly FieldDef<SalesRow>[] = [
 
 /** Whether the list needs the device-side pass (those filters are not columns of the local query). */
 export function needsDeviceFilter(filters: SalesFilters): boolean {
-  return filters.kind !== undefined || (filters.operations?.length ?? 0) > 0 || (filters.orderNumber ?? "").trim() !== "" || (filters.invoiceNumber ?? "").trim() !== "" || (filters.fields !== undefined && countFieldFilters(filters.fields) > 0);
+  return filters.serverIds !== undefined || filters.kind !== undefined || (filters.operations?.length ?? 0) > 0 || (filters.orderNumber ?? "").trim() !== "" || (filters.invoiceNumber ?? "").trim() !== "" || (filters.fields !== undefined && countFieldFilters(filters.fields) > 0);
 }
 
 export function countSalesDeviceFilters(filters: SalesFilters): number {
@@ -98,6 +103,7 @@ export async function cachedTopOptions(db: SqlDatabase): Promise<{ code: number;
 }
 
 export function passesDeviceFilters(row: SalesRow, filters: SalesFilters, tops: DocumentTopRules | null): boolean {
+  if (filters.serverIds !== undefined && (row.draft.remoteId === null || !filters.serverIds.has(row.draft.remoteId))) return false;
   if (filters.kind !== undefined && (isQuotationDraft(row.draft, tops) ? "quote" : "sale") !== filters.kind) return false;
   if ((filters.operations?.length ?? 0) > 0 && (row.draft.topCode === null || row.draft.topCode === undefined || !filters.operations?.includes(row.draft.topCode))) return false;
   const order = (filters.orderNumber ?? "").trim();

@@ -15,6 +15,7 @@ import { CustomerPicker } from "./customer-picker";
 import { ProductMultiPicker } from "./product-multi-picker";
 import { SearchSelectField } from "./search-field";
 import { titleCase } from "../data/display-format";
+import { countSalesServerFilters } from "../data/server-filters";
 
 const PERIOD_LABEL: Record<SalesPeriod, string> = { all: "Todo o período", today: "Hoje", "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", custom: "Escolher datas" };
 const PERIOD_OPTIONS = (Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((value) => ({ value, label: PERIOD_LABEL[value] }));
@@ -23,7 +24,7 @@ const PERIOD_OPTIONS = (Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((value) 
 const UNSENT_FILTER_STATUSES: readonly DraftStatus[] = ["pending_sync", "syncing", "sync_error", "conflict", "needs_review"];
 
 export function countActiveSalesFilters(filters: SalesFilters): number {
-  return (filters.group !== "all" ? 1 : 0) + (filters.statuses.length > 0 ? 1 : 0) + ((filters.stages?.length ?? 0) > 0 ? 1 : 0) + (filters.customer !== null ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + ((filters.products?.length ?? 0) > 0 ? 1 : 0) + ((filters.sellers?.length ?? 0) > 0 ? 1 : 0) + countSalesDeviceFilters(filters);
+  return (filters.group !== "all" ? 1 : 0) + (filters.statuses.length > 0 ? 1 : 0) + ((filters.stages?.length ?? 0) > 0 ? 1 : 0) + (filters.customer !== null ? 1 : 0) + (filters.period !== "all" ? 1 : 0) + ((filters.products?.length ?? 0) > 0 ? 1 : 0) + ((filters.sellers?.length ?? 0) > 0 ? 1 : 0) + countSalesDeviceFilters(filters) + countSalesServerFilters(filters.server ?? {});
 }
 
 const GROUP_OPTIONS: ReadonlyArray<{ value: SalesGroupFilter; label: string }> = [
@@ -76,12 +77,14 @@ interface BodyProps {
   readonly products: ProductRepository;
   /** Operations the device knows (code and name): the Tipo de operação filter; absent or empty hides it. */
   readonly operations?: readonly { readonly code: number; readonly name: string }[];
+  /** Companies for the Empresa / Ordem de carga filters (server only); absent offline, which hides both. */
+  readonly companies?: readonly { readonly code: number; readonly name: string }[];
   readonly onUnauthenticated: () => void;
   readonly onApply: (next: SalesFilters) => void;
 }
 
 /** Mounted only while the sheet is open, so the draft always starts from the applied filters. */
-function Body({ filters, customers, products, operations = [], onUnauthenticated, onApply }: BodyProps) {
+function Body({ filters, customers, products, operations = [], companies, onUnauthenticated, onApply }: BodyProps) {
   const [draft, setDraft] = useState<SalesFilters>(filters);
   const [picking, setPicking] = useState(false);
   const [pickingProducts, setPickingProducts] = useState(false);
@@ -210,6 +213,42 @@ function Body({ filters, customers, products, operations = [], onUnauthenticated
             />
           </View>
         )}
+        {companies !== undefined && companies.length > 1 && (
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Empresa</Text>
+            <SearchSelectField
+              emptyLabel="Empresa"
+              searchLabel="Pesquisar empresa"
+              optionPrefix="Empresa"
+              options={companies.map((company) => ({ code: company.code, label: company.name }))}
+              selectedCode={null}
+              onSelect={() => undefined}
+              multi={{ selectedCodes: draft.server?.companyCodes ?? [], onChange: (companyCodes) => setDraft({ ...draft, server: { ...draft.server, companyCodes } }) }}
+            />
+          </View>
+        )}
+        {companies !== undefined && (
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Ordem de carga</Text>
+            <View style={styles.dates}>
+              {([["loadOrderFrom", "De", "Ordem de carga, de"], ["loadOrderTo", "Até", "Ordem de carga, até"]] as const).map(([key, placeholder, label]) => (
+                <TextInput
+                  key={key}
+                  style={[styles.input, styles.half]}
+                  value={draft.server?.[key] === undefined ? "" : String(draft.server[key])}
+                  onChangeText={(text) => {
+                    const digits = text.replace(/\D/g, "").slice(0, 9);
+                    const { [key]: _old, ...rest } = draft.server ?? {};
+                    setDraft({ ...draft, server: digits === "" ? rest : { ...rest, [key]: Number(digits) } });
+                  }}
+                  keyboardType="number-pad"
+                  placeholder={placeholder}
+                  accessibilityLabel={label}
+                />
+              ))}
+            </View>
+          </View>
+        )}
         <View style={styles.group}>
           <Text style={styles.groupTitle}>Nº do pedido</Text>
           <TextInput style={styles.input} value={draft.orderNumber ?? ""} onChangeText={(text) => setDraft({ ...draft, orderNumber: text.replace(/\D/g, "") })} keyboardType="number-pad" accessibilityLabel="Nº do pedido" />
@@ -325,6 +364,7 @@ const styles = StyleSheet.create({
   inline: { minHeight: 44, justifyContent: "center" },
   clearText: { color: colors.red, fontSize: 13, fontWeight: "700" },
   dates: { flexDirection: "row", gap: spacing.sm },
+  half: { flex: 1 },
   actions: { flexDirection: "row", gap: spacing.md },
   secondary: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.navy },
   secondaryText: { color: colors.navy, fontWeight: "700", fontSize: 15 },

@@ -60,6 +60,11 @@ const ROLE_ORDER: Record<ModalButtonRole, number> = { primary: 0, destructive: 1
 
 const AppModalContext = createContext<AppModalApi | null>(null);
 
+/** For a screen that may be rendered without the dialog host: `null` there. */
+export function useOptionalAppModal(): AppModalApi | null {
+  return useContext(AppModalContext);
+}
+
 export function useAppModal(): AppModalApi {
   const api = useContext(AppModalContext);
   if (api === null) throw new Error("useAppModal must be used inside AppModalProvider");

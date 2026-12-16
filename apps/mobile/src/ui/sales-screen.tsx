@@ -16,6 +16,9 @@ import { CustomerOrderSeal, SaleBadgeView, describeSaleValue } from "./sale-part
 import { SaleDetailScreen } from "./sale-detail-screen";
 import { SalesFiltersSheet, countActiveSalesFilters } from "./sales-filters";
 import { FilterButton } from "./filter-sheet";
+import { useOptionalAppModal } from "./app-modal";
+import { countSalesServerFilters, type ServerFiltersPort } from "../data/server-filters";
+import { describeProblem } from "../data/error-catalog";
 import { formatDateTime } from "./sync-status";
 import { ORDER_LIST_REFRESH_MS, useForeground, useInterval, type LiveOrdersPort } from "../offline/live-orders";
 import { formatCount, titleCase } from "../data/display-format";
@@ -107,16 +110,18 @@ export interface SalesScreenProps {
   readonly live?: LiveOrdersPort;
   /** `false` while the editor / new order is on top: the open detail and the list stop following. Default true. */
   readonly active?: boolean;
+  /** Empresa and Ordem de carga, answered by the server: offered only with internet. */
+  readonly serverFilters?: ServerFiltersPort;
 }
 
-type SalesRequest = PageRequest & { readonly filters: SalesFilters };
+type SalesRequest = PageRequest & { readonly filters: SalesFilters; readonly serverIds?: (() => Promise<ReadonlySet<string>>) | null };
 
 /**
  * Central de Vendas: the seller's orders on this device, split into "Não enviados" (not yet accepted by the Force
  * backend) and "Enviados" (accepted by the Force backend — NOT the ERP). Everything is read from the local database,
  * so the whole screen works offline.
  */
-export function SalesScreen({ localOrders, customers, products, orders, orderPdf, syncStatus, connectivity, onUnauthenticated, onNewSale, onContinue, onDuplicate, onEdit, onSyncNow, resetSignal = 0, refreshSignal = 0, openRequest = null, onDetailChange, live, active = true, enforceDiscountLimit = true }: SalesScreenProps) {
+export function SalesScreen({ localOrders, customers, products, orders, orderPdf, syncStatus, connectivity, onUnauthenticated, onNewSale, onContinue, onDuplicate, onEdit, onSyncNow, resetSignal = 0, refreshSignal = 0, openRequest = null, onDetailChange, live, active = true, enforceDiscountLimit = true, serverFilters }: SalesScreenProps) {
   const foreground = useForeground();
   const [filters, setFilters] = useState<SalesFilters>({ group: "all", ...DEFAULT_SALES_FILTERS });
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -129,6 +134,17 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
       alive = false;
     };
   }, [filtersOpen, localOrders]);
+  const serverAvailable = connectivity !== "offline" && serverFilters !== undefined;
+  const [companies, setCompanies] = useState<readonly { code: number; name: string }[]>([]);
+  const modal = useOptionalAppModal();
+  useEffect(() => {
+    if (!filtersOpen || !serverAvailable) return;
+    let alive = true;
+    void serverFilters.orderOptions().then((found) => alive && setCompanies(found.companies), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [filtersOpen, serverAvailable, serverFilters]);
   const [opened, setOpened] = useState<{ id: string; signal: number } | null>(null);
   const openId = opened !== null && opened.signal === resetSignal ? opened.id : null;
   const setOpenId = useCallback((id: string | null) => setOpened(id === null ? null : { id, signal: resetSignal }), [resetSignal]);
@@ -166,7 +182,9 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
   }, [customers, changes]);
   // Any sync movement or local action re-reads the list quietly (rows, scroll, search and filters stay; no spinner).
   const tick = `${changes}:${refreshSignal}:${syncStatus.phase}:${syncStatus.pending}:${syncStatus.needsAttention}:${syncStatus.lastSyncedAt ?? ""}:${syncStatus.dataRevision ?? 0}`;
-  const activeFilters = countActiveSalesFilters(filters);
+  // Offline a chosen Empresa / Ordem de carga is not applied (it never hides what the device has).
+  const appliedServer = serverAvailable && countSalesServerFilters(filters.server ?? {}) > 0 ? (filters.server ?? null) : null;
+  const activeFilters = countActiveSalesFilters(serverAvailable ? filters : { ...filters, server: {} });
   const dataRevision = syncStatus.dataRevision ?? 0;
 
   // RT-1: while the list is what the seller sees (foreground, online, not under the editor) the server's orders are read every 30 s.
@@ -179,8 +197,23 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
     live !== undefined && active && foreground && connectivity !== "offline" && openId === null,
   );
 
-  const load = useCallback((request: SalesRequest) => localOrders.listSales(request.filters, request), [localOrders]);
-  const extra = useMemo(() => ({ filters }), [filters]);
+  // The matching server ids are read once per chosen filter, not on every page or quiet re-read.
+  const serverIds = useMemo(() => {
+    let found: Promise<ReadonlySet<string>> | null = null;
+    if (appliedServer === null || serverFilters === undefined) return null;
+    return () =>
+      (found ??= serverFilters.orderIds(appliedServer).catch((error: unknown) => {
+        found = null;
+        const problem = describeProblem(error);
+        modal?.show({ variant: "error", title: problem.title, message: problem.message, details: problem.details, buttons: [{ label: "Fechar", role: "primary" }] });
+        throw error;
+      }));
+  }, [appliedServer, serverFilters, modal]);
+  const load = useCallback(
+    async (request: SalesRequest) => localOrders.listSales(request.serverIds == null ? request.filters : { ...request.filters, serverIds: await request.serverIds() }, request),
+    [localOrders],
+  );
+  const extra = useMemo(() => ({ filters, serverIds }), [filters, serverIds]);
   const openSale = useCallback(
     (id: string, editable: boolean) => {
       if (editable) onContinue(id);
@@ -198,6 +231,7 @@ export function SalesScreen({ localOrders, customers, products, orders, orderPdf
         customers={customers}
         products={products}
         operations={operations}
+        {...(serverAvailable ? { companies } : {})}
         onUnauthenticated={onUnauthenticated}
         onApply={(next) => {
           setFilters(next);

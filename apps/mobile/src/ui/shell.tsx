@@ -643,6 +643,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 customers={repositories.customers}
                 onUnauthenticated={expire}
                 connectivity={connectivityState}
+                {...(dependencies.serverFilters !== undefined ? { serverFilters: dependencies.serverFilters } : {})}
                 onOpen={setCustomerDetail}
                 {...(customerActivity !== undefined ? { activity: customerActivity } : {})}
                 {...(portfolioPort !== undefined ? { onOpenPortfolio: () => setPortfolioOpen(true) } : {})}
@@ -840,6 +841,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               <View style={salesView === "orders" ? styles.paneActive : styles.paneHidden}>
                 <SalesScreen
                   key={epochs.sales}
+                  {...(dependencies.serverFilters !== undefined ? { serverFilters: dependencies.serverFilters } : {})}
                   enforceDiscountLimit={session.account.role === "seller"}
                   onDetailChange={setSaleDetailOpen}
                   localOrders={services.localOrders}

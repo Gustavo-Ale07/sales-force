@@ -6,6 +6,7 @@ import { createMobileApiClient } from "./data/api";
 import { createCustomerWritePort, type CustomerWritePort } from "./data/customer-write";
 import { createSellerChangePort, type SellerChangePort } from "./data/seller-change";
 import { createDashboardPort, type DashboardPort } from "./data/dashboard";
+import { createServerFiltersPort, type ServerFiltersPort } from "./data/server-filters";
 import { createManagementPort, type ManagementPort } from "./data/management";
 import { createPortfolioPort, type PortfolioPort } from "./data/portfolio";
 import { createOrderTemplatesPort, type OrderTemplatesPort } from "./data/order-templates";
@@ -59,6 +60,8 @@ export interface AppDependencies {
   readonly imports?: ImportsPort;
   /** The device's file chooser for the import. Absent in test setups. */
   readonly importFile?: ImportFilePort;
+  /** Server-only list filters (online). Absent in test setups. */
+  readonly serverFilters?: ServerFiltersPort;
 }
 
 /** Production composition: online adapters over the API at `baseUrl` (already including the API base path). */
@@ -94,6 +97,7 @@ export function createAppDependencies(baseUrl: string, db: SqlDatabase): AppDepe
     customerWrite: createCustomerWritePort(api),
     sellerChange: createSellerChangePort(api),
     dashboard: createDashboardPort(api),
+    serverFilters: createServerFiltersPort(api),
     management: createManagementPort(api),
     portfolio: createPortfolioPort(api),
     customerShare: createCustomerSharePort(createRemoteShareLinkRepository(api), baseUrl),
