@@ -3,6 +3,8 @@ import { SyncEventStream } from "./event-stream";
 import { SERVER_CODE_HEADER } from "./server-code";
 import * as serverCode from "./server-code";
 
+vi.unmock("./event-stream");
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

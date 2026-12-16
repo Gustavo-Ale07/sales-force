@@ -36,3 +36,11 @@ globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObse
 Element.prototype.scrollIntoView ??= () => {};
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
+
+// The live-events stream is off in tests (screens count their own requests); realtime.test brings its own, event-stream.test the real one.
+vi.mock("./lib/event-stream", () => ({
+  SyncEventStream: class {
+    addEventListener(): void {}
+    close(): void {}
+  },
+}));
