@@ -57,7 +57,7 @@ function fail(error: unknown, title: string) {
 export interface CustomerShareControlProps {
   customerCode: number;
   customerName: string;
-  /** `button`: "Enviar para o cliente" with label (start of the sale); `icon`: paper plane only (customer list). */
+  /** `button`: "Link para o cliente montar" with label (start of the sale); `icon`: paper plane only (customer list). */
   variant: "button" | "icon";
   /** SHARE-1 "itens de sempre": also offers "Mandar itens de sempre" next to the button (customer record only). */
   usualItems?: boolean;
@@ -129,7 +129,7 @@ export function CustomerShareControl({ customerCode, customerName, variant, usua
             leftIcon={<PaperPlaneIcon size={14} />}
             onClick={() => generate()}
           >
-            Enviar para o cliente
+            Link para o cliente montar
           </Button>
           {showUsual ? (
             <Button
@@ -154,8 +154,8 @@ export function CustomerShareControl({ customerCode, customerName, variant, usua
           className={cn("size-11 shrink-0 rounded-full border-0 bg-transparent p-0 text-[var(--sf-navy)] shadow-none hover:bg-surface-2", className)}
           loading={create.isPending}
           disabled={create.isPending}
-          aria-label="Enviar para o cliente"
-          title="Enviar para o cliente"
+          aria-label="Link para o cliente montar"
+          title="Link para o cliente montar"
           onClick={(event) => {
             event.stopPropagation();
             generate("regular");
@@ -168,7 +168,7 @@ export function CustomerShareControl({ customerCode, customerName, variant, usua
       <Dialog open={open} onOpenChange={onOpenChange}>
         {open ? (
           <DialogContent
-            title={revoking ? "Revogar o link?" : "Enviar para o cliente"}
+            title={revoking ? "Revogar o link?" : "Link para o cliente montar"}
             description={revoking ? `Criado ${formatDateTime(revoking.createdAt)}` : titleCase(customerName)}
             className="max-w-xl"
             // Portal events still bubble through the React tree: keep clicks/keys from activating the customer row.

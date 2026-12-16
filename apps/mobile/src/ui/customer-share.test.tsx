@@ -35,30 +35,30 @@ describe("Enviar para o cliente (SHARE-1)", () => {
   it("the labeled button at the start of the sale generates and shares for the chosen customer", async () => {
     const port = fakePort();
     await render(withModal(<ShareLabeledButton customerCode={10} port={port} />));
-    await fireEvent.press(screen.getByRole("button", { name: "Enviar para o cliente" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Link para o cliente montar" }));
     await settle();
     expect(port.shareLink).toHaveBeenCalledWith(10);
-    expect(screen.getByText("Enviar para o cliente")).toBeTruthy();
+    expect(screen.getByText("Link para o cliente montar")).toBeTruthy();
   });
 
   it("the paper plane on the customer row shares for that customer and is disabled while running (no second link)", async () => {
     let release: () => void = () => undefined;
     const port = fakePort({ shareLink: jest.fn(() => new Promise<void>((resolve) => { release = resolve; })) as never });
     await render(withModal(<ShareIconButton customerCode={20} port={port} />));
-    const button = screen.getByRole("button", { name: "Enviar para o cliente" });
+    const button = screen.getByRole("button", { name: "Link para o cliente montar" });
     await fireEvent.press(button);
     await fireEvent.press(button);
     expect(port.shareLink).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Link para o cliente montar" })).toBeDisabled();
     release();
     await settle();
-    expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Link para o cliente montar" })).toBeEnabled();
   });
 
   it("offline shows the standard error popup and generates nothing", async () => {
     const port = fakePort();
     await render(withModal(<ShareIconButton customerCode={10} port={port} connectivity="offline" />));
-    await fireEvent.press(screen.getByRole("button", { name: "Enviar para o cliente" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Link para o cliente montar" }));
     await settle();
     expect(port.shareLink).not.toHaveBeenCalled();
     expect(screen.getByText("Sem conexão")).toBeTruthy();
@@ -67,7 +67,7 @@ describe("Enviar para o cliente (SHARE-1)", () => {
   it("a failed generation shows the popup, never the link", async () => {
     const port = fakePort({ shareLink: jest.fn(async () => { throw networkError(); }) as never });
     await render(withModal(<ShareIconButton customerCode={10} port={port} />));
-    await fireEvent.press(screen.getByRole("button", { name: "Enviar para o cliente" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Link para o cliente montar" }));
     await settle();
     expect(screen.getByText("Sem conexão")).toBeTruthy();
   });
@@ -110,7 +110,7 @@ describe("Mandar itens de sempre (SHARE-1)", () => {
     await settle();
     expect(port.usualAvailable).toHaveBeenCalledWith(10);
     const row = within(screen.getByTestId("share-actions"));
-    expect(row.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
+    expect(row.getByRole("button", { name: "Link para o cliente montar" })).toBeTruthy();
     expect(row.getByRole("button", { name: "Mandar itens de sempre" })).toBeTruthy();
   });
 
@@ -118,7 +118,7 @@ describe("Mandar itens de sempre (SHARE-1)", () => {
     await render(withModal(<ShareActions customerCode={10} port={usualPort(result)} />));
     await settle();
     expect(screen.queryByRole("button", { name: "Mandar itens de sempre" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Link para o cliente montar" })).toBeTruthy();
   });
 
   it("does not show while loading", async () => {

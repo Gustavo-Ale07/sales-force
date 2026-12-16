@@ -20,7 +20,7 @@ describe("Enviar para o cliente in the screens", () => {
     const customers = { list: async () => pageOf([customer(10, { name: "Padaria Central" }), customer(20, { name: "Mercado Sul" })]) };
     await render(withModal(<CustomersScreen customers={customers} onUnauthenticated={() => undefined} customerShare={share} />));
     await screen.findByText("Padaria Central");
-    const planes = screen.getAllByRole("button", { name: "Enviar para o cliente" });
+    const planes = screen.getAllByRole("button", { name: "Link para o cliente montar" });
     expect(planes).toHaveLength(2);
     await fireEvent.press(planes[1]!);
     await settle();
@@ -31,7 +31,7 @@ describe("Enviar para o cliente in the screens", () => {
     const customers = { list: async () => pageOf([customer(10, { name: "Padaria Central" })]) };
     await render(withModal(<CustomersScreen customers={customers} onUnauthenticated={() => undefined} />));
     await screen.findByText("Padaria Central");
-    expect(screen.queryByRole("button", { name: "Enviar para o cliente" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Link para o cliente montar" })).toBeNull();
   });
 
   it("the sale shows the button only after the customer is chosen", async () => {
@@ -43,7 +43,7 @@ describe("Enviar para o cliente in the screens", () => {
     };
     await render(withModal(<NewOrderScreen repositories={repositories} onUnauthenticated={() => undefined} customerShare={share} />));
     await settle();
-    expect(screen.queryByRole("button", { name: "Enviar para o cliente" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Link para o cliente montar" })).toBeNull();
     await act(async () => {
       fireEvent.press(await screen.findByText("Padaria Central"));
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
@@ -53,7 +53,7 @@ describe("Enviar para o cliente in the screens", () => {
     const image = screen.getByTestId("share-plane", { hidden: true });
     expect(image.props.children.props).toMatchObject({ name: "send", color: colors.navy, size: 24 });
     expect(StyleSheet.flatten(image.props.style)).toMatchObject({ width: 24, height: 24 });
-    await fireEvent.press(screen.getByRole("button", { name: "Enviar para o cliente" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Link para o cliente montar" }));
     await settle();
     expect(share.shareLink).toHaveBeenCalledWith(10);
   });

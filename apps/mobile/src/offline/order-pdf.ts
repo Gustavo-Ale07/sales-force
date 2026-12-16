@@ -53,6 +53,8 @@ export interface OrderPdfExtras {
   readonly negotiationTypes?: readonly { readonly code: number; readonly label: string }[];
   /** Quotation or order (the TOP rules of the installation); absent = order. */
   readonly kind?: "order" | "quote";
+  /** Seal chosen by the caller ("Enviar para o cliente": number and situation, or "Não confirmado"); absent = the Force status. */
+  readonly seal?: string;
   /** Moment of issue printed under the document, like the site; the caller's clock. */
   readonly issuedAt?: string;
   /** Carriers known on the device (last stored list): resolves the order's carrier code to a name. */
@@ -92,7 +94,7 @@ export function orderDocumentOf(draft: DraftRecord, lines: readonly EditorLine[]
       ...(extras.negotiationTypes === undefined ? {} : { negotiationTypes: extras.negotiationTypes }),
       freightLabel: draft.freightType === null ? null : documentFreightLabels[draft.freightType],
     }),
-    statusLabel: pdfStatusLabelOf(draft),
+    statusLabel: extras.seal ?? pdfStatusLabelOf(draft),
     createdAt: draft.createdAt,
     notes: draft.notes,
     items,

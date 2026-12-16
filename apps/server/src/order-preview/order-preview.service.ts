@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OrderPreviewLink } from '@salesforce/contracts';
-import { account, erpCustomer, orderPreviewLink, salesOrder, type Database } from '@salesforce/db';
+import { account, erpCustomer, orderPreviewLink, salesOrder, salesOrderErpStage, type Database } from '@salesforce/db';
 import { documentStatusLabels, isCustomerInScope, resolveCustomerScopeOutcome, type AccountRole, type CustomerScope, type OrderDocumentModel } from '@salesforce/domain';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { ConfigurationVersionService } from '../configuration/configuration-version.service.js';
@@ -14,6 +14,7 @@ import { ROUTE_POLICY, toScopeActor } from '../iam/policy.js';
 import { PolicyService } from '../iam/policy.service.js';
 import { ThrottleRepository } from '../iam/throttle.repository.js';
 import { OrderMailDataReader } from '../mail/order-mail-data.js';
+import { erpStageOf } from '../orders/order.mapper.js';
 import { uuidv7 } from '../platform/ids.js';
 import { CLOCK, DATABASE, DOCUMENT_BRAND_NAME, type Clock } from '../platform/tokens.js';
 import { renderOrderPdf } from './order-pdf.js';
@@ -26,21 +27,28 @@ export const ORDER_PREVIEW_THROTTLE = { createPerAccount: 30, readPerAddress: 60
 /** PDFs drawn at the same time: the rendering is synchronous work on the API's event loop. */
 export const ORDER_PREVIEW_MAX_RENDERS = 2;
 
-/** Force states of an order still being assembled: a link is only created for these. */
+/** Force states of an order still being assembled: its document is sealed "Não confirmado". */
 const BEING_ASSEMBLED: ReadonlySet<string> = new Set(['draft', 'awaiting_approval', 'approved', 'approval_rejected']);
 
-/** The document a customer reads before confirming: always sealed "Não confirmado", whatever the order says. */
-export function unconfirmed(model: OrderDocumentModel): OrderDocumentModel {
-  return { ...model, statusLabel: documentStatusLabels.unconfirmed };
+/**
+ * The seal follows the stage of the order (owner 2026-12-16): "Não confirmado" while being assembled; afterwards the Sankhya number
+ * (when there is one) and the current situation, the same words as the printed order.
+ */
+export function sealed(model: OrderDocumentModel, status: string, stage: { readonly label: string; readonly nunota: number | null } | null = null): OrderDocumentModel {
+  const number = model.erpNumber ?? stage?.nunota ?? null;
+  if (number === null && BEING_ASSEMBLED.has(status)) return { ...model, statusLabel: documentStatusLabels.unconfirmed };
+  const word = model.kind === 'quote' ? 'Orçamento' : 'Pedido';
+  const situation = stage?.label ?? model.statusLabel;
+  return { ...model, statusLabel: number === null ? situation : `${word} nº ${number} · ${situation}` };
 }
 
-/** A link opens only for the customer it was made for, and only while the order is still being assembled. */
-export function stillOpens(order: { readonly status: string; readonly customerCode: number }, link: { readonly customerCode: number }): boolean {
-  return order.customerCode === link.customerCode && BEING_ASSEMBLED.has(order.status);
+/** A link opens only for the customer it was made for. */
+export function stillOpens(order: { readonly customerCode: number }, link: { readonly customerCode: number }): boolean {
+  return order.customerCode === link.customerCode;
 }
 
 /**
- * "Enviar para o cliente": a public, read-only, 7-day link to the PDF of a Force order being assembled. The browser sends no content;
+ * "Enviar para o cliente": a public, read-only, 7-day link to the PDF of an order in any stage. The browser sends no content;
  * the document is built from the order on every opening, and only while the creator of the link is active, keeps the role and the
  * scope that reach the order and its customer. Never touches the ERP.
  */
@@ -71,7 +79,6 @@ export class OrderPreviewService {
     }
     const { scope } = await this.policy.accessContext(user);
     const order = await this.reachableOrder(scope, orderId);
-    if (!BEING_ASSEMBLED.has(order.status)) throw new AppError('conflict', { message: 'Este pedido já foi confirmado. Envie o documento do pedido.' });
     const token = newShareToken();
     const id = uuidv7();
     const expiresAt = new Date(now.getTime() + ORDER_PREVIEW_VALID_DAYS * DAY_MS);
@@ -85,7 +92,7 @@ export class OrderPreviewService {
   }
 
   /**
-   * Unknown, expired, replaced by a newer link, owner without access, order gone, confirmed or moved to another customer: all the
+   * Unknown, expired, replaced by a newer link, owner without access, order gone or moved to another customer: all the
    * same 404. Sending again is how a link sent to the wrong number is revoked.
    */
   async pdf(token: string, ip: string): Promise<Buffer> {
@@ -113,7 +120,8 @@ export class OrderPreviewService {
       const { model } = await this.reader.documentOf(data);
       // Checked again on what is about to be printed: the order may have changed between the two reads.
       if (model.customerCode !== link.customerCode) throw new AppError('not_found');
-      return await renderOrderPdf(unconfirmed(model), { brandName: this.brandName, issuedAt: now.toISOString() });
+      const [stageRow] = await this.db.select().from(salesOrderErpStage).where(eq(salesOrderErpStage.orderId, order.id));
+      return await renderOrderPdf(sealed(model, order.status, erpStageOf(order, stageRow) ?? null), { brandName: this.brandName, issuedAt: now.toISOString() });
     } finally {
       this.rendering -= 1;
     }
@@ -122,7 +130,7 @@ export class OrderPreviewService {
   /** The order, only while it exists and both it and its customer sit inside the scope. */
   private async reachableOrder(scope: CustomerScope, orderId: string) {
     const [order] = await this.db.select().from(salesOrder).where(eq(salesOrder.id, orderId)).limit(1);
-    if (order === undefined || order.erpRemovedAt !== null || order.origin === 'erp' || !isCustomerInScope({ sellerCode: order.sellerCode }, scope)) {
+    if (order === undefined || order.erpRemovedAt !== null || !isCustomerInScope({ sellerCode: order.sellerCode }, scope)) {
       throw new AppError('not_found');
     }
     const [customer] = await this.db

@@ -17,6 +17,8 @@ import type { LocalOrdersPort } from "../offline/local-orders";
 import { erpNumberOfDraft, isQuotationDraft, orderIdentity } from "../offline/order-number";
 import { shareOrderPdf, type OrderPdfExtras, type OrderPdfPort } from "../offline/order-pdf";
 import { saleValue } from "../offline/sales";
+import { sendOrderPdf } from "../offline/order-send-pdf";
+import { SendOrderButton } from "./send-order-button";
 import { ORDER_DETAIL_REFRESH_MS, useForeground, useInterval, type LiveOrdersPort } from "../offline/live-orders";
 import { approvalViewOf, type ApprovalView, type DiscountAuthorityMode } from "../offline/approval-status";
 import { releaseViewOf, type ReleaseTone } from "../offline/release-status";
@@ -377,6 +379,18 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
         </View>
         <ScrollView contentContainerStyle={styles.content}>
           <ExternalOrderView order={externalOrder} tops={tops} negotiationLabel={negotiationLabel} />
+          {orderPdf !== undefined && (
+            <SendOrderButton
+              send={async () =>
+                sendOrderPdf({
+                  port: orderPdf,
+                  ...(orders === undefined || offline ? {} : { read: orders.get }),
+                  remoteId: draft.remoteId,
+                  extras: { tops, ...(negotiationTypes === null ? {} : { negotiationTypes }), ...(await pdfRegistryExtras(draft.customerCode, customers, orders)) },
+                })
+              }
+            />
+          )}
           {draft.remoteId !== null && <OrderCommissionBlock orderId={draft.remoteId} stamp={externalOrder.updatedAt} offline={offline} />}
         </ScrollView>
       </View>
@@ -407,6 +421,17 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
       else errors.reportCode("pdf_failed", { retry: () => void sharePdf() });
     }
   }
+
+  const sendToCustomer = async () => {
+    if (orderPdf === undefined) return { ok: false as const, reason: "failed" as const };
+    return sendOrderPdf({
+      port: orderPdf,
+      ...(orders === undefined || offline ? {} : { read: orders.get }),
+      remoteId: draft.remoteId,
+      local: { draft, lines },
+      extras: { tops, ipiFree, ...(negotiationTypes === null ? {} : { negotiationTypes }), ...(await pdfRegistryExtras(draft.customerCode, customers, orders)) },
+    });
+  };
 
   const negotiationLabel = negotiationTypes?.find((type) => type.code === negotiationTypeCode)?.label;
   const release = releaseViewOf(draft.serverSnapshot);
@@ -646,6 +671,7 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
               <Text style={styles.secondaryText}>{sharing ? "Gerando PDF..." : "Compartilhar PDF"}</Text>
             </Pressable>
           )}
+          {orderPdf !== undefined && lines.length > 0 && <SendOrderButton send={sendToCustomer} />}
           {canConvert && (
             <SearchSelectField
               emptyLabel="Transformar em pedido"

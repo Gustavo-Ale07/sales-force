@@ -272,7 +272,7 @@ describe("CustomersScreen", () => {
       const customerShare = { shareLink: jest.fn(), list: jest.fn(), revoke: jest.fn() } as never;
       await render(<AppModalProvider><CustomersScreen customers={customers} onUnauthenticated={noop} customerShare={customerShare} /></AppModalProvider>);
       await screen.findByText("Açúcar");
-      const plane = screen.getByRole("button", { name: "Enviar para o cliente" });
+      const plane = screen.getByRole("button", { name: "Link para o cliente montar" });
       expect(plane).toBeTruthy();
       expect(StyleSheet.flatten(plane.props.style)).toMatchObject({ width: 44, height: 44 });
       expect(StyleSheet.flatten(plane.props.style).borderWidth).toBeUndefined();

@@ -15,11 +15,13 @@ export interface SendToCustomerDialogProps {
   /** From the customer's registry; the seller may correct them here (nothing is written back). */
   initialMobile: string;
   initialEmail: string;
+  /** The order already left the assembly: the message does not call it unconfirmed. */
+  confirmed?: boolean;
   onClose: () => void;
 }
 
-/** "Enviar para o cliente" (owner 2026-12-15): a read-only link to the unconfirmed PDF, sent by WhatsApp or e-mail. */
-export function SendToCustomerDialog({ orderId, customerName, initialMobile, initialEmail, onClose }: SendToCustomerDialogProps) {
+/** "Enviar para o cliente" (owner 2026-12-15): a read-only link to the PDF of the order, sent by WhatsApp or e-mail. */
+export function SendToCustomerDialog({ orderId, customerName, initialMobile, initialEmail, confirmed = false, onClose }: SendToCustomerDialogProps) {
   const api = useApi();
   const [mobile, setMobile] = useState(initialMobile);
   const [email, setEmail] = useState(initialEmail);
@@ -41,9 +43,9 @@ export function SendToCustomerDialog({ orderId, customerName, initialMobile, ini
       const link = await create.mutateAsync();
       if (!link) throw new Error("no link");
       const url = `${window.location.origin}${link.path}`;
-      const message = `Olá, ${customerName}. Segue o pedido para sua conferência (ainda não confirmado): ${url}`;
+      const message = confirmed ? `Olá, ${customerName}. Segue o seu pedido: ${url}` : `Olá, ${customerName}. Segue o pedido para sua conferência (ainda não confirmado): ${url}`;
       const destination =
-        channel === "whatsapp" && whatsappNumber !== null ? whatsappUrlOf(whatsappNumber, message) : mailtoUrlOf(email, "Pedido para conferência", message);
+        channel === "whatsapp" && whatsappNumber !== null ? whatsappUrlOf(whatsappNumber, message) : mailtoUrlOf(email, confirmed ? "Seu pedido" : "Pedido para conferência", message);
       if (target !== null) target.location.href = destination;
       else window.location.href = destination;
       onClose();

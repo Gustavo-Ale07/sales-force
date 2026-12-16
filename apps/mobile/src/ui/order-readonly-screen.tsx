@@ -14,6 +14,9 @@ import { OrderCommissionBlock } from "./management-order-commission";
 import { RemoteView } from "./management-parts";
 import { saleDetailStyles as styles } from "./sale-detail-screen";
 import { formatDateTime } from "./sync-status";
+import type { OrderPdfPort } from "../offline/order-pdf";
+import { sendOrderPdf } from "../offline/order-send-pdf";
+import { SendOrderButton } from "./send-order-button";
 import { useRemote } from "./use-remote";
 
 export type OrderReader = Pick<OrderRepository, "get"> & Partial<Pick<OrderRepository, "getEntryConfiguration">>;
@@ -44,9 +47,12 @@ export function OrderReadonlyScreen({
   backLabel,
   onBack,
   onUnauthenticated,
+  orderPdf,
 }: {
   orderId: string;
   orders: OrderReader;
+  /** "Enviar para o cliente"; absent = no button. */
+  orderPdf?: OrderPdfPort;
   sellerName: string | null;
   backLabel: string;
   onBack: () => void;
@@ -71,6 +77,13 @@ export function OrderReadonlyScreen({
     };
   }, [orders]);
 
+  const sendButton =
+    orderPdf === undefined ? null : (
+      <SendOrderButton
+        send={() => sendOrderPdf({ port: orderPdf, read: orders.get, remoteId: orderId, extras: { tops, negotiationTypes } })}
+      />
+    );
+
   return (
     <View style={styles.flex}>
       <View style={styles.bar}>
@@ -84,6 +97,7 @@ export function OrderReadonlyScreen({
               return (
                 <>
                   <ExternalOrderView order={order} sellerName={sellerName} tops={tops} negotiationLabel={negotiationTypes.find((type) => type.code === order.negotiationTypeCode)?.label ?? null} />
+                  {sendButton}
                   <OrderCommissionBlock orderId={orderId} />
                 </>
               );
@@ -125,6 +139,7 @@ export function OrderReadonlyScreen({
                   )}
                   {order.totals.isPartial && <Text style={styles.meta}>Valor parcial</Text>}
                 </View>
+                {sendButton}
                 <OrderCommissionBlock orderId={orderId} />
               </>
             );

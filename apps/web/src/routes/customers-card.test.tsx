@@ -47,7 +47,7 @@ describe("Clientes: cartão único", () => {
   it("shows the paper plane (svg) with its aria-label on every row", async () => {
     renderApp("/clientes", { handlers });
     await screen.findByText("Comercial Alfa Ltda");
-    const buttons = screen.getAllByRole("button", { name: "Enviar para o cliente" });
+    const buttons = screen.getAllByRole("button", { name: "Link para o cliente montar" });
     expect(buttons).toHaveLength(3);
     const svg = buttons[0]?.querySelector('svg[data-icon="paper-plane"]');
     expect(svg).not.toBeNull();
@@ -60,7 +60,7 @@ describe("Clientes: cartão único", () => {
   it("shows the paper plane as a borderless 44 px button", async () => {
     renderApp("/clientes", { handlers });
     await screen.findByText("Comercial Alfa Ltda");
-    const button = screen.getAllByRole("button", { name: "Enviar para o cliente" })[0] as HTMLElement;
+    const button = screen.getAllByRole("button", { name: "Link para o cliente montar" })[0] as HTMLElement;
     expect(button.className).toMatch(/size-11/);
     expect(button.className).toMatch(/border-0/);
   });

@@ -11,7 +11,7 @@ export interface CustomerContextBarProps {
   customerCode: number;
   customerName: string;
   onOpenFicha: () => void;
-  /** SHARE-1: shows "Enviar para o cliente" (start of a new sale, once the customer is chosen). */
+  /** SHARE-1: shows "Link para o cliente montar" (start of a new sale, once the customer is chosen). */
   canShare?: boolean;
 }
 

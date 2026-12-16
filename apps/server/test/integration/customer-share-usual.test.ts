@@ -140,7 +140,7 @@ describe('usual link', () => {
     const few = await createUsual();
     expect(few.status).toBe(409);
     expect(few.body.details.reason).toBe('no_usual_items');
-    expect(few.body.message).toContain('Enviar para o cliente');
+    expect(few.body.message).toContain('Link para o cliente montar');
     await pastOrder([[codes[1]!, '1']]);
     const none = await createUsual();
     expect(none.status).toBe(409);

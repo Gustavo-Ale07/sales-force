@@ -154,7 +154,7 @@ export class CustomerShareService {
       const orders = await this.usualHistory(customer.code, configuration);
       if (orders.length < USUAL_ITEMS_MIN_APPEARANCES) {
         throw new AppError('conflict', {
-          message: 'Este cliente ainda não tem itens de sempre. Use "Enviar para o cliente" e deixe o cliente escolher os produtos.',
+          message: 'Este cliente ainda não tem itens de sempre. Use "Link para o cliente montar" e deixe o cliente escolher os produtos.',
           details: { reason: 'no_usual_items' },
         });
       }
@@ -163,7 +163,7 @@ export class CustomerShareService {
       if (cart.length === 0) {
         throw new AppError('conflict', {
           message:
-            'Nenhum produto se repetiu nos últimos pedidos deste cliente. Use "Enviar para o cliente" e deixe o cliente escolher os produtos.',
+            'Nenhum produto se repetiu nos últimos pedidos deste cliente. Use "Link para o cliente montar" e deixe o cliente escolher os produtos.',
           details: { reason: 'no_usual_items' },
         });
       }

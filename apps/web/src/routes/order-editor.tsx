@@ -1,4 +1,5 @@
 import { ApproveOrderDialog } from "../components/approve-order-dialog";
+import { SendToCustomerButton } from "../components/send-to-customer-button";
 import { SendToCustomerDialog } from "../components/send-to-customer-dialog";
 import { MinimumOrderDialog, minimumWarningOf } from "../components/minimum-order-dialog";
 import type { ApiSchema } from "@salesforce/contracts/client";
@@ -942,6 +943,8 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, onSha
           order ? (
             <>
               <PrintOrderButton orderId={order.id} order={order} label={orderReference(order, docKind)} disabled={dirty || order.items.length === 0} />
+              {/* While assembling, the button of the bar below saves and sends; afterwards this one sends the order as it is. */}
+              {baseReadOnly ? <SendToCustomerButton order={order} /> : null}
               {order.canConvert === true && (order.convertTargets?.length ?? 0) > 0 ? (
                 <Popover open={convertOpen} onOpenChange={setConvertOpen}>
                   <PopoverTrigger asChild>
@@ -1530,7 +1533,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, onSha
               Remova os itens sem preço para salvar.
             </p>
           ) : null}
-          {!readOnly && !editing && lines.length > 0 ? (
+          {!readOnly && !editing ? (
             <Button
               type="button"
               variant="secondary"
@@ -1866,6 +1869,7 @@ function ExistingOrder({ orderId, onCreated, onClose, onSent, onShare, notice }:
         actions={
           <>
             <PrintOrderButton orderId={external.id} order={external} label={orderReference(external, deletedKind)} disabled={external.items.length === 0} />
+            <SendToCustomerButton order={external} />
             {quote ? <DuplicateAsOrderButton order={external} /> : <DuplicateOrderButton order={external} />}
           </>
         }

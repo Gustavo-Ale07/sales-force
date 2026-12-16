@@ -875,6 +875,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               <ManagementScreen key={`${session.account.id}:${epochs.management}`} management={managementPort}
                 onUnauthenticated={expire}
                 orders={repositories.orders}
+                {...(dependencies.orderPdf === undefined ? {} : { orderPdf: dependencies.orderPdf })}
                 lookup={{
                   customers: async (search) =>
                     (await repositories.customers.list({ search, page: 1, pageSize: 30 })).items.map((item) => ({ code: item.code, label: item.name })),

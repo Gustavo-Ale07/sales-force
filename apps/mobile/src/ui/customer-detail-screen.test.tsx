@@ -37,7 +37,7 @@ describe("CustomerDetailScreen: Mandar itens de sempre", () => {
     const port = sharePort(true);
     await render(withModal(<CustomerDetailScreen customer={customer(10)} customers={listOnly} onBack={jest.fn()} onNewOrder={jest.fn()} customerShare={port} />));
     await settle();
-    expect(screen.getByRole("button", { name: "Enviar para o cliente" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Link para o cliente montar" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Mandar itens de sempre" }));
     await settle();
     expect(port.shareLink).toHaveBeenCalledWith(10, "usual");

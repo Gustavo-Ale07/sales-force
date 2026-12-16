@@ -8,7 +8,7 @@ import { useAppModal } from "./app-modal";
 import { Icon } from "./icons";
 import { useErrorPopup } from "./use-error-popup";
 
-export const SHARE_LABEL = "Enviar para o cliente";
+export const SHARE_LABEL = "Link para o cliente montar";
 
 /** Paper plane (Lucide Send, same as the site) in navy; decorative, the button carries the label. */
 export const SHARE_ICON_SIZE = 24;
@@ -91,7 +91,7 @@ export function ShareIconButton({ customerCode, port, connectivity }: { customer
   );
 }
 
-/** "Enviar para o cliente" at the start of a sale, once the customer is chosen. */
+/** "Link para o cliente montar" at the start of a sale, once the customer is chosen. */
 export function ShareLabeledButton({ customerCode, port, connectivity }: { customerCode: number; port: CustomerSharePort; connectivity?: ConnectivityState }) {
   const { busy, start } = useShareLink(port, connectivity);
   return (
@@ -112,7 +112,7 @@ export function ShareLabeledButton({ customerCode, port, connectivity }: { custo
 export const SHARE_USUAL_LABEL = "Mandar itens de sempre";
 
 /**
- * "Mandar itens de sempre" (SHARE-1) on the ficha: same share flow as "Enviar para o cliente", the link opens with the customer's usual
+ * "Mandar itens de sempre" (SHARE-1) on the ficha: same share flow as "Link para o cliente montar", the link opens with the customer's usual
  * cart. Shown only when the server says the customer has the history; loading, offline or any failure of that check shows nothing.
  */
 export function ShareUsualButton({ customerCode, port, connectivity }: { customerCode: number; port: CustomerSharePort; connectivity?: ConnectivityState }) {

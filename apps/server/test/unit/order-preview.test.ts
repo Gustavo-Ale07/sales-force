@@ -1,7 +1,7 @@
 import type { OrderDocumentModel } from '@salesforce/domain';
 import { describe, expect, it } from 'vitest';
 import { orderPdfRows, renderOrderPdf } from '../../src/order-preview/order-pdf.js';
-import { stillOpens, unconfirmed } from '../../src/order-preview/order-preview.service.js';
+import { sealed, stillOpens } from '../../src/order-preview/order-preview.service.js';
 
 const item = (lineNo: number, extra: Partial<OrderDocumentModel['items'][number]> = {}): OrderDocumentModel['items'][number] => ({
   lineNo,
@@ -29,12 +29,14 @@ const model = (items: OrderDocumentModel['items']): OrderDocumentModel => ({
 const pagesOf = (pdf: Buffer): number => (pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length;
 
 describe('order preview PDF', () => {
-  it('is always sealed "Não confirmado", whatever the order state says', () => {
-    expect(unconfirmed(model([item(1)])).statusLabel).toBe('Não confirmado');
+  it('is sealed by the stage: Não confirmado while assembled, number and situation afterwards', () => {
+    expect(sealed(model([item(1)]), 'draft').statusLabel).toBe('Não confirmado');
+    expect(sealed({ ...model([item(1)]), erpNumber: 123, statusLabel: 'Faturado' }, 'sent').statusLabel).toBe('Pedido nº 123 · Faturado');
+    expect(sealed({ ...model([item(1)]), erpNumber: null, statusLabel: 'Aguardando envio' }, 'queued').statusLabel).toBe('Aguardando envio');
   });
 
   it('builds a real one-page PDF', async () => {
-    const pdf = await renderOrderPdf(unconfirmed(model([item(1)])), { brandName: 'MARCA', issuedAt: '2026-12-16T10:00:00.000Z' });
+    const pdf = await renderOrderPdf(sealed(model([item(1)]), 'draft'), { brandName: 'MARCA', issuedAt: '2026-12-16T10:00:00.000Z' });
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pagesOf(pdf)).toBe(1);
   });
@@ -53,10 +55,8 @@ describe('order preview PDF', () => {
 describe('which order a link still opens', () => {
   const link = { customerCode: 10 };
 
-  it('only the customer it was made for, while the order is being assembled', () => {
-    expect(stillOpens({ status: 'draft', customerCode: 10 }, link)).toBe(true);
-    expect(stillOpens({ status: 'draft', customerCode: 11 }, link)).toBe(false);
-    expect(stillOpens({ status: 'queued', customerCode: 10 }, link)).toBe(false);
-    expect(stillOpens({ status: 'sent', customerCode: 10 }, link)).toBe(false);
+  it('only the customer it was made for, in any stage', () => {
+    expect(stillOpens({ customerCode: 10 }, link)).toBe(true);
+    expect(stillOpens({ customerCode: 11 }, link)).toBe(false);
   });
 });
