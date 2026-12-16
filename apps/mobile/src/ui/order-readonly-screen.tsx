@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { documentKindOfOrder, type DocumentTopRules } from "@salesforce/domain";
 import type { OrderRepository } from "../data/ports";
@@ -18,6 +18,9 @@ import type { OrderPdfPort } from "../offline/order-pdf";
 import { sendOrderPdf } from "../offline/order-send-pdf";
 import { SendOrderButton } from "./send-order-button";
 import { useRemote } from "./use-remote";
+
+/** How "Enviar para o cliente" reaches the PDF port from a screen that must not know it (the Gestão panel imports nothing that stores). */
+export const OrderPdfContext = createContext<OrderPdfPort | undefined>(undefined);
 
 export type OrderReader = Pick<OrderRepository, "get"> & Partial<Pick<OrderRepository, "getEntryConfiguration">>;
 
@@ -47,7 +50,7 @@ export function OrderReadonlyScreen({
   backLabel,
   onBack,
   onUnauthenticated,
-  orderPdf,
+  orderPdf: givenPdf,
 }: {
   orderId: string;
   orders: OrderReader;
@@ -58,6 +61,8 @@ export function OrderReadonlyScreen({
   onBack: () => void;
   onUnauthenticated: () => void;
 }) {
+  const contextPdf = useContext(OrderPdfContext);
+  const orderPdf = givenPdf ?? contextPdf;
   const load = useCallback(() => orders.get(orderId), [orders, orderId]);
   const remote = useRemote(load, onUnauthenticated);
   const [tops, setTops] = useState<DocumentTopRules | null>(null);

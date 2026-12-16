@@ -44,6 +44,7 @@ import { Avatar, useProfilePhotoUri } from "./avatar";
 import { QuarantineScreen } from "./quarantine-screen";
 import { GoalsScreen } from "./goals-screen";
 import { OrderCommissionContext } from "./management-order-commission";
+import { OrderPdfContext } from "./order-readonly-screen";
 import { ManagementScreen } from "./management-screen";
 import { SaleDetailScreen } from "./sale-detail-screen";
 import { PortfolioScreen } from "./portfolio-screen";
@@ -872,10 +873,10 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           {/* Not a Pane: mounted only while on screen, so the panel's figures are dropped from memory on leaving and never read in the background. */}
           {managementPort !== undefined && tab === "management" && (
             <View style={styles.paneActive}>
+              <OrderPdfContext.Provider value={dependencies.orderPdf}>
               <ManagementScreen key={`${session.account.id}:${epochs.management}`} management={managementPort}
                 onUnauthenticated={expire}
                 orders={repositories.orders}
-                {...(dependencies.orderPdf === undefined ? {} : { orderPdf: dependencies.orderPdf })}
                 lookup={{
                   customers: async (search) =>
                     (await repositories.customers.list({ search, page: 1, pageSize: 30 })).items.map((item) => ({ code: item.code, label: item.name })),
@@ -910,6 +911,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                       ),
                     })}
               />
+              </OrderPdfContext.Provider>
             </View>
           )}
           <Pane active={tab === "profile"} visited={visited.has("profile")}>

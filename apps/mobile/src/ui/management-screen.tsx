@@ -22,7 +22,6 @@ import { attainedColor } from "./management-screen-colors";
 import { BoundedList, ListPositionContext, useScreenScroll } from "./management-scroll";
 import { ManagementSellersTab } from "./management-sellers-tab";
 import { OrderReadonlyScreen, type OrderReader } from "./order-readonly-screen";
-import type { OrderPdfPort } from "../offline/order-pdf";
 import { OverlayPanel, Underlay } from "./overlay-layer";
 import { SearchSelectField } from "./search-field";
 import { useRemote } from "./use-remote";
@@ -32,8 +31,6 @@ export interface ManagementScreenProps {
   readonly onUnauthenticated: () => void;
   /** Online read of an order the device does not hold (read-only view). */
   readonly orders?: OrderReader;
-  /** "Enviar para o cliente" on the read-only view. */
-  readonly orderPdf?: OrderPdfPort;
   /** Device copies of the orders; with `renderOrder`, a held order opens with the app's own order detail. */
   readonly localOrders?: HeldOrders;
   readonly renderOrder?: (localId: string, onBack: () => void) => ReactNode;
@@ -197,7 +194,7 @@ function MonthTab({ data }: { data: ManagementMonth }) {
  * the panel. The month read feeds the selectors, "Mês", "Representantes" and the simulator's representatives; the other tabs
  * read when opened.
  */
-export function ManagementScreen({ management, onUnauthenticated, orderPdf, orders, localOrders, renderOrder, lookup, simulateOrderId, onSimulateConsumed }: ManagementScreenProps) {
+export function ManagementScreen({ management, onUnauthenticated, orders, localOrders, renderOrder, lookup, simulateOrderId, onSimulateConsumed }: ManagementScreenProps) {
   const [filter, setFilter] = useState<ManagementFilter>({});
   const [seed, setSeed] = useState<string | undefined>(simulateOrderId ?? undefined);
   const [tab, setTab] = useState<Tab>(seed === undefined ? "month" : "simulator");
@@ -369,7 +366,7 @@ export function ManagementScreen({ management, onUnauthenticated, orderPdf, orde
         {order.localId !== undefined && renderOrder !== undefined ? (
           renderOrder(order.localId, closeOrder)
         ) : orders !== undefined ? (
-          <OrderReadonlyScreen orderId={order.orderId} sellerName={order.sellerName} orders={orders} {...(orderPdf === undefined ? {} : { orderPdf })} backLabel="Gestão" onBack={closeOrder} onUnauthenticated={onUnauthenticated} />
+          <OrderReadonlyScreen orderId={order.orderId} sellerName={order.sellerName} orders={orders} backLabel="Gestão" onBack={closeOrder} onUnauthenticated={onUnauthenticated} />
         ) : null}
       </OverlayPanel>
     )}
