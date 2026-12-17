@@ -118,7 +118,7 @@ function CommercialHome() {
                 ) : null}
                 {showsSummaryTile("realized") ? (
                   <TileLink to="/metas">
-                    <StatTile label="Pedidos do mês (com IPI)" icon={<TrendingUp size={16} aria-hidden="true" />} tone="success" value={<MoneyOrNone value={goals.data.total.revenue.realized} />} />
+                    <StatTile label="Vendas do mês (sem IPI)" icon={<TrendingUp size={16} aria-hidden="true" />} tone="success" value={<MoneyOrNone value={goals.data.total.revenue.realized} />} />
                   </TileLink>
                 ) : null}
                 {showsSummaryTile("reached") ? (

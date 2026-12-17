@@ -25,7 +25,8 @@ interface Deps {
 
 /** Key in `sync_metadata`; the `cache.` prefix is wiped by the local cleanup (logout, account change, revocation). */
 export function goalsCacheKey(accountId: string): string {
-  return `cache.goals.${accountId}`;
+  // v2: "Vendas do mês" replaced the order totals (2026-12-17); an older stored value must not appear under the new name.
+  return `cache.goals.v2.${accountId}`;
 }
 
 function parse(raw: string | null): GoalsSnapshot | null {

@@ -276,6 +276,14 @@ export function managementTotal(rows: readonly ManagementRow[]): ManagementAmoun
   return amountsOf(total);
 }
 
+/**
+ * The three lines that make up "Vendas do mês": invoiced + open orders − what came over from earlier months. The last one is what was
+ * actually deducted (total − month sales), so the lines always add up to the figure.
+ */
+export function managementSalesParts(amounts: ManagementAmounts): { invoiced: DecimalString; openOrders: DecimalString; previousBalance: DecimalString } {
+  return { invoiced: amounts.invoiced, openOrders: amounts.openOrders, previousBalance: money(new Decimal(amounts.total).minus(amounts.monthSales)) };
+}
+
 // ---- one seller -----------------------------------------------------------------------------------
 
 const variation = (value: Dec, against: Dec): string | null => (against.gt(0) ? onePlace(value.minus(against).times(100).div(against)) : null);

@@ -9,6 +9,7 @@ function snapshot(): GoalsSnapshot {
     fetchedAt: "2026-12-01T12:00:00.000Z",
     data: {
       month: "2026-12",
+      salesParts: { invoiced: "300000.00", openOrders: "10000.00", previousBalance: "60000.00" },
       total: { revenue: revenue("100000.00", "250000.00", "250"), positivation: { positivated: 1200, total: 5000, percent: "24" } },
       bySeller: [
         { sellerCode: 0, sellerName: "<SEM VENDEDOR>", revenue: revenue(null, "10.00", null), positivation: null },
@@ -46,5 +47,8 @@ describe("GoalsScreen", () => {
     expect(money.props.numberOfLines).toBe(1);
     expect(money.props.adjustsFontSizeToFit).toBe(true);
     expect(screen.getByText("1.200 de 5.000 (24%)")).toBeTruthy();
+    for (const line of [/^Faturado: R\$\s300\.000,00$/, /^\+ Pedidos na empresa: R\$\s10\.000,00$/, /^− Saldo anterior: R\$\s60\.000,00$/, /^Total: R\$\s250\.000,00$/]) {
+      expect(screen.getByText(line)).toBeTruthy();
+    }
   });
 });

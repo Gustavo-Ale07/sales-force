@@ -165,6 +165,7 @@ A aprovação de aparelho foi removida por completo em todos os ambientes (tabel
 | Cross-portfolio data | Never delivered outside scope, including in sync bundles, error messages and deduplication responses. |
 
 - Field filtering happens in server response mapping from explicit DTOs. Clients never receive a field so that the UI can hide it.
+- One figure of the management panel leaves it (GOL-GESTAO, `decisions.md` §3.58): `GET /goals` sums the month sales of the caller's scope (a representative: their own sellers only; manager and admin: the team total and one row per active seller, whatever the panel login list says), with its three lines. The rows are narrowed by the central scope before anything is summed or returned; every panel route stays manager-only.
 - Database rows are never serialized directly to responses.
 
 ---

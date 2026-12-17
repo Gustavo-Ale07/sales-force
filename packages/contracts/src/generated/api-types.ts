@@ -3253,6 +3253,11 @@ export interface components {
                 quantity: components["schemas"]["GoalFigure"];
                 positivation: components["schemas"]["PositivationFigure"] | null;
             };
+            salesParts: {
+                invoiced: components["schemas"]["DecimalString"];
+                openOrders: components["schemas"]["DecimalString"];
+                previousBalance: components["schemas"]["DecimalString"];
+            } | null;
             bySeller: components["schemas"]["SellerGoalRow"][];
         };
         HealthResponse: {

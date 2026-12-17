@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { GoalsResponse } from '@salesforce/contracts';
-import { buildGoalsOverview, portfolioSituation } from '@salesforce/domain';
+import { buildGoalsOverview, managementSalesParts, managementTotal, portfolioSituation } from '@salesforce/domain';
+import { ManagementRepository } from '../management/management.repository.js';
+import { readManagementRows } from '../management/month-rows.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { PolicyService } from '../iam/policy.service.js';
 import { MirrorRepository } from '../mirror/mirror.repository.js';
@@ -18,8 +20,10 @@ export function businessMonth(now: Date): string {
 /**
  * Goals, realized and positivation of the current month (RF-GOL-1/2). The scope comes from the central policy: a seller sees only their
  * own seller codes, manager and admin see the team inside the customer scope. Every figure is computed by the domain over mirrored data
- * (goal mirror, sales-history mirror for revenue, billed-order mirror for positivation, portfolio); there is no cost, margin or commission here (P-20). The sales-history and billed-order reads are not
- * narrowed by seller on purpose: a portfolio customer is positivated by an order of any seller, and the domain only reports the scope's rows.
+ * (goal mirror, management-panel summaries for revenue, billed-order mirror for positivation, portfolio); there is no cost, margin or
+ * commission here (P-20). The revenue is the panel's own "Vendas do mês" (`readManagementRows`, owner 2026-12-17): the caller gets only
+ * the sum of the rows of their sellers, never another panel figure. The billed-order read is not narrowed by seller on purpose: a
+ * portfolio customer is positivated by an order of any seller, and the domain only reports the scope's rows.
  */
 @Injectable()
 export class GoalsService {
@@ -29,6 +33,7 @@ export class GoalsService {
     @Inject(GoalsRepository) private readonly goals: GoalsRepository,
     @Inject(PortfolioRepository) private readonly portfolio: PortfolioRepository,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(ManagementRepository) private readonly management: ManagementRepository,
   ) {}
 
   async get(user: CurrentUser): Promise<GoalsResponse> {
@@ -39,7 +44,7 @@ export class GoalsService {
     const [goals, goalsSyncedAt, salesSyncedAt, positivationSyncedAt, purchasesSyncedAt, records, sellers] = await Promise.all([
       this.goals.monthGoals(scope, month),
       this.goals.syncedAt(),
-      this.goals.saleOrdersSyncedAt(),
+      this.management.syncedAt(),
       this.goals.positivationSyncedAt(),
       this.portfolio.syncedAt(),
       // The very same reader as the management panel "Carteira" (owner 2026-12-10: one base for both screens).
@@ -51,7 +56,11 @@ export class GoalsService {
     const portfolioBase = records
       .filter((customer) => purchasesSyncedAt === null || portfolioSituation(customer.history, month) !== null)
       .map((customer) => ({ customerCode: customer.customerCode, sellerCode: customer.sellerCode ?? 0 }));
-    const saleOrders = salesSyncedAt === null ? null : await this.goals.monthSaleOrderTotals(month);
+    // Narrowed to the caller's sellers here, before anything is summed or returned (P-21).
+    const salesRows =
+      salesSyncedAt === null
+        ? null
+        : (await readManagementRows(this.management, month)).filter((row) => scope.kind === 'all' || scope.sellerCodes.includes(row.sellerCode));
 
     const positivationOrders = positivationSyncedAt === null ? null : await this.goals.monthPositivationOrders(month);
 
@@ -59,7 +68,7 @@ export class GoalsService {
       month,
       sellerCodes: scope.kind === 'all' ? null : scope.sellerCodes,
       goals,
-      saleOrders,
+      monthSales: salesRows === null ? null : salesRows.map((row) => ({ sellerCode: row.sellerCode, monthSales: row.figures.monthSales })),
       portfolio: portfolioBase,
       positivationOrders,
     });
@@ -69,6 +78,7 @@ export class GoalsService {
       goalsSyncedAt: goalsSyncedAt?.toISOString() ?? null,
       salesSyncedAt: salesSyncedAt?.toISOString() ?? null,
       total: overview.total,
+      salesParts: salesRows === null ? null : managementSalesParts(managementTotal(salesRows)),
       bySeller: showTeam
         ? // Only ACTIVE sellers are listed (no "<SEM VENDEDOR>", no inactive code); the total above still counts everything in scope.
           overview.bySeller.filter((row) => names.has(row.sellerCode)).map((row) => ({ ...row, sellerName: names.get(row.sellerCode) ?? null }))

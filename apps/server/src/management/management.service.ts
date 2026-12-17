@@ -3,7 +3,6 @@ import type { ManagementMonth, ManagementMonthQuery, ManagementRef, ManagementSe
 import {
   displayName,
   managementCalendar,
-  managementMonthRows,
   managementSellerAnalysis,
   managementTotal,
   shiftMonth,
@@ -16,6 +15,7 @@ import { canUseManagementPanel } from '../iam/management-access.js';
 import { CLOCK, MANAGEMENT_PANEL_LOGINS, type Clock } from '../platform/tokens.js';
 import { CustomersService } from './customers.service.js';
 import { ManagementRepository, type PanelSellerRecord } from './management.repository.js';
+import { readManagementRows } from './month-rows.js';
 
 const MONTH_NAMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const monthName = (month: string): string => MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month;
@@ -57,7 +57,8 @@ export interface ManagementFile {
 
 /**
  * Management panel. Access is checked here as well as in the central route policy, before any read: manager profile only, and
- * only the listed logins when the installation restricts it. Nothing of this module feeds another response or any device sync.
+ * only the listed logins when the installation restricts it. One exception (owner ruling 2026-12-17): the month's sales figure of the
+ * caller's own scope also feeds Início/Metas (`month-rows.ts`). Nothing else of this module leaves it, and nothing enters device sync.
  */
 @Injectable()
 export class ManagementService {
@@ -93,16 +94,13 @@ export class ManagementService {
     let rows: ManagementSellerRow[] = [];
     let inactive = new Set<number>();
     if (syncedAt !== null) {
-      const [sales, orders, frozen, goals, sellers, gone] = await Promise.all([
-        this.repository.sales({ month }),
-        this.repository.orders({ month }),
-        this.repository.frozen(month),
-        this.repository.goals({ month }),
+      const [monthRows, sellers, gone] = await Promise.all([
+        readManagementRows(this.repository, month, weekStart),
         this.repository.sellers(),
         this.repository.inactiveSellers(),
       ]);
       inactive = gone;
-      rows = managementMonthRows({ sales, orders, goals, frozen }, month, weekStart)
+      rows = monthRows
         .map((row) => ({ ...identityOf(row.sellerCode, sellers.get(row.sellerCode)), figures: row.figures }))
         .sort((a, b) => byName(a, b) || a.sellerCode - b.sellerCode);
     }

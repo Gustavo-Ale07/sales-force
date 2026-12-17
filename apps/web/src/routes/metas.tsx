@@ -94,6 +94,35 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
               value={positivationWithPercent(query.data.total.positivation)}
             />
           </StatGrid>
+          {query.data.salesParts ? (
+            <Card className="mt-4 max-w-md">
+              <CardBody>
+                <section aria-label="Vendas do mês (sem IPI)">
+                  <h2 className="m-0 text-base font-semibold text-fg">Vendas do mês (sem IPI)</h2>
+                  <dl className="m-0 mt-2 flex flex-col gap-1 text-sm">
+                    {[
+                      ["Faturado", query.data.salesParts.invoiced],
+                      ["+ Pedidos na empresa", query.data.salesParts.openOrders],
+                      ["− Saldo anterior", query.data.salesParts.previousBalance],
+                    ].map(([label, value]) => (
+                      <div key={label} className="flex justify-between gap-4">
+                        <dt className="text-fg-muted">{label}</dt>
+                        <dd className="m-0 tabular-nums">
+                          <MoneyOrNone value={value!} />
+                        </dd>
+                      </div>
+                    ))}
+                    <div className="flex justify-between gap-4 border-t border-line pt-1 font-semibold">
+                      <dt>Total</dt>
+                      <dd className="m-0 tabular-nums">
+                        <MoneyOrNone value={query.data.total.revenue.realized} />
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+              </CardBody>
+            </Card>
+          ) : null}
           {query.data.goalsSyncedAt !== null || query.data.salesSyncedAt !== null ? (
             <p className="mt-2 text-xs text-muted-foreground">
               {query.data.goalsSyncedAt !== null ? (

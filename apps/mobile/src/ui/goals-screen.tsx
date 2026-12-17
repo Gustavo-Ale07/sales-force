@@ -103,6 +103,23 @@ export function GoalsScreen({ goals, onBack }: GoalsScreenProps) {
               <Tile label="Atingido" value={percentText(data.total.revenue.percent)} />
               <Tile label="Positivação" value={positivationText(data.total.positivation)} />
             </View>
+            {data.salesParts != null && (
+              <View style={styles.row}>
+                <Text style={styles.rowName} accessibilityRole="header">
+                  Vendas do mês (sem IPI)
+                </Text>
+                {(
+                  [
+                    ["Faturado", data.salesParts.invoiced],
+                    ["+ Pedidos na empresa", data.salesParts.openOrders],
+                    ["− Saldo anterior", data.salesParts.previousBalance],
+                    ["Total", data.total.revenue.realized],
+                  ] as const
+                ).map(([label, value]) => (
+                  <Text key={label} style={styles.rowLine}>{`${label}: ${moneyText(value)}`}</Text>
+                ))}
+              </View>
+            )}
             {data.bySeller.filter((row) => !isPlaceholderSellerName(row.sellerName)).map((row) => (
               <View key={row.sellerCode} style={styles.row} accessible>
                 <Text style={styles.rowName}>{row.sellerName ?? String(row.sellerCode)}</Text>

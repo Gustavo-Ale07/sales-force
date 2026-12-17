@@ -15979,6 +15979,33 @@
             ],
             "additionalProperties": false
           },
+          "salesParts": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "invoiced": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "openOrders": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "previousBalance": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  }
+                },
+                "required": [
+                  "invoiced",
+                  "openOrders",
+                  "previousBalance"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "bySeller": {
             "type": "array",
             "items": {
@@ -15991,6 +16018,7 @@
           "goalsSyncedAt",
           "salesSyncedAt",
           "total",
+          "salesParts",
           "bySeller"
         ],
         "additionalProperties": false

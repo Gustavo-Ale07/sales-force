@@ -233,6 +233,23 @@ describe('figures', () => {
     for (const marker of MARKERS) expect(JSON.stringify(rows[0])).not.toContain(marker);
   });
 
+  it('Início shows the Gestão figure: the team total to the manager, the own line to each seller, with the panel still closed', async () => {
+    const gestao = (await get('manager', '/management/month')).body;
+    const cents = (value: string) => Math.round(Number(value) * 100);
+    const manager = (await get('manager', '/goals')).body;
+    expect(manager.total.revenue.realized).toBe(gestao.total.monthSales);
+    for (const who of ['seller1', 'seller2'] as const) {
+      const codes: number[] = (await get(who, '/auth/session')).body.account.sellerCodes;
+      const own = (await get(who, '/goals')).body;
+      const lines = (gestao.sellers as { sellerCode: number; figures: { monthSales: string } }[]).filter((row) => codes.includes(row.sellerCode));
+      expect(cents(own.total.revenue.realized), who).toBe(lines.reduce((sum, row) => sum + cents(row.figures.monthSales), 0));
+      const parts = own.salesParts as { invoiced: string; openOrders: string; previousBalance: string };
+      expect(cents(parts.invoiced) + cents(parts.openOrders) - cents(parts.previousBalance), who).toBe(cents(own.total.revenue.realized));
+      expect(own.bySeller).toEqual([]);
+      expect((await get(who, '/management/detail?card=monthSales')).status, who).toBe(403);
+    }
+  });
+
   it('puts nothing of the panel in any other response a device reads', async () => {
     const paths = ['/auth/session', '/goals', '/orders', '/dashboard', '/customers', '/products', '/product-groups', '/sync/status', '/app-config', '/notifications', '/tasks'];
     for (const who of ['seller1', 'manager'] as const) {

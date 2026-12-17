@@ -34,7 +34,8 @@ export const openAtMonth = (orderMonth: AnyColumn, billedMonth: AnyColumn, month
 
 /**
  * Reads of the management panel summaries. They have no row scope on purpose: the panel shows every seller to the one profile
- * allowed in (checked by the service before any read). No other module reads these tables.
+ * allowed in (checked by the service before any read). The goals service reads the month through `month-rows.ts` and narrows it to
+ * the caller's sellers before anything leaves the server; no other module reads these tables.
  */
 @Injectable()
 export class ManagementRepository {

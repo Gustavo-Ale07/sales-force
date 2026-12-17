@@ -1,5 +1,6 @@
 import { portfolioHistory } from '@salesforce/domain';
 import type { PortfolioRepository } from '../../src/management/portfolio.repository.js';
+import type { ManagementRepository } from '../../src/management/management.repository.js';
 import type { CustomerScope } from '@salesforce/domain';
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../src/http/app-error.js';
@@ -65,15 +66,6 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
     async positivationSyncedAt() {
       return positivationSynced ? new Date('2026-11-26T03:30:00Z') : null;
     },
-    async saleOrdersSyncedAt() {
-      return synced ? new Date('2026-11-26T03:15:00Z') : null;
-    },
-    async monthSaleOrderTotals() {
-      return [
-        { sellerCode: 10, month: '2026-11', orderCount: 2, totalAmount: '250.00' },
-        { sellerCode: 20, month: '2026-11', orderCount: 1, totalAmount: '500.00' },
-      ];
-    },
     async monthPositivationOrders() {
       return orders;
     },
@@ -91,7 +83,28 @@ function build(scope: CustomerScope | AppError, options: { synced?: boolean; pos
       }));
     },
   } as unknown as PortfolioRepository;
-  const service = new GoalsService(policy, mirror, goals, portfolio, () => NOW);
+  // The management-panel summaries: what each seller invoiced in the month.
+  const management = {
+    async syncedAt() {
+      return synced ? new Date('2026-11-26T03:15:00Z') : null;
+    },
+    async sales() {
+      return [
+        { sellerCode: 10, month: '2026-11', weekStart: '2026-11-23', invoiced: '250.00', invoicedFromEarlier: '0' },
+        { sellerCode: 20, month: '2026-11', weekStart: '2026-11-23', invoiced: '500.00', invoicedFromEarlier: '0' },
+      ];
+    },
+    async orders() {
+      return [];
+    },
+    async frozen() {
+      return null;
+    },
+    async goals() {
+      return [];
+    },
+  } as unknown as ManagementRepository;
+  const service = new GoalsService(policy, mirror, goals, portfolio, () => NOW, management);
   return { service, seen };
 }
 

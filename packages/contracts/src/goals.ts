@@ -41,6 +41,11 @@ export const GoalsResponseSchema = named(
     goalsSyncedAt: IsoTimestampSchema.nullable(),
     salesSyncedAt: IsoTimestampSchema.nullable(),
     total: z.object(GoalRowShape),
+    /**
+     * The lines that add up to `total.revenue.realized` ("Vendas do mês", without IPI): invoiced + open orders − previous balance,
+     * of the caller's own scope; `null` while the sales were never read.
+     */
+    salesParts: z.object({ invoiced: DecimalStringSchema, openOrders: DecimalStringSchema, previousBalance: DecimalStringSchema }).nullable(),
     /** One row per seller; only for profiles that see a team (manager, admin). */
     bySeller: z.array(SellerGoalRowSchema),
   }),

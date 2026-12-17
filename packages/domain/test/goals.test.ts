@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildGoalsOverview, percentOf, positivationCount, resolveSellerGoals, type PositivationOrder, type SaleOrderTotal, type SellerGoal } from '../src/index.js';
-const sales = (sellerCode: number, totalAmount: string, orderCount = 1, month = '2026-11'): SaleOrderTotal => ({ sellerCode, month, orderCount, totalAmount });
+import { buildGoalsOverview, percentOf, positivationCount, resolveSellerGoals, type MonthSales, type PositivationOrder, type SellerGoal } from '../src/index.js';
+const sales = (sellerCode: number, monthSales: string): MonthSales => ({ sellerCode, monthSales });
 
 
 const goal = (sellerCode: number, revenueTarget: string, quantityTarget: string, month = '2026-11'): SellerGoal => ({ sellerCode, month, revenueTarget, quantityTarget });
@@ -21,7 +21,7 @@ describe('buildGoalsOverview: realized and goal', () => {
     month: '2026-11',
     sellerCodes: [1],
     goals: [goal(1, '1000.00', '40'), goal(1, '500.00', '10'), goal(1, '9999', '9', '2026-10'), goal(2, '777', '7')],
-    saleOrders: [sales(1, '100.50', 1), sales(1, '300.00', 2, '2026-11'), sales(1, '999', 3, '2026-10'), sales(1, '70', 0)],
+    monthSales: [sales(1, '100.50'), sales(1, '300.00')],
     positivationOrders: [] as PositivationOrder[] | null,
     portfolio: [{ customerCode: 10, sellerCode: 1 }, { customerCode: 11, sellerCode: 1 }, { customerCode: 12, sellerCode: 1 }, { customerCode: 14, sellerCode: 1 }],
   };
@@ -32,7 +32,7 @@ describe('buildGoalsOverview: realized and goal', () => {
     expect(total.quantity.target).toBe('50');
   });
 
-  it('realized sums the month sale orders (other months and zero-order rows are ignored) and gives the percentage', () => {
+  it('realized sums the month sales of the scope and gives the percentage', () => {
     const { total } = buildGoalsOverview(input);
     expect(total.revenue.realized).toBe('400.50');
     expect(total.revenue.percent).toBe('26.7');
@@ -53,20 +53,20 @@ describe('buildGoalsOverview: realized and goal', () => {
     expect(total.quantity.target).toBe('150');
   });
 
-  it('without the sale-order mirror the realized figures are null, not zero', () => {
-    const { total } = buildGoalsOverview({ ...input, saleOrders: null, positivationOrders: null });
+  it('without the sales the realized figures are null, not zero', () => {
+    const { total } = buildGoalsOverview({ ...input, monthSales: null, positivationOrders: null });
     expect(total.revenue.realized).toBeNull();
     expect(total.positivation).toBeNull();
   });
 
   it('ignores goals and sales of sellers outside the scope', () => {
-    const { total } = buildGoalsOverview({ ...input, saleOrders: [...input.saleOrders, sales(2, '10000', 1)] });
+    const { total } = buildGoalsOverview({ ...input, monthSales: [...input.monthSales, sales(2, '10000')] });
     expect(total.revenue.realized).toBe('400.50');
   });
 });
 
 describe('goal precedence: general line vs product lines', () => {
-  const lines = (...goals: SellerGoal[]) => buildGoalsOverview({ month: '2026-11', sellerCodes: null, goals, saleOrders: [], positivationOrders: [], portfolio: [] }).total;
+  const lines = (...goals: SellerGoal[]) => buildGoalsOverview({ month: '2026-11', sellerCodes: null, goals, monthSales: [], positivationOrders: [], portfolio: [] }).total;
   const general = (revenue: string, quantity: string, sellerCode = 1): SellerGoal => ({ ...goal(sellerCode, revenue, quantity), scope: 'general' });
   const products = (revenue: string, quantity: string, sellerCode = 1): SellerGoal => ({ ...goal(sellerCode, revenue, quantity), scope: 'products' });
 
@@ -123,7 +123,7 @@ const positivationBase = {
   month: '2026-11',
   sellerCodes: [1] as number[],
   goals: [] as SellerGoal[],
-  saleOrders: [] as SaleOrderTotal[] | null,
+  monthSales: [] as MonthSales[] | null,
   positivationOrders: [] as PositivationOrder[] | null,
   portfolio: [{ customerCode: 10, sellerCode: 1 }],
 };
@@ -158,7 +158,7 @@ describe('buildGoalsOverview: positivation', () => {
       month: '2026-11',
       sellerCodes: [1],
       goals: [],
-      saleOrders: [],
+      monthSales: [],
       positivationOrders: [order(10, 1), order(10, 2), order(13, 3, { month: '2026-10' })],
       portfolio: [10, 11, 12, 13, 14].map((customerCode) => ({ customerCode, sellerCode: 1 })),
     });
@@ -166,12 +166,12 @@ describe('buildGoalsOverview: positivation', () => {
   });
 
   it('sales notes no longer positivate: only billed orders do', () => {
-    const { total } = buildGoalsOverview({ ...positivationBase, saleOrders: [sales(1, '500', 1)], positivationOrders: [] });
+    const { total } = buildGoalsOverview({ ...positivationBase, monthSales: [sales(1, '500')], positivationOrders: [] });
     expect(total.positivation).toEqual({ positivated: 0, total: 1, percent: '0' });
   });
 
   it('a month without any billed order shows zero, not unavailable', () => {
-    const { total } = buildGoalsOverview({ ...positivationBase, saleOrders: null, positivationOrders: [] });
+    const { total } = buildGoalsOverview({ ...positivationBase, monthSales: null, positivationOrders: [] });
     expect(total.positivation).toEqual({ positivated: 0, total: 1, percent: '0' });
   });
 
@@ -192,7 +192,7 @@ describe('buildGoalsOverview: positivation', () => {
   });
 
   it('an empty portfolio has no percentage', () => {
-    const { total } = buildGoalsOverview({ month: '2026-11', sellerCodes: [1], goals: [], saleOrders: [], positivationOrders: [], portfolio: [] });
+    const { total } = buildGoalsOverview({ month: '2026-11', sellerCodes: [1], goals: [], monthSales: [], positivationOrders: [], portfolio: [] });
     expect(total.positivation).toEqual({ positivated: 0, total: 0, percent: null });
   });
 });
@@ -203,7 +203,7 @@ describe('buildGoalsOverview: per seller rows', () => {
       month: '2026-11',
       sellerCodes: null,
       goals: [goal(3, '100', '1')],
-      saleOrders: [sales(2, '40', 1), sales(3, '60', 1)],
+      monthSales: [sales(2, '40'), sales(3, '60')],
       positivationOrders: [order(11, 7, { sellerCode: 3 })],
       portfolio: [{ customerCode: 10, sellerCode: 2 }, { customerCode: 11, sellerCode: 3 }, { customerCode: 12, sellerCode: 3 }],
     });
@@ -214,7 +214,7 @@ describe('buildGoalsOverview: per seller rows', () => {
   });
 
   it('sellerCodes null means every seller (manager, admin)', () => {
-    const { total } = buildGoalsOverview({ month: '2026-11', sellerCodes: null, goals: [goal(5, '10', '1')], saleOrders: [sales(5, '5', 1)], positivationOrders: [], portfolio: [] });
+    const { total } = buildGoalsOverview({ month: '2026-11', sellerCodes: null, goals: [goal(5, '10', '1')], monthSales: [sales(5, '5')], positivationOrders: [], portfolio: [] });
     expect(total.revenue.target).toBe('10.00');
     expect(total.revenue.realized).toBe('5.00');
   });
