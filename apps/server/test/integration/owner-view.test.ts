@@ -48,7 +48,7 @@ describe('owner view', () => {
   it('is closed to everyone until an administrator grants it, and the grant is audited', async () => {
     for (const who of ['admin', 'manager', 'seller1'] as const) {
       expect((await ctx.call(who, 'GET', '/owner-view')).status, who).toBe(403);
-      expect((await ctx.call(who, 'GET', '/owner-view/access')).body as OwnerViewAccess, who).toEqual({ granted: false, digestEnabled: false });
+      expect((await ctx.call(who, 'GET', '/owner-view/access')).body as OwnerViewAccess, who).toEqual({ granted: false, digestEnabled: false, canGrant: who === 'admin' });
     }
     const list = (await ctx.call('admin', 'GET', '/owner-view/accounts')).body as OwnerViewAccounts;
     const manager = managerId();
@@ -57,7 +57,9 @@ describe('owner view', () => {
     // The address of the 7h summary comes with the permission.
     expect((await ctx.call('admin', 'PUT', `/owner-view/accounts/${manager}`, { granted: true })).status).toBe(400);
     expect((await ctx.call('admin', 'PUT', `/owner-view/accounts/${manager}`, { granted: true, email: 'dono@example.test' })).status).toBe(200);
-    expect((await ctx.call('manager', 'GET', '/owner-view/access')).body).toEqual({ granted: true, digestEnabled: true });
+    expect((await ctx.call('manager', 'GET', '/owner-view/access')).body).toEqual({ granted: true, digestEnabled: true, canGrant: false });
+    // A manager not listed by the installation neither reads the list.
+    expect((await ctx.call('manager', 'GET', '/owner-view/accounts')).status).toBe(403);
     const audit = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'owner_view.access_changed'));
     expect(audit).toHaveLength(1);
   });
@@ -77,7 +79,7 @@ describe('owner view', () => {
   });
 
   it('keeps the 7h summary choice and takes the access away', async () => {
-    expect((await ctx.call('manager', 'PUT', '/owner-view/digest', { enabled: false })).body).toEqual({ granted: true, digestEnabled: false });
+    expect((await ctx.call('manager', 'PUT', '/owner-view/digest', { enabled: false })).body).toEqual({ granted: true, digestEnabled: false, canGrant: false });
     const db = ctx.database.handle.db;
     await db.insert(notification).values({
       id: '018f0000-0000-7000-8000-00000000d001', accountId: managerId(), category: 'owner', title: 'Resumo do dia', body: 'Último dia: R$ 1',
@@ -88,5 +90,15 @@ describe('owner view', () => {
     expect(await db.select({ body: notification.body, pushState: notification.pushState }).from(notification).where(eq(notification.category, 'owner'))).toEqual([
       { body: 'Resumo indisponível', pushState: 'skipped' },
     ]);
+  });
+
+  it('lets the manager whose login the installation lists release it, with the audit', async () => {
+    const listed = await startCommercialApp(postgres, opened, { ownerViewGrantorLogins: [DEMO_ACCOUNT_EMAILS.manager.toLowerCase()] });
+    const other = listed.accounts.ids[DEMO_ACCOUNT_EMAILS.admin]!;
+    expect((await listed.call('manager', 'GET', '/owner-view/access')).body).toMatchObject({ canGrant: true, granted: false });
+    expect((await listed.call('manager', 'GET', '/owner-view/accounts')).status).toBe(200);
+    expect((await listed.call('manager', 'PUT', `/owner-view/accounts/${other}`, { granted: true, email: 'dono@example.test' })).status).toBe(200);
+    expect((await listed.call('seller1', 'GET', '/owner-view/accounts')).status).toBe(403);
+    expect(await listed.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'owner_view.access_changed'))).toHaveLength(1);
   });
 });

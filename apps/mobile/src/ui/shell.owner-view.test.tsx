@@ -23,9 +23,9 @@ const view: OwnerView = {
 
 function fakeOwnerView(overrides: Partial<OwnerViewPort> = {}): OwnerViewPort {
   return {
-    access: jest.fn(async () => ({ granted: true, digestEnabled: false })),
+    access: jest.fn(async () => ({ granted: true, digestEnabled: false, canGrant: false })),
     view: jest.fn(async () => view),
-    setDigest: jest.fn(async (enabled: boolean) => ({ granted: true, digestEnabled: enabled })),
+    setDigest: jest.fn(async (enabled: boolean) => ({ granted: true, digestEnabled: enabled, canGrant: false })),
     ...overrides,
   };
 }
@@ -52,7 +52,7 @@ describe("Shell and the owner view", () => {
   });
 
   it("leaves the Início unchanged for everyone else and reads no figure", async () => {
-    const ownerView = fakeOwnerView({ access: jest.fn(async () => ({ granted: false, digestEnabled: false })) });
+    const ownerView = fakeOwnerView({ access: jest.fn(async () => ({ granted: false, digestEnabled: false, canGrant: false })) });
     await render(<Shell dependencies={fakeDependencies({ auth: signedIn(), ownerView })} />);
     await waitFor(() => expect(ownerView.access).toHaveBeenCalled());
     expect(screen.queryByText(TITLE)).toBeNull();

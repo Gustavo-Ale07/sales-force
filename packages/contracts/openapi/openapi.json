@@ -23538,11 +23538,15 @@
           },
           "digestEnabled": {
             "type": "boolean"
+          },
+          "canGrant": {
+            "type": "boolean"
           }
         },
         "required": [
           "granted",
-          "digestEnabled"
+          "digestEnabled",
+          "canGrant"
         ],
         "additionalProperties": false
       },

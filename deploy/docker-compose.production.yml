@@ -160,6 +160,8 @@ services:
       EXTERNAL_MANAGER_GROUP_CODE: ${EXTERNAL_MANAGER_GROUP_CODE:-}
       # Management panel (manager only): account logins allowed in, comma separated. Empty = every manager.
       MANAGEMENT_PANEL_LOGINS: ${MANAGEMENT_PANEL_LOGINS:-}
+      # Owner view: managers who, besides the administrator, may release it (logins, comma separated). Empty = administrator only.
+      OWNER_VIEW_GRANTOR_LOGINS: ${OWNER_VIEW_GRANTOR_LOGINS:-}
       EXTERNAL_IDUSU_IS_CODUSU_VALIDATED: ${EXTERNAL_IDUSU_IS_CODUSU_VALIDATED:-0}
       EXTERNAL_DIRECTORY_MAX_AGE_MINUTES: ${EXTERNAL_DIRECTORY_MAX_AGE_MINUTES:-120}
       VERIFIER_URL: http://verifier:3002

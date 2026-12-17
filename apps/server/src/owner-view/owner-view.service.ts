@@ -32,7 +32,8 @@ import { InsightRepository } from '../management/insight.repository.js';
 import { ManagementRepository } from '../management/management.repository.js';
 import { readManagementRows } from '../management/month-rows.js';
 import { PortfolioRepository } from '../management/portfolio.repository.js';
-import { CLOCK, type Clock } from '../platform/tokens.js';
+import { canGrantOwnerView } from '../iam/management-access.js';
+import { CLOCK, OWNER_VIEW_GRANTOR_LOGINS, type Clock } from '../platform/tokens.js';
 import { OwnerViewRepository } from './owner-view.repository.js';
 
 const LIST = 100;
@@ -58,26 +59,33 @@ export class OwnerViewService {
     @Inject(CLOCK) private readonly clock: Clock,
     // Only the grant uses it; the worker builds the figures without it.
     @Inject(AuditService) private readonly audit?: AuditService,
+    @Inject(OWNER_VIEW_GRANTOR_LOGINS) private readonly grantors: readonly string[] | null = null,
   ) {}
 
   async access(user: CurrentUser): Promise<OwnerViewAccess> {
     const row = await this.repository.access(user.accountId);
-    return { granted: row !== null, digestEnabled: row?.digestEnabled ?? false };
+    return { granted: row !== null, digestEnabled: row?.digestEnabled ?? false, canGrant: canGrantOwnerView(user, this.grantors) };
   }
 
   async setDigest(user: CurrentUser, enabled: boolean): Promise<OwnerViewAccess> {
     await this.assertGranted(user);
     await this.repository.setDigest(user.accountId, enabled);
-    return { granted: true, digestEnabled: enabled };
+    return { granted: true, digestEnabled: enabled, canGrant: canGrantOwnerView(user, this.grantors) };
   }
 
-  async accounts(): Promise<OwnerViewAccounts> {
+  private assertGrantor(user: CurrentUser): void {
+    if (!canGrantOwnerView(user, this.grantors)) throw new AppError('forbidden');
+  }
+
+  async accounts(user: CurrentUser): Promise<OwnerViewAccounts> {
+    this.assertGrantor(user);
     const rows = await this.repository.accounts();
     return { accounts: rows.map(({ accountId, name, role, granted, email }) => ({ accountId, name, role, granted, email })) };
   }
 
   /** Granting, or changing the address of who already has it. The address is never written to the audit. */
   async setAccess(user: CurrentUser, accountId: string, granted: boolean, email?: string): Promise<OwnerViewAccounts> {
+    this.assertGrantor(user);
     const known = (await this.repository.accounts()).find((row) => row.accountId === accountId);
     if (known === undefined || (granted && !known.eligible)) throw new AppError('not_found');
     const address = email?.trim() || known.email;
@@ -85,7 +93,7 @@ export class OwnerViewService {
     await this.repository.change(accountId, granted, address, user.accountId,this.clock(), (tx) =>
       this.audit!.record({ action: AUDIT_ACTIONS.ownerViewAccessChanged, actorAccountId: user.accountId, detail: { accountId, granted, ...(granted && known.email !== null && address !== known.email ? { emailChanged: true } : {}) } }, tx),
     );
-    return this.accounts();
+    return this.accounts(user);
   }
 
   async view(user: CurrentUser): Promise<OwnerView> {

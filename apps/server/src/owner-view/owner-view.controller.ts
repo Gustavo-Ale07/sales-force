@@ -24,8 +24,8 @@ export class OwnerViewController {
   }
 
   @ApiRoute(routes.listOwnerViewAccounts)
-  accounts(): Promise<OwnerViewAccounts> {
-    return this.service.accounts();
+  accounts(@CurrentUserParam() user: CurrentUser): Promise<OwnerViewAccounts> {
+    return this.service.accounts(user);
   }
 
   @ApiRoute(routes.setOwnerViewAccess)

@@ -10,7 +10,7 @@ const count = () => z.number().int().min(0);
 const Named = { customerCode: codeInt(), name: z.string() };
 const Customer = z.object({ ...Named, value: DecimalStringSchema });
 
-export const OwnerViewAccessSchema = named('OwnerViewAccess', z.object({ granted: z.boolean(), digestEnabled: z.boolean() }));
+export const OwnerViewAccessSchema = named('OwnerViewAccess', z.object({ granted: z.boolean(), digestEnabled: z.boolean(), /** May release it to other people (Parâmetros, site). */ canGrant: z.boolean() }));
 export type OwnerViewAccess = z.infer<typeof OwnerViewAccessSchema>;
 
 export const SetOwnerDigestRequestSchema = named('SetOwnerDigestRequest', z.strictObject({ enabled: z.boolean() }));

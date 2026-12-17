@@ -46,7 +46,7 @@ const view: ApiSchema<"OwnerView"> = {
 };
 
 const granted: Handlers = {
-  "GET /owner-view/access": { body: { granted: true, digestEnabled: false } },
+  "GET /owner-view/access": { body: { granted: true, digestEnabled: false, canGrant: true } },
   "GET /owner-view": { body: view },
 };
 
@@ -72,7 +72,7 @@ describe("owner view", () => {
   });
 
   it("keeps the usual Início and asks for no figures without the grant", async () => {
-    const { calls } = renderApp("/", { handlers: { "GET /owner-view/access": { body: { granted: false, digestEnabled: false } } } });
+    const { calls } = renderApp("/", { handlers: { "GET /owner-view/access": { body: { granted: false, digestEnabled: false, canGrant: false } } } });
     expect(await screen.findByRole("heading", { name: "Início" })).toBeInTheDocument();
     expect(callsTo(calls, "GET", "/owner-view")).toHaveLength(0);
   });
@@ -86,7 +86,7 @@ describe("owner view", () => {
 
   it("turns the 7h summary on in the profile", async () => {
     const { user, calls } = renderApp("/perfil", {
-      handlers: { ...granted, "PUT /owner-view/digest": { body: { granted: true, digestEnabled: true } } },
+      handlers: { ...granted, "PUT /owner-view/digest": { body: { granted: true, digestEnabled: true, canGrant: true } } },
     });
     const toggle = await screen.findByRole("switch", { name: "Resumo do dia às 7h" });
     await user.click(toggle);
@@ -111,9 +111,10 @@ describe("owner view", () => {
     expect(callsTo(calls, "PUT", `/owner-view/accounts/${accountId}`)[0]?.body).toEqual({ granted: true });
   });
 
-  it("offers the grant tab to the administrator only, and opens the Início from the summary notification", () => {
+  it("offers the grant tab to the administrator and to whoever the server says may grant, and opens the Início from the summary notification", () => {
     expect(parameterTabsFor("admin").map((tab) => tab.value)).toContain("visao-dono");
     expect(parameterTabsFor("manager", true).map((tab) => tab.value)).not.toContain("visao-dono");
+    expect(parameterTabsFor("manager", true, true).map((tab) => tab.value)).toContain("visao-dono");
     expect(notificationTarget({ refType: "owner_view", refId: "2030-03-14" })).toEqual({ to: "/" });
   });
 });

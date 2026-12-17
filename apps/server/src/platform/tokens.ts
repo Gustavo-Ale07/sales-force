@@ -7,6 +7,9 @@ export const DATABASE_HANDLE = Symbol('DATABASE_HANDLE');
 export const CLOCK = Symbol('CLOCK');
 /** API only: `MANAGEMENT_PANEL_LOGINS`, the logins allowed into the management panel; `null` = every manager. */
 export const MANAGEMENT_PANEL_LOGINS = Symbol('MANAGEMENT_PANEL_LOGINS');
+
+/** API only: `OWNER_VIEW_GRANTOR_LOGINS`, managers who may release the owner view; `null` = the administrator alone. */
+export const OWNER_VIEW_GRANTOR_LOGINS = Symbol('OWNER_VIEW_GRANTOR_LOGINS');
 /** API only: `DOCUMENT_BRAND_NAME`, the brand printed on documents the API renders. */
 export const DOCUMENT_BRAND_NAME = Symbol('DOCUMENT_BRAND_NAME');
 /** How long `/ready` results are reused (milliseconds; 0 disables the cache). */

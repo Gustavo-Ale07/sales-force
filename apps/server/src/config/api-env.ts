@@ -117,6 +117,15 @@ export const ApiEnvSchema = z.object({
       return logins.length === 0 ? null : logins;
     }),
 
+  /** Managers (comma-separated logins) who, besides the administrator, may release the owner view. Unset = administrator only. */
+  OWNER_VIEW_GRANTOR_LOGINS: z
+    .string()
+    .optional()
+    .transform((value) => {
+      const logins = (value ?? '').split(',').map((part) => part.trim().toLowerCase()).filter((part) => part !== '');
+      return logins.length === 0 ? null : logins;
+    }),
+
   /**
    * Explicit installation dataset identity (DEV-phase working mechanism, not a secret). Both or none
    * (checked below). Never derived from any SANKHYA_* setting: the API does not read those.

@@ -41,6 +41,7 @@ runMain('api', async () => {
     auth: authConfigFromEnv(env),
     dataset: env.dataset,
     managementPanelLogins: env.MANAGEMENT_PANEL_LOGINS,
+    ownerViewGrantorLogins: env.OWNER_VIEW_GRANTOR_LOGINS,
     documentBrandName: env.DOCUMENT_BRAND_NAME ?? 'Force',
     readinessCacheTtlMs: env.READINESS_CACHE_TTL_MS,
     eventStreamEnabled: true,

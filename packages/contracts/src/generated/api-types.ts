@@ -4693,6 +4693,7 @@ export interface components {
         OwnerViewAccess: {
             granted: boolean;
             digestEnabled: boolean;
+            canGrant: boolean;
         };
         OwnerViewAccounts: {
             accounts: {

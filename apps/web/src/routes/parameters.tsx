@@ -2,8 +2,9 @@ import { ForbiddenState, LoadingPanel, PageHeader, Tabs, TabsContent, TabsList, 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { OwnerAccessSettings } from "../components/owner-view/owner-access";
-import { useAppServices } from "../lib/app-context";
+import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
+import { ownerAccessQueryOptions } from "../lib/owner-view";
 import { DaysOffPage } from "./days-off";
 import { ForceSettingsPage } from "./force-settings";
 import { LearnSettingsPage } from "./learn-settings";
@@ -27,7 +28,7 @@ export function parseParametersSearch(search: Record<string, unknown>): { aba?: 
 export const canOpenParameters = (role: string | undefined): boolean => role === "admin" || role === "manager";
 
 /** A tab of future configuration is one more entry here. */
-export function parameterTabsFor(role: string | undefined, managementPanel = false): { value: ParameterTab; label: string }[] {
+export function parameterTabsFor(role: string | undefined, managementPanel = false, grantsOwnerView = false): { value: ParameterTab; label: string }[] {
   if (!canOpenParameters(role)) return [];
   const tabs: { value: ParameterTab; label: string }[] = [
     { value: "metas", label: "Metas" },
@@ -39,8 +40,8 @@ export function parameterTabsFor(role: string | undefined, managementPanel = fal
   ];
   // The days off feed the management forecast: manager with the panel only, as the server.
   if (role === "manager" && managementPanel) tabs.push({ value: "dias", label: "Dias sem trabalho" });
-  // Granting the owner view is the administrator's alone.
-  if (role === "admin") tabs.push({ value: "visao-dono", label: "Visão do dono" });
+  // Granting the owner view: the administrator, and whoever the server says may (a configured login).
+  if (role === "admin" || grantsOwnerView) tabs.push({ value: "visao-dono", label: "Visão do dono" });
   return tabs;
 }
 
@@ -49,9 +50,11 @@ export function ParametersPage() {
   const session = useQuery(sessionQueryOptions(authClient));
   const search = useSearch({ strict: false }) as { aba?: ParameterTab };
   const navigate = useNavigate();
+  const api = useApi();
+  const ownerAccess = useQuery({ ...ownerAccessQueryOptions(api), enabled: canOpenParameters(session.data?.role) });
 
   if (session.isPending) return <LoadingPanel title="Carregando…" lines={3} />;
-  const tabs = parameterTabsFor(session.data?.role, session.data?.managementPanel === true);
+  const tabs = parameterTabsFor(session.data?.role, session.data?.managementPanel === true, ownerAccess.data?.canGrant === true);
   if (tabs.length === 0) return <ForbiddenState title="Acesso negado" />;
 
   const current = tabs.find((tab) => tab.value === search.aba)?.value ?? "metas";
