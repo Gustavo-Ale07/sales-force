@@ -203,7 +203,7 @@ export class MirrorSyncService {
     // Not configured is a normal state of an installation that does not use sales history: no read, no sync_state row.
     // Only the two sales-history tables need the TOP configuration; the seller goals (TGFMET) and the billed mobility orders read
     // nothing of it (they were wrongly skipped with it, so goals and "realizado" stayed empty in production, 2026-12-02).
-    if ((entity === 'saleOrderTotals' || entity === 'managementOrders') && (this.deps.saleOrderTops ?? []).length === 0) {
+    if ((entity === 'saleOrderTotals' || entity === 'managementOrders' || entity === 'ownerOrderLines') &&(this.deps.saleOrderTops ?? []).length === 0) {
       logger.info({ entity }, 'mirror sync skipped: SALES_ORDER_REALIZED_TOPS is not configured');
       return { entity, outcome: 'not_configured', stats: null };
     }
