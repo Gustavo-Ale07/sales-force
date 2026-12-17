@@ -76,6 +76,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   learn_module: { api: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], worker: [] },
   learn_lesson: { api: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], worker: [] },
   learn_watched: { api: ['SELECT', 'INSERT', 'DELETE'], worker: [] },
+  work_day_off: { api: SIUD, worker: S },
   order_email_request: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'UPDATE'] },
   customer_price_version: { api: SIUD, worker: S },
   order_tracking: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'INSERT'] },

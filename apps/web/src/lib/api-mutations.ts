@@ -59,6 +59,11 @@ export function updateForceSettings(api: ApiClient, body: ApiSchema<"UpdateForce
   return callApi(() => api.PUT("/force-config", { body }));
 }
 
+/** `kind: null` turns the day back into a normal one. */
+export function setDayOff(api: ApiClient, day: string, kind: ApiSchema<"SetDayOffRequest">["kind"]) {
+  return callApi(() => api.PUT("/management/days-off/{day}", { params: { path: { day } }, body: { kind } }));
+}
+
 export function updateOutsideForceSellers(api: ApiClient, body: ApiSchema<"UpdateCommissionOutsideSellersRequest">) {
   return callApi(() => api.PUT("/force-config/commission-outside-sellers", { body }));
 }

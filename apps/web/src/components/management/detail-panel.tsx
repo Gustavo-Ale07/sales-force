@@ -13,6 +13,7 @@ import {
   percent,
   previousMonthName,
   productsParams,
+  shortMoney,
   type ProductsPeriod,
   type ManagementDetail,
   type ManagementDetailCard,
@@ -27,7 +28,7 @@ import { barTip } from "./chart-tips";
 import { useCloseDetail, useOpenDetail } from "./open-detail";
 import { PercentDelta, RankBar } from "./pieces";
 import { count } from "./portfolio-pieces";
-import { areaQuery, shortMoney } from "./regions-tab";
+import { areaQuery } from "./regions-tab";
 
 const PAGE = 50;
 

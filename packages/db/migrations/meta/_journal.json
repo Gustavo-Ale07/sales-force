@@ -694,6 +694,13 @@
       "when": 1797517074633,
       "tag": "0098_quote_conversion_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797518136357,
+      "tag": "0099_management_work_days",
+      "breakpoints": true
     }
   ]
 }

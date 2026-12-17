@@ -64,15 +64,16 @@ export function managementInvoicedSpec(since: string): EntitySpec<ManagementDocu
   const inner =
     `SELECT ${documentColumns('C')},` +
     ` CASE WHEN EXISTS (SELECT 1 ${origin} AND P.DTNEG < TRUNC(C.DTNEG, 'MM')) THEN 1 ELSE 0 END AS ANTERIOR,` +
-    ` (SELECT MIN(R.NUNOTAORIG) ${origin}) AS NUPEDIDO FROM ${INVOICED_FROM} WHERE ${invoicedWhere(since)}`;
-  const columns = [...DOCUMENT_COLUMNS, 'ANTERIOR', 'NUPEDIDO'];
+    ` (SELECT MIN(R.NUNOTAORIG) ${origin}) AS NUPEDIDO,` +
+    ` (SELECT TO_CHAR(MIN(P.DTNEG), 'YYYY-MM-DD') ${origin}) AS DIAPEDIDO FROM ${INVOICED_FROM} WHERE ${invoicedWhere(since)}`;
+  const columns = [...DOCUMENT_COLUMNS, 'ANTERIOR', 'NUPEDIDO', 'DIAPEDIDO'];
   return {
     entity: 'managementInvoiced',
     table: `(${inner}) X`,
     select: columns,
     columns,
     orderBy: 'NUNOTA',
-    map: (row) => ({ ...documentOf(row), orderId: row.nullableInt('NUPEDIDO'), fromEarlier: row.int('ANTERIOR') === 1, billedMonth: null }),
+    map: (row) => ({ ...documentOf(row), orderId: row.nullableInt('NUPEDIDO'), orderDate: row.nullableText('DIAPEDIDO'), fromEarlier: row.int('ANTERIOR') === 1, billedMonth: null }),
     keyOf: (r) => [r.documentId],
   };
 }

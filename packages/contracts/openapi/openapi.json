@@ -3212,6 +3212,368 @@
         }
       }
     },
+    "/management/outlook": {
+      "get": {
+        "operationId": "getManagementOutlook",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: where the month should close and days from order to invoice (manager only)",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "supervisor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementOutlook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/overdue": {
+      "get": {
+        "operationId": "getManagementOverdue",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: customers past their own buying interval (manager only)",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "supervisor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementOverdue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/regions/evolution": {
+      "get": {
+        "operationId": "getManagementRegionEvolution",
+        "tags": [
+          "management"
+        ],
+        "summary": "Management panel: one state month by month and day by day (manager only)",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "supervisor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementRegionEvolution"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/days-off": {
+      "get": {
+        "operationId": "getDaysOff",
+        "tags": [
+          "management"
+        ],
+        "summary": "Days without work (manager only)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaysOff"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/management/days-off/{day}": {
+      "put": {
+        "operationId": "setDayOff",
+        "tags": [
+          "management"
+        ],
+        "summary": "Register or clear a day without work (manager only, audited)",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDayOffRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaysOff"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/management/regions": {
       "get": {
         "operationId": "getManagementRegions",
@@ -15541,6 +15903,39 @@
         ],
         "additionalProperties": false
       },
+      "DaysOff": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "holiday",
+                    "vacation",
+                    "half"
+                  ]
+                }
+              },
+              "required": [
+                "day",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "additionalProperties": false
+      },
       "DecimalString": {
         "type": "string",
         "maxLength": 40,
@@ -17999,6 +18394,210 @@
         ],
         "additionalProperties": false
       },
+      "ManagementOutlook": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "expected": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "low": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/DecimalString"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "high": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/DecimalString"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "goalPercent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "closedDays": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "remainingDays": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "curve": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "workDay": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "current": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/DecimalString"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "previous": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/DecimalString"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "workDay",
+                        "current",
+                        "previous"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "expected",
+                  "low",
+                  "high",
+                  "goalPercent",
+                  "closedDays",
+                  "remainingDays",
+                  "curve"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "leadTimes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "medianDays": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "invoices": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "month",
+                "medianDays",
+                "invoices"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "month",
+          "forecast",
+          "leadTimes"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementOverdue": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "customerCode": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "city": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sellerName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastPurchase": {
+                  "type": "string"
+                },
+                "intervalDays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "lateDays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "averageOrder": {
+                  "$ref": "#/components/schemas/DecimalString"
+                }
+              },
+              "required": [
+                "customerCode",
+                "name",
+                "city",
+                "sellerName",
+                "lastPurchase",
+                "intervalDays",
+                "lateDays",
+                "averageOrder"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "ManagementProducts": {
         "type": "object",
         "properties": {
@@ -18195,6 +18794,64 @@
         "required": [
           "code",
           "name"
+        ],
+        "additionalProperties": false
+      },
+      "ManagementRegionEvolution": {
+        "type": "object",
+        "properties": {
+          "uf": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "value": {
+                  "$ref": "#/components/schemas/DecimalString"
+                }
+              },
+              "required": [
+                "month",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/components/schemas/DecimalString"
+                }
+              },
+              "required": [
+                "day",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "uf",
+          "month",
+          "months",
+          "days"
         ],
         "additionalProperties": false
       },
@@ -23631,6 +24288,30 @@
         },
         "required": [
           "sellerCode"
+        ],
+        "additionalProperties": false
+      },
+      "SetDayOffRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "holiday",
+                  "vacation",
+                  "half"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind"
         ],
         "additionalProperties": false
       },

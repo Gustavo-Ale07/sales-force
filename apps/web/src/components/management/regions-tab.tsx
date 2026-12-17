@@ -6,13 +6,14 @@ import { ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { callApi, type ApiClient } from "../../lib/api";
 import { useApi } from "../../lib/app-context";
-import { money, monthName, NONE, percent, thousands, type ManagementMonthParams, type ManagementSearch } from "../../lib/management";
+import { money, monthName, percent, shortMoney, thousands, type ManagementMonthParams, type ManagementSearch } from "../../lib/management";
 import { compact } from "../../lib/search-params";
 import { QueryError } from "../query-error";
 import { barTip, positionText } from "./chart-tips";
 import { useOpenDetail } from "./open-detail";
 import { CardHit, RankBar, sellerName } from "./pieces";
 import { HeatLegend, heatColor, heatText, RegionMap, useOutline, type MapShape } from "./region-map";
+import { RegionEvolution } from "./region-evolution";
 
 type Regions = ApiSchema<"ManagementRegions">;
 type Area = Regions["areas"][number];
@@ -26,20 +27,6 @@ export interface RegionsTabProps {
 }
 
 const TOP = 12;
-
-const decimals = (digits: number) => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-const [whole, one, two] = [decimals(0), decimals(1), decimals(2)];
-
-/** "R$ 1,23 mi", "R$ 45 mil", "R$ 4,5 mil", "R$ 870"; nothing is "—". The exponent keeps the division exact inside `Intl`. */
-export function shortMoney(value: string): string {
-  const size = Number(value);
-  const scaled = (format: Intl.NumberFormat, exponent: number) => format.format(`${value}E-${exponent}` as Intl.StringNumericLiteral);
-  if (!(size > 0)) return NONE;
-  if (size >= 1_000_000) return `R$ ${scaled(two, 6)} mi`;
-  if (size >= 10_000) return `R$ ${scaled(whole, 3)} mil`;
-  if (size >= 1000) return `R$ ${scaled(one, 3)} mil`;
-  return `R$ ${scaled(whole, 0)}`;
-}
 
 const sold = (value: string): boolean => Number(value) > 0;
 const largest = (items: readonly { value: string }[]): string =>
@@ -81,6 +68,7 @@ export function RegionsTab({ params, search, onNavigate }: RegionsTabProps) {
   return (
     <div aria-busy={query.isPlaceholderData} className={cn("flex flex-col gap-4", query.isPlaceholderData && "opacity-70")}>
       <RegionsView data={query.data} onNavigate={onNavigate} />
+      {query.data.level === "state" && query.data.uf !== null ? <RegionEvolution params={params} uf={query.data.uf} /> : null}
     </div>
   );
 }
@@ -370,7 +358,7 @@ function RegionsView({ data, onNavigate }: { data: Regions; onNavigate: (next: P
 
         <div className="flex min-w-0 flex-[1_1_400px] flex-col gap-4">
           {summary === null ? (
-            <Panel title="Regiões" aside="R$ mil">
+            <Panel title="Regiões" aside="R$ K">
               {data.macroRegions.some((item) => sold(item.value)) ? (
                 <ul className="m-0 grid list-none grid-cols-[max-content_minmax(40px,1fr)_52px_52px] items-center gap-x-3 gap-y-2 p-0 text-sm">
                   {data.macroRegions.map((item, index) => (

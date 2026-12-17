@@ -402,10 +402,10 @@ describe('cards of one representative', () => {
 
     const performance = await detail(`card=performance&seller=${SELLER}`);
     expect([performance.unit, performance.total]).toEqual(['percent', seller.performance.percent]);
-    expect(performance.items.map((item) => item.date)).toEqual(['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08']);
+    expect(performance.items.map((item) => item.date)).toEqual(['2026-07', '2026-08']);
     expect(performance.items.every((item) => item.kind === 'month')).toBe(true);
-    // (1000 + 1000) / 6 prorated to the 15 of 22 business days gone by 2026-09-21 = 227.27; September (1200) is +428.0% against it.
-    expect([performance.average, performance.total]).toEqual(['227.27', '428.0']);
+    // Months before July 2026 are ignored: 1000 / 2 prorated to the 15 of 22 business days gone by 2026-09-21 = 340.91; September (1200) is +252.0% against it.
+    expect([performance.average, performance.total]).toEqual(['340.91', '252.0']);
   });
 
   it('needs the representative where the card is one', async () => {

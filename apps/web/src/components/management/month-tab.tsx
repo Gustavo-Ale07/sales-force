@@ -34,8 +34,10 @@ import {
   type ManagementDetailCard,
   type ManagementFigures,
   type ManagementMonth,
+  type ManagementMonthParams,
 } from "../../lib/management";
 import { useOpenDetail } from "./open-detail";
+import { OutlookCards } from "./outlook-cards";
 import { CardHit, GoalReached, sellerName, sellerPlace, SplitBar } from "./pieces";
 import { FillPane } from "./split-pane";
 
@@ -278,7 +280,7 @@ function SellersTable({ data }: { data: ManagementMonth }) {
   );
 }
 
-export function MonthTab({ data }: { data: ManagementMonth }) {
+export function MonthTab({ data, params }: { data: ManagementMonth; params: ManagementMonthParams }) {
   const { month, total } = data;
   const previous = previousMonthName(month);
   const open = useOpenDetail();
@@ -294,6 +296,7 @@ export function MonthTab({ data }: { data: ManagementMonth }) {
         <InvoicedCard month={month} total={total} />
         {data.groups.length > 0 ? <GroupsCard groups={data.groups} /> : null}
       </div>
+      <OutlookCards params={params} month={month} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4">
         <StatTile
           label={tile("Faturado na semana", money(total.week), "invoicedWeek")}

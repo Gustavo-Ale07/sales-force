@@ -13,6 +13,7 @@ import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { canUseManagementPanel } from '../iam/management-access.js';
 import { CLOCK, MANAGEMENT_PANEL_LOGINS, type Clock } from '../platform/tokens.js';
+import { CalendarRepository, PERFORMANCE_AVERAGE_FROM } from './calendar.repository.js';
 import { CustomersService } from './customers.service.js';
 import { ManagementRepository, type PanelSellerRecord } from './management.repository.js';
 import { readManagementRows } from './month-rows.js';
@@ -68,6 +69,7 @@ export class ManagementService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(MANAGEMENT_PANEL_LOGINS) private readonly logins: readonly string[] | null,
     @Inject(CustomersService) private readonly customers: CustomersService,
+    @Inject(CalendarRepository) private readonly workCalendar: CalendarRepository,
   ) {}
 
   private assertAllowed(user: CurrentUser): void {
@@ -146,7 +148,10 @@ export class ManagementService {
     const record = sellers.get(sellerCode);
     if (record === undefined && sales.length === 0 && orders.length === 0 && goals.length === 0) throw new AppError('not_found');
 
-    const analysis = managementSellerAnalysis({ sales, orders, goals, products, frozen }, sellerCode, month, weekStart, historyStart, today);
+    const analysis = managementSellerAnalysis({ sales, orders, goals, products, frozen }, sellerCode, month, weekStart, historyStart, today, {
+      calendar: await this.workCalendar.calendar(),
+      averageFrom: PERFORMANCE_AVERAGE_FROM,
+    });
     const names = await this.repository.productNames(analysis.topProducts.map((product) => product.productCode));
     return {
       month,

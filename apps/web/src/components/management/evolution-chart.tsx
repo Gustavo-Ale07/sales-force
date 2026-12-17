@@ -118,7 +118,7 @@ export function EvolutionChart({ evolution, name, openMonth, onOpenMonth }: { ev
           <ChartLegendToggle pressed={showGoal} onPressedChange={() => series.toggle("goal")} swatch={<span className="inline-block h-0 w-3.5 border-t border-dashed border-[var(--sf-red)]" />}>
             Objetivo
           </ChartLegendToggle>
-          <span className="text-fg-faint">R$ mil</span>
+          <span className="text-fg-faint">R$ K</span>
         </div>
       </div>
       {/* Narrow screens scroll the drawing instead of shrinking its text. */}

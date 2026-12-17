@@ -654,6 +654,8 @@ export const erpPanelDocument = pgTable(
     amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
     /** Order to open: an order's own number; for an invoice, the order it came from. */
     orderNunota: integer('order_nunota'),
+    /** Invoice only: date of that order; null when the invoice has none or it was read before this column existed. */
+    orderDate: date('order_date', { mode: 'string' }),
     /** Invoice only: it came from an order of an earlier month. */
     fromEarlier: boolean('from_earlier').notNull(),
     /** Order only: month this portion of the order was invoiced; null = the part still open. */

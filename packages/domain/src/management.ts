@@ -1,5 +1,6 @@
 import { Decimal as BaseDecimal } from 'decimal.js';
 import { resolveSellerGoals, type SellerGoal } from './goals.js';
+import { daysOfMonth, workedDays, type WorkCalendar } from './management-month.js';
 import type { DecimalString } from './money.js';
 
 /**
@@ -139,24 +140,14 @@ export function managementCalendar(month: string, today: string, historyStart: s
 }
 
 /**
- * Business days (Monday to Friday; no holiday calendar exists in the code) of `month` and how many have passed up to `today`
- * (inclusive). `null` for a closed or future month: it is compared whole. `today` is `YYYY-MM-DD` in the installation's time zone.
+ * Worked days of `month` (weekends and the registered days off do not count; a half day counts as half) and how many have
+ * passed up to `today` (inclusive). `null` for a closed or future month: it is compared whole. `today` is `YYYY-MM-DD` in the
+ * installation's time zone.
  */
-export function businessDaysOfMonth(month: string, today: string): { elapsed: number; total: number } | null {
+export function businessDaysOfMonth(month: string, today: string, calendar?: WorkCalendar): { elapsed: number; total: number } | null {
   if (today.slice(0, 7) !== month) return null;
-  const year = Number(month.slice(0, 4));
-  const monthIndex = Number(month.slice(5, 7)) - 1;
-  const last = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-  const day = Number(today.slice(8, 10));
-  let elapsed = 0;
-  let total = 0;
-  for (let of = 1; of <= last; of++) {
-    const weekday = new Date(Date.UTC(year, monthIndex, of)).getUTCDay();
-    if (weekday === 0 || weekday === 6) continue;
-    total++;
-    if (of <= day) elapsed++;
-  }
-  return { elapsed, total };
+  const days = daysOfMonth(month);
+  return { elapsed: workedDays(days.filter((day) => day <= today), calendar), total: workedDays(days, calendar) };
 }
 
 // ---- figures --------------------------------------------------------------------------------------
@@ -295,6 +286,7 @@ export function managementSellerAnalysis(
   weekStart: string,
   historyStart: string | null = null,
   today: string | null = null,
+  options: { readonly calendar?: WorkCalendar; /** First month (`YYYY-MM`) the performance average may use. */ readonly averageFrom?: string } = {},
 ): ManagementSellerAnalysis {
   const known = (of: string): boolean => historyStart === null || of >= historyStart;
   const own = <T extends { readonly sellerCode: number }>(rows: readonly T[]): T[] => rows.filter((row) => row.sellerCode === sellerCode);
@@ -314,10 +306,10 @@ export function managementSellerAnalysis(
   const sum = (from: string, to: string): Dec => monthsBetween(from, to).reduce((total, of) => total.plus(monthSales(of)), ZERO);
 
   const current = monthSales(month);
-  const earlier = monthsBetween(shiftMonth(month, -6), shiftMonth(month, -1)).filter(known);
+  const earlier = monthsBetween(shiftMonth(month, -6), shiftMonth(month, -1)).filter((of) => known(of) && (options.averageFrom === undefined || of >= options.averageFrom));
   const fullAverage = earlier.length === 0 ? ZERO : earlier.reduce((total, of) => total.plus(monthSales(of)), ZERO).div(earlier.length);
   // Month in progress: the average counts only the share of business days already passed (owner 2026-12-15).
-  const days = today === null ? null : businessDaysOfMonth(month, today);
+  const days = today === null ? null : businessDaysOfMonth(month, today, options.calendar);
   const average = days === null || days.total === 0 ? fullAverage : fullAverage.times(days.elapsed).div(days.total);
   const percent = variation(current, average);
   const level = percent === null ? null : new Decimal(percent).gt(5) ? 'high' : new Decimal(percent).lt(-5) ? 'low' : 'medium';

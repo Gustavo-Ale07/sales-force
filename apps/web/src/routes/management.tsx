@@ -161,7 +161,7 @@ function ManagementPanel() {
           </TabsList>
           <div aria-busy={query.isPlaceholderData} className={query.isPlaceholderData ? "opacity-70" : undefined}>
             <TabsContent value="mes">
-              <MonthTab data={query.data} />
+              <MonthTab data={query.data} params={params} />
             </TabsContent>
             <TabsContent value="clientes">
               <CustomersTab params={params} />

@@ -59,6 +59,7 @@ export function demoManagementInvoiced(sellers: readonly DemoCode[], customers: 
         weekStart,
         amount: value,
         orderId: part === 0 ? 2_000_000 + index : null,
+        orderDate: part === 0 ? `${month}-01` : null,
         fromEarlier: part === 0,
         billedMonth: null,
       }));

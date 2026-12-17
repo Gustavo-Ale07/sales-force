@@ -112,7 +112,7 @@ describe("Gestão: Clientes", () => {
   it("lists five customers until Ver todos and says what each list is worth", async () => {
     const { user } = render();
     const card = await screen.findByRole("region", { name: "Em risco" }, wait);
-    expect(card).toHaveTextContent("Compravam R$ 214 mil por mês");
+    expect(card).toHaveTextContent("Compravam R$ 214K por mês");
     expect(card).toHaveTextContent("Recife · há 5 meses · Vendedor Alfa");
     expect(card).toHaveTextContent("R$ 6.400/mês");
     expect(within(card).getAllByRole("listitem")).toHaveLength(5);

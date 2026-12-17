@@ -24,6 +24,7 @@ import type { CurrentUser } from '../iam/current-user.js';
 import { ForceConfigRepository } from '../force-config/force-config.repository.js';
 import { CommissionRulesRepository } from './commission-rules.repository.js';
 import { ManagementContext } from './context.service.js';
+import { CalendarRepository, PERFORMANCE_AVERAGE_FROM } from './calendar.repository.js';
 import { CustomersService } from './customers.service.js';
 import { DetailRepository, type PanelDocument } from './detail.repository.js';
 import { ProductsService } from './products.service.js';
@@ -121,6 +122,7 @@ export class DetailService {
     @Inject(ProductsService) private readonly products: ProductsService,
     @Inject(CommissionRulesRepository) private readonly commissionRules: CommissionRulesRepository,
     @Inject(ForceConfigRepository) private readonly forceConfig: ForceConfigRepository,
+    @Inject(CalendarRepository) private readonly workCalendar: CalendarRepository,
   ) {}
 
   async detail(user: CurrentUser, query: ManagementDetailQuery): Promise<ManagementDetail> {
@@ -178,6 +180,7 @@ export class DetailService {
       this.weekStart(panel),
       panel.historyStart,
       this.context.today(),
+      { calendar: await this.workCalendar.calendar(), averageFrom: PERFORMANCE_AVERAGE_FROM },
     );
     return {
       ...empty,
@@ -310,6 +313,7 @@ export class DetailService {
       weekStart: row.date,
       amount: row.amount,
       orderNunota: row.nunota,
+      orderDate: null,
       fromEarlier: false,
       billedMonth: null,
       syncedAt: new Date(0),

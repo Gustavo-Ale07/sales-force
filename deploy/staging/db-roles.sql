@@ -85,6 +85,7 @@
 --   customer_share_link                   S I U       -              customer-share.repository (SHARE-1): link of a customer order page; only the SHA-256 of the token is stored; UPDATE = first open, use, revoke; never deleted
 --   learn_module / learn_lesson           S I U D       -              learn module ("Aprender"): training content edited by admin and manager (audited)
 --   learn_watched                         S I D         -              learn module: "assistida" of each account
+--   work_day_off                          S I U D       S              days without work of the management panel (manager, audited); the worker reads it for worked days
 --   order_preview_link                    S I         -              order-preview.service ("Enviar para o cliente"): link to the PDF of an order being assembled; only the SHA-256 of the token is stored; never updated; deleted only by the cascade of its order
 --   order_tracking                        S I         S I            tracking-code service (public tracking page): code PLC-XXXXXX created once when the order gets its Sankhya number (worker on delivery; api for the e-mail/link); the code is a bearer secret, never logged or audited; API reads it on the public page
 --   order_stage_event                     S I         S I            first time an order reaches a stage (worker: stage read and delivery; api: reads for the public timeline); no UPDATE or DELETE, rows go with the order
@@ -303,6 +304,8 @@ BEGIN
       ('learn_module',                    'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
       ('learn_lesson',                    'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
       ('learn_watched',                   'force_api',    'SELECT, INSERT, DELETE'),
+      ('work_day_off',                    'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
+      ('work_day_off',                    'force_worker', 'SELECT'),
       ('order_tracking',                  'force_api',    'SELECT, INSERT'),
       ('order_tracking',                  'force_worker', 'SELECT, INSERT'),
       ('order_stage_event',               'force_api',    'SELECT, INSERT'),

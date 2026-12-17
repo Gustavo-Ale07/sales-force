@@ -5,7 +5,7 @@ import { downloadFile } from "../../lib/api-imports";
 import type * as ApiImports from "../../lib/api-imports";
 import { account } from "../../test/fixtures";
 import { apiError, renderApp, type Handlers } from "../../test/harness";
-import { shortMoney } from "./regions-tab";
+import { shortMoney } from "../../lib/management";
 
 vi.mock("../../lib/api-imports", async (importOriginal) => ({
   ...(await importOriginal<typeof ApiImports>()),
@@ -117,7 +117,7 @@ const heading = (name: string) => screen.findByRole("heading", { level: 2, name 
 
 describe("Gestão: Regiões", () => {
   it("formats values", () => {
-    expect(["0.00", "870.40", "4500.00", "45300.00", "2384000.00"].map(shortMoney)).toEqual(["—", "R$ 870", "R$ 4,5 mil", "R$ 45 mil", "R$ 2,38 mi"]);
+    expect(["0.00", "870.40", "4500.00", "45300.00", "2384000.00"].map(shortMoney)).toEqual(["—", "R$ 870", "R$ 4,5K", "R$ 45K", "R$ 2,38M"]);
   });
 
   it("goes from the country to the customers of a neighbourhood and back", async () => {
@@ -125,7 +125,7 @@ describe("Gestão: Regiões", () => {
     await heading("Brasil");
     expect(await screen.findByRole("group", { name: "Mapa do Brasil por estado" }, wait)).toBeInTheDocument();
     expect(screen.getByText("Malhas territoriais: IBGE")).toBeInTheDocument();
-    expect(screen.getByText("São Paulo · R$ 635 mil")).toBeInTheDocument();
+    expect(screen.getByText("São Paulo · R$ 635K")).toBeInTheDocument();
     expect(screen.getByText("Bahia · sem venda")).toBeInTheDocument();
     expect(maps).toEqual(["/mapas/br.json"]);
     const states = within(screen.getByRole("heading", { name: "Estados" }).closest("[aria-label]") as HTMLElement);

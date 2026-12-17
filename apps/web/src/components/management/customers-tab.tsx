@@ -18,11 +18,12 @@ import { CirclePause, RotateCcw, TriangleAlert, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { callApi } from "../../lib/api";
 import { useApi } from "../../lib/app-context";
-import { money, NONE, previousMonthName, thousands, wholeAmount, type ManagementMonthParams } from "../../lib/management";
+import { money, NONE, previousMonthName, shortMoney, wholeAmount, type ManagementMonthParams } from "../../lib/management";
 import { sellerLabel } from "../../routes/metas";
 import { QueryError } from "../query-error";
 import { MovementChart } from "./movement-chart";
 import { useOpenDetail } from "./open-detail";
+import { OverdueCard } from "./overdue-card";
 import { CardHit, Delta } from "./pieces";
 import { count, PortfolioHeading, SituationBar } from "./portfolio-pieces";
 
@@ -144,8 +145,8 @@ function Portfolio({ counts, sellers }: { counts: Customers["counts"]; sellers: 
   );
 }
 
-/** Header total: "R$ 214 mil" from one hundred thousand up, whole reais below. */
-const shortMoney = (value: string): string => (Number(value) >= 100_000 ? `R$ ${thousands(value)} mil` : `R$ ${wholeAmount(value)}`);
+/** Header total: summarized ("R$ 214K") from one hundred thousand up, whole reais below. */
+const headerTotal = (value: string): string => (Number(value) >= 100_000 ? shortMoney(value) : `R$ ${wholeAmount(value)}`);
 
 function CustomerCard({
   title,
@@ -248,13 +249,14 @@ export function CustomersTab({ params }: { params: ManagementMonthParams }) {
         <CustomerCard
           title="Reativações"
           list={data.reactivations}
-          summary={`${shortMoney(data.reactivations.value)} em pedidos`}
+          summary={`${headerTotal(data.reactivations.value)} em pedidos`}
           detail={(item) => `${monthsText(item.months)} parado`}
           value={(item) => money(item.value)}
         />
-        <CustomerCard title="Em risco" list={data.atRiskList} summary={`Compravam ${shortMoney(data.atRiskList.value)} por mês`} detail={away} value={perMonth} />
-        <CustomerCard title="Parados" list={data.stoppedList} summary={`Compravam ${shortMoney(data.stoppedList.value)} por mês`} detail={away} value={perMonth} />
+        <CustomerCard title="Em risco" list={data.atRiskList} summary={`Compravam ${headerTotal(data.atRiskList.value)} por mês`} detail={away} value={perMonth} />
+        <CustomerCard title="Parados" list={data.stoppedList} summary={`Compravam ${headerTotal(data.stoppedList.value)} por mês`} detail={away} value={perMonth} />
       </div>
+      <OverdueCard params={params} />
     </div>
   );
 }

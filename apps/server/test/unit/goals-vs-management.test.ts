@@ -4,6 +4,7 @@ import { GoalsService } from '../../src/goals/goals.service.js';
 import type { GoalsRepository } from '../../src/goals/goals.repository.js';
 import type { CurrentUser } from '../../src/iam/current-user.js';
 import type { PolicyService } from '../../src/iam/policy.service.js';
+import type { CalendarRepository } from '../../src/management/calendar.repository.js';
 import type { CustomersService } from '../../src/management/customers.service.js';
 import { ManagementService } from '../../src/management/management.service.js';
 import type { ManagementRepository } from '../../src/management/management.repository.js';
@@ -94,7 +95,7 @@ const manager = { accountId: 'm', role: 'manager', username: 'm' } as unknown as
 const seller = { accountId: 's', role: 'seller', username: 's' } as unknown as CurrentUser;
 
 describe('Início and Gestão show the same month sales', () => {
-  const management = new ManagementService(panel, {} as AuditService, () => NOW, null, {} as CustomersService);
+  const management = new ManagementService(panel, {} as AuditService, () => NOW, null, {} as CustomersService, {} as CalendarRepository);
 
   it('the team total of the manager is the Gestão total', async () => {
     const gestao = await management.month(manager, {});

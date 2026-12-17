@@ -39,13 +39,13 @@ const DOCUMENT = ['NUNOTA', 'NUMNOTA', 'CODVEND', 'CODPARC', 'DIA', 'MES', 'SEMA
 describe('invoiced notes', () => {
   it('reads one row per released financial sale over 36 months, with its origin order, paginated and count-checked', async () => {
     const { gateway, sql } = setup(
-      [...DOCUMENT, 'ANTERIOR', 'NUPEDIDO'],
+      [...DOCUMENT, 'ANTERIOR', 'NUPEDIDO', 'DIAPEDIDO'],
       [
         [
-          [11, 501, 7, 10, '2026-10-01', '2026-10', '2026-09-28', 10.5, 0, null],
-          [12, 502, 7, 10, '2026-11-03', '2026-11', '2026-11-02', -100, 1, 4],
+          [11, 501, 7, 10, '2026-10-01', '2026-10', '2026-09-28', 10.5, 0, null, null],
+          [12, 502, 7, 10, '2026-11-03', '2026-11', '2026-11-02', -100, 1, 4, '2026-10-30'],
         ],
-        [[13, 503, 8, 9, '2026-11-17', '2026-11', '2026-11-16', 1, 0, 5]],
+        [[13, 503, 8, 9, '2026-11-17', '2026-11', '2026-11-16', 1, 0, 5, '2026-11-16']],
       ],
     );
     const rows = await read(gateway.readManagementInvoiced({ config: {} }));
@@ -59,6 +59,7 @@ describe('invoiced notes', () => {
       weekStart: '2026-11-02',
       amount: '-100',
       orderId: 4,
+      orderDate: '2026-10-30',
       fromEarlier: true,
       billedMonth: null,
     });

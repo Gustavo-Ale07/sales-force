@@ -40,6 +40,7 @@ export const AUDIT_ACTIONS = {
   sellerDiscountRuleChanged: 'config.seller_discount_rule_changed',
   /** The Force configuration (days without sync, default price table) was changed on the site: previous and new values only. */
   forceConfigChanged: 'config.force_changed',
+  dayOffChanged: 'management.day_off_changed',
   /** CFG-8: the worker stored a new configuration version read from Sankhya (versions, hashes, changed keys; no values). */
   configSankhyaSynced: 'config.sankhya_synced',
   orderCreated: 'order.created',

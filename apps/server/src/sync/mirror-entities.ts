@@ -784,6 +784,7 @@ function panelDocument(entity: MirrorEntity, row: PanelDocument): PanelDocument 
     weekStart: dayColumn(entity, 'weekStart', row.weekStart),
     amount: signedDecimalColumn(entity, 'amount', row.amount, 16, 2),
     orderId: row.orderId === null ? null : keyColumn(entity, 'orderNunota', row.orderId),
+    orderDate: row.orderDate == null ? null : dayColumn(entity, 'orderDate', row.orderDate),
     fromEarlier: row.fromEarlier,
     billedMonth: row.billedMonth === null ? null : monthStart(entity, row.billedMonth).slice(0, 7),
   };

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ManagementCustomers, ManagementMonthQuery, ManagementSellerPortfolio, PortfolioCustomer } from '@salesforce/contracts';
-import { portfolioSituation, portfolioTally, portfolioTallyUpTo, previousMonthSameDay, shiftMonth, sumTotals, usualMonthlyPurchase } from '@salesforce/domain';
+import { dayOfWorked, daysOfMonth, portfolioSituation, portfolioTally, portfolioTallyUpTo, previousMonthSameDay, shiftMonth, sumTotals, usualMonthlyPurchase, workedDays } from '@salesforce/domain';
+import { CalendarRepository } from './calendar.repository.js';
 import { render, type Cell, type Table } from '../imports/tabular.js';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
@@ -61,6 +62,7 @@ export class CustomersService {
     @Inject(ManagementContext) private readonly context: ManagementContext,
     @Inject(PortfolioRepository) private readonly repository: PortfolioRepository,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(CalendarRepository) private readonly calendar: CalendarRepository,
   ) {}
 
   /** The whole lists behind the cards of the tab, with the records they came from. */
@@ -203,7 +205,16 @@ export class CustomersService {
     return portfolioTallyUpTo(
       customers.map((customer) => ({ history: customer.history, firstInvoiceDate: firstDates.get(customer.customerCode) })),
       previousMonth,
-      previousMonthSameDay(referenceDate),
+      await this.previousCutoff(previousMonth, referenceDate),
     );
+  }
+
+  /** With the month in progress the previous one counts up to the same number of worked days (owner 2026-12-17). */
+  private async previousCutoff(previousMonth: string, referenceDate: string): Promise<string> {
+    const month = referenceDate.slice(0, 7);
+    if (this.context.today().slice(0, 7) !== month) return previousMonthSameDay(referenceDate);
+    const calendar = await this.calendar.calendar();
+    const worked = workedDays(daysOfMonth(month).filter((day) => day <= referenceDate), calendar);
+    return dayOfWorked(previousMonth, worked, calendar);
   }
 }

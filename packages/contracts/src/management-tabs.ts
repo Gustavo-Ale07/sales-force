@@ -70,6 +70,82 @@ export const ManagementCustomersSchema = named(
 );
 export type ManagementCustomers = z.infer<typeof ManagementCustomersSchema>;
 
+/** "Deve fechar em" and days from order to invoice. `forecast` only for the month in progress, once a worked day is closed. */
+export const ManagementOutlookSchema = named(
+  'ManagementOutlook',
+  z.object({
+    month: ManagementMonthKeySchema,
+    forecast: z
+      .object({
+        expected: DecimalStringSchema,
+        /** Likely range; null with fewer than three closed worked days. */
+        low: DecimalStringSchema.nullable(),
+        high: DecimalStringSchema.nullable(),
+        goalPercent: z.string().nullable(),
+        closedDays: z.number().min(0),
+        remainingDays: z.number().min(0),
+        /** Accumulated invoiced value by worked day; `current` is null for days still to come. */
+        curve: z.array(z.object({ workDay: count(), current: DecimalStringSchema.nullable(), previous: DecimalStringSchema.nullable() })),
+      })
+      .nullable(),
+    /** Median days from the order to the invoice, by invoice month, oldest first. */
+    leadTimes: z.array(z.object({ month: ManagementMonthKeySchema, medianDays: z.number().min(0), invoices: count() })),
+  }),
+);
+export type ManagementOutlook = z.infer<typeof ManagementOutlookSchema>;
+
+/** "Já devia ter comprado": four or more purchases and past the customer's own interval. Largest delay first. */
+export const ManagementOverdueSchema = named(
+  'ManagementOverdue',
+  z.object({
+    total: count(),
+    /** At most 200. */
+    items: z.array(
+      z.object({
+        customerCode: codeInt(),
+        name: z.string(),
+        city: z.string().nullable(),
+        sellerName: z.string().nullable(),
+        lastPurchase: z.string(),
+        intervalDays: count(),
+        lateDays: count(),
+        averageOrder: DecimalStringSchema,
+      }),
+    ),
+  }),
+);
+export type ManagementOverdue = z.infer<typeof ManagementOverdueSchema>;
+
+export const ManagementRegionEvolutionQuerySchema = z.strictObject({
+  month: ManagementMonthKeySchema.optional(),
+  group: z.coerce.number().int().min(0).optional(),
+  supervisor: z.coerce.number().int().min(0).optional(),
+  uf: z.string().regex(/^[A-Z]{2}$/),
+});
+export type ManagementRegionEvolutionQuery = z.infer<typeof ManagementRegionEvolutionQuerySchema>;
+
+/** Invoiced in one state: the last twelve months up to the selected one, and each day of the selected month. */
+export const ManagementRegionEvolutionSchema = named(
+  'ManagementRegionEvolution',
+  z.object({
+    uf: z.string(),
+    month: ManagementMonthKeySchema,
+    months: z.array(z.object({ month: ManagementMonthKeySchema, value: DecimalStringSchema })),
+    days: z.array(z.object({ day: z.string(), value: DecimalStringSchema })),
+  }),
+);
+export type ManagementRegionEvolution = z.infer<typeof ManagementRegionEvolutionSchema>;
+
+export const DayOffKindSchema = z.enum(['holiday', 'vacation', 'half']);
+
+export const DayOffPathSchema = z.strictObject({ day: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/) });
+/** null = back to a normal day. */
+export const SetDayOffRequestSchema = named('SetDayOffRequest', z.strictObject({ kind: DayOffKindSchema.nullable() }));
+export type SetDayOffRequest = z.infer<typeof SetDayOffRequestSchema>;
+/** Registered days without work, oldest first. Weekends are never worked and are not listed. */
+export const DaysOffSchema = named('DaysOff', z.object({ days: z.array(z.object({ day: z.string(), kind: DayOffKindSchema })) }));
+export type DaysOff = z.infer<typeof DaysOffSchema>;
+
 export const ManagementRegionsQuerySchema = z.strictObject({
   month: ManagementMonthKeySchema.optional(),
   group: z.coerce.number().int().min(0).optional(),

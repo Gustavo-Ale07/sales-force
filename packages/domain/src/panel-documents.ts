@@ -27,6 +27,8 @@ export interface PanelDocument {
   readonly amount: DecimalString;
   /** Order to open: an order's own id; for an invoice, the order it came from. */
   readonly orderId: number | null;
+  /** Invoice only: `YYYY-MM-DD` of that order, when the ERP has one. */
+  readonly orderDate?: string | null;
   /** Invoice only: it came from an order of an earlier month. */
   readonly fromEarlier: boolean;
   /** Order only: month it was first invoiced; `null` = still open. */

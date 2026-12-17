@@ -1,11 +1,23 @@
 // Module: Force configuration (owner ruling 2026-11-27: every Force setting lives in the Force database and is edited on the
 // site; the ERP is only a data source). Singleton installation parameters and per-seller discount rules.
 import { sql } from 'drizzle-orm';
-import { check, index, integer, numeric, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, date, index, integer, numeric, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { account } from './iam.js';
 import { inList } from './_util.js';
 
 export const discountRuleTargetKinds = ['product', 'subgroup', 'group', 'none'] as const;
+
+/** Days without work (holiday, vacation, half day) registered by the manager; used by the management panel. */
+export const workDayOff = pgTable(
+  'work_day_off',
+  {
+    day: date('day', { mode: 'string' }).primaryKey(),
+    kind: text('kind').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => account.id),
+  },
+  (t) => [check('work_day_off_kind_chk', sql`${t.kind} in ('holiday', 'vacation', 'half')`)],
+);
 
 /** Installation-wide Force parameters (single row, seeded by the migration). Edited in Configuracoes of the site. */
 export const forceConfig = pgTable(

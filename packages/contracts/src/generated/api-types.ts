@@ -787,6 +787,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/management/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: where the month should close and days from order to invoice (manager only) */
+        get: operations["getManagementOutlook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/overdue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: customers past their own buying interval (manager only) */
+        get: operations["getManagementOverdue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/regions/evolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Management panel: one state month by month and day by day (manager only) */
+        get: operations["getManagementRegionEvolution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/days-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Days without work (manager only) */
+        get: operations["getDaysOff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/days-off/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register or clear a day without work (manager only, audited) */
+        put: operations["setDayOff"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/management/regions": {
         parameters: {
             query?: never;
@@ -3165,6 +3250,13 @@ export interface components {
             environment: string;
             datasetId: string;
         };
+        DaysOff: {
+            days: {
+                day: string;
+                /** @enum {string} */
+                kind: "holiday" | "vacation" | "half";
+            }[];
+        };
         DecimalString: string;
         /** @enum {string} */
         DiscountAuthorityMode: "erp" | "force";
@@ -3632,6 +3724,40 @@ export interface components {
                 ruleName: string | null;
             }[];
         };
+        ManagementOutlook: {
+            month: string;
+            forecast: {
+                expected: components["schemas"]["DecimalString"];
+                low: components["schemas"]["DecimalString"] | null;
+                high: components["schemas"]["DecimalString"] | null;
+                goalPercent: string | null;
+                closedDays: number;
+                remainingDays: number;
+                curve: {
+                    workDay: number;
+                    current: components["schemas"]["DecimalString"] | null;
+                    previous: components["schemas"]["DecimalString"] | null;
+                }[];
+            } | null;
+            leadTimes: {
+                month: string;
+                medianDays: number;
+                invoices: number;
+            }[];
+        };
+        ManagementOverdue: {
+            total: number;
+            items: {
+                customerCode: number;
+                name: string;
+                city: string | null;
+                sellerName: string | null;
+                lastPurchase: string;
+                intervalDays: number;
+                lateDays: number;
+                averageOrder: components["schemas"]["DecimalString"];
+            }[];
+        };
         ManagementProducts: {
             month: string;
             availableMonths: string[];
@@ -3669,6 +3795,18 @@ export interface components {
         ManagementRef: {
             code: number;
             name: string;
+        };
+        ManagementRegionEvolution: {
+            uf: string;
+            month: string;
+            months: {
+                month: string;
+                value: components["schemas"]["DecimalString"];
+            }[];
+            days: {
+                day: string;
+                value: components["schemas"]["DecimalString"];
+            }[];
         };
         ManagementRegions: {
             month: string;
@@ -4671,6 +4809,9 @@ export interface components {
         SessionResponse: components["schemas"]["AuthenticatedSession"] | components["schemas"]["AnonymousSession"];
         SetCustomerRegistrationSellerRequest: {
             sellerCode: number;
+        };
+        SetDayOffRequest: {
+            kind: ("holiday" | "vacation" | "half") | null;
         };
         SetLearnWatched: {
             watched: boolean;
@@ -7414,6 +7555,251 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementOutlook: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementOutlook"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementOverdue: {
+        parameters: {
+            query?: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementOverdue"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getManagementRegionEvolution: {
+        parameters: {
+            query: {
+                month?: string;
+                group?: number;
+                supervisor?: number;
+                uf: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementRegionEvolution"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getDaysOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaysOff"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setDayOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDayOffRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaysOff"];
                 };
             };
             /** @description Requisição inválida (validation_failed) */

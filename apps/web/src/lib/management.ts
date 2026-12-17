@@ -209,6 +209,22 @@ export function thousands(value: string): string {
   return isDecimalString(value) ? noDecimals.format(`${value}E-3` as Intl.StringNumericLiteral) : NONE;
 }
 
+const oneDecimal = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/**
+ * Summarized value: "R$ 1,27M", "R$ 533K", "R$ 4,5K", "R$ 870"; nothing is "—". M = million, K = thousand, everywhere.
+ * The exponent keeps the division exact inside `Intl`.
+ */
+export function shortMoney(value: string): string {
+  const size = Number(value);
+  const scaled = (format: Intl.NumberFormat, exponent: number) => format.format(`${value}E-${exponent}` as Intl.StringNumericLiteral);
+  if (!(size > 0)) return NONE;
+  if (size >= 1_000_000) return `R$ ${scaled(twoDecimals, 6)}M`;
+  if (size >= 10_000) return `R$ ${scaled(noDecimals, 3)}K`;
+  if (size >= 1000) return `R$ ${scaled(oneDecimal, 3)}K`;
+  return `R$ ${scaled(noDecimals, 0)}`;
+}
+
 export const money = (value: string | null): string => formatMoney(value);
 export const percent = (value: string | null): string => formatPercent(value);
 
