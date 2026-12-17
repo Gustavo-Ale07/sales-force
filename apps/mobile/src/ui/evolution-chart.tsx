@@ -119,7 +119,7 @@ export function EvolutionChart({ evolution, name, onOpenMonth }: { evolution: Ev
     <View style={[parts.card, styles.card]}>
       <View style={styles.head}>
         <Text style={styles.title} accessibilityRole="header">Evolução</Text>
-        <Text style={styles.unit}>R$ mil</Text>
+        <Text style={styles.unit}>R$ K</Text>
       </View>
       <View style={styles.legend}>
         {legend.map(([series, text]) => (

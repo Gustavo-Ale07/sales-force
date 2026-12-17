@@ -46,6 +46,7 @@ import { GoalsScreen } from "./goals-screen";
 import { OrderCommissionContext } from "./management-order-commission";
 import { OrderPdfContext } from "./order-readonly-screen";
 import { LearnScreen } from "./learn-screen";
+import { ManagementParametersScreen } from "./management-parameters-screen";
 import { ManagementScreen } from "./management-screen";
 import { SaleDetailScreen } from "./sale-detail-screen";
 import { OrderMailContext } from "./send-order-button";
@@ -947,6 +948,7 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               {...(updateAvailable() ? { updateFlow: appUpdateFlow } : {})}
               onSignOut={() => void signOut()}
               {...(dependencies.learn !== undefined ? { onOpenLearn: () => setPanel("learn") } : {})}
+              {...(managementPort !== undefined && session.account.role === "manager" ? { onOpenParameters: () => setPanel("parameters") } : {})}
               {...(pushSetup.canOffer ? { onEnableNotifications: pushSetup.offer } : {})}
               {...(account !== null && offline !== undefined ? { loadUnsent: () => offline.unsentWork(account.id) } : {})}
             />
@@ -965,6 +967,11 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
           {learnShown && dependencies.learn !== undefined && (
             <OverlayPanel>
               <LearnScreen learn={dependencies.learn} offline={connectivityState === "offline"} onBack={() => setPanel(null)} onUnauthenticated={expire} />
+            </OverlayPanel>
+          )}
+          {panel === "parameters" && managementPort !== undefined && session.account.role === "manager" && (
+            <OverlayPanel>
+              <ManagementParametersScreen management={managementPort} onBack={() => setPanel(null)} onUnauthenticated={expire} />
             </OverlayPanel>
           )}
           {panel === "goals" && services?.goals !== undefined && (

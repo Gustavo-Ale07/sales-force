@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useState, type ReactNode } from "react";
 import type { ManagementCustomers, PortfolioCustomer } from "@salesforce/contracts";
 import type { ManagementFilter, ManagementPort } from "../data/management";
 import { formatCount, titleCase } from "../data/display-format";
@@ -7,6 +7,7 @@ import { dataColors } from "../theme";
 import { moneyText, percentText } from "./goals-screen";
 import { optionalInsight, rankedInsight } from "./management-insight";
 import { BoundedList } from "./management-scroll";
+import { ManagementOverdueCard } from "./management-overdue";
 import { EmptyData, Kpi, KpiRow, OpenCardContext, PortfolioCard, RemoteView, Row, ShortList, Toggle, barWidth, deltaText, monthName, monthsText, parts, previousMonth } from "./management-parts";
 import { SearchableListCard } from "./searchable-title";
 import { useRemote } from "./use-remote";
@@ -18,7 +19,7 @@ const customerSubtitle = (item: PortfolioCustomer, key: ListKey): string =>
     .filter((part) => part !== null)
     .join(" · ");
 
-function Content({ data }: { data: ManagementCustomers }) {
+function Content({ data, overdue }: { data: ManagementCustomers; overdue: ReactNode }) {
   const openCard = useContext(OpenCardContext);
   const [list, setList] = useState<ListKey>("atRiskList");
   const against = `contra ${monthName(previousMonth(data.month))}`;
@@ -91,6 +92,7 @@ function Content({ data }: { data: ManagementCustomers }) {
         </>
         )}
       </SearchableListCard>
+      {overdue}
     </View>
   );
 }
@@ -98,5 +100,6 @@ function Content({ data }: { data: ManagementCustomers }) {
 export function ManagementCustomersTab({ management, filter, onUnauthenticated }: { management: ManagementPort; filter: ManagementFilter; onUnauthenticated: () => void }) {
   const load = useCallback(() => management.customers(filter), [management, filter]);
   const remote = useRemote(load, onUnauthenticated);
-  return <RemoteView remote={remote}>{(data) => (data.syncedAt === null ? <EmptyData /> : <Content data={data} />)}</RemoteView>;
+  const overdue = <ManagementOverdueCard management={management} filter={filter} onUnauthenticated={onUnauthenticated} />;
+  return <RemoteView remote={remote}>{(data) => (data.syncedAt === null ? <EmptyData /> : <Content data={data} overdue={overdue} />)}</RemoteView>;
 }

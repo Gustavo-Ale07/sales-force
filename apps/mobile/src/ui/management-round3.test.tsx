@@ -106,6 +106,11 @@ function port() {
     orderCommission: jest.fn(async () => orderCommission),
     outsideSellers: jest.fn(),
     saveOutsideSellers: jest.fn(),
+    outlook: jest.fn(async () => ({ month: "2026-11", forecast: null, leadTimes: [] })),
+    overdue: jest.fn(),
+    regionEvolution: jest.fn(),
+    daysOff: jest.fn(),
+    setDayOff: jest.fn(),
     simulate: jest.fn(async (request: CommissionSimulationRequest) => ({
       available: true,
       outsideForce: false,

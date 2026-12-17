@@ -51,7 +51,7 @@ const month = (overrides: Partial<ManagementMonth> = {}): ManagementMonth => ({
   ...overrides,
 });
 
-const portOf = (load: ManagementPort["month"]) => ({ month: load }) as unknown as ManagementPort;
+const portOf = (load: ManagementPort["month"]) => ({ month: load, outlook: async () => ({ month: "2026-11", forecast: null, leadTimes: [] }) }) as unknown as ManagementPort;
 
 const barOf = (code: number) => Object.assign({}, ...[screen.getByTestId(`management-bar-${code}`).props.style].flat()) as { width: string; backgroundColor: string };
 

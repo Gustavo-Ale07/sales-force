@@ -123,6 +123,11 @@ function port(overrides: Partial<ManagementPort> = {}) {
     simulate: jest.fn(),
     outsideSellers: jest.fn(),
     saveOutsideSellers: jest.fn(),
+    outlook: jest.fn(async () => ({ month: "2026-11", forecast: null, leadTimes: [] })),
+    overdue: jest.fn(async () => ({ total: 0, items: [] })),
+    regionEvolution: jest.fn(async () => ({ uf: "SP", month: "2026-11", months: [], days: [] })),
+    daysOff: jest.fn(),
+    setDayOff: jest.fn(),
     ...overrides,
   };
 }

@@ -13,6 +13,11 @@ import type {
   ManagementSellerDetail,
   CommissionOutsideSellers,
   UpdateCommissionOutsideSellersRequest,
+  DaysOff,
+  ManagementOutlook,
+  ManagementOverdue,
+  ManagementRegionEvolution,
+  SetDayOffRequest,
 } from "@salesforce/contracts";
 import { callApi, type ApiClient } from "./api";
 
@@ -52,6 +57,15 @@ export interface ManagementPort {
   /** Sellers whose commission is calculated outside the Force (manager reads and replaces the list). */
   outsideSellers(): Promise<CommissionOutsideSellers>;
   saveOutsideSellers(body: UpdateCommissionOutsideSellersRequest): Promise<CommissionOutsideSellers>;
+  /** Where the month should close (month in progress only) and days from order to invoice. */
+  outlook(filter: ManagementFilter): Promise<ManagementOutlook>;
+  /** Customers past their own buying interval. */
+  overdue(filter: ManagementFilter): Promise<ManagementOverdue>;
+  /** One state month by month and day by day. */
+  regionEvolution(filter: ManagementFilter, uf: string): Promise<ManagementRegionEvolution>;
+  /** Days without work (holiday, vacation, half day); `kind: null` clears one. */
+  daysOff(): Promise<DaysOff>;
+  setDayOff(day: string, kind: SetDayOffRequest["kind"]): Promise<DaysOff>;
 }
 
 export function createManagementPort(api: ApiClient): ManagementPort {
@@ -67,5 +81,10 @@ export function createManagementPort(api: ApiClient): ManagementPort {
     simulate: (body) => callApi(() => api.POST("/management/commission/simulate", { body })),
     outsideSellers: () => callApi(() => api.GET("/force-config/commission-outside-sellers")),
     saveOutsideSellers: (body) => callApi(() => api.PUT("/force-config/commission-outside-sellers", { body })),
+    outlook: (filter) => callApi(() => api.GET("/management/outlook", { params: { query: { ...filter } } })),
+    overdue: (filter) => callApi(() => api.GET("/management/overdue", { params: { query: { ...filter } } })),
+    regionEvolution: (filter, uf) => callApi(() => api.GET("/management/regions/evolution", { params: { query: { ...filter, uf } } })),
+    daysOff: () => callApi(() => api.GET("/management/days-off", {})),
+    setDayOff: (day, kind) => callApi(() => api.PUT("/management/days-off/{day}", { params: { path: { day } }, body: { kind } })),
   };
 }

@@ -11,6 +11,7 @@ import { ManagementCommissionTab } from "./management-commission-tab";
 import { ManagementCustomersTab } from "./management-customers-tab";
 import { ManagementDetailScreen, type HeldOrders, type ManagementDetailRequest, type OpenedOrder } from "./management-detail-screen";
 import type { ManagementLookup } from "./management-lookup-field";
+import { ManagementOutlookCards } from "./management-outlook";
 import { ManagementProductsTab, type ProductsChoice } from "./management-products-tab";
 import { ManagementSimulatorTab } from "./management-simulator-tab";
 import { goalAttainmentPercent } from "@salesforce/domain";
@@ -156,10 +157,11 @@ function SellerRow({ row, rows, index }: { row: ManagementSellerRow; rows: reado
   );
 }
 
-function MonthTab({ data }: { data: ManagementMonth }) {
+function MonthTab({ data, outlook }: { data: ManagementMonth; outlook: ReactNode }) {
   return (
     <View style={parts.stack}>
       <MonthCard month={data.month} total={data.total} />
+      {outlook}
       <KpiRow>
         <Kpi label="Faturado na semana" value={moneyText(data.total.week)} target={{ card: "invoicedWeek" }} />
         <Kpi label="Pedidos na empresa" value={moneyText(data.total.openOrders)} detail={`em ${dayMonth(data.referenceDate)}`} target={{ card: "openOrders" }} />
@@ -315,7 +317,10 @@ export function ManagementScreen({ management, onUnauthenticated, orders, localO
           data.syncedAt === null ? (
             <EmptyData />
           ) : tab === "month" ? (
-            <MonthTab data={data} />
+            <MonthTab
+              data={data}
+              outlook={<ManagementOutlookCards management={management} filter={filter} month={data.month} onUnauthenticated={onUnauthenticated} />}
+            />
           ) : tab === "sellers" ? (
             <ManagementSellersTab management={management} data={data} onUnauthenticated={onUnauthenticated} />
           ) : tab === "customers" ? (

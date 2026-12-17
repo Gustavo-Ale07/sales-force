@@ -33,7 +33,7 @@ const month: ManagementMonth = {
   supervisorOptions: [],
   sellers: [seller(1, "Adriana", "900.00"), seller(2, "Bruno", "300.00"), seller(3, "Carla", "600.00")],
 };
-const port = (detail = jest.fn()) => ({ month: async () => month, detail }) as unknown as ManagementPort;
+const port = (detail = jest.fn()) => ({ month: async () => month, detail, outlook: async () => ({ month: "2026-11", forecast: null, leadTimes: [] }) }) as unknown as ManagementPort;
 const touch = { nativeEvent: { pageX: 150, pageY: 400 } };
 
 describe("Gestão: interactive bars", () => {

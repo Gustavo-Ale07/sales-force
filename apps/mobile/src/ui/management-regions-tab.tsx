@@ -8,6 +8,7 @@ import { BackLink } from "./back-link";
 import { moneyText, percentText } from "./goals-screen";
 import { rankedInsight } from "./management-insight";
 import { BoundedList } from "./management-scroll";
+import { ManagementRegionEvolutionCards } from "./management-region-evolution";
 import { EmptyData, Kpi, KpiRow, ListCard, RemoteView, Row, ShortList, monthName, parts, useBackStep } from "./management-parts";
 import { SearchableListCard } from "./searchable-title";
 import { useRemote } from "./use-remote";
@@ -156,10 +157,17 @@ export function ManagementRegionsTab({
         {(data) =>
           data.syncedAt === null ? (
             <EmptyData />
-          ) : data.areas.length === 0 && data.customers.length === 0 ? (
-            <Row title={`Sem venda em ${monthName(data.month)}`} />
           ) : (
-            <Content data={data} area={area} onArea={onArea} />
+            <View style={parts.stack}>
+              {data.areas.length === 0 && data.customers.length === 0 ? (
+                <Row title={`Sem venda em ${monthName(data.month)}`} />
+              ) : (
+                <Content data={data} area={area} onArea={onArea} />
+              )}
+              {data.level === "state" && data.uf !== null && (
+                <ManagementRegionEvolutionCards management={management} filter={filter} uf={data.uf} onUnauthenticated={onUnauthenticated} />
+              )}
+            </View>
           )
         }
       </RemoteView>

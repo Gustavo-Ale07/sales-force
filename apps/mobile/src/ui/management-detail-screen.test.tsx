@@ -54,7 +54,7 @@ function answer(query: ManagementDetailQuery): ManagementDetail {
 
 function port() {
   const detail = jest.fn(async (query: ManagementDetailQuery) => answer(query));
-  return { detail, management: { month: async () => month, detail } as unknown as ManagementPort };
+  return { detail, management: { month: async () => month, detail, outlook: async () => ({ month: "2026-11", forecast: null, leadTimes: [] }) } as unknown as ManagementPort };
 }
 
 function backButton() {

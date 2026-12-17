@@ -58,6 +58,32 @@ export function plainDecimalText(value: string): string {
 
 export const rateText = (value: string | null): string => (value === null ? "—" : `${plainDecimalText(value)}%`);
 
+const SHORT_MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+/** "2026-11" -> "Nov". */
+export function monthShort(month: string): string {
+  return SHORT_MONTHS[Number(month.slice(5, 7)) - 1] ?? month;
+}
+
+/**
+ * Summarized value, same as the site: "R$ 1,27M", "R$ 533K", "R$ 4,5K", "R$ 870"; nothing is "—". Rounds on whole cents
+ * (half up); places that show the full value keep `moneyText`.
+ */
+export function shortMoney(value: string): string {
+  const cents = Math.round(Number(value) * 100);
+  if (!(cents > 0)) return "—";
+  const scaled = (centsPerStep: number, decimals: number): string => {
+    const steps = Math.round(cents / centsPerStep);
+    const unit = 10 ** decimals;
+    const whole = formatCount(Math.floor(steps / unit));
+    return decimals === 0 ? whole : `${whole},${String(steps % unit).padStart(decimals, "0")}`;
+  };
+  if (cents >= 100_000_000) return `R$ ${scaled(1_000_000, 2)}M`;
+  if (cents >= 1_000_000) return `R$ ${scaled(100_000, 0)}K`;
+  if (cents >= 100_000) return `R$ ${scaled(10_000, 1)}K`;
+  return `R$ ${scaled(100, 0)}`;
+}
+
 /** Android Back goes up one drill-down level before the shell sees it (the latest listener is asked first). */
 export function useBackStep(onBack: (() => void) | null): void {
   const step = useRef(onBack);
@@ -93,6 +119,23 @@ export function RemoteView<T>({ remote, children }: { remote: Remote<T>; childre
     );
   }
   return remote.data === null ? null : <>{children(remote.data)}</>;
+}
+
+/** One block of the panel with its own read: a failed read says so, never a zero in its place (same as the site). */
+export function BlockView<T>({ title, remote, children }: { title: string; remote: Remote<T>; children: (data: T) => ReactNode }) {
+  if (remote.loading) return <ActivityIndicator style={parts.spinner} color={colors.navy} accessibilityLabel={`Carregando ${title}`} />;
+  if (remote.data === null) {
+    return (
+      <View style={[parts.card, parts.noData]}>
+        <Text style={parts.title} accessibilityRole="header">{title}</Text>
+        <Text style={parts.label}>Sem dados agora</Text>
+        <Pressable style={parts.retryTarget} onPress={remote.retry} accessibilityRole="button" accessibilityLabel={`Tentar de novo: ${title}`}>
+          <Text style={parts.retry}>Tentar de novo</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  return <>{children(remote.data)}</>;
 }
 
 /** What a number card asks the detail screen for (the screen adds month, group and supervisor). */
@@ -298,6 +341,7 @@ export const parts = StyleSheet.create({
   noticeText: { color: colors.text, fontSize: 14 },
   retryTarget: { minHeight: control.height, justifyContent: "center" },
   retry: { color: colors.red, fontWeight: "700", fontSize: 14 },
+  noData: { padding: spacing.lg, gap: spacing.xs },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
   label: { fontSize: 13, lineHeight: 18, color: colors.textMuted },
   kpis: { flexDirection: "row", gap: spacing.md },

@@ -46,7 +46,8 @@ describe("icons come from the Lucide package (same family as the site)", () => {
   // Charts are not icons: the evolution line chart draws its lines and points with react-native-svg primitives. The icon guard stays
   // whole for every other file, and even this one may not use raster icons or free-form paths (`<Path>`).
   // loading-screen.tsx draws its progress ring (a chart, not an icon) with the same svg primitives.
-  const CHART_FILES = ["evolution-chart.tsx", "loading-screen.tsx"];
+  // management-outlook.tsx draws the "Deve fechar em" cumulative chart.
+  const CHART_FILES = ["evolution-chart.tsx", "loading-screen.tsx", "management-outlook.tsx"];
 
   it("no src/ui file uses a raster or hand-built SVG icon", () => {
     for (const file of sources.filter((name) => !CHART_FILES.includes(name))) {

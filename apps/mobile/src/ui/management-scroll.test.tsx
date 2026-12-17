@@ -69,6 +69,7 @@ function port(): ManagementPort {
     simulate: jest.fn(),
     outsideSellers: jest.fn(),
     saveOutsideSellers: jest.fn(),
+    outlook: jest.fn(async () => ({ month: "2026-11", forecast: null, leadTimes: [] })),
   } as unknown as ManagementPort;
 }
 

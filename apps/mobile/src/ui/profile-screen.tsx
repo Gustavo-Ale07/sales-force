@@ -15,6 +15,8 @@ export interface ProfileScreenProps extends SyncViewProps {
   readonly account: Account;
   /** Opens "Aprender". Absent = no such row. */
   readonly onOpenLearn?: () => void;
+  /** Opens "Parâmetros" (manager with the management panel only). Absent = no such row. */
+  readonly onOpenParameters?: () => void;
   /** Manual update flow (check, then download on request). Absent = no update section. */
   readonly updateFlow?: AppUpdateFlow;
   readonly onSignOut: () => void;
@@ -44,7 +46,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ProfileScreen({ account, onOpenLearn, updateFlow, onSignOut, onEnableNotifications, loadUnsent, photo, ...sync }: ProfileScreenProps) {
+export function ProfileScreen({ account, onOpenLearn, onOpenParameters, updateFlow, onSignOut, onEnableNotifications, loadUnsent, photo, ...sync }: ProfileScreenProps) {
   const modal = useAppModal();
   const [photoBusy, setPhotoBusy] = useState(false);
   const offline = sync.connectivity === "offline";
@@ -237,6 +239,14 @@ export function ProfileScreen({ account, onOpenLearn, updateFlow, onSignOut, onE
         <Pressable style={styles.learnRow} onPress={onOpenLearn} accessibilityRole="button" accessibilityLabel="Aprender">
           <Icon name="learn" color={colors.navy} size={24} />
           <Text style={styles.learnText}>Aprender</Text>
+          <Icon name="chevronRight" color={colors.navy} size={20} />
+        </Pressable>
+      )}
+
+      {onOpenParameters === undefined ? null : (
+        <Pressable style={styles.learnRow} onPress={onOpenParameters} accessibilityRole="button" accessibilityLabel="Parâmetros">
+          <Icon name="filter" color={colors.navy} size={24} />
+          <Text style={styles.learnText}>Parâmetros</Text>
           <Icon name="chevronRight" color={colors.navy} size={20} />
         </Pressable>
       )}
