@@ -74,8 +74,17 @@ export class OwnerDigestService {
       attention: view.attention?.[0] ?? null,
     });
 
+    let created = 0;
     for (const { accountId } of due) {
       await this.deps.db.transaction(async (tx) => {
+        // Claim the day first: the row lock serialises with a revocation made while the figures were being read.
+        const claimed = await tx
+          .update(table)
+          .set({ digestSentOn: today })
+          .where(and(eq(table.accountId, accountId), eq(table.digestEnabled, true), or(isNull(table.digestSentOn), lt(table.digestSentOn, today))))
+          .returning({ accountId: table.accountId });
+        if (claimed.length === 0) return;
+        created += 1;
         await tx
           .insert(notification)
           .values({
@@ -90,9 +99,8 @@ export class OwnerDigestService {
             createdAt: now,
           })
           .onConflictDoNothing();
-        await tx.update(table).set({ digestSentOn: today }).where(eq(table.accountId, accountId));
       });
     }
-    return due.length;
+    return created;
   }
 }

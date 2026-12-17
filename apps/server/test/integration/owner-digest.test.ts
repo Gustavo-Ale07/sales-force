@@ -69,4 +69,21 @@ describe('owner 7h summary', () => {
     expect(rows[0]!.body).toContain('Último dia: R$ 1,25M');
     expect(rows[0]!.body).toContain('3 mais vendidos sem estoque');
   });
+
+  it('creates nothing for an access removed while the figures were being read', async () => {
+    const db = ctx.database.handle.db;
+    const manager = ctx.accounts.ids[DEMO_ACCOUNT_EMAILS.manager]!;
+    const service = new OwnerDigestService({
+      db,
+      now: () => new Date('2026-03-10T10:00:00Z'),
+      calendar: { calendar: async () => new Map() },
+      invoices: { days: async () => [] },
+      view: async () => {
+        await db.delete(ownerViewAccess).where(eq(ownerViewAccess.accountId, manager));
+        return view(forecast);
+      },
+    });
+    expect(await service.run()).toBe(0);
+    expect(await db.select().from(notification).where(eq(notification.dedupeKey, 'owner:2026-03-10'))).toHaveLength(0);
+  });
 });
