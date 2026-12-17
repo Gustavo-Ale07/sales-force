@@ -47,6 +47,9 @@ export interface Spreadsheet {
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 2_000;
 const MAX_COLUMNS = 500;
+/** What one workbook may answer with, in all its cells together. */
+const MAX_CELLS = 2_000_000;
+const MAX_TEXT_CHARS = 50_000_000;
 /** Ceilings of the process that reads a workbook: a hostile file ends that process, never the server. */
 const PARSE_HEAP_MB = 512;
 const PARSE_TIMEOUT_MS = 30_000;
@@ -217,7 +220,7 @@ const xlsxLibrary = createRequire(import.meta.url).resolve('read-excel-file/node
 
 /** Reads the first sheet and answers only why when it is over a limit, so nothing oversized is copied back. */
 const PARSE_PROCESS = `
-process.once('message', ({ library, bytes, maxRows, maxColumns }) => {
+process.once('message', ({ library, bytes, maxRows, maxColumns, maxCells, maxText }) => {
   const reply = (message) => process.send(message, () => process.exit(0));
   const read = require(library);
   (read.default ?? read)(Buffer.from(bytes)).then((sheets) => {
@@ -225,6 +228,14 @@ process.once('message', ({ library, bytes, maxRows, maxColumns }) => {
     if (data === undefined) return reply({ failure: 'import_empty' });
     if (data.length > maxRows) return reply({ failure: 'import_too_many_rows' });
     if (data.some((row) => row.length > maxColumns)) return reply({ failure: 'import_file_unreadable' });
+    // Counted per cell: one shared text repeated in thousands of cells is copied that many times on the way back.
+    let cells = 0;
+    let text = 0;
+    for (const row of data) {
+      cells += row.length;
+      for (const value of row) if (typeof value === 'string') text += value.length;
+      if (cells > maxCells || text > maxText) return reply({ failure: 'import_file_unreadable' });
+    }
     reply({ data });
   }).catch(() => reply({ failure: 'import_file_unreadable' }));
 });
@@ -270,7 +281,7 @@ async function parseInChild(bytes: Buffer): Promise<unknown[][]> {
       child.on('error', reject);
       child.once('exit', () => reject(new Error('the parse process ended without an answer')));
       timer = setTimeout(() => reject(new Error('the parse process took too long')), PARSE_TIMEOUT_MS);
-      child.send({ library: xlsxLibrary, bytes: clean, maxRows: IMPORT_MAX_ROWS + 1, maxColumns: MAX_COLUMNS });
+      child.send({ library: xlsxLibrary, bytes: clean, maxRows: IMPORT_MAX_ROWS + 1, maxColumns: MAX_COLUMNS, maxCells: MAX_CELLS, maxText: MAX_TEXT_CHARS });
     });
     if ('failure' in parsed) throw new ImportFileError(parsed.failure);
     return parsed.data;

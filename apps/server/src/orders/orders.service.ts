@@ -745,6 +745,8 @@ export class OrdersService {
     this.assertEditable(current, body.expectedVersion);
     await this.assertMayResend(user, current);
     assertOriginMatchesConfiguration(current.datasetOrigin, context.configuration.source.kind);
+    // The stored customer too: an order of one who left the portfolio is not moved to another by its old seller.
+    await this.customers.requireForOrder(context.scope, current.customerCode);
 
     const customer = await this.customers.requireForOrder(context.scope, body.customerCode);
     assertCustomerEligible(customer);
@@ -829,6 +831,7 @@ export class OrdersService {
     }
     if (current.status !== 'sent' && current.status !== 'rejected') throw new AppError('order_not_editable');
     await this.assertMayResend(user, current);
+    await this.customers.requireForOrder(context.scope, current.customerCode);
     if (current.version !== body.expectedVersion) throw new AppError('version_conflict', { details: { currentVersion: current.version } });
     assertOriginMatchesConfiguration(current.datasetOrigin, context.configuration.source.kind);
     if (!this.enqueueEnabled) throw new AppError('erp_submission_disabled');

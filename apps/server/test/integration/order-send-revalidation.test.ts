@@ -16,6 +16,7 @@ const opened: (() => Promise<unknown>)[] = [];
 let ctx: CommercialApp;
 let customer: number;
 let product: number;
+let otherCustomer: number;
 
 const base: InstallationConfiguration = {
   ...DEMO_CONFIGURATION,
@@ -38,6 +39,7 @@ beforeAll(async () => {
   const c = dataset.customers.find((x) => x.sellerCode === 103 && x.active && !x.blocked && x.priceTableCode === 21);
   if (c === undefined) throw new Error('fixture lacks an orderable customer');
   customer = c.code;
+  otherCustomer = dataset.customers.find((x) => x.code !== c.code && x.sellerCode === 103 && x.active && !x.blocked && x.priceTableCode === 21)!.code;
   const items = (await ctx.call('manager', 'GET', `/products?customerCode=${customer}&pageSize=5&sellable=true`)).body.items as Json[];
   product = items[0]!.code;
 });
@@ -97,6 +99,15 @@ describe('submit revalidates the stored TOP and negotiation type', () => {
     try {
       const submit = await ctx.call('seller1', 'POST', `/orders/${created.body.id}/submit`);
       expect(submit.status).toBe(404);
+      // Nor by moving the order to a customer they still hold.
+      const replaced = await ctx.call('seller1', 'PUT', `/orders/${created.body.id}`, {
+        expectedVersion: created.body.version,
+        customerCode: otherCustomer,
+        negotiationTypeCode: 3,
+        notes: null,
+        items: [{ productCode: product, quantity: '1' }],
+      });
+      expect(replaced.status).toBe(404);
     } finally {
       await move(103);
     }

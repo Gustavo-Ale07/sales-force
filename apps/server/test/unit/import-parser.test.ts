@@ -122,6 +122,17 @@ describe('xlsx parsing', () => {
     await expect(parseSpreadsheet(kind, bytes)).rejects.toMatchObject({ code: 'import_file_unreadable' });
   }, 60_000);
 
+  it('refuses a small workbook that repeats one huge shared text in many cells', async () => {
+    const rows = Array.from({ length: 4_000 }, (_, r) => `<row r="${r + 1}"><c r="A${r + 1}" t="s"><v>0</v></c></row>`).join('');
+    const parts = workbook(rows);
+    parts['xl/sharedStrings.xml'] = Buffer.from(`<?xml version="1.0"?><sst><si><t>${'x'.repeat(30_000)}</t></si></sst>`);
+    parts['xl/_rels/workbook.xml.rels'] = Buffer.from(
+      '<?xml version="1.0"?><Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>',
+    );
+    const { kind, bytes } = decodeImportFile('texto.xlsx', b64(makeZip(parts)));
+    await expect(parseSpreadsheet(kind, bytes)).rejects.toMatchObject({ code: 'import_file_unreadable' });
+  }, 60_000);
+
   it('reads only what the central directory lists: an unlisted entry never reaches the parser', async () => {
     const good = workbook(`<row r="1">${text('A1', 'codigo')}</row><row r="2">${text('A2', 'certo')}</row>`);
     const hidden = makeZip({ 'xl/worksheets/sheet1.xml': Buffer.from(`<?xml version="1.0"?><worksheet><sheetData><row r="1">${text('A1', 'codigo')}</row><row r="2">${text('A2', 'escondido')}</row></sheetData></worksheet>`) });
