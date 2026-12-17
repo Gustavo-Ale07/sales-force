@@ -33,11 +33,11 @@ const PAGE = 50;
 
 const cardName = (card: ManagementDetailCard, month: string): string =>
   ({
-    invoiced: `Faturado em ${monthName(month)}`,
+    invoiced: `Faturado em ${monthName(month)} (sem IPI)`,
     invoicedWeek: "Faturado na semana",
     openOrders: "Pedidos na empresa",
     previousBalance: `Saldo anterior (pedidos até ${previousMonthName(month)})`,
-    monthSales: `Vendas de ${monthName(month)}`,
+    monthSales: `Vendas de ${monthName(month)} (sem IPI)`,
     newCustomers: "Novos",
     reactivated: "Reativados",
     atRisk: "Em risco",

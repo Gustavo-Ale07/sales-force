@@ -28,7 +28,7 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
         <Row title={[seller.region, seller.supervisor?.name ?? null].filter((part) => part !== null).join(" · ") || "—"} />
       </ListCard>
       <KpiRow>
-        <Kpi label={`Faturado em ${monthName(detail.month)}`} value={moneyText(figures.invoiced)} target={{ card: "invoiced", seller: sellerCode }} />
+        <Kpi label={`Faturado em ${monthName(detail.month)} (sem IPI)`} value={moneyText(figures.invoiced)} target={{ card: "invoiced", seller: sellerCode }} />
         <Kpi label="Faturado na semana" value={moneyText(figures.week)} target={{ card: "invoicedWeek", seller: sellerCode }} />
       </KpiRow>
       <KpiRow>
@@ -38,7 +38,7 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
       <KpiRow>
         <Kpi
           target={{ card: "monthSales", seller: sellerCode }}
-          label={`Vendas de ${monthName(detail.month)}`}
+          label={`Vendas de ${monthName(detail.month)} (sem IPI)`}
           value={moneyText(figures.monthSales)}
           detail={figures.attainedPercent === null ? "—" : `${percentText(figures.attainedPercent)} do objetivo`}
         />
@@ -72,7 +72,7 @@ function Detail({ detail }: { detail: ManagementSellerDetail }) {
         name={seller.name}
         onOpenMonth={(monthNumber) => {
           const key = `${detail.evolution.year}-${String(monthNumber).padStart(2, "0")}`;
-          openCard({ card: "monthSales", title: `Vendas de ${monthName(key)}`, seller: sellerCode, month: key });
+          openCard({ card: "monthSales", title: `Vendas de ${monthName(key)} (sem IPI)`, seller: sellerCode, month: key });
         }}
       />
       {[comparisons.quarter, comparisons.semester, comparisons.year].every((comparison) => comparison.percent === null) ? null : (
@@ -135,7 +135,7 @@ export function ManagementSellersTab({ management, data, onUnauthenticated }: { 
   // Largest sales first; Number only orders the rows.
   const sellers = [...data.sellers].sort((a, b) => Number(b.figures.monthSales) - Number(a.figures.monthSales));
   return (
-    <SearchableListCard title={`Vendas de ${monthName(data.month)}`}>
+    <SearchableListCard title={`Vendas de ${monthName(data.month)} (sem IPI)`}>
       {(match) => (
       <BoundedList memory={memory}>
       {sellers.map((row, index) => (!match(row.name) ? null :

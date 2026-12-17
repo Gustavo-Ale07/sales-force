@@ -54,7 +54,7 @@ function Legend({ swatch, label, value }: { swatch: string; label: string; value
 }
 
 function InvoicedCard({ month, total }: { month: string; total: ManagementFigures }) {
-  const title = `Faturado em ${monthName(month)}`;
+  const title = `Faturado em ${monthName(month)} (sem IPI)`;
   const open = useOpenDetail();
   return (
     <Card aria-label={title} className="relative flex flex-[2_1_520px] flex-col justify-between gap-5 p-6 hover:border-line-strong">
@@ -208,11 +208,11 @@ function SellersTable({ data }: { data: ManagementMonth }) {
   const headers: { key: string; label: string; below?: string }[] = [
     { key: "goal", label: "Objetivo" },
     { key: "week", label: "Semana" },
-    { key: "invoiced", label: "Faturado" },
+    { key: "invoiced", label: "Faturado (sem IPI)" },
     { key: "openOrders", label: "Na empresa" },
     { key: "total", label: "Total" },
     { key: "previousBalance", label: "Saldo anterior", below: `pedidos até ${previousMonthName(data.month)}` },
-    { key: "monthSales", label: `Vendas de ${monthName(data.month)}` },
+    { key: "monthSales", label: `Vendas de ${monthName(data.month)} (sem IPI)` },
     { key: "attained", label: "Atingido" },
   ];
   return (
@@ -316,7 +316,7 @@ export function MonthTab({ data }: { data: ManagementMonth }) {
           icon={<History size={15} aria-hidden="true" />}
         />
         <StatTile
-          label={tile(`Vendas de ${monthName(month)}`, money(total.monthSales), "monthSales")}
+          label={tile(`Vendas de ${monthName(month)} (sem IPI)`, money(total.monthSales), "monthSales")}
           value={money(total.monthSales)}
           hint={`${percent(total.attainedPercent)} do objetivo`}
           tone="success"

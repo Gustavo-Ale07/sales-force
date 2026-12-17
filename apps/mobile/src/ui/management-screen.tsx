@@ -79,7 +79,7 @@ function MonthCard({ month, total }: { month: string; total: ManagementFigures }
   const partInsight = (title: string, value: string | null, card?: "invoiced" | "openOrders"): ChartInsight => ({
     title,
     rows: [{ label: "Valor", value: moneyText(value) }, ...share(value)],
-    ...(card === undefined ? {} : { onDetail: () => openCard({ card, title: card === "invoiced" ? `Faturado em ${monthName(month)}` : "Pedidos na empresa" }) }),
+    ...(card === undefined ? {} : { onDetail: () => openCard({ card, title: card === "invoiced" ? `Faturado em ${monthName(month)} (sem IPI)` : "Pedidos na empresa" }) }),
   });
   const segments = [
     { key: "invoiced", title: "Faturado", value: total.invoiced, width: invoiced, color: dataColors.navy, card: "invoiced" as const },
@@ -88,13 +88,13 @@ function MonthCard({ month, total }: { month: string; total: ManagementFigures }
   return (
     <Pressable
       style={[parts.card, styles.monthCard]}
-      onPress={() => openCard({ card: "invoiced", title: `Faturado em ${monthName(month)}` })}
+      onPress={() => openCard({ card: "invoiced", title: `Faturado em ${monthName(month)} (sem IPI)` })}
       accessibilityRole="button"
-      accessibilityLabel={`Detalhar Faturado em ${monthName(month)}`}
+      accessibilityLabel={`Detalhar Faturado em ${monthName(month)} (sem IPI)`}
     >
       <View style={styles.monthHead}>
         <View style={styles.monthValues}>
-          <Text style={parts.label}>{`Faturado em ${monthName(month)}`}</Text>
+          <Text style={parts.label}>{`Faturado em ${monthName(month)} (sem IPI)`}</Text>
           <Text style={styles.monthValue} {...FIT_ONE_LINE}>{moneyText(total.invoiced)}</Text>
           <Text style={parts.label}>{`Objetivo ${moneyText(total.goal)}`}</Text>
         </View>
@@ -168,7 +168,7 @@ function MonthTab({ data }: { data: ManagementMonth }) {
         <Kpi label="Saldo anterior" value={signedMoneyText(data.total.previousBalance)} detail={`pedidos até ${monthName(previousMonth(data.month))}`} target={{ card: "previousBalance" }} />
         <Kpi
           target={{ card: "monthSales" }}
-          label={`Vendas de ${monthName(data.month)}`}
+          label={`Vendas de ${monthName(data.month)} (sem IPI)`}
           value={moneyText(data.total.monthSales)}
           detail={data.total.attainedPercent === null ? "—" : `${percentText(data.total.attainedPercent)} do objetivo`}
         />

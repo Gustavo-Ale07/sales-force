@@ -151,11 +151,11 @@ describe("Gestão: Mês", () => {
       "Representante",
       "Objetivo",
       "Semana",
-      "Faturado",
+      "Faturado (sem IPI)",
       "Na empresa",
       "Total",
       "Saldo anteriorpedidos até outubro",
-      "Vendas de novembro",
+      "Vendas de novembro (sem IPI)",
       "Atingido",
     ]);
     const names = table.getAllByRole("rowheader").map((cell) => cell.textContent);
@@ -166,7 +166,7 @@ describe("Gestão: Mês", () => {
     expect(bruno.getAllByText("—")).toHaveLength(2);
     expect(bruno.getByText("90.000,00")).toBeInTheDocument();
 
-    expect(screen.getByRole("heading", { name: "Faturado em novembro" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Faturado em novembro (sem IPI)" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: /Do objetivo: 60,0% faturado/ })).toBeInTheDocument();
     expect(screen.getByText("semana de 30/11")).toBeInTheDocument();
     expect(screen.getByText("em 30/11")).toBeInTheDocument();
@@ -213,7 +213,7 @@ describe("Gestão: Mês", () => {
 describe("Gestão: Representantes", () => {
   it("lists by sales, opens the first one and switches on selection", async () => {
     const { user, calls, router } = render("/gestao?aba=representantes");
-    const list = within((await screen.findByRole("heading", { name: "Vendas de novembro" }, wait)).closest("section") as HTMLElement);
+    const list = within((await screen.findByRole("heading", { name: "Vendas de novembro (sem IPI)" }, wait)).closest("section") as HTMLElement);
     const items = list.getAllByRole("listitem");
     expect(items).toHaveLength(10);
     expect(items[0]).toHaveTextContent("Bruno");

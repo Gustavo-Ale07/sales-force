@@ -101,7 +101,7 @@ describe("Gestão: card detail panel", () => {
   it("opens from the card with the total and bars as received, and closing returns to the panel", async () => {
     const { user, calls, router } = render();
     await user.click(await hit(/^Detalhar Faturado em novembro/));
-    const dialog = await screen.findByRole("dialog", { name: "Faturado em novembro" }, wait);
+    const dialog = await screen.findByRole("dialog", { name: "Faturado em novembro (sem IPI)" }, wait);
     expect(await within(dialog).findByTestId("detail-total", undefined, wait)).toHaveTextContent("R$ 60.000,00");
     expect(within(dialog).getByRole("list", { name: "Por representante" })).toHaveTextContent("Vendedor AlfaR$ 60.000,00");
     const query = callsTo(calls, "GET", "/management/detail")[0]?.search;
@@ -116,7 +116,7 @@ describe("Gestão: card detail panel", () => {
   it("sends the group of a group card", async () => {
     const { user, calls } = render();
     await user.click(await hit(/^Detalhar Televendas/));
-    await screen.findByRole("dialog", { name: "Faturado em novembro · Televendas" }, wait);
+    await screen.findByRole("dialog", { name: "Faturado em novembro (sem IPI) · Televendas" }, wait);
     await waitFor(() => expect(callsTo(calls, "GET", "/management/detail")[0]?.search.get("group")).toBe("3"), wait);
   }, 30_000);
 
@@ -153,8 +153,8 @@ describe("Gestão: card detail panel", () => {
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     await user.click(within(parts).getByRole("button", { name: /Na empresa/ }));
     expect(await screen.findByRole("dialog", { name: "Pedidos na empresa" }, wait)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Vendas de novembro" }));
-    expect(await screen.findByRole("dialog", { name: "Vendas de novembro" }, wait)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Vendas de novembro (sem IPI)" }));
+    expect(await screen.findByRole("dialog", { name: "Vendas de novembro (sem IPI)" }, wait)).toBeInTheDocument();
   }, 30_000);
 
   it("follows the order link and shows the panel again on back", async () => {
@@ -164,7 +164,7 @@ describe("Gestão: card detail panel", () => {
     // The lazy order page replaces the panel a moment after the URL changes.
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), wait);
     router.history.back();
-    expect(await screen.findByRole("dialog", { name: "Faturado em novembro" }, wait)).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Faturado em novembro (sem IPI)" }, wait)).toBeInTheDocument();
   }, 30_000);
 
   it("shows counts as integers, opens the customer and says when there is nothing", async () => {

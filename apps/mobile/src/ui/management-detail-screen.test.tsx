@@ -74,7 +74,7 @@ describe("Gestão: the detail behind a number card", () => {
     const back = backButton();
     const { management, detail } = port();
     await render(<ManagementScreen management={management} onUnauthenticated={() => undefined} />);
-    await fireEvent.press(await screen.findByRole("button", { name: "Detalhar Faturado em novembro" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Detalhar Faturado em novembro (sem IPI)" }));
 
     expect((await screen.findByTestId("management-detail-total")).props.children).toMatch(/^R\$\s50,00$/);
     expect(detail).toHaveBeenCalledWith({ card: "invoiced", month: "2026-11" });
@@ -98,7 +98,7 @@ describe("Gestão: the detail behind a number card", () => {
     const back = backButton();
     const { management, detail } = port();
     await render(<ManagementScreen management={management} onUnauthenticated={() => undefined} />);
-    await fireEvent.press(await screen.findByRole("button", { name: "Detalhar Vendas de novembro" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Detalhar Vendas de novembro (sem IPI)" }));
 
     expect(await screen.findByText("+ Pedidos na empresa")).toBeTruthy();
     expect(screen.getByText("− Saldo anterior (pedidos até outubro)")).toBeTruthy();

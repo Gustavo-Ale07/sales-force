@@ -31,7 +31,7 @@ export interface ManagementDetailRequest {
 }
 
 function partTitle(card: ManagementDetailCard, month: string): string {
-  if (card === "invoiced") return `Faturado em ${monthName(month)}`;
+  if (card === "invoiced") return `Faturado em ${monthName(month)} (sem IPI)`;
   if (card === "openOrders") return "Pedidos na empresa";
   return `Saldo anterior (pedidos até ${monthName(previousMonth(month))})`;
 }

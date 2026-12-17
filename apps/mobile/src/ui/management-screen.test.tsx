@@ -60,7 +60,7 @@ describe("Gestão (month view)", () => {
     const load = jest.fn(async () => month());
     await render(<ManagementScreen management={portOf(load)} onUnauthenticated={jest.fn()} />);
 
-    expect(await screen.findByText("Faturado em novembro")).toBeTruthy();
+    expect(await screen.findByText("Faturado em novembro (sem IPI)")).toBeTruthy();
     expect(load).toHaveBeenCalledWith({});
     for (const text of [
       "Gestão",
@@ -74,7 +74,7 @@ describe("Gestão (month view)", () => {
       "Pedidos na empresa",
       "R$ 236.019,28",
       "em 30/11",
-      "Vendas de novembro",
+      "Vendas de novembro (sem IPI)",
       "R$ 2.349.626,13",
       "63,9% do objetivo",
       "Atingido",
@@ -98,12 +98,12 @@ describe("Gestão (month view)", () => {
   it("reads the month picked in the selector", async () => {
     const load = jest.fn(async ({ month: key }: ManagementFilter) => month(key === undefined ? {} : { month: key, referenceDate: "2026-10-31" }));
     await render(<ManagementScreen management={portOf(load)} onUnauthenticated={jest.fn()} />);
-    await screen.findByText("Faturado em novembro");
+    await screen.findByText("Faturado em novembro (sem IPI)");
 
     await fireEvent.press(screen.getByRole("button", { name: "Mês" }));
     await fireEvent.press(screen.getByRole("button", { name: "Mês Outubro de 2026" }));
 
-    expect(await screen.findByText("Faturado em outubro")).toBeTruthy();
+    expect(await screen.findByText("Faturado em outubro (sem IPI)")).toBeTruthy();
     expect(load).toHaveBeenLastCalledWith({ month: "2026-10" });
     expect(screen.getByText("em 31/10")).toBeTruthy();
   });
@@ -126,7 +126,7 @@ describe("Gestão (month view)", () => {
     expect(await screen.findByText("Sem conexão com o servidor. Nesta versão os dados só estão disponíveis online.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Tentar novamente" }));
 
-    expect(await screen.findByText("Faturado em novembro")).toBeTruthy();
+    expect(await screen.findByText("Faturado em novembro (sem IPI)")).toBeTruthy();
     expect(load).toHaveBeenCalledTimes(2);
   });
 

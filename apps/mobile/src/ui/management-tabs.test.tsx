@@ -136,7 +136,7 @@ describe("Gestão: the other tabs", () => {
   it("reads only the month until another tab is opened", async () => {
     const management = port();
     await render(<ManagementScreen management={management} onUnauthenticated={jest.fn()} />);
-    await screen.findByText("Faturado em novembro");
+    await screen.findByText("Faturado em novembro (sem IPI)");
 
     expect(management.month).toHaveBeenCalledTimes(1);
     for (const read of [management.customers, management.seller, management.regions, management.commission]) expect(read).not.toHaveBeenCalled();

@@ -44,7 +44,7 @@ function SellerList({ month, rows: allRows, selected, onSelect }: { month: strin
   const rows = needle === "" ? allRows : allRows.filter((row) => normalizeSearch(`${sellerName(row)} ${row.region ?? ""}`).includes(needle));
   // A representative chosen through the address stays visible.
   const all = expanded || needle !== "" || rows.findIndex((row) => row.sellerCode === selected) >= VISIBLE_SELLERS;
-  const title = `Vendas de ${monthName(month)}`;
+  const title = `Vendas de ${monthName(month)} (sem IPI)`;
   return (
     <Card aria-label={title} className="w-full overflow-hidden lg:flex lg:min-h-0 lg:max-w-[400px] lg:flex-[1_1_340px] lg:flex-col">
       <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
@@ -195,9 +195,9 @@ function SellerDetail({ sellerCode, month }: { sellerCode: number; month: string
         <StatTile
           label={
             <>
-              {`Vendas de ${monthName(query.data.month)}`}
+              {`Vendas de ${monthName(query.data.month)} (sem IPI)`}
               <CardHit
-                label={`Vendas de ${monthName(query.data.month)}`}
+                label={`Vendas de ${monthName(query.data.month)} (sem IPI)`}
                 value={money(figures.monthSales)}
                 onOpen={() => open({ detalhe: "monthSales", detalheVendedor: sellerCode })}
               />
