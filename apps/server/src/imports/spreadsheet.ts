@@ -322,9 +322,12 @@ export function parseCsvText(text: string): string[][] {
   let row: string[] = [];
   let cell = '';
   let quoted = false;
+  let cells = 0;
   const endRow = (): void => {
     row.push(cell);
     cell = '';
+    cells += row.length;
+    if (cells > MAX_CELLS) throw new ImportFileError('import_file_unreadable');
     rows.push(row);
     row = [];
     if (rows.length > IMPORT_MAX_ROWS + 1) throw new ImportFileError('import_too_many_rows');

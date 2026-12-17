@@ -91,6 +91,11 @@ describe('csv parsing', () => {
     await expect(parseCsv(many)).rejects.toMatchObject({ code: 'import_too_many_rows' });
   });
 
+  it('refuses a csv whose rows together hold too many cells', async () => {
+    const many = `codigo\n${`${';'.repeat(400)}\n`.repeat(6_000)}`;
+    await expect(parseCsv(many)).rejects.toMatchObject({ code: 'import_file_unreadable' });
+  });
+
   it('never evaluates a formula-looking cell: it stays text', async () => {
     const sheet = await parseCsv('codigo;quantidade\n=1+1;2\n');
     expect(sheet.rows[0]?.cells[0]).toBe('=1+1');
