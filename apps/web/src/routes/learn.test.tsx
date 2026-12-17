@@ -144,6 +144,26 @@ describe("Aprender", () => {
     }
   }, 30000);
 
+  it("on a computer invites to start an untouched track and never says Módulo 0", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((media: string) => ({ matches: media === "(min-width: 1024px)", media, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      const lesson = (id: string, title: string) => ({ id, title, summary: "", durationMinutes: 2, videoId: "abcdefghijk", watched: false });
+      const modules = [
+        { id: "00000000-0000-7000-8000-000000000001", title: "Comece aqui", lessons: [lesson("00000000-0000-7000-8000-000000000031", "Aula um")] },
+        { id: "00000000-0000-7000-8000-000000000002", title: "Módulo 01 - Primeiros passos", lessons: [lesson("00000000-0000-7000-8000-000000000032", "Aula dois")] },
+      ];
+      renderApp("/aprender", { handlers: { "GET /learn": { body: { tracks: [{ track: "seller", modules }] } } } });
+      const card = within(await screen.findByRole("region", { name: "Comece por aqui" }, { timeout: 8000 }));
+      expect(card.getByRole("button", { name: "Começar" })).toBeInTheDocument();
+      expect(screen.queryByText(/Módulo 0/)).toBeNull();
+      expect(screen.getByRole("heading", { name: "Próxima etapa" }).nextElementSibling).toHaveTextContent("Conclua o Comece aqui para seguir para Primeiros passos.");
+      expect(screen.getByRole("button", { name: /Comece aqui.*Não iniciado/ }).querySelector("svg.lucide-play")).not.toBeNull();
+    } finally {
+      window.matchMedia = original;
+    }
+  }, 30000);
+
   it("does not offer the link field for a lesson with a server video and keeps what is stored", async () => {
     const lesson = { id: "00000000-0000-7000-8000-000000000011", title: "Entrar", summary: "", durationMinutes: null, videoId: null, hasVideo: true };
     const content = { modules: [{ id: "00000000-0000-7000-8000-000000000001", track: "seller", title: "Comece aqui", lessons: [lesson] }] };

@@ -30,6 +30,9 @@ function moduleName(module: Module, index: number): { number: number; name: stri
   return match === null ? { number: index, name: module.title } : { number: Number(match[1]), name: match[2]! };
 }
 
+/** An unnumbered first module ("Comece aqui") goes by its name alone: there is no "Módulo 0". */
+const moduleLabel = ({ number, name }: { number: number; name: string }) => (number === 0 ? name : `Módulo ${number}`);
+
 function Bar({ label, done, total, className = "" }: { label: string; done: number; total: number; className?: string }) {
   const percent = percentOf(done, total);
   return (
@@ -139,7 +142,8 @@ function ContinueCard({ track, onOpen, onShowModule }: { track: Track; onOpen: O
   const { number, name } = moduleName(module, index);
   const following = pending === undefined ? undefined : lessons[lessons.indexOf(lesson) + 1];
   const followingModule = following === undefined ? undefined : track.modules.find((item) => item.lessons.includes(following));
-  const label = pending === undefined ? "Trilha concluída" : "Continue de onde parou";
+  const starting = watchedOf(lessons) === 0;
+  const label = pending === undefined ? "Trilha concluída" : starting ? "Comece por aqui" : "Continue de onde parou";
   return (
     <section aria-label={label}>
       <Card>
@@ -160,7 +164,7 @@ function ContinueCard({ track, onOpen, onShowModule }: { track: Track; onOpen: O
               <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
                 <span className="flex items-center gap-1.5">
                   <BookOpen size={16} strokeWidth={1.75} aria-hidden="true" />
-                  Módulo {number} · {name}
+                  {number === 0 ? name : `Módulo ${number} · ${name}`}
                 </span>
                 {lesson.durationMinutes === null ? null : (
                   <span className="flex items-center gap-1.5">
@@ -171,7 +175,7 @@ function ContinueCard({ track, onOpen, onShowModule }: { track: Track; onOpen: O
               </p>
               <div className="mt-1 flex items-center gap-4">
                 <Button variant="primary" leftIcon={<Play size={16} aria-hidden="true" />} onClick={() => onOpen(lesson.id)}>
-                  {pending === undefined ? "Rever do início" : "Continuar aula"}
+                  {pending === undefined ? "Rever do início" : starting ? "Começar" : "Continuar aula"}
                 </Button>
                 <button type="button" onClick={() => onShowModule(module.id)} className="text-sm font-semibold text-accent-text underline-offset-2 hover:underline">
                   Ver módulo
@@ -219,7 +223,7 @@ function ModuleRow({ module, index, current, expanded, nextId, onToggle, onOpen 
     <>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-surface-2">
         <span className={`flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${complete ? "bg-ok text-white" : current ? "bg-sidebar text-white" : "bg-data-track text-accent-text"}`}>
-          {complete ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : number}
+          {complete ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : number === 0 ? <Play size={16} fill="currentColor" aria-hidden="true" /> : number}
         </span>
         <span className="min-w-0 flex-1 text-base font-semibold text-fg">{name}</span>
         <span className="w-40 shrink-0">
@@ -314,9 +318,10 @@ function Aside({ track }: { track: Track }) {
                 Próxima etapa
               </h2>
               <p className="m-0 mt-1 text-sm text-fg-muted">
-                Conclua o Módulo {moduleName(current, index).number} para {after === undefined ? "concluir a trilha" : `seguir para ${moduleName(after, track.modules.indexOf(after)).name}`}.
+                Conclua o {moduleLabel(moduleName(current, index))} para{" "}
+                {after === undefined ? "concluir a trilha" : `seguir para ${moduleName(after, track.modules.indexOf(after)).name}`}.
               </p>
-              <Bar label={`Progresso do Módulo ${moduleName(current, index).number}`} done={watchedOf(current.lessons)} total={current.lessons.length} className="mt-2" />
+              <Bar label={`Progresso do ${moduleLabel(moduleName(current, index))}`} done={watchedOf(current.lessons)} total={current.lessons.length} className="mt-2" />
             </div>
           )}
           <h2 className="m-0 flex items-center gap-2 text-base font-semibold text-fg">
