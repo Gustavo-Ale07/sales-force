@@ -256,7 +256,9 @@ describe('figures', () => {
       for (const path of paths) {
         const response = await get(who, path);
         expect(response.status, `${who} ${path}`).not.toBe(500);
-        for (const marker of MARKERS) expect(response.response.body, `${who} ${path}`).not.toContain(marker);
+        // /goals carries the caller's own sales figure from the panel (GOL-GESTAO): no panel name, supervisor or group, ever.
+        const forbidden = path === '/goals' ? MARKERS.filter((marker) => !/^\d+$/.test(marker)) : MARKERS;
+        for (const marker of forbidden) expect(response.response.body, `${who} ${path}`).not.toContain(marker);
       }
     }
   });
