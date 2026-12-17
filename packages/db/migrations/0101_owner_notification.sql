@@ -1,0 +1,2 @@
+ALTER TABLE "notification" DROP CONSTRAINT "notification_category_chk";--> statement-breakpoint
+ALTER TABLE "notification" ADD CONSTRAINT "notification_category_chk" CHECK ("notification"."category" in ('order', 'customer', 'task', 'owner'));

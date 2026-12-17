@@ -6,10 +6,53 @@
 
 import type { DocumentKind } from './document-kind.js';
 
-export const NOTIFICATION_CATEGORIES = ['order', 'customer', 'task'] as const;
+export const NOTIFICATION_CATEGORIES = ['order', 'customer', 'task', 'owner'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
-export type NotificationRefType = 'order' | 'customer_registration' | 'task';
+export type NotificationRefType = 'order' | 'customer_registration' | 'task' | 'owner_view';
+
+/** Summarized money of the owner view: "R$ 1,27M", "R$ 533K", "R$ 850". */
+export function summarizedMoney(value: string | number): string {
+  const amount = Number(value);
+  const abs = Math.abs(amount);
+  const format = (n: number, digits: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: digits });
+  if (abs >= 999_500) return `R$ ${format(amount / 1_000_000, 2)}M`;
+  if (abs >= 1_000) return `R$ ${format(amount / 1_000, 0)}K`;
+  return `R$ ${format(amount, 0)}`;
+}
+
+/** The 7h summary of the owner view: last worked day, month forecast and the first point of attention. One per day. */
+export function ownerDigestNotification(facts: {
+  readonly day: string;
+  readonly lastDaySales: string;
+  readonly forecast: string | null;
+  readonly attention: { readonly kind: 'sales_below' | 'out_of_stock' | 'overdue' | 'overdue_customers'; readonly value: string } | null;
+}): NotificationContent {
+  const attention = facts.attention;
+  const point =
+    attention === null
+      ? null
+      : attention.kind === 'sales_below'
+        ? `Vendas ${attention.value}% contra o mês anterior`
+        : attention.kind === 'out_of_stock'
+          ? `${attention.value} mais vendidos sem estoque`
+          : attention.kind === 'overdue'
+            ? `${summarizedMoney(attention.value)} venceram em 30 dias`
+            : `${attention.value} clientes já deviam ter comprado`;
+  const parts = [
+    `Último dia: ${summarizedMoney(facts.lastDaySales)}`,
+    facts.forecast === null ? null : `Previsão do mês: ${summarizedMoney(facts.forecast)}`,
+    point,
+  ].filter((part): part is string => part !== null);
+  return {
+    category: 'owner',
+    refType: 'owner_view',
+    refId: facts.day,
+    title: 'Resumo do dia',
+    body: clip(parts.join(' · '), PUSH_BODY_MAX),
+    dedupeKey: `owner:${facts.day}`,
+  };
+}
 
 export interface NotificationContent {
   readonly category: NotificationCategory;

@@ -275,6 +275,9 @@ describe('mapping', () => {
       readManagementOpenCommission: (o) => gateway.readManagementOpenCommission(o),
       readManagementCommissionRules: (o) => gateway.readManagementCommissionRules(o),
       readManagementItemSales: (o) => gateway.readManagementItemSales(o),
+      readOwnerStock: (o) => gateway.readOwnerStock(o),
+      readOwnerSoldProducts: (o) => gateway.readOwnerSoldProducts(o),
+      readOwnerOrderLines: (o) => gateway.readOwnerOrderLines(o),
       readManagementProductNames: (o) => gateway.readManagementProductNames(o),
       readExternalOrders: (o) => gateway.readExternalOrders(o),
       readExternalOrderItems: (o) => gateway.readExternalOrderItems(o),
@@ -392,6 +395,9 @@ describe('schedules, queues and locks', () => {
       managementCustomerProducts: '23 8,15,23 * * *',
       managementCommission: '52 9,14,19 * * *',
       managementItemSales: '8,23,38,53 * * * *',
+      ownerStock: '12,42 * * * *',
+      ownerSoldProducts: '18 * * * *',
+      ownerOrderLines: '18 * * * *',
     });
     expect(Object.values(mirrorSchedulesFromSettings({ ...settings, SYNC_MIRROR_ENABLED: false })).every((cron) => cron === null)).toBe(
       true,

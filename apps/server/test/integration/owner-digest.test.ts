@@ -1,0 +1,72 @@
+import { notification, ownerViewAccess } from '@salesforce/db';
+import type { OwnerView } from '@salesforce/contracts';
+import { DEMO_ACCOUNT_EMAILS } from '@salesforce/sankhya';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { OwnerDigestService, lastWorkedDay } from '../../src/owner-view/owner-digest.service.js';
+import { startCommercialApp, type CommercialApp } from '../helpers/commercial-app.js';
+import { startPostgres, type TestPostgres, closeAllThenStop } from '../helpers/postgres.js';
+
+/** 7h summary. All values are synthetic. 2026-03-09 is a Monday. */
+let postgres: TestPostgres;
+const opened: (() => Promise<unknown>)[] = [];
+let ctx: CommercialApp;
+
+beforeAll(async () => {
+  postgres = await startPostgres();
+  ctx = await startCommercialApp(postgres, opened);
+}, 240_000);
+
+afterAll(async () => {
+  await closeAllThenStop(opened, postgres);
+});
+
+const view = (forecast: OwnerView['forecast']): OwnerView => ({
+  today: '2026-03-09', syncedAt: null, forecast, attention: [{ kind: 'out_of_stock', value: '3' }],
+  receivables: null, customers: null, production: null, growth: null, lost: null, goalGap: null, dropped: null, dependency: null,
+});
+const forecast = {
+  month: '2026-03', invoiced: '1000', goal: null,
+  outlook: null,
+} as NonNullable<OwnerView['forecast']>;
+
+function digest(at: string, figures: OwnerView) {
+  return new OwnerDigestService({
+    db: ctx.database.handle.db,
+    now: () => new Date(at),
+    calendar: { calendar: async () => new Map() },
+    invoices: { days: async () => [{ day: '2026-03-06', customerCode: 1, value: '1250000' }] },
+    view: async () => figures,
+  });
+}
+
+describe('owner 7h summary', () => {
+  it('takes the last worked day, skipping the weekend', () => {
+    expect(lastWorkedDay('2026-03-09', new Map())).toBe('2026-03-06');
+  });
+
+  it('sends once per work day, only to who has the view and left it on', async () => {
+    const manager = ctx.accounts.ids[DEMO_ACCOUNT_EMAILS.manager]!;
+    const admin = ctx.accounts.ids[DEMO_ACCOUNT_EMAILS.admin]!;
+    const db = ctx.database.handle.db;
+    await db.insert(ownerViewAccess).values([
+      { accountId: manager, grantedBy: admin, grantedAt: new Date('2026-03-01T00:00:00Z') },
+      { accountId: admin, grantedBy: admin, grantedAt: new Date('2026-03-01T00:00:00Z'), digestEnabled: false },
+    ]);
+    const sent = () => db.select().from(notification).where(eq(notification.category, 'owner'));
+
+    // Before 7h in São Paulo (09:59 UTC), on a Sunday and with no figures: nothing.
+    expect(await digest('2026-03-09T09:59:00Z', view(forecast)).run()).toBe(0);
+    expect(await digest('2026-03-08T11:00:00Z', view(forecast)).run()).toBe(0);
+    expect(await digest('2026-03-09T10:00:00Z', view(null)).run()).toBe(0);
+    expect(await sent()).toHaveLength(0);
+
+    expect(await digest('2026-03-09T10:00:00Z', view(forecast)).run()).toBe(1);
+    expect(await digest('2026-03-09T10:01:00Z', view(forecast)).run()).toBe(0);
+    const rows = await sent();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ accountId: manager, refType: 'owner_view', title: 'Resumo do dia' });
+    expect(rows[0]!.body).toContain('Último dia: R$ 1,25M');
+    expect(rows[0]!.body).toContain('3 mais vendidos sem estoque');
+  });
+});

@@ -11,6 +11,7 @@ import type {
   ManagementSellerConfig,
   ManagementSellerProfile,
 } from '../management.js';
+import type { OwnerOrderLine, OwnerSoldProduct, OwnerStock } from '../owner.js';
 import { discardRow, type EntitySpec, type RowReader } from './mapping.js';
 
 /**
@@ -201,6 +202,73 @@ export function managementCustomerProductSpec(from: string, to: string): EntityS
     orderBy: 'MES, CODPARC, CODPROD',
     map: (row) => ({ month: month(row, 'MES'), customerCode: row.int('CODPARC'), productCode: row.int('CODPROD'), amount: row.decimal('VLR') }),
     keyOf: (r) => [monthKey(r.month), r.customerCode, r.productCode],
+  };
+}
+
+/**
+ * Own stock per product (`TGFEST`): the company's own goods (`TIPO = 'P'`, no third party), every company and location.
+ * NEEDS VALIDATION of the filters with the production/finance team (owner view, 2026-12-17).
+ */
+export function ownerStockSpec(): EntitySpec<OwnerStock> {
+  return {
+    entity: 'ownerStock',
+    table: 'TGFEST E',
+    select: ['E.CODPROD AS CODPROD', 'ROUND(SUM(NVL(E.ESTOQUE, 0)), 4) AS EST', 'ROUND(SUM(NVL(E.RESERVADO, 0)), 4) AS RES'],
+    columns: ['CODPROD', 'EST', 'RES'],
+    where: "NVL(E.TIPO, 'P') = 'P' AND NVL(E.CODPARC, 0) = 0 AND E.CODPROD > 0",
+    groupBy: 'E.CODPROD',
+    orderBy: 'CODPROD',
+    map: (row) => ({ productCode: row.int('CODPROD'), onHand: row.signedDecimal('EST'), reserved: row.signedDecimal('RES') }),
+    keyOf: (r) => [r.productCode],
+  };
+}
+
+/** Quantity and value invoiced per product since `since` (the invoiced-note rule of the panel). */
+export function ownerSoldProductSpec(since: string): EntitySpec<OwnerSoldProduct> {
+  return {
+    entity: 'ownerSoldProducts',
+    table: `${INVOICED_FROM} INNER JOIN TGFITE I ON I.NUNOTA = C.NUNOTA`,
+    select: ['I.CODPROD AS CODPROD', 'GREATEST(ROUND(SUM(NVL(I.QTDNEG, 0)), 4), 0) AS QTD', `${cents(ITEM_VALUE)} AS VLR`],
+    columns: ['CODPROD', 'QTD', 'VLR'],
+    where: `${invoicedWhere(since)} AND I.SEQUENCIA > 0 AND I.CODPROD > 0`,
+    groupBy: 'I.CODPROD',
+    orderBy: 'CODPROD',
+    map: (row) => ({ productCode: row.int('CODPROD'), quantity: row.decimal('QTD'), value: row.decimal('VLR') }),
+    keyOf: (r) => [r.productCode],
+  };
+}
+
+/** Every item of the orders first invoiced since `since`, with what released invoices attended. */
+export function ownerOrderLineSpec(topCodes: readonly number[], since: string): EntitySpec<OwnerOrderLine> {
+  const released = `${RELEASED_NOTE} AND T.ATUALFIN = 1`;
+  const notes = 'TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA INNER JOIN TGFTOP T ON T.CODTIPOPER = N.CODTIPOPER AND T.DHALTER = N.DHTIPOPER';
+  const inner =
+    'SELECT I.NUNOTA AS NUNOTA, I.SEQUENCIA AS SEQUENCIA, I.CODPROD AS CODPROD, TO_CHAR(F.DIA, \'YYYY-MM-DD\') AS DIAFAT,' +
+    ' ROUND(I.QTDNEG, 4) AS QTD,' +
+    ` ROUND(NVL((SELECT SUM(R.QTDATENDIDA) FROM ${notes} WHERE R.NUNOTAORIG = I.NUNOTA AND R.SEQUENCIAORIG = I.SEQUENCIA AND ${released}), 0), 4) AS ATE,` +
+    ` GREATEST(ROUND((${ITEM_VALUE}) / I.QTDNEG, 6), 0) AS VLUN, CASE WHEN NVL(P.PENDENTE, 'N') = 'S' THEN 0 ELSE 1 END AS FECHADO` +
+    ' FROM TGFCAB P INNER JOIN TGFITE I ON I.NUNOTA = P.NUNOTA INNER JOIN (' +
+    `SELECT R.NUNOTAORIG AS NUPED, MIN(N.DTNEG) AS DIA FROM ${notes} WHERE ${released} GROUP BY R.NUNOTAORIG` +
+    ') F ON F.NUPED = P.NUNOTA' +
+    ` WHERE P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (${topCodes.join(', ')})` +
+    ` AND F.DIA >= TO_DATE('${since}', 'YYYY-MM-DD') AND I.SEQUENCIA > 0 AND I.CODPROD > 0 AND I.QTDNEG > 0`;
+  return {
+    entity: 'ownerOrderLines',
+    table: `(${inner}) X`,
+    select: ['NUNOTA', 'SEQUENCIA', 'CODPROD', 'DIAFAT', 'QTD', 'ATE', 'VLUN', 'FECHADO'],
+    columns: ['NUNOTA', 'SEQUENCIA', 'CODPROD', 'DIAFAT', 'QTD', 'ATE', 'VLUN', 'FECHADO'],
+    orderBy: 'NUNOTA, SEQUENCIA',
+    map: (row) => ({
+      documentId: row.int('NUNOTA'),
+      sequence: row.int('SEQUENCIA'),
+      productCode: row.int('CODPROD'),
+      invoiceDay: day(row, 'DIAFAT'),
+      orderedQuantity: row.decimal('QTD'),
+      deliveredQuantity: row.decimal('ATE'),
+      unitNet: row.decimal('VLUN'),
+      closed: row.int('FECHADO') === 1,
+    }),
+    keyOf: (r) => [r.documentId, r.sequence],
   };
 }
 

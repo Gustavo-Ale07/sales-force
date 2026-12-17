@@ -5,7 +5,7 @@ import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } fr
 import { account } from './iam.js';
 import { inList } from './_util.js';
 
-export const notificationCategories = ['order', 'customer', 'task'] as const;
+export const notificationCategories = ['order', 'customer', 'task', 'owner'] as const;
 export const notificationPushStates = ['pending', 'sent', 'skipped', 'failed'] as const;
 
 export const notification = pgTable(

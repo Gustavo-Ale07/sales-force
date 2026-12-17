@@ -1,0 +1,140 @@
+import { z } from 'zod';
+import { ManagementOutlookSchema } from './management-tabs.js';
+import { DecimalStringSchema, IsoTimestampSchema, codeInt, named } from './primitives.js';
+
+/**
+ * "Visão do dono": a permission per person, apart from the role, granted only by an administrator. Never synchronized and never
+ * stored on a device. No cost, margin, profit or accounts payable. A card that could not be read is `null` ("sem dados agora").
+ */
+const count = () => z.number().int().min(0);
+const Named = { customerCode: codeInt(), name: z.string() };
+const Customer = z.object({ ...Named, value: DecimalStringSchema });
+
+export const OwnerViewAccessSchema = named('OwnerViewAccess', z.object({ granted: z.boolean(), digestEnabled: z.boolean() }));
+export type OwnerViewAccess = z.infer<typeof OwnerViewAccessSchema>;
+
+export const SetOwnerDigestRequestSchema = named('SetOwnerDigestRequest', z.strictObject({ enabled: z.boolean() }));
+export type SetOwnerDigestRequest = z.infer<typeof SetOwnerDigestRequestSchema>;
+
+export const OwnerViewAccountsSchema = named(
+  'OwnerViewAccounts',
+  z.object({ accounts: z.array(z.object({ accountId: z.string(), name: z.string(), role: z.string(), granted: z.boolean() })) }),
+);
+export type OwnerViewAccounts = z.infer<typeof OwnerViewAccountsSchema>;
+
+export const OwnerViewAccountPathSchema = z.strictObject({ accountId: z.uuid() });
+export const SetOwnerViewAccessRequestSchema = named('SetOwnerViewAccessRequest', z.strictObject({ granted: z.boolean() }));
+export type SetOwnerViewAccessRequest = z.infer<typeof SetOwnerViewAccessRequestSchema>;
+
+export const OwnerViewSchema = named(
+  'OwnerView',
+  z.object({
+    today: z.string(),
+    /** Last reading of the invoices from the ERP. */
+    syncedAt: IsoTimestampSchema.nullable(),
+    forecast: z
+      .object({
+        month: z.string(),
+        invoiced: DecimalStringSchema,
+        goal: DecimalStringSchema.nullable(),
+        outlook: ManagementOutlookSchema.shape.forecast,
+      })
+      .nullable(),
+    /** Only what has a problem. */
+    attention: z
+      .array(
+        z.object({
+          kind: z.enum(['sales_below', 'out_of_stock', 'overdue', 'overdue_customers']),
+          value: z.string(),
+          /** The customers behind `overdue` (amount fallen due) and `overdue_customers` (average order), largest first. */
+          customers: z.array(z.object({ customerCode: z.number().int(), name: z.string(), value: z.string() })).optional(),
+        }),
+      )
+      .nullable(),
+    receivables: z
+      .object({
+        overdue: DecimalStringSchema,
+        upTo30: DecimalStringSchema,
+        from31To90: DecimalStringSchema,
+        over90: DecimalStringSchema,
+        next30: DecimalStringSchema,
+        debtors: z.array(z.object({ ...Named, value: DecimalStringSchema, days: count() })),
+        coming: z.array(z.object({ ...Named, value: DecimalStringSchema, dueDate: z.string() })),
+      })
+      .nullable(),
+    customers: z
+      .object({
+        entered: count(),
+        stopped: count(),
+        active: count(),
+        atRisk: count(),
+        stoppedTotal: count(),
+        /** `value`: what each used to buy per month. */
+        atRiskList: z.array(Customer),
+      })
+      .nullable(),
+    production: z
+      .object({
+        total: count(),
+        out: count(),
+        short: count(),
+        items: z.array(
+          z.object({
+            productCode: codeInt(),
+            name: z.string(),
+            rank: count(),
+            state: z.enum(['out', 'short']),
+            free: z.string(),
+            perDay: z.string(),
+            daysLeft: z.string(),
+          }),
+        ),
+      })
+      .nullable(),
+    growth: z
+      .object({
+        month: z.string(),
+        previous: z.string(),
+        states: z.array(z.object({ uf: z.string(), value: DecimalStringSchema, previous: DecimalStringSchema, changePercent: z.string().nullable() })),
+      })
+      .nullable(),
+    lost: z
+      .object({
+        /** Month of the invoice: the last closed one. */
+        month: z.string(),
+        total: DecimalStringSchema,
+        notInvoiced: DecimalStringSchema,
+        /** Sent by the Force and taken off the order before invoicing; only orders sent since this is recorded. */
+        removedBeforeInvoice: DecimalStringSchema,
+        stillMade: DecimalStringSchema,
+        discontinued: DecimalStringSchema,
+        products: z.array(z.object({ productCode: codeInt(), name: z.string(), value: DecimalStringSchema, discontinued: z.boolean() })),
+      })
+      .nullable(),
+    goalGap: z
+      .object({
+        missing: DecimalStringSchema,
+        openOrders: DecimalStringSchema,
+        quotes: DecimalStringSchema,
+        overdueCustomers: DecimalStringSchema,
+        openOrdersList: z.array(Customer),
+        quotesList: z.array(Customer),
+        overdueList: z.array(Customer),
+      })
+      .nullable(),
+    dropped: z
+      .object({
+        total: count(),
+        items: z.array(z.object({ ...Named, group: z.string(), months: count(), value: DecimalStringSchema })),
+      })
+      .nullable(),
+    dependency: z
+      .object({
+        percent: z.string().nullable(),
+        total: DecimalStringSchema,
+        customers: z.array(z.object({ ...Named, value: DecimalStringSchema, percent: z.string() })),
+      })
+      .nullable(),
+  }),
+);
+export type OwnerView = z.infer<typeof OwnerViewSchema>;

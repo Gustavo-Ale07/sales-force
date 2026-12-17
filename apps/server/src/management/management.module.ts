@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { ForceConfigRepository } from '../force-config/force-config.repository.js';
 import { ForecastController } from './forecast.controller.js';
 import { CalendarRepository } from './calendar.repository.js';
+import { OwnerViewController } from '../owner-view/owner-view.controller.js';
+import { OwnerViewRepository } from '../owner-view/owner-view.repository.js';
+import { OwnerViewService } from '../owner-view/owner-view.service.js';
 import { InsightController } from './insight.controller.js';
 import { InsightRepository } from './insight.repository.js';
 import { InsightService } from './insight.service.js';
@@ -30,7 +33,7 @@ import { ManagementService } from './management.service.js';
 
 /** API only. `AuditService` comes from the identity module, exactly as the other exports use it. */
 @Module({
-  controllers: [InsightController, ProductsController, ForecastController, ManagementController, CustomersController, RegionsController, CommissionController, PortfolioController, DetailController],
-  providers: [CalendarRepository, InsightRepository, InsightService, ForceConfigRepository, ProductsRepository, ProductsService, CommissionRulesRepository, ForecastService, PortfolioRepository, PortfolioService, ManagementRepository, ManagementContext, ManagementService, CustomersService, RegionsService, RegionsRepository, CommissionService, DetailRepository, DetailService],
+  controllers: [OwnerViewController, InsightController,ProductsController, ForecastController, ManagementController, CustomersController, RegionsController, CommissionController, PortfolioController, DetailController],
+  providers: [OwnerViewRepository, OwnerViewService, CalendarRepository,InsightRepository, InsightService, ForceConfigRepository, ProductsRepository, ProductsService, CommissionRulesRepository, ForecastService, PortfolioRepository, PortfolioService, ManagementRepository, ManagementContext, ManagementService, CustomersService, RegionsService, RegionsRepository, CommissionService, DetailRepository, DetailService],
 })
 export class ManagementModule {}

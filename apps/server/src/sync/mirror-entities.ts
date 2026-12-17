@@ -1,6 +1,9 @@
 import {
   erpCustomer,
   erpDirectoryUser,
+  erpOwnerOrderLine,
+  erpOwnerSoldProduct,
+  erpOwnerStock,
   erpCarrier,
   erpCity,
   erpNeighborhood,
@@ -114,6 +117,10 @@ export const MIRROR_ENTITIES = [
   'managementCommission',
   // Invoiced item value of the ABC curve (manager only), appended: never reorder.
   'managementItemSales',
+  // Owner view (own permission; never part of any device sync), appended: never reorder.
+  'ownerStock',
+  'ownerSoldProducts',
+  'ownerOrderLines',
 ] as const satisfies readonly ReadEntity[];
 
 export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
@@ -122,7 +129,7 @@ export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
  * Entities mirrored as an ATOMIC SNAPSHOT REPLACEMENT instead of a hash-diff upsert (sales history): the whole window is read
  * into memory, then the table is emptied and refilled in ONE transaction. They have no content hash, soft delete or seen table.
  */
-export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers', 'managementPurchases', 'managementCustomerProducts', 'managementCommission', 'managementItemSales'] as const satisfies readonly MirrorEntity[];
+export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers', 'managementPurchases', 'managementCustomerProducts', 'managementCommission', 'managementItemSales', 'ownerStock', 'ownerSoldProducts', 'ownerOrderLines'] as const satisfies readonly MirrorEntity[];
 export type SnapshotReplaceEntity = (typeof SNAPSHOT_REPLACE_ENTITIES)[number];
 export type RowMirrorEntity = Exclude<MirrorEntity, SnapshotReplaceEntity>;
 
@@ -1123,7 +1130,59 @@ const managementItemSales: SnapshotReplaceSpec = {
   },
 };
 
+const ownerStock: SnapshotReplaceSpec = {
+  entity: 'ownerStock',
+  requires: ['ownerStock'],
+  table: erpOwnerStock,
+  read: (context) =>
+    mappedPlain(context.gateway.readOwnerStock(readOptions(context)), (row) => ({
+      productCode: keyColumn('ownerStock', 'productCode', row.productCode),
+      onHand: signedDecimalColumn('ownerStock', 'onHand', row.onHand, 18, 4),
+      reserved: signedDecimalColumn('ownerStock', 'reserved', row.reserved, 18, 4),
+    })),
+};
+
+const ownerSoldProducts: SnapshotReplaceSpec = {
+  entity: 'ownerSoldProducts',
+  requires: ['ownerSoldProducts'],
+  table: erpOwnerSoldProduct,
+  read: (context) =>
+    mappedPlain(context.gateway.readOwnerSoldProducts(readOptions(context)), (row) => ({
+      productCode: keyColumn('ownerSoldProducts', 'productCode', row.productCode),
+      quantity: requiredDecimal('ownerSoldProducts', 'quantity', row.quantity, 18, 4),
+      amount: requiredDecimal('ownerSoldProducts', 'amount', row.value, 16, 2),
+    })),
+};
+
+const ownerOrderLines: SnapshotReplaceSpec = {
+  entity: 'ownerOrderLines',
+  requires: ['ownerOrderLines'],
+  table: erpOwnerOrderLine,
+  read: (context) => {
+    const topCodes = context.saleOrderTops ?? [];
+    if (topCodes.length === 0) {
+      throw new SankhyaGatewayError('validation', {
+        code: 'sale_order_tops_not_configured',
+        message: 'ownerOrderLines: SALES_ORDER_REALIZED_TOPS is missing; the read was refused.',
+      });
+    }
+    return mappedPlain(context.gateway.readOwnerOrderLines({ ...readOptions(context), config: { topCodes } }), (row) => ({
+      nunota: keyColumn('ownerOrderLines', 'nunota', row.documentId),
+      sequence: keyColumn('ownerOrderLines', 'sequence', row.sequence),
+      productCode: keyColumn('ownerOrderLines', 'productCode', row.productCode),
+      invoiceDay: dayColumn('ownerOrderLines', 'invoiceDay', row.invoiceDay),
+      orderedQuantity: requiredDecimal('ownerOrderLines', 'orderedQuantity', row.orderedQuantity, 18, 4),
+      deliveredQuantity: requiredDecimal('ownerOrderLines', 'deliveredQuantity', row.deliveredQuantity, 18, 4),
+      unitNet: requiredDecimal('ownerOrderLines', 'unitNet', row.unitNet, 18, 6),
+      closed: row.closed,
+    }));
+  },
+};
+
 export const SNAPSHOT_REPLACE_SPECS: Readonly<Record<SnapshotReplaceEntity, SnapshotReplaceSpec>> = {
+  ownerStock,
+  ownerSoldProducts,
+  ownerOrderLines,
   managementPurchases,
   managementCustomerProducts,
   managementCommission,

@@ -3,7 +3,7 @@ import { IsoTimestampSchema, UuidSchema, named } from './primitives.js';
 
 /** Central de notificações (RF-NOT-1/2) e registro do aparelho para push. Never carries cost, margin or foreign data. */
 
-export const NotificationCategorySchema = z.enum(['order', 'customer', 'task']);
+export const NotificationCategorySchema = z.enum(['order', 'customer', 'task', 'owner']);
 
 export const NotificationSchema = named(
   'Notification',
@@ -12,7 +12,7 @@ export const NotificationSchema = named(
     category: NotificationCategorySchema,
     title: z.string(),
     body: z.string(),
-    refType: z.enum(['order', 'customer_registration', 'task']),
+    refType: z.enum(['order', 'customer_registration', 'task', 'owner_view']),
     refId: z.string(),
     readAt: IsoTimestampSchema.nullable(),
     createdAt: IsoTimestampSchema,

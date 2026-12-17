@@ -84,7 +84,14 @@ export interface SweepSummary {
  */
 export class NotificationSweepService {
   constructor(
-    private readonly deps: { readonly db: Database; readonly sender: PushSender; readonly now: Clock; readonly logger: Logger },
+    private readonly deps: {
+      readonly db: Database;
+      readonly sender: PushSender;
+      readonly now: Clock;
+      readonly logger: Logger;
+      /** The owner view's 7h summary; its failure never stops the other notifications. */
+      readonly digest?: { run(): Promise<number> };
+    },
   ) {}
 
   private inFlight: Promise<SweepSummary> | null = null;
@@ -102,6 +109,11 @@ export class NotificationSweepService {
   private async runOnce(): Promise<SweepSummary> {
     const generated = await this.generateEvents();
     const reminders = await this.generateReminders();
+    try {
+      await this.deps.digest?.run();
+    } catch (error) {
+      this.deps.logger.warn({ err: error }, 'owner digest failed; the next sweep retries');
+    }
     const pushed = await this.dispatchPending();
     await this.checkPushReceipts();
     return { generated, reminders, pushed };

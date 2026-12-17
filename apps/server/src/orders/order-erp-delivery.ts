@@ -1,4 +1,4 @@
-import { integrationOutbox, salesOrder } from '@salesforce/db';
+import { integrationOutbox, salesOrder, salesOrderItem, salesOrderSentItem } from '@salesforce/db';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { uuidv7 } from '../platform/ids.js';
 import type { Executor, OrderRow } from './orders.repository.js';
@@ -35,7 +35,20 @@ export async function enqueueOrderDelivery(tx: Executor, order: OrderRow, at: Da
     createdAt: at,
     updatedAt: at,
   });
+  await snapshotSentItems(tx, order.id, at);
   return row;
+}
+
+/**
+ * The items as sent, for "Dava para ter vendido mais": later ERP changes rewrite the order's items. A resend replaces the
+ * snapshot, since nothing of a refused attempt reached the ERP.
+ */
+async function snapshotSentItems(tx: Executor, orderId: string, at: Date): Promise<void> {
+  await tx.delete(salesOrderSentItem).where(eq(salesOrderSentItem.orderId, orderId));
+  await tx.execute(sql`
+    insert into ${salesOrderSentItem} (order_id, line_no, product_code, quantity, net_unit_price, sent_at)
+    select order_id, line_no, product_code, quantity, round(coalesce(unit_list_price, 0) * (100 - discount_percent) / 100, 6), ${at.toISOString()}::timestamptz
+    from ${salesOrderItem} where order_id = ${orderId}`);
 }
 
 /**
@@ -70,6 +83,7 @@ export async function requeueRejectedDelivery(tx: Executor, order: OrderRow, at:
     .set({ status: 'queued', version: order.version + 1, updatedAt: at })
     .where(eq(salesOrder.id, order.id))
     .returning();
+  if (row !== undefined && order.erpNumber === null) await snapshotSentItems(tx, order.id, at);
   return row ?? null;
 }
 

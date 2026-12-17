@@ -12,6 +12,8 @@ import { describeApiError } from "../lib/error-message";
 /** Where a notification leads. The server only creates notifications for records inside the recipient's scope (P-21). */
 export function notificationTarget(item: Pick<NotificationView, "refType" | "refId">): { to: string; params?: Record<string, string> } {
   if (item.refType === "order") return { to: "/pedidos/$orderId", params: { orderId: item.refId } };
+  // The owner view is the Início of who was granted it.
+  if (item.refType === "owner_view") return { to: "/" };
   return { to: "/clientes" };
 }
 

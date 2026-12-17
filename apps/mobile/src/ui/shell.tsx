@@ -59,6 +59,8 @@ import { SyncProgressOverlay } from "./sync-progress-overlay";
 import { useInsets } from "./use-insets";
 import { useKeyboardVisible } from "./use-keyboard-visible";
 import { OverlayPanel, Underlay } from "./overlay-layer";
+import { OwnerHome } from "./owner-home";
+import { useOwnerAccess } from "./use-owner-access";
 
 type Session =
   | { readonly phase: "checking" }
@@ -245,6 +247,13 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const accountRole = account?.role;
   const signedOut = session.phase === "anonymous";
   const online = connectivityState !== "offline";
+  // "Visão do dono": who was granted gets it as the Início. The answer is held in memory only.
+  const ownerPort = dependencies.ownerView;
+  const owner = useOwnerAccess(ownerPort, accountId ?? null, online, tab === "home");
+  const ownerHomePort = owner.access?.granted === true ? ownerPort : undefined;
+  /** "Abrir o mapa" of the owner view: Gestão opens on "Regiões" once. */
+  const [openRegions, setOpenRegions] = useState(false);
+  const clearRegions = useCallback(() => setOpenRegions(false), []);
   // "Aprender": lessons follow the account (Wi-Fi download in the background); any end of session takes the manager lessons away.
   useEffect(() => {
     if (learnLibrary === undefined) return;
@@ -333,13 +342,15 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
     pushTarget.current = null;
     setPortfolioOpen(false);
     if (target.refType === "order") void openOrderByServerId(target.refId);
+    // The owner view is the Início of who was granted it.
+    else if (target.refType === "owner_view") selectTab("home");
     // A target outside Phase 1 (e.g. a task) goes to the Início.
     else if (isPhase1NotificationRef(target.refType)) setPanel("notifications");
     else {
       setPanel(null);
       setTab("home");
     }
-  }, [pushTick, services, openOrderByServerId]);
+  }, [pushTick, services, openOrderByServerId, selectTab]);
 
   // Panels over the tab bodies. Whatever is under the topmost one is hidden (overlay-layer.tsx).
   const quarantineShown = quarantineOpen && services !== null;
@@ -645,7 +656,28 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <View style={styles.flex}>
           <Underlay covered={bodyCovered} testID="shell-body">
-          <Pane active={tab === "home"} visited={visited.has("home")}>
+          {/* Not a Pane: mounted only while on screen, so the figures are dropped from memory on leaving. */}
+          {ownerHomePort !== undefined && tab === "home" && (
+            <View style={styles.paneActive}>
+              <OwnerHome
+                key={`${session.account.id}:${epochs.home}`}
+                ownerView={ownerHomePort}
+                online={online}
+                covered={bodyCovered}
+                onUnauthenticated={expire}
+                onForbidden={owner.refresh}
+                {...(managementPort === undefined
+                  ? {}
+                  : {
+                      onOpenMap: () => {
+                        setOpenRegions(true);
+                        selectTab("management");
+                      },
+                    })}
+              />
+            </View>
+          )}
+          <Pane active={tab === "home"} visited={visited.has("home") && ownerHomePort === undefined}>
             <HomeScreen
               account={session.account}
               active={tab === "home"}
@@ -910,6 +942,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 }}
                 simulateOrderId={simulateOrderId}
                 onSimulateConsumed={clearSimulate}
+                openRegions={openRegions}
+                onRegionsConsumed={clearRegions}
                 {...(services === null
                   ? {}
                   : {
@@ -951,6 +985,9 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
               {...(managementPort !== undefined && session.account.role === "manager" ? { onOpenParameters: () => setPanel("parameters") } : {})}
               {...(pushSetup.canOffer ? { onEnableNotifications: pushSetup.offer } : {})}
               {...(account !== null && offline !== undefined ? { loadUnsent: () => offline.unsentWork(account.id) } : {})}
+              {...(ownerPort !== undefined && owner.access?.granted === true
+                ? { ownerDigest: { enabled: owner.access.digestEnabled, save: async (enabled: boolean) => owner.update(await ownerPort.setDigest(enabled)) } }
+                : {})}
             />
           </Pane>
           </Underlay>
@@ -987,6 +1024,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
                 onOpenTarget={(target) => {
                   setPanel(null);
                   if (target.refType === "order") void openOrderByServerId(target.refId);
+                  // The device cache types predate this target; the column is plain text.
+                  else if (String(target.refType) === "owner_view") selectTab("home");
                 }}
               />
             </OverlayPanel>

@@ -197,6 +197,10 @@ export function runGatewayContract(label: string, subject: ContractSubject): voi
         'readManagementCommissionRules',
         'readManagementItemSales',
         'readManagementProductNames',
+        // Owner view: stock, products sold and items of invoiced orders (reads only).
+        'readOwnerStock',
+        'readOwnerSoldProducts',
+        'readOwnerOrderLines',
         // Read-only mirror of mobility orders placed in the ERP by another origin (header and items).
         'readExternalOrders',
         'readExternalOrderItems',

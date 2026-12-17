@@ -18,7 +18,7 @@ const TOP = 12;
 const BOTTOM = 192;
 
 /** Accumulated invoicing by worked day: this month solid, the previous one muted. */
-function ForecastChart({ curve, month }: { curve: Forecast["curve"]; month: string }) {
+export function ForecastChart({ curve, month }: { curve: Forecast["curve"]; month: string }) {
   const item = useRoving(curve.length);
   const max = Math.max(0, ...curve.flatMap((point) => [Number(point.current ?? 0), Number(point.previous ?? 0)]));
   const step = axisStep(max);

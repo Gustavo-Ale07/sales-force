@@ -21,7 +21,7 @@ const BOTTOM = 22;
 const DEFAULT_WIDTH = 320;
 
 /** Accumulated invoicing by worked day: this month solid, the previous one dashed. Geometry only. */
-function ForecastChart({ curve, month }: { curve: Forecast["curve"]; month: string }) {
+export function ForecastChart({ curve, month }: { curve: Forecast["curve"]; month: string }) {
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const step = axisStep(Math.max(0, ...curve.flatMap((point) => [Number(point.current ?? 0), Number(point.previous ?? 0)])));
   const plotBottom = HEIGHT - BOTTOM;

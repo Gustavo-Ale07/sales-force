@@ -51,6 +51,9 @@
       "name": "orders"
     },
     {
+      "name": "owner-view"
+    },
+    {
       "name": "platform"
     },
     {
@@ -3450,6 +3453,273 @@
           },
           "403": {
             "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/owner-view/access": {
+      "get": {
+        "operationId": "getOwnerViewAccess",
+        "tags": [
+          "owner-view"
+        ],
+        "summary": "Whether the caller may see the owner view, and the choice about its 7h summary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerViewAccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/owner-view": {
+      "get": {
+        "operationId": "getOwnerView",
+        "tags": [
+          "owner-view"
+        ],
+        "summary": "Owner view (only people granted by an administrator)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/owner-view/digest": {
+      "put": {
+        "operationId": "setOwnerDigest",
+        "tags": [
+          "owner-view"
+        ],
+        "summary": "Turn the own 7h summary on or off",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOwnerDigestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerViewAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/owner-view/accounts": {
+      "get": {
+        "operationId": "listOwnerViewAccounts",
+        "tags": [
+          "owner-view"
+        ],
+        "summary": "People and whether each may see the owner view (administrator only)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerViewAccounts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/owner-view/accounts/{accountId}": {
+      "put": {
+        "operationId": "setOwnerViewAccess",
+        "tags": [
+          "owner-view"
+        ],
+        "summary": "Grant or remove the owner view of one person (administrator only, audited)",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOwnerViewAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerViewAccounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado (ou fora do escopo do usuário)",
             "content": {
               "application/json": {
                 "schema": {
@@ -20099,7 +20369,8 @@
             "enum": [
               "order",
               "customer",
-              "task"
+              "task",
+              "owner"
             ]
           },
           "title": {
@@ -20113,7 +20384,8 @@
             "enum": [
               "order",
               "customer_registration",
-              "task"
+              "task",
+              "owner_view"
             ]
           },
           "refId": {
@@ -22451,6 +22723,850 @@
         ],
         "additionalProperties": false
       },
+      "OwnerView": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string"
+          },
+          "syncedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IsoTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "month": {
+                    "type": "string"
+                  },
+                  "invoiced": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "goal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/DecimalString"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "outlook": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "expected": {
+                            "$ref": "#/components/schemas/DecimalString"
+                          },
+                          "low": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/DecimalString"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "high": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/DecimalString"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "goalPercent": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "closedDays": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "remainingDays": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "curve": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "workDay": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "current": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/components/schemas/DecimalString"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "previous": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/components/schemas/DecimalString"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "workDay",
+                                "current",
+                                "previous"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "expected",
+                          "low",
+                          "high",
+                          "goalPercent",
+                          "closedDays",
+                          "remainingDays",
+                          "curve"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "month",
+                  "invoiced",
+                  "goal",
+                  "outlook"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attention": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "sales_below",
+                        "out_of_stock",
+                        "overdue",
+                        "overdue_customers"
+                      ]
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "customerCode": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "customerCode",
+                          "name",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receivables": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "overdue": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "upTo30": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "from31To90": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "over90": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "next30": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "debtors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "customerCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        "days": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "customerCode",
+                        "name",
+                        "value",
+                        "days"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "coming": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "customerCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        "dueDate": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "customerCode",
+                        "name",
+                        "value",
+                        "dueDate"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "overdue",
+                  "upTo30",
+                  "from31To90",
+                  "over90",
+                  "next30",
+                  "debtors",
+                  "coming"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customers": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "entered": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "stopped": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "active": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "atRisk": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "stoppedTotal": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "atRiskList": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "customerCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        }
+                      },
+                      "required": [
+                        "customerCode",
+                        "name",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "entered",
+                  "stopped",
+                  "active",
+                  "atRisk",
+                  "stoppedTotal",
+                  "atRiskList"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "production": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "out": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "short": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "rank": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "out",
+                            "short"
+                          ]
+                        },
+                        "free": {
+                          "type": "string"
+                        },
+                        "perDay": {
+                          "type": "string"
+                        },
+                        "daysLeft": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "productCode",
+                        "name",
+                        "rank",
+                        "state",
+                        "free",
+                        "perDay",
+                        "daysLeft"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "total",
+                  "out",
+                  "short",
+                  "items"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "growth": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "month": {
+                    "type": "string"
+                  },
+                  "previous": {
+                    "type": "string"
+                  },
+                  "states": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "uf": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        "previous": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        "changePercent": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "uf",
+                        "value",
+                        "previous",
+                        "changePercent"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "month",
+                  "previous",
+                  "states"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lost": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "month": {
+                    "type": "string"
+                  },
+                  "total": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "notInvoiced": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "removedBeforeInvoice": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "stillMade": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "discontinued": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "products": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        "discontinued": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productCode",
+                        "name",
+                        "value",
+                        "discontinued"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "month",
+                  "total",
+                  "notInvoiced",
+                  "removedBeforeInvoice",
+                  "stillMade",
+                  "discontinued",
+                  "products"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goalGap": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "missing": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "openOrders": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "quotes": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "overdueCustomers": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "openOrdersList": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "customerCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        }
+                      },
+                      "required": [
+                        "customerCode",
+                        "name",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "quotesList": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "customerCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        }
+                      },
+                      "required": [
+                        "customerCode",
+                        "name",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "overdueList": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "customerCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        }
+                      },
+                      "required": [
+                        "customerCode",
+                        "name",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "missing",
+                  "openOrders",
+                  "quotes",
+                  "overdueCustomers",
+                  "openOrdersList",
+                  "quotesList",
+                  "overdueList"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dropped": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "customerCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "group": {
+                          "type": "string"
+                        },
+                        "months": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        }
+                      },
+                      "required": [
+                        "customerCode",
+                        "name",
+                        "group",
+                        "months",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "total",
+                  "items"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dependency": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "percent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "total": {
+                    "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "customers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "customerCode": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
+                        "percent": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "customerCode",
+                        "name",
+                        "value",
+                        "percent"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "percent",
+                  "total",
+                  "customers"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "today",
+          "syncedAt",
+          "forecast",
+          "attention",
+          "receivables",
+          "customers",
+          "production",
+          "growth",
+          "lost",
+          "goalGap",
+          "dropped",
+          "dependency"
+        ],
+        "additionalProperties": false
+      },
+      "OwnerViewAccess": {
+        "type": "object",
+        "properties": {
+          "granted": {
+            "type": "boolean"
+          },
+          "digestEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "granted",
+          "digestEnabled"
+        ],
+        "additionalProperties": false
+      },
+      "OwnerViewAccounts": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "accountId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "granted": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "accountId",
+                "name",
+                "role",
+                "granted"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "additionalProperties": false
+      },
       "PhotoCrop": {
         "type": "object",
         "properties": {
@@ -24325,6 +25441,30 @@
         "required": [
           "watched"
         ]
+      },
+      "SetOwnerDigestRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "SetOwnerViewAccessRequest": {
+        "type": "object",
+        "properties": {
+          "granted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "granted"
+        ],
+        "additionalProperties": false
       },
       "ShareLinkPage": {
         "type": "object",

@@ -27,7 +27,7 @@ export const PHASE1_SUMMARY_TILES = ["goal", "realized", "reached", "positivatio
 export type Phase1SummaryTile = (typeof PHASE1_SUMMARY_TILES)[number];
 
 /** What a notification may point at. `task` is Phase 2+ and is never listed, counted or opened. */
-export const PHASE1_NOTIFICATION_REF_TYPES = ["order", "customer_registration"] as const;
+export const PHASE1_NOTIFICATION_REF_TYPES = ["order", "customer_registration", "owner_view"] as const;
 
 /** Sections of the quick navigation (Ctrl K / ⌘ K): pages and actions only; no CRM, agenda or report entries. */
 export const PHASE1_SEARCH_SECTIONS = ["Páginas", "Ações"] as const;

@@ -10,18 +10,27 @@ import {
   ChevronRight,
   CircleArrowDown,
   CircleCheck,
+  Clock,
   Cloud,
   EllipsisVertical,
   Eye,
   EyeOff,
+  Flag,
   GraduationCap,
   House,
   Inbox,
   LockKeyhole,
+  MapPin,
   Minus,
   MoreHorizontal,
   Package,
+  PackageMinus,
+  PackageX,
   Percent,
+  PieChart,
+  Receipt,
+  Target,
+  TrendingDown,
   Phone,
   Pencil,
   Plus,
@@ -39,7 +48,8 @@ import {
 
 export type IconName =
   | "home" | "customers" | "sales" | "catalog" | "profile" | "products" | "cart" | "check" | "close" | "select" | "plus" | "arrow" | "back"
-  | "alert" | "filter" | "cloud" | "search" | "refresh" | "bell" | "send" | "edit" | "minus" | "more" | "moreVertical" | "chevronDown" | "chevronRight" | "user" | "lock" | "eye" | "eyeOff" | "empty" | "percent" | "management" | "reached" | "phone" | "repeat" | "learn" | "downloaded";
+  | "alert" | "filter" | "cloud" | "search" | "refresh" | "bell" | "send" | "edit" | "minus" | "more" | "moreVertical" | "chevronDown" | "chevronRight" | "user" | "lock" | "eye" | "eyeOff" | "empty" | "percent" | "management" | "reached" | "phone" | "repeat" | "learn" | "downloaded"
+  | "target" | "clock" | "trendingDown" | "receipt" | "mapPin" | "packageX" | "packageMinus" | "flag" | "pieChart";
 
 /** Every app icon is a Lucide component (same family as the site, lucide-react). No hand-drawn View shapes. */
 export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
@@ -81,6 +91,15 @@ export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
   repeat: Repeat,
   learn: GraduationCap,
   downloaded: CircleArrowDown,
+  target: Target,
+  clock: Clock,
+  trendingDown: TrendingDown,
+  receipt: Receipt,
+  mapPin: MapPin,
+  packageX: PackageX,
+  packageMinus: PackageMinus,
+  flag: Flag,
+  pieChart: PieChart,
 };
 
 export function Icon({ name, color, size = 24, strokeWidth = 2 }: { name: IconName; color: string; size?: number; strokeWidth?: number }) {

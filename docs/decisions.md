@@ -1291,3 +1291,14 @@ Substitui o "Saldo do mês anterior" de §3.53.
 
 Substitui o realizado de §3.31 (GOL-REAL, soma dos pedidos). **Realizado do mês** (card "Vendas do mês (sem IPI)" do Início, tela Metas, site e app) = a mesma conta de "Vendas de <mês>" da Gestão: faturado + pedidos na empresa − saldo anterior, sem IPI, calculada no servidor pela mesma função (`readManagementRows` e `managementMonthRows`). Gerente e administrador veem o total da equipe; o representante vê só a soma dos próprios vendedores, igual à sua linha na Gestão, sem ganhar acesso à Gestão. O detalhe mostra as três linhas que somam o valor. Meta e percentual usam esse valor; a meta segue lida de `TGFMET.PREVREC` sem ajuste de IPI. A conta da Gestão e a tela Vendas não mudam; comissão e positivação não mudam. Sem internet o app mostra o último valor recebido, com a data. O espelho `erp_sale_order_total` continua sendo atualizado, mas nenhuma tela o lê.
 
+### 3.59 Gestão: previsão, dias sem trabalho e recompra (owner 2026-12-17; APPROVED)
+
+Site e app, só gerente, bloqueado no servidor; sem custo nem margem. Valores resumidos com K/M. Calendário de dias sem trabalho (feriado, férias, meio período) em Parâmetros. Mês aberto: "Deve fechar em" = faturado + média por dia trabalhado encerrado × dias que faltam; comparações usam o mesmo número de dias trabalhados; a média ignora meses antes de julho/2026. Regiões: evolução do estado por mês e por dia. Clientes: "Já devia ter comprado" (4 compras ou mais, passou do intervalo normal). Mês: mediana de dias entre pedido e nota.
+
+### 3.60 Visão do dono e resumo das 7h (owner 2026-12-17; APPROVED)
+
+- **Acesso:** permissão por pessoa, separada do papel de gerente; só administrador concede ou retira (Parâmetros, auditado); a lista começa vazia; bloqueado no servidor. O papel de operações fica fora (mantém a decisão de 2026-11-23). Quem tem acesso abre o Início nesta tela; para os outros nada muda. Só com internet; nada fica no aparelho.
+- **Conteúdo:** previsão do mês, pontos de atenção, títulos a receber vencidos e a vencer em 30 dias (sem provisórios), clientes, o que produzir primeiro, crescimento por estado, vendas perdidas no pedido, o que falta para a meta, grupos que o cliente parou de levar e dependência dos 10 maiores. Nunca contas a pagar, custo, margem ou lucro. Fonte sem leitura aparece como "sem dados agora", nunca zero.
+- **Ampliação de escopo:** a leitura de estoque (estoque menos reservado) entra só para "O que produzir primeiro", a pedido do dono; P-13 continua valendo para consulta e bloqueio de estoque na venda.
+- **Resumo das 7h:** em dia de trabalho, notificação só para quem tem a visão e não desligou em Meu perfil. Sem IA e sem WhatsApp.
+

@@ -21,6 +21,7 @@ export default defineConfig({
     './src/schema/outbound-email.ts',
     './src/schema/order-preview.ts',
     './src/schema/learn.ts',
+    './src/schema/owner-view.ts',
   ],
   out: './migrations',
 });

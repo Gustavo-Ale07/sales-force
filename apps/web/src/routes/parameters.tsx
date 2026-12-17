@@ -1,6 +1,7 @@
 import { ForbiddenState, LoadingPanel, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { OwnerAccessSettings } from "../components/owner-view/owner-access";
 import { useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
 import { DaysOffPage } from "./days-off";
@@ -11,7 +12,7 @@ import { MinimumOrderRulesPage } from "./minimum-order-rules";
 import { OutsideForceCommissionPage } from "./outside-force-commission";
 import { SellerDiscountRulesPage } from "./seller-discount-rules";
 
-export const PARAMETER_TABS = ["metas", "descontos", "pedido-minimo", "geral", "comissao-fora", "aprender", "dias"] as const;
+export const PARAMETER_TABS = ["metas", "descontos", "pedido-minimo", "geral", "comissao-fora", "aprender", "dias", "visao-dono"] as const;
 export type ParameterTab = (typeof PARAMETER_TABS)[number];
 
 /** `?aba=` of the route; anything else is dropped (the first tab opens). */
@@ -38,6 +39,8 @@ export function parameterTabsFor(role: string | undefined, managementPanel = fal
   ];
   // The days off feed the management forecast: manager with the panel only, as the server.
   if (role === "manager" && managementPanel) tabs.push({ value: "dias", label: "Dias sem trabalho" });
+  // Granting the owner view is the administrator's alone.
+  if (role === "admin") tabs.push({ value: "visao-dono", label: "Visão do dono" });
   return tabs;
 }
 
@@ -83,6 +86,9 @@ export function ParametersPage() {
         </TabsContent>
         <TabsContent value="dias">
           <DaysOffPage />
+        </TabsContent>
+        <TabsContent value="visao-dono">
+          <OwnerAccessSettings />
         </TabsContent>
       </Tabs>
     </>

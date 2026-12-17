@@ -20,6 +20,7 @@ import { SharpUserPhotoRenderer, type UserPhotoRenderer } from '../media/user-ph
 import { SharpThumbnailRenderer, type ThumbnailRenderer } from '../media/thumbnail-renderer.js';
 import { AuditService } from '../iam/audit.service.js';
 import { ExpoPushSender } from '../notifications/expo-push.sender.js';
+import { ownerDigest } from '../owner-view/owner-digest.factory.js';
 import { NotificationSweepService } from '../notifications/notification-sweep.service.js';
 import {
   OrderDeliveryService,
@@ -258,7 +259,7 @@ export class WorkerModule {
                       }),
                     },
                   }),
-              notifications: { service: new NotificationSweepService({ db: db.db, sender: new ExpoPushSender(), now, logger }) },
+              notifications: { service: new NotificationSweepService({ db: db.db, sender: new ExpoPushSender(), now, logger, digest: ownerDigest(db.db, now) }) },
               ...(mail === undefined
                 ? {}
                 : { mail: { service: new MailDispatchService({ db: db.db, settings: mail.settings, transport: mail.transport, pdf: mail.pdf ?? new NoOrderPdfRenderer(), now, logger }) } }),

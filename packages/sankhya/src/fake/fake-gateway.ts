@@ -13,6 +13,7 @@ import {
   type ManagementSellerReadOptions,
   type ManagementWindowReadOptions,
 } from '../management.js';
+import { demoOwnerOrderLines, demoOwnerSoldProducts, demoOwnerStock } from './demo-owner.js';
 import {
   demoManagementCommission,
   demoManagementCommissionBilling,
@@ -280,6 +281,18 @@ export class FakeGateway implements SankhyaGateway {
     const { ruleTable } = options.config;
     if (ruleTable !== null) validateManagementRuleTable(ruleTable);
     return this.#snapshot('managementCommissionRules', ruleTable === null ? [] : demoCommissionRules(this.#dataset.sellers), options);
+  }
+
+  readOwnerStock(options?: ReadOptions) {
+    return this.#snapshot('ownerStock', demoOwnerStock(this.#dataset.products), options);
+  }
+
+  readOwnerSoldProducts(options?: ReadOptions) {
+    return this.#snapshot('ownerSoldProducts', demoOwnerSoldProducts(this.#dataset.products), options);
+  }
+
+  readOwnerOrderLines(options: ManagementOrderReadOptions) {
+    return this.#snapshot('ownerOrderLines', demoOwnerOrderLines(this.#dataset.products, new Date().toISOString()), options);
   }
 
   readManagementItemSales(options: ManagementWindowReadOptions) {

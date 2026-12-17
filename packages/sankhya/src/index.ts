@@ -2,6 +2,7 @@ export * from './errors.js';
 export { Secret } from './secret.js';
 export * from './gateway.js';
 export * from './management.js';
+export * from './owner.js';
 export {
   DEFAULT_SALES_HISTORY_WINDOW_MONTHS,
   SALES_HISTORY_DATE_FIELDS,

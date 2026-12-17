@@ -31,6 +31,8 @@ export const DEFAULT_MIRROR_CRONS = {
   panelCommission: '52 9,14,19 * * *',
   /** Management panel: item sales of 13 months (ABC curve). Same 15-minute cadence as the invoiced so both close during the open month (owner 2026-12-09; one read takes about 45 s), offset by 8 minutes from it. */
   panelItemSales: '8,23,38,53 * * * *',
+  ownerStock: '12,42 * * * *',
+  ownerSales: '18 * * * *',
 } as const;
 
 export interface MirrorScheduleSettings {
@@ -66,9 +68,9 @@ export function mirrorSchedulesFromSettings(settings: MirrorScheduleSettings): M
     // Full mirror off: only the login directory may still run, and only sellers + directoryUsers (never customers, products or prices).
     if (settings.AUTH_DIRECTORY_SYNC_ENABLED === true) {
       const cron = settings.AUTH_DIRECTORY_SYNC_CRON ?? DEFAULT_MIRROR_CRONS.sellers;
-      return { sellers: cron, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: cron, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null, managementItemSales: null };
+      return { sellers: cron, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: cron, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null, managementItemSales: null, ownerStock: null, ownerSoldProducts: null, ownerOrderLines: null};
     }
-    return { sellers: null, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: null, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null, managementItemSales: null };
+    return { sellers: null, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: null, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null, managementItemSales: null, ownerStock: null, ownerSoldProducts: null, ownerOrderLines: null};
   }
   const salesHistoryCron = settings.SALES_HISTORY_CONFIGURED === true ? (settings.SYNC_CRON_SALES_HISTORY ?? DEFAULT_MIRROR_CRONS.salesHistory) : null;
   return {
@@ -113,5 +115,9 @@ export function mirrorSchedulesFromSettings(settings: MirrorScheduleSettings): M
     // Without a configured commission function the run reports not_configured.
     managementCommission: DEFAULT_MIRROR_CRONS.panelCommission,
     managementItemSales: DEFAULT_MIRROR_CRONS.panelItemSales,
+    // Owner view: stock twice an hour; sales by product and invoiced order items once an hour.
+    ownerStock: DEFAULT_MIRROR_CRONS.ownerStock,
+    ownerSoldProducts: DEFAULT_MIRROR_CRONS.ownerSales,
+    ownerOrderLines: DEFAULT_MIRROR_CRONS.ownerSales,
   };
 }

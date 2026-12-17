@@ -243,6 +243,12 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   getManagementOverdue: { roles: ['manager'] },
   getManagementRegionEvolution: { roles: ['manager'] },
   getDaysOff: { roles: ['manager'] },
+  // "Visão do dono": the role only opens the door; the service requires the person's own permission, granted by an administrator.
+  getOwnerViewAccess: { roles: ['admin', 'manager', 'seller'] },
+  getOwnerView: { roles: ['admin', 'manager', 'seller'] },
+  setOwnerDigest: { roles: ['admin', 'manager', 'seller'] },
+  listOwnerViewAccounts: { roles: ['admin'] },
+  setOwnerViewAccess: { roles: ['admin'] },
   setDayOff: { roles: ['manager'] },
   exportManagementRegions: { roles: ['manager'] },
   getManagementCommission: { roles: ['manager'] },

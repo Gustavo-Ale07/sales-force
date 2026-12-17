@@ -224,6 +224,7 @@ import {
   type ManagementSellerReadOptions,
   type ManagementWindowReadOptions,
 } from '../management.js';
+import { OWNER_ORDER_WINDOW_MONTHS, OWNER_SOLD_WINDOW_DAYS } from '../owner.js';
 import {
   managementCommissionBillingSpec,
   commissionRuleBandSpec,
@@ -232,6 +233,9 @@ import {
   commissionRuleSellerSpec,
   managementCommissionSpec,
   managementItemSaleSpec,
+  ownerOrderLineSpec,
+  ownerSoldProductSpec,
+  ownerStockSpec,
   managementProductNameSpec,
   managementOpenCommissionSpec,
   managementCustomerProductSpec,
@@ -558,6 +562,17 @@ export class RealSankhyaGateway implements SankhyaGateway {
   readManagementOrders(options: ManagementOrderReadOptions): Snapshot<ManagementDocument> {
     const since = managementWindowStart(options.config, MANAGEMENT_WINDOW_MONTHS, this.#nowIso());
     return this.#paged(managementOrderSpec(validateManagementTops(options.config.topCodes), since), options);
+  }
+  readOwnerStock(options?: ReadOptions) {
+    return this.#paged(ownerStockSpec(), options);
+  }
+  readOwnerSoldProducts(options?: ReadOptions) {
+    const since = new Date(Date.parse(this.#nowIso()) - OWNER_SOLD_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+    return this.#paged(ownerSoldProductSpec(since), options);
+  }
+  readOwnerOrderLines(options: ManagementOrderReadOptions) {
+    const since = managementWindowStart(options.config, OWNER_ORDER_WINDOW_MONTHS, this.#nowIso());
+    return this.#paged(ownerOrderLineSpec(validateManagementTops(options.config.topCodes), since), options);
   }
   readManagementProducts(options: ManagementWindowReadOptions): Snapshot<ManagementProductBucket> {
     return this.#paged(managementProductSpec(managementWindowStart(options.config, MANAGEMENT_PRODUCT_WINDOW_MONTHS, this.#nowIso())), options);

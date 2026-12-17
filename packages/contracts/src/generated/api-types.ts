@@ -838,6 +838,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner-view/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the caller may see the owner view, and the choice about its 7h summary */
+        get: operations["getOwnerViewAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Owner view (only people granted by an administrator) */
+        get: operations["getOwnerView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner-view/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn the own 7h summary on or off */
+        put: operations["setOwnerDigest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner-view/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People and whether each may see the owner view (administrator only) */
+        get: operations["listOwnerViewAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner-view/accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Grant or remove the owner view of one person (administrator only, audited) */
+        put: operations["setOwnerViewAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/management/days-off": {
         parameters: {
             query?: never;
@@ -4041,11 +4126,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            category: "order" | "customer" | "task";
+            category: "order" | "customer" | "task" | "owner";
             title: string;
             body: string;
             /** @enum {string} */
-            refType: "order" | "customer_registration" | "task";
+            refType: "order" | "customer_registration" | "task" | "owner_view";
             refId: string;
             readAt: components["schemas"]["IsoTimestamp"] | null;
             createdAt: components["schemas"]["IsoTimestamp"];
@@ -4460,6 +4545,161 @@ export interface components {
             total: number;
             removedIds?: string[];
         };
+        OwnerView: {
+            today: string;
+            syncedAt: components["schemas"]["IsoTimestamp"] | null;
+            forecast: {
+                month: string;
+                invoiced: components["schemas"]["DecimalString"];
+                goal: components["schemas"]["DecimalString"] | null;
+                outlook: {
+                    expected: components["schemas"]["DecimalString"];
+                    low: components["schemas"]["DecimalString"] | null;
+                    high: components["schemas"]["DecimalString"] | null;
+                    goalPercent: string | null;
+                    closedDays: number;
+                    remainingDays: number;
+                    curve: {
+                        workDay: number;
+                        current: components["schemas"]["DecimalString"] | null;
+                        previous: components["schemas"]["DecimalString"] | null;
+                    }[];
+                } | null;
+            } | null;
+            attention: {
+                /** @enum {string} */
+                kind: "sales_below" | "out_of_stock" | "overdue" | "overdue_customers";
+                value: string;
+                customers?: {
+                    customerCode: number;
+                    name: string;
+                    value: string;
+                }[];
+            }[] | null;
+            receivables: {
+                overdue: components["schemas"]["DecimalString"];
+                upTo30: components["schemas"]["DecimalString"];
+                from31To90: components["schemas"]["DecimalString"];
+                over90: components["schemas"]["DecimalString"];
+                next30: components["schemas"]["DecimalString"];
+                debtors: {
+                    customerCode: number;
+                    name: string;
+                    value: components["schemas"]["DecimalString"];
+                    days: number;
+                }[];
+                coming: {
+                    customerCode: number;
+                    name: string;
+                    value: components["schemas"]["DecimalString"];
+                    dueDate: string;
+                }[];
+            } | null;
+            customers: {
+                entered: number;
+                stopped: number;
+                active: number;
+                atRisk: number;
+                stoppedTotal: number;
+                atRiskList: {
+                    customerCode: number;
+                    name: string;
+                    value: components["schemas"]["DecimalString"];
+                }[];
+            } | null;
+            production: {
+                total: number;
+                out: number;
+                short: number;
+                items: {
+                    productCode: number;
+                    name: string;
+                    rank: number;
+                    /** @enum {string} */
+                    state: "out" | "short";
+                    free: string;
+                    perDay: string;
+                    daysLeft: string;
+                }[];
+            } | null;
+            growth: {
+                month: string;
+                previous: string;
+                states: {
+                    uf: string;
+                    value: components["schemas"]["DecimalString"];
+                    previous: components["schemas"]["DecimalString"];
+                    changePercent: string | null;
+                }[];
+            } | null;
+            lost: {
+                month: string;
+                total: components["schemas"]["DecimalString"];
+                notInvoiced: components["schemas"]["DecimalString"];
+                removedBeforeInvoice: components["schemas"]["DecimalString"];
+                stillMade: components["schemas"]["DecimalString"];
+                discontinued: components["schemas"]["DecimalString"];
+                products: {
+                    productCode: number;
+                    name: string;
+                    value: components["schemas"]["DecimalString"];
+                    discontinued: boolean;
+                }[];
+            } | null;
+            goalGap: {
+                missing: components["schemas"]["DecimalString"];
+                openOrders: components["schemas"]["DecimalString"];
+                quotes: components["schemas"]["DecimalString"];
+                overdueCustomers: components["schemas"]["DecimalString"];
+                openOrdersList: {
+                    customerCode: number;
+                    name: string;
+                    value: components["schemas"]["DecimalString"];
+                }[];
+                quotesList: {
+                    customerCode: number;
+                    name: string;
+                    value: components["schemas"]["DecimalString"];
+                }[];
+                overdueList: {
+                    customerCode: number;
+                    name: string;
+                    value: components["schemas"]["DecimalString"];
+                }[];
+            } | null;
+            dropped: {
+                total: number;
+                items: {
+                    customerCode: number;
+                    name: string;
+                    group: string;
+                    months: number;
+                    value: components["schemas"]["DecimalString"];
+                }[];
+            } | null;
+            dependency: {
+                percent: string | null;
+                total: components["schemas"]["DecimalString"];
+                customers: {
+                    customerCode: number;
+                    name: string;
+                    value: components["schemas"]["DecimalString"];
+                    percent: string;
+                }[];
+            } | null;
+        };
+        OwnerViewAccess: {
+            granted: boolean;
+            digestEnabled: boolean;
+        };
+        OwnerViewAccounts: {
+            accounts: {
+                accountId: string;
+                name: string;
+                role: string;
+                granted: boolean;
+            }[];
+        };
         PhotoCrop: {
             x: number;
             y: number;
@@ -4815,6 +5055,12 @@ export interface components {
         };
         SetLearnWatched: {
             watched: boolean;
+        };
+        SetOwnerDigestRequest: {
+            enabled: boolean;
+        };
+        SetOwnerViewAccessRequest: {
+            granted: boolean;
         };
         ShareLinkPage: {
             customerName: string;
@@ -7731,6 +7977,233 @@ export interface operations {
             };
             /** @description Sem permissão para este recurso */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getOwnerViewAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerViewAccess"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getOwnerView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerView"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setOwnerDigest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOwnerDigestRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerViewAccess"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listOwnerViewAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerViewAccounts"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setOwnerViewAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOwnerViewAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerViewAccounts"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recurso não encontrado (ou fora do escopo do usuário) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

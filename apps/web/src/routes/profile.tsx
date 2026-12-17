@@ -1,5 +1,7 @@
+import { canUseCommercial } from "@salesforce/contracts";
 import { Alert, Button, Card, CardBody, CardHeader, KeyValue, KeyValueList, PageHeader, SkeletonLines, titleCase } from "@salesforce/ui";
 import { useQuery } from "@tanstack/react-query";
+import { OwnerDigestCard } from "../components/owner-view/owner-access";
 import { ProfilePhotoControls } from "../components/profile-photo-controls";
 import { QueryError } from "../components/query-error";
 import { useSyncState } from "../components/sync-indicator";
@@ -100,6 +102,8 @@ export function ProfilePage() {
           </KeyValueList>
         </CardBody>
       </Card>
+
+      {canUseCommercial(user.role) ? <OwnerDigestCard /> : null}
 
       {isOperationsRole(user.role) ? null : <SyncBlock role={user.role} />}
       <Card>

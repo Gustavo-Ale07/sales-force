@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useErrorPopup } from "./use-error-popup";
 import type { Account } from "../auth/auth-port";
 import { APP_ENVIRONMENT_LABEL, APP_VERSION, PRODUCT_NAME } from "../app-info";
 import { colors, radius, spacing } from "../theme";
@@ -22,6 +23,8 @@ export interface ProfileScreenProps extends SyncViewProps {
   readonly onSignOut: () => void;
   /** Push is off and could be turned on: shows "Ativar avisos de pedido". Absent = no such row. */
   readonly onEnableNotifications?: () => void;
+  /** "Resumo do dia às 7h", only for who sees the owner view. */
+  readonly ownerDigest?: { readonly enabled: boolean; readonly save: (enabled: boolean) => Promise<void> };
   /** Orders and customers of this account not yet sent (outbox + queue). Absent = falls back to the sync counters. */
   readonly loadUnsent?: () => Promise<number>;
   /** Profile photo: the file to show and the service behind "Trocar foto" / "Remover foto". Absent = initials only. */
@@ -46,8 +49,19 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ProfileScreen({ account, onOpenLearn, onOpenParameters, updateFlow, onSignOut, onEnableNotifications, loadUnsent, photo, ...sync }: ProfileScreenProps) {
+export function ProfileScreen({ account, onOpenLearn, onOpenParameters, updateFlow, onSignOut, onEnableNotifications, ownerDigest, loadUnsent, photo, ...sync }: ProfileScreenProps) {
   const modal = useAppModal();
+  const errors = useErrorPopup();
+  /** The value being saved; null when nothing is. */
+  const [digestSaving, setDigestSaving] = useState<boolean | null>(null);
+  function saveDigest(enabled: boolean) {
+    if (ownerDigest === undefined) return;
+    setDigestSaving(enabled);
+    void ownerDigest
+      .save(enabled)
+      .catch((error: unknown) => errors.report(error, { retry: () => saveDigest(enabled) }, { title: "Não foi possível mudar o aviso" }))
+      .finally(() => setDigestSaving(null));
+  }
   const [photoBusy, setPhotoBusy] = useState(false);
   const offline = sync.connectivity === "offline";
 
@@ -259,11 +273,25 @@ export function ProfileScreen({ account, onOpenLearn, onOpenParameters, updateFl
         <SyncPanel {...sync} />
       </Section>
 
-      {onEnableNotifications !== undefined && (
+      {(onEnableNotifications !== undefined || ownerDigest !== undefined) && (
         <Section title="Avisos">
-          <Pressable style={styles.link} onPress={onEnableNotifications} accessibilityRole="button" accessibilityLabel="Ativar avisos de pedido">
-            <Text style={styles.linkText}>Ativar avisos de pedido</Text>
-          </Pressable>
+          {onEnableNotifications !== undefined && (
+            <Pressable style={styles.link} onPress={onEnableNotifications} accessibilityRole="button" accessibilityLabel="Ativar avisos de pedido">
+              <Text style={styles.linkText}>Ativar avisos de pedido</Text>
+            </Pressable>
+          )}
+          {ownerDigest !== undefined && (
+            <View style={styles.link}>
+              <Text style={styles.linkText}>Resumo do dia às 7h</Text>
+              <Switch
+                value={digestSaving ?? ownerDigest.enabled}
+                onValueChange={saveDigest}
+                disabled={digestSaving !== null}
+                trackColor={{ true: colors.navy }}
+                accessibilityLabel="Resumo do dia às 7h"
+              />
+            </View>
+          )}
         </Section>
       )}
       {updateFlow !== undefined && (

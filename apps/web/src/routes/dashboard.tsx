@@ -5,11 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Clock, Percent, Plus, Target, TrendingUp, Users } from "lucide-react";
 import type { ReactNode } from "react";
+import { OwnerHome } from "../components/owner-view/owner-home";
 import { QueryError } from "../components/query-error";
 import { goalsQueryOptions, ordersQueryOptions } from "../lib/api-queries";
 import { useApi, useAppServices } from "../lib/app-context";
 import { sessionQueryOptions } from "../lib/auth-client";
 import { formatCount } from "../lib/labels";
+import { ownerAccessQueryOptions } from "../lib/owner-view";
 import { showsHomeSection, showsSummaryTile } from "../lib/phase1";
 import { monthLabel } from "./metas";
 
@@ -67,7 +69,15 @@ export function DashboardPage() {
   if (session.data && !canUseCommercial(session.data.role)) {
     return <PageHeader title="Início" description={`Olá, ${session.data.name}`} />;
   }
-  return <CommercialHome />;
+  return <HomeByAccess role={session.data?.role} />;
+}
+
+/** Who was granted the owner view gets it as the Início; for everyone else (or if the answer fails) the Início is unchanged. */
+function HomeByAccess({ role }: { role: string | undefined }) {
+  const api = useApi();
+  const access = useQuery({ ...ownerAccessQueryOptions(api), enabled: role !== undefined });
+  if (role !== undefined && access.isPending) return <LoadingPanel title="Carregando…" lines={3} />;
+  return access.data?.granted === true ? <OwnerHome /> : <CommercialHome />;
 }
 
 function CommercialHome() {

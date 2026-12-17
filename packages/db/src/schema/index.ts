@@ -14,3 +14,4 @@ export * from './price-version.js';
 export * from './outbound-email.js';
 export * from './order-preview.js';
 export * from './learn.js';
+export * from './owner-view.js';

@@ -29,7 +29,7 @@ const listOf = (items: readonly PortfolioCustomer[]) => ({
   items: items.slice(0, LIST_LIMIT),
 });
 
-function listsOf(customers: readonly PortfolioCustomerRecord[], month: string, sellerName: (code: number | null) => string | null): CustomerLists {
+export function listsOf(customers: readonly PortfolioCustomerRecord[], month: string, sellerName: (code: number | null) => string | null): CustomerLists {
   const lists: CustomerLists = { newCustomers: [], served: [], reactivations: [], atRisk: [], stopped: [] };
   for (const customer of customers) {
     const situation = portfolioSituation(customer.history, month);

@@ -40,6 +40,9 @@ export interface ManagementScreenProps {
   /** Server id of an order to open the simulator with (asked from the order's commission block). */
   readonly simulateOrderId?: string | null;
   readonly onSimulateConsumed?: () => void;
+  /** Opens on "Regiões" (the map asked for by the owner view). */
+  readonly openRegions?: boolean;
+  readonly onRegionsConsumed?: () => void;
 }
 
 /** "2026-11-30" -> "30/11" (string slicing: a calendar date never goes through a time zone). */
@@ -196,10 +199,13 @@ function MonthTab({ data, outlook }: { data: ManagementMonth; outlook: ReactNode
  * the panel. The month read feeds the selectors, "Mês", "Representantes" and the simulator's representatives; the other tabs
  * read when opened.
  */
-export function ManagementScreen({ management, onUnauthenticated, orders, localOrders, renderOrder, lookup, simulateOrderId, onSimulateConsumed }: ManagementScreenProps) {
+export function ManagementScreen({ management, onUnauthenticated, orders, localOrders, renderOrder, lookup, simulateOrderId, onSimulateConsumed, openRegions, onRegionsConsumed }: ManagementScreenProps) {
   const [filter, setFilter] = useState<ManagementFilter>({});
   const [seed, setSeed] = useState<string | undefined>(simulateOrderId ?? undefined);
-  const [tab, setTab] = useState<Tab>(seed === undefined ? "month" : "simulator");
+  const [tab, setTab] = useState<Tab>(seed !== undefined ? "simulator" : openRegions === true ? "regions" : "month");
+  useEffect(() => {
+    if (openRegions === true) onRegionsConsumed?.();
+  }, [openRegions, onRegionsConsumed]);
   const [productsChoice, setProductsChoice] = useState<ProductsChoice>({ period: "month" });
   // The request is taken once: the next visit to the panel starts on "Mês".
   useEffect(() => {

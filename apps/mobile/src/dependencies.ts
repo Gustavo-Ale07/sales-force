@@ -13,6 +13,7 @@ import { createExpoLearnIo } from "./data/learn-library-io";
 import { createServerFiltersPort, type ServerFiltersPort } from "./data/server-filters";
 import { createManagementPort, type ManagementPort } from "./data/management";
 import { createPortfolioPort, type PortfolioPort } from "./data/portfolio";
+import { createOwnerViewPort, type OwnerViewPort } from "./data/owner-view";
 import { createOrderTemplatesPort, type OrderTemplatesPort } from "./data/order-templates";
 import { createImportsPort, type ImportsPort } from "./data/imports";
 import { createExpoImportFile, type ImportFilePort } from "./offline/import-file-expo";
@@ -56,6 +57,8 @@ export interface AppDependencies {
   readonly management?: ManagementPort;
   /** The seller's own "Carteira", online and in memory only. Used only for a seller account. */
   readonly portfolio?: PortfolioPort;
+  /** "Visão do dono", online and in memory only. The server says who sees it. */
+  readonly ownerView?: OwnerViewPort;
   /** The site's pedidos recorrentes (templates), online. Absent in test setups: the section is then hidden. */
   readonly orderTemplates?: OrderTemplatesPort;
   /** Push registration (RF-NOT-1). Needs a build that includes expo-notifications; absent or unavailable = no push. */
@@ -110,6 +113,7 @@ export function createAppDependencies(baseUrl: string, db: SqlDatabase): AppDepe
     learn: createLearnLibrary({ port: createLearnPort(api), io: createExpoLearnIo(baseUrl) }),
     management: createManagementPort(api),
     portfolio: createPortfolioPort(api),
+    ownerView: createOwnerViewPort(api),
     customerShare: createCustomerSharePort(createRemoteShareLinkRepository(api), baseUrl),
     orderTemplates: createOrderTemplatesPort(api),
     push: createPushPort(api),
