@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { promisify } from 'node:util';
-import { account, accountSellerLink, auditLog, session } from '@salesforce/db';
+import { account, accountSellerLink, auditLog, authThrottle, session } from '@salesforce/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { externalLoginThrottleKey } from '../../src/iam/session-crypto.js';
 import { UNUSABLE_PASSWORD_HASH } from '../../src/iam/drizzle-external-account-links.js';
 import { TEST_PASSWORD, withoutMirror } from '../helpers/auth.js';
 import { login, startAuthApp } from '../helpers/auth-app.js';
@@ -250,6 +251,35 @@ describe('seed and account CLI against a disposable database', () => {
 
     const unlocked = await runScript('account-cli.ts', env, ['unlock', '--email', 'p@example.test']);
     expect(unlocked.code, unlocked.stderr).toBe(0);
+  }, 240_000);
+
+  it('unlock also clears the lockout of a Sankhya login; disable ends the sessions and enable lets the person back', async () => {
+    const database = await createMigratedDatabase(postgres);
+    opened.push(() => database.handle.close());
+    const env = { NODE_ENV: 'development', DATABASE_URL: database.url, ...FAST_HASH };
+    const created = await runScript('account-cli.ts', { ...env, ACCOUNT_PASSWORD: TEST_PASSWORD }, ['create', '--email', 'q@example.test', '--name', 'Q', '--role', 'admin']);
+    expect(created.code, created.stderr).toBe(0);
+    const ctx = await startAuthApp(postgres, opened, { database });
+    const sessions = () => database.handle.db.select().from(session);
+
+    const key = externalLoginThrottleKey('q@example.test');
+    await database.handle.db.insert(authThrottle).values({ key, failures: 5, windowStartedAt: new Date(), lockedUntil: new Date(Date.now() + 900_000), lockoutCount: 1, updatedAt: new Date() });
+    const unlocked = await runScript('account-cli.ts', env, ['unlock', '--email', 'Q@example.test']);
+    expect(unlocked.stdout).toContain('lockout cleared');
+    expect(await database.handle.db.select().from(authThrottle).where(eq(authThrottle.key, key))).toHaveLength(0);
+
+    expect((await login(ctx, 'q@example.test', TEST_PASSWORD)).statusCode).toBe(200);
+    const disabled = await runScript('account-cli.ts', env, ['disable', '--email', 'q@example.test']);
+    expect(disabled.code, disabled.stderr).toBe(0);
+    expect((await sessions()).every((row) => row.revokedAt !== null)).toBe(true);
+    expect((await login(ctx, 'q@example.test', TEST_PASSWORD)).statusCode).toBe(401);
+
+    const enabled = await runScript('account-cli.ts', env, ['enable', '--email', 'q@example.test']);
+    expect(enabled.code, enabled.stderr).toBe(0);
+    expect((await login(ctx, 'q@example.test', TEST_PASSWORD)).statusCode).toBe(200);
+    const ended = await runScript('account-cli.ts', env, ['revoke-sessions', '--email', 'q@example.test']);
+    expect(ended.code, ended.stderr).toBe(0);
+    expect((await sessions()).every((row) => row.revokedAt !== null)).toBe(true);
   }, 240_000);
 
   it('attributes every operator action in the audit trail: OPERATOR when set, otherwise the OS user', async () => {

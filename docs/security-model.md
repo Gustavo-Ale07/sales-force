@@ -333,6 +333,8 @@ First unauthenticated surface: `/api/v1/public/share/*` (read link, product imag
 
 Accepted risks (SHARE-1): the customer name appears in the "Pedido do cliente" notification body (like other notifications); `/p/*` and `/public/share/*` have no access log at the edge (trade-off for keeping the token out of logs); throttle buckets are shared across clients behind one NAT; 400 (bad token format) vs 404 is distinguishable.
 
+Public order tracking: besides the per-minute limits, an address that misses 100 times in a day (an IPv6 /48: 300) is refused until the window ends; customers behind one NAT share that budget.
+
 Link lifetime and input (current code): the link also dies (neutral 404) when the creating seller's account is inactive, and when the customer leaves that seller's portfolio; free-text notes have control characters filtered.
 
 Error logs (validated 2026-11-30 with `caddy:2`, v2.11.4, and `nginxinc/nginx-unprivileged:1.28-alpine`, API unreachable): Caddy's global runtime/error log (`deploy/staging/Caddyfile`) uses `format filter` that masks the token in `request>uri` (`/p/:masked`, `/api/v1/public/share/:masked/...`), drops the query string and deletes `Cookie`, `Authorization`, `Proxy-Authorization`, `X-Token`, `Referer` and `Set-Cookie`; the access log skips share paths (`log_skip`). nginx cannot mask the `request: "GET /..."` part of an error line, so `/p/` and `/api/v1/public/share/` send their error log to `/dev/null` (crit and above only): no token in nginx logs, at the cost of no nginx error log for those two routes (errors for every other route are still logged). Residual limit: errors raised before nginx selects a location (e.g. a malformed request line) use the server-level error log.

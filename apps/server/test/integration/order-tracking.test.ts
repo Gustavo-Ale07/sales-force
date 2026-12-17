@@ -257,6 +257,19 @@ describe('public tracking page', () => {
     expect((await pool().query("select key from auth_throttle where key like 'track:ip:%'")).rowCount).toBe(1);
   });
 
+  it('an address that keeps missing is refused for the day, however slowly it goes', async () => {
+    await reset();
+    const statuses: number[] = [];
+    for (let n = 0; n < 102; n += 1) {
+      // Only the one-minute counters are cleared, as if each guess came minutes apart.
+      await pool().query("delete from auth_throttle where key like 'track:%'");
+      const guess = `PLC-ZZZZ${TRACKING_CODE_ALPHABET[Math.floor(n / TRACKING_CODE_ALPHABET.length)]}${TRACKING_CODE_ALPHABET[n % TRACKING_CODE_ALPHABET.length]}`;
+      statuses.push((await get(guess)).statusCode);
+    }
+    expect(statuses.slice(0, 100).every((status) => status === 404)).toBe(true);
+    expect(statuses.slice(100)).toEqual([429, 429]);
+  });
+
   it('slows failed lookups progressively installation-wide, never refuses them, and never delays a hit', async () => {
     await reset();
     const a = await newOrder({ erpNumber: 910002 });

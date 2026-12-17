@@ -23,6 +23,7 @@ import { runMain } from './process.js';
  *   pnpm --filter @salesforce/server account create --email a@b.c --name "Nome" --role admin
  *   pnpm --filter @salesforce/server account set-password --email a@b.c
  *   pnpm --filter @salesforce/server account unlock --email a@b.c
+ *   pnpm --filter @salesforce/server account disable --email a@b.c          (also: enable, revoke-sessions)
  *   pnpm --filter @salesforce/server account create-external --email sup --name "Nome" --role seller --seller-code 103
  *
  * `create-external` creates a Force account linked to a Sankhya user (PRE_LINKED). The Sankhya password is read from the
@@ -76,8 +77,9 @@ runMain('account-cli', async () => {
     },
   });
   const [command] = positionals;
-  if (command !== 'create' && command !== 'set-password' && command !== 'unlock' && command !== 'create-external') {
-    fail('usage: account <create|set-password|unlock|create-external> --email <login name> [--name <display name>] [--role admin|manager|seller|technical|operations] [--seller-code <n>] [--password-stdin]');
+  const sessionCommand = command === 'disable' || command === 'enable' || command === 'revoke-sessions';
+  if (command !== 'create' && command !== 'set-password' && command !== 'unlock' && command !== 'create-external' && !sessionCommand) {
+    fail('usage: account <create|set-password|unlock|disable|enable|revoke-sessions|create-external> --email <login name> [--name <display name>] [--role admin|manager|seller|technical|operations] [--seller-code <n>] [--password-stdin]');
   }
   // The `--email` flag is the operator-facing name kept for compatibility; the value is the login identifier (user name).
   const loginName = values.email ?? fail('--email is required');
@@ -103,7 +105,7 @@ runMain('account-cli', async () => {
   if (command === 'create-external' && !values.pending) {
     password = await readSecretLine('Sankhya password (not shown): ', values['password-stdin']);
     if (password === '') fail('the Sankhya password is required (terminal prompt, or the first line of stdin with --password-stdin)');
-  } else if (command !== 'unlock' && command !== 'create-external') {
+  } else if (command !== 'unlock' && command !== 'create-external' && !sessionCommand) {
     password = values['password-stdin'] ? await readFirstStdinLine() : (env.ACCOUNT_PASSWORD ?? '');
     if (password === '') fail('a password is required: set ACCOUNT_PASSWORD or pipe it in with --password-stdin');
   }
@@ -160,6 +162,12 @@ runMain('account-cli', async () => {
         if (sellerRefusal !== null) fail(sellerRefusal);
         await accounts.setPassword(found.id, password);
         process.stdout.write('password changed; every session of the account was ended\n');
+      } else if (sessionCommand) {
+        const found = await repository.findByUsername(loginName);
+        if (found === null) throw new AccountNotFoundError();
+        if (command === 'revoke-sessions') await accounts.revokeSessions(found.id);
+        else await accounts.setStatus(found.id, command === 'enable' ? 'active' : 'disabled');
+        process.stdout.write(command === 'enable' ? 'account enabled\n' : command === 'disable' ? 'account disabled; every session of the account was ended\n' : 'every session of the account was ended\n');
       } else {
         const cleared = await accounts.unlock(loginName);
         process.stdout.write(cleared ? 'lockout cleared\n' : 'no lockout was recorded for this address\n');

@@ -1021,6 +1021,7 @@ export class OrdersService {
       });
     }
     if (current.version !== body.expectedVersion) throw new AppError('version_conflict', { details: { currentVersion: current.version } });
+    await this.customers.requireForOrder(context.scope, current.customerCode);
     const check = (order: OrderRow): void => {
       if (!isQuoteTopCode(order.topCode, sales)) {
         throw new AppError('conflict', { message: 'Só é possível transformar um orçamento em pedido.', details: { reason: 'not_a_quotation' } });
@@ -1087,6 +1088,8 @@ export class OrdersService {
     if (order.status === 'queued' || order.status === 'sent' || order.status === 'unknown') return this.detailOf(order, false, context.configuration);
     // D-AA "Reenviar": a rejected delivery passes through every check of a first send (customer, authority, ERP binding).
     if (order.status !== 'draft' && order.status !== 'approved' && order.status !== 'rejected') throw new AppError('order_not_editable');
+    // The order keeps its seller code, the customer may not: only who holds the customer NOW may send (P-08, P-21).
+    await this.customers.requireForOrder(scope, order.customerCode);
     await this.assertMayResend(user, order);
     if (order.status === 'rejected') {
       // K2: several ERP notes carry this order's origin id; resending could make it worse. IT checks the ERP first.

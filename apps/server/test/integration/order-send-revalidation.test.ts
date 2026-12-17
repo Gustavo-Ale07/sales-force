@@ -90,6 +90,19 @@ describe('submit revalidates the stored TOP and negotiation type', () => {
     await reconfigure({});
   });
 
+  it('a seller no longer sends an order of a customer that left their portfolio', async () => {
+    const created = await draft(3);
+    const move = (seller: number) => ctx.database.handle.pool.query('update erp_customer set seller_code = $1 where code = $2', [seller, customer]);
+    await move(104);
+    try {
+      const submit = await ctx.call('seller1', 'POST', `/orders/${created.body.id}/submit`);
+      expect(submit.status).toBe(404);
+    } finally {
+      await move(103);
+    }
+    expect((await ctx.call('seller1', 'GET', `/orders/${created.body.id}`)).body.status).toBe('draft');
+  });
+
   it('with the TOP and the type still configured the send passes this check', async () => {
     const created = await draft(3);
     const submit = await ctx.call('seller1', 'POST', `/orders/${created.body.id}/submit`);

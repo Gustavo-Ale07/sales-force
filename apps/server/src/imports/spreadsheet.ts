@@ -1,6 +1,7 @@
 import { IMPORT_MAX_FILE_BYTES, IMPORT_MAX_ROWS } from '@salesforce/contracts';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { inflateRawSync } from 'node:zlib';
-import readXlsxFile from 'read-excel-file/node';
 
 /**
  * Safe reading of an uploaded spreadsheet (RF-IMP-1). Type, size, signature and row count are checked BEFORE or while
@@ -45,6 +46,10 @@ export interface Spreadsheet {
 
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 2_000;
+const MAX_COLUMNS = 500;
+/** Ceilings of the process that reads a workbook: a hostile file ends that process, never the server. */
+const PARSE_HEAP_MB = 512;
+const PARSE_TIMEOUT_MS = 30_000;
 
 export function spreadsheetKindOf(fileName: string): SpreadsheetKind | null {
   const name = fileName.trim().toLowerCase();
@@ -83,8 +88,17 @@ function assertSignature(kind: SpreadsheetKind, bytes: Buffer): void {
   if (isZip || bytes.subarray(0, 8192).includes(0)) throw new ImportFileError('import_file_type_not_allowed');
 }
 
-/** Reads the zip central directory (no inflate) and refuses an archive that would expand beyond the limit. */
-function assertZipSane(bytes: Buffer): void {
+/** One entry of the central directory, with its compressed data. */
+interface ZipEntry {
+  readonly name: Buffer;
+  readonly method: number;
+  readonly crc: number;
+  readonly size: number;
+  readonly data: Buffer;
+}
+
+/** Reads the zip central directory and refuses an archive that would expand beyond the limit. */
+function assertZipSane(bytes: Buffer): ZipEntry[] {
   const minEnd = Math.max(0, bytes.length - 22 - 0xffff);
   let eocd = -1;
   for (let i = bytes.length - 22; i >= minEnd; i -= 1) {
@@ -98,21 +112,70 @@ function assertZipSane(bytes: Buffer): void {
   let offset = bytes.readUInt32LE(eocd + 16);
   if (entries > MAX_ZIP_ENTRIES) throw new ImportFileError('import_file_unreadable');
   let total = 0;
+  // Entries of an honest archive never share data, so their compressed sizes fit before the directory.
+  const dataEnd = offset;
+  let stored = 0;
+  const found: ZipEntry[] = [];
   for (let n = 0; n < entries; n += 1) {
     if (offset + 46 > bytes.length || bytes.readUInt32LE(offset) !== 0x02014b50) throw new ImportFileError('import_file_unreadable');
     const declared = bytes.readUInt32LE(offset + 24);
     total += declared;
-    if (total > MAX_UNCOMPRESSED_BYTES) throw new ImportFileError('import_file_unreadable');
-    assertEntryInflatesToDeclared(bytes, offset, declared);
-    offset += 46 + bytes.readUInt16LE(offset + 28) + bytes.readUInt16LE(offset + 30) + bytes.readUInt16LE(offset + 32);
+    stored += bytes.readUInt32LE(offset + 20);
+    if (total > MAX_UNCOMPRESSED_BYTES || stored > dataEnd) throw new ImportFileError('import_file_unreadable');
+    const data = assertEntryInflatesToDeclared(bytes, offset, declared);
+    const nameLength = bytes.readUInt16LE(offset + 28);
+    found.push({ name: bytes.subarray(offset + 46, offset + 46 + nameLength), method: bytes.readUInt16LE(offset + 10), crc: bytes.readUInt32LE(offset + 16), size: declared, data });
+    offset += 46 + nameLength + bytes.readUInt16LE(offset + 30) + bytes.readUInt16LE(offset + 32);
   }
+  return found;
+}
+
+/**
+ * A new archive holding only what {@link assertZipSane} checked, with honest local headers. The library reads local headers and
+ * ignores the central directory, so the uploaded bytes are never handed to it.
+ */
+function cleanZip(entries: readonly ZipEntry[]): Buffer {
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(entry.method, 8);
+    local.writeUInt32LE(entry.crc, 14);
+    local.writeUInt32LE(entry.data.length, 18);
+    local.writeUInt32LE(entry.size, 22);
+    local.writeUInt16LE(entry.name.length, 26);
+    const head = Buffer.alloc(46);
+    head.writeUInt32LE(0x02014b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(20, 6);
+    head.writeUInt16LE(entry.method, 10);
+    head.writeUInt32LE(entry.crc, 16);
+    head.writeUInt32LE(entry.data.length, 20);
+    head.writeUInt32LE(entry.size, 24);
+    head.writeUInt16LE(entry.name.length, 28);
+    head.writeUInt32LE(offset, 42);
+    locals.push(local, entry.name, entry.data);
+    central.push(head, entry.name);
+    offset += 30 + entry.name.length + entry.data.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
 }
 
 /**
  * The declared size in the central directory is attacker-controlled, so it is never trusted: each entry is really inflated
  * with a hard output ceiling equal to the declared size and must produce exactly that many bytes (output is discarded).
  */
-function assertEntryInflatesToDeclared(bytes: Buffer, central: number, declared: number): void {
+function assertEntryInflatesToDeclared(bytes: Buffer, central: number, declared: number): Buffer {
   const method = bytes.readUInt16LE(central + 10);
   const compressed = bytes.readUInt32LE(central + 20);
   const local = bytes.readUInt32LE(central + 42);
@@ -123,7 +186,7 @@ function assertEntryInflatesToDeclared(bytes: Buffer, central: number, declared:
   const data = bytes.subarray(start, start + compressed);
   if (method === 0) {
     if (compressed !== declared) throw new ImportFileError('import_file_unreadable');
-    return;
+    return data;
   }
   if (method !== 8) throw new ImportFileError('import_file_unreadable');
   try {
@@ -132,6 +195,7 @@ function assertEntryInflatesToDeclared(bytes: Buffer, central: number, declared:
   } catch {
     throw new ImportFileError('import_file_unreadable');
   }
+  return data;
 }
 
 /** A cell as the text a person would have typed. */
@@ -149,16 +213,73 @@ export async function parseSpreadsheet(kind: SpreadsheetKind, bytes: Buffer): Pr
   return shapeTable(table);
 }
 
-async function readXlsxTable(bytes: Buffer): Promise<unknown[][]> {
+const xlsxLibrary = createRequire(import.meta.url).resolve('read-excel-file/node');
+
+/** Reads the first sheet and answers only why when it is over a limit, so nothing oversized is copied back. */
+const PARSE_PROCESS = `
+process.once('message', ({ library, bytes, maxRows, maxColumns }) => {
+  const reply = (message) => process.send(message, () => process.exit(0));
+  const read = require(library);
+  (read.default ?? read)(Buffer.from(bytes)).then((sheets) => {
+    const data = sheets[0]?.data;
+    if (data === undefined) return reply({ failure: 'import_empty' });
+    if (data.length > maxRows) return reply({ failure: 'import_too_many_rows' });
+    if (data.some((row) => row.length > maxColumns)) return reply({ failure: 'import_file_unreadable' });
+    reply({ data });
+  }).catch(() => reply({ failure: 'import_file_unreadable' }));
+});
+`;
+
+type ParsedSheet = { readonly data: unknown[][] } | { readonly failure: ImportFailureCode };
+
+/** At most two parse processes at a time; the others wait their turn. */
+const PARSE_SLOTS = 2;
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function withParseSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= PARSE_SLOTS) await new Promise<void>((resolve) => waiting.push(resolve));
+  else running += 1;
   try {
-    const sheets = (await readXlsxFile(bytes)) as readonly { readonly data: readonly (readonly unknown[])[] }[];
-    const first = sheets[0];
-    if (first === undefined) throw new ImportFileError('import_empty');
-    if (first.data.length > IMPORT_MAX_ROWS + 1) throw new ImportFileError('import_too_many_rows');
-    return first.data.map((row) => [...row]);
+    return await work();
+  } finally {
+    // The slot passes straight to the next in line.
+    const next = waiting.shift();
+    if (next === undefined) running -= 1;
+    else next();
+  }
+}
+
+async function readXlsxTable(bytes: Buffer): Promise<unknown[][]> {
+  return withParseSlot(() => parseInChild(bytes));
+}
+
+async function parseInChild(bytes: Buffer): Promise<unknown[][]> {
+  const clean = cleanZip(assertZipSane(bytes));
+  // A separate process, not a thread: a single huge allocation in a thread still aborts the whole server. No environment: it needs no secret.
+  const child = spawn(process.execPath, [`--max-old-space-size=${PARSE_HEAP_MB}`, '-e', PARSE_PROCESS], {
+    env: {},
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    serialization: 'advanced',
+  });
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const parsed = await new Promise<ParsedSheet>((resolve, reject) => {
+      child.once('message', (message) => resolve(message as ParsedSheet));
+      // Every error event needs a listener (a failed spawn can also fail the send).
+      child.on('error', reject);
+      child.once('exit', () => reject(new Error('the parse process ended without an answer')));
+      timer = setTimeout(() => reject(new Error('the parse process took too long')), PARSE_TIMEOUT_MS);
+      child.send({ library: xlsxLibrary, bytes: clean, maxRows: IMPORT_MAX_ROWS + 1, maxColumns: MAX_COLUMNS });
+    });
+    if ('failure' in parsed) throw new ImportFileError(parsed.failure);
+    return parsed.data;
   } catch (error) {
     if (error instanceof ImportFileError) throw error;
     throw new ImportFileError('import_file_unreadable');
+  } finally {
+    clearTimeout(timer);
+    child.kill('SIGKILL');
   }
 }
 
@@ -210,6 +331,7 @@ export function parseCsvText(text: string): string[][] {
     else if (char === delimiter) {
       row.push(cell);
       cell = '';
+      if (row.length >= MAX_COLUMNS) throw new ImportFileError('import_file_unreadable');
     } else if (char === '\n' || char === '\r') {
       if (char === '\r' && text[i + 1] === '\n') i += 1;
       endRow();

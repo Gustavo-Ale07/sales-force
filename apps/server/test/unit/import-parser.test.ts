@@ -108,6 +108,48 @@ describe('xlsx parsing', () => {
     expect(sheet.rows[1]?.cells[0]).toBe('11');
   });
 
+  const workbook = (sheetData: string): Record<string, Buffer> => ({
+    '[Content_Types].xml': Buffer.from('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+    'xl/workbook.xml': Buffer.from('<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="a" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels': Buffer.from('<?xml version="1.0"?><Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
+    'xl/worksheets/sheet1.xml': Buffer.from(`<?xml version="1.0"?><worksheet><sheetData>${sheetData}</sheetData></worksheet>`),
+  });
+  const text = (ref: string, value: string) => `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+
+  it.each(['ZZZZ1', 'ZZZZZZ1'])('refuses a tiny workbook with a cell absurdly far to the right (%s), without running out of memory', async (ref) => {
+    const zip = makeZip(workbook(`<row r="1">${text('A1', 'codigo')}</row><row r="2">${text(`${ref.slice(0, -1)}2`, 'x')}</row>`));
+    const { kind, bytes } = decodeImportFile('longe.xlsx', b64(zip));
+    await expect(parseSpreadsheet(kind, bytes)).rejects.toMatchObject({ code: 'import_file_unreadable' });
+  }, 60_000);
+
+  it('reads only what the central directory lists: an unlisted entry never reaches the parser', async () => {
+    const good = workbook(`<row r="1">${text('A1', 'codigo')}</row><row r="2">${text('A2', 'certo')}</row>`);
+    const hidden = makeZip({ 'xl/worksheets/sheet1.xml': Buffer.from(`<?xml version="1.0"?><worksheet><sheetData><row r="1">${text('A1', 'codigo')}</row><row r="2">${text('A2', 'escondido')}</row></sheetData></worksheet>`) });
+    const listed = makeZip(good);
+    // The unlisted local entry goes after the listed ones; the central directory keeps pointing at the listed ones.
+    const directory = listed.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    const extra = hidden.subarray(0, hidden.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])));
+    const forged = Buffer.concat([listed.subarray(0, directory), extra, listed.subarray(directory)]);
+    forged.writeUInt32LE(directory + extra.length, forged.length - 22 + 16);
+    const { kind, bytes } = decodeImportFile('escondido.xlsx', b64(forged));
+    await expect(parseSpreadsheet(kind, bytes)).resolves.toMatchObject({ rows: [{ cells: ['certo'] }] });
+  }, 60_000);
+
+  it('refuses an archive whose directory entries reuse the same data', () => {
+    const zip = makeZip({ 'a.xml': Buffer.from('x'.repeat(1_000)) });
+    const start = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    const end = zip.length - 22;
+    const entry = zip.subarray(start, end);
+    const forged = Buffer.concat([zip.subarray(0, start), ...Array.from({ length: 2_000 }, () => entry), zip.subarray(end)]);
+    forged.writeUInt16LE(2_000, forged.length - 22 + 8);
+    forged.writeUInt16LE(2_000, forged.length - 22 + 10);
+    expect(codeOf(() => decodeImportFile('repetido.xlsx', b64(forged)))).toBe('import_file_unreadable');
+  });
+
+  it('refuses a csv with an absurd number of columns', async () => {
+    await expect(parseCsv(`codigo;${';'.repeat(5_000)}\n1\n`)).rejects.toMatchObject({ code: 'import_file_unreadable' });
+  });
+
   it('refuses a corrupt workbook with a reason, not a crash', async () => {
     const zip = makeZip({ 'nada.txt': Buffer.from('x') });
     const { kind, bytes } = decodeImportFile('quebrado.xlsx', b64(zip));

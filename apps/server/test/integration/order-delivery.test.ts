@@ -699,6 +699,20 @@ describe('live delivery', () => {
     await expect(requeueDeliveredOrder(w.database.handle, audit, orderId, new Date(0))).rejects.toMatchObject({ reason: 'ambiguous_origin' });
   });
 
+  it('a manual resend of a refused order (no ERP note) sends what the order says now, not the header of the refused attempt', async () => {
+    const w = await world();
+    w.book.script('include', { kind: 'error', error: err('validation', 'erp_refused_order') });
+    const { orderId } = await w.seed();
+    await w.service.runDue();
+    await w.database.handle.db.update(salesOrder).set({ topCode: 1000 }).where(eq(salesOrder.id, orderId));
+    await w.database.handle.db.transaction(async (tx) => requeueRejectedDelivery(tx, await w.order(orderId), new Date(START + 1_000)));
+    w.advance(31_000);
+    await w.service.runDue();
+    expect(w.includes).toHaveLength(2);
+    expect(w.includes[1]?.topCode).toBe(1000);
+    expect(w.includes[1]?.originId).toBe(orderId);
+  });
+
   it('an include the ERP refused to take (rate limit) is retried once with the same origin id and the frozen header', async () => {
     const w = await world();
     w.book.script('include', { kind: 'error', error: err('rate_limit') });

@@ -10,7 +10,7 @@ import { localPasswordRefusal } from '../config/auth-mode-guard.js';
 import { AUTH_CONFIG, PASSWORD_HASHER } from './iam-tokens.js';
 import type { PasswordHasher } from './password-hasher.js';
 import { checkPasswordPolicy, describePasswordViolations, type PasswordViolation } from './password-policy.js';
-import { loginNameThrottleKey } from './session-crypto.js';
+import { externalLoginThrottleKey, loginNameThrottleKey } from './session-crypto.js';
 import { SessionRepository } from './session.repository.js';
 import { ThrottleRepository } from './throttle.repository.js';
 
@@ -209,6 +209,16 @@ export class AccountService {
     });
   }
 
+  /** Ends every session of an account (lost phone): the person signs in again. Returns how many there were. */
+  async revokeSessions(accountId: string, actor: ActorRef = CLI_ACTOR): Promise<number> {
+    const now = this.clock();
+    return this.db.transaction(async (tx) => {
+      const revoked = await this.sessions.revokeAllForAccount(accountId, now, tx);
+      await this.audit.record({ action: AUDIT_ACTIONS.sessionRevoked, actorAccountId: actor.accountId, detail: this.detailOf(actor, { accountId, sessionsRevoked: revoked }) }, tx);
+      return revoked;
+    });
+  }
+
   /** Links the account to the seller code the installation configuration names (CFG-2). */
   async linkSeller(
     accountId: string,
@@ -229,7 +239,11 @@ export class AccountService {
   /** Clears the lockout of a login name (operator action). Returns false when there was nothing to clear. */
   async unlock(username: string, actor: ActorRef = CLI_ACTOR): Promise<boolean> {
     const found = await this.accounts.findByUsername(username);
-    const cleared = await this.throttle.clear(loginNameThrottleKey(normalizeUsername(username).toLowerCase()));
+    // A local login and a Sankhya login are counted under different keys: clear both.
+    const normalized = normalizeUsername(username).toLowerCase();
+    const local = await this.throttle.clear(loginNameThrottleKey(normalized));
+    const external = await this.throttle.clear(externalLoginThrottleKey(normalized));
+    const cleared = local || external;
     await this.audit.record({
       action: AUDIT_ACTIONS.unlock,
       actorAccountId: actor.accountId,

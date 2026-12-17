@@ -137,6 +137,8 @@ if (staged) {
 for (const file of git(['ls-files']).split('\n').filter(Boolean)) {
   if (/(^|\/)\.env(\..+)?$/.test(file) && !/\.example$/.test(file)) findings.push(['environment file tracked', file, 0]);
   if (/(^|\/)(\.claude\/work|docs\/design|private)\//.test(file)) findings.push(['private folder tracked', file, 0]);
+  // The text rules cannot see inside these: a screenshot or an export can carry anything.
+  if (/\.(png|jpe?g|gif|webp|pdf|xlsx?|docx?|csv)$/i.test(file) && !/^apps\/(web\/public\/brand|web\/src\/assets|mobile\/assets)\//.test(file)) findings.push(['image or spreadsheet outside the app asset folders', file, 0]);
   if (/\.(pem|p12|jks|keystore|pfx)$/i.test(file) || /(^|\/)(id_rsa|id_ed25519)$/.test(file)) findings.push(['key material tracked', file, 0]);
 }
 

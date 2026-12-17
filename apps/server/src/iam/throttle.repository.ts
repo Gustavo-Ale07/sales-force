@@ -107,6 +107,12 @@ export class ThrottleRepository {
     return row;
   }
 
+  /** Events counted in the current fixed window of a key, without counting one more (0 when the window has ended). */
+  async windowCount(key: string, now: Date, windowMs: number): Promise<number> {
+    const [row] = await this.db.select({ count: authThrottle.failures, windowStartedAt: authThrottle.windowStartedAt }).from(authThrottle).where(eq(authThrottle.key, key));
+    return row === undefined || row.windowStartedAt === null || now.getTime() - row.windowStartedAt.getTime() >= windowMs ? 0 : row.count;
+  }
+
   /** Forgets a key: failures, lock and lockout history (successful login, administrative unlock). */
   async clear(key: string): Promise<boolean> {
     const removed = await this.db.delete(authThrottle).where(eq(authThrottle.key, key)).returning({ key: authThrottle.key });
