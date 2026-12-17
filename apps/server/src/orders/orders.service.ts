@@ -1323,17 +1323,17 @@ export class OrdersService {
     return row;
   }
 
-  /** Out of scope (or gone) looks exactly like missing (P-21); used on the row locked for update. */
   /**
    * The order keeps its seller code, the customer may not: a customer that now belongs to someone else reads as not found
-   * (P-08, P-21). One removed from the mirror is left to the eligibility checks, which say why.
+   * (P-08, P-21). One removed from the mirror is judged by its last known seller, so the eligibility checks can say why.
    */
   private async assertStillHeld(scope: CustomerScope, customerCode: number): Promise<void> {
     if ((await this.mirror.findCustomer(scope, customerCode, { includeHidden: true })) !== null) return;
     const [state] = [...(await this.mirror.customerStates([customerCode])).values()];
-    if (state !== undefined && state.live) throw new AppError('not_found');
+    if (state === undefined || !isCustomerInScope({ sellerCode: state.sellerCode }, scope)) throw new AppError('not_found');
   }
 
+  /** Out of scope (or gone) looks exactly like missing (P-21); used on the row locked for update. */
   private assertInScope(scope: CustomerScope, row: OrderRow | null): asserts row is OrderRow {
     if (row === null || row.erpRemovedAt !== null || !isCustomerInScope({ sellerCode: row.sellerCode }, scope)) throw new AppError('not_found');
   }
