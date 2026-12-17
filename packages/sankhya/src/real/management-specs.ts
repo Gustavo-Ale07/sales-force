@@ -245,11 +245,14 @@ export function ownerOrderLineSpec(topCodes: readonly number[], since: string): 
   const inner =
     'SELECT I.NUNOTA AS NUNOTA, I.SEQUENCIA AS SEQUENCIA, I.CODPROD AS CODPROD, TO_CHAR(F.DIA, \'YYYY-MM-DD\') AS DIAFAT,' +
     ' ROUND(I.QTDNEG, 4) AS QTD,' +
-    ` ROUND(NVL((SELECT SUM(R.QTDATENDIDA) FROM ${notes} WHERE R.NUNOTAORIG = I.NUNOTA AND R.SEQUENCIAORIG = I.SEQUENCIA AND ${released}), 0), 4) AS ATE,` +
+    ' ROUND(NVL(A.ATE, 0), 4) AS ATE,' +
     ` GREATEST(ROUND((${ITEM_VALUE}) / I.QTDNEG, 6), 0) AS VLUN, CASE WHEN NVL(P.PENDENTE, 'N') = 'S' THEN 0 ELSE 1 END AS FECHADO` +
     ' FROM TGFCAB P INNER JOIN TGFITE I ON I.NUNOTA = P.NUNOTA INNER JOIN (' +
     `SELECT R.NUNOTAORIG AS NUPED, MIN(N.DTNEG) AS DIA FROM ${notes} WHERE ${released} GROUP BY R.NUNOTAORIG` +
     ') F ON F.NUPED = P.NUNOTA' +
+    // Attended quantity summed once for all items: a sum per item was too slow to finish in production.
+    ` LEFT JOIN (SELECT R.NUNOTAORIG AS NUPED, R.SEQUENCIAORIG AS SEQPED, SUM(R.QTDATENDIDA) AS ATE FROM ${notes} WHERE ${released} GROUP BY R.NUNOTAORIG, R.SEQUENCIAORIG) A` +
+    ' ON A.NUPED = I.NUNOTA AND A.SEQPED = I.SEQUENCIA' +
     ` WHERE P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (${topCodes.join(', ')})` +
     ` AND F.DIA >= TO_DATE('${since}', 'YYYY-MM-DD') AND I.SEQUENCIA > 0 AND I.CODPROD > 0 AND I.QTDNEG > 0`;
   return {

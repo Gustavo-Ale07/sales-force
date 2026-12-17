@@ -44,4 +44,5 @@ export interface OwnerExcludedItem {
 }
 
 export const OWNER_SOLD_WINDOW_DAYS = 90;
-export const OWNER_ORDER_WINDOW_MONTHS = 6;
+/** The card reads the last closed month: that one and the month in progress. */
+export const OWNER_ORDER_WINDOW_MONTHS = 2;

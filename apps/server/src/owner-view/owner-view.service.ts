@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { OwnerView, OwnerViewAccess, OwnerViewAccounts } from '@salesforce/contracts';
 import {
   DROPPED_HISTORY_MONTHS,
+  DROPPED_MIN_MONTHS,
   DROPPED_RECENT_MONTHS,
   customerDependency,
   dayOfWorked,
@@ -239,11 +240,13 @@ export class OwnerViewService {
       };
     });
 
-    const dropped = await card<NonNullable<Cards['dropped']>>(fresh('managementCustomerProducts'), async () => {
+    const dropped = await card<Cards['dropped']>(fresh('managementCustomerProducts'), async () => {
       // The month in progress is not counted: the three recent months are closed ones.
       const recent = new Set(Array.from({ length: DROPPED_RECENT_MONTHS }, (_, i) => shiftMonth(month, -1 - i)));
       const older = new Set(Array.from({ length: DROPPED_HISTORY_MONTHS }, (_, i) => shiftMonth(month, -1 - DROPPED_RECENT_MONTHS - i)));
       const rows = (await this.repository.groupPurchases(shiftMonth(month, -DROPPED_RECENT_MONTHS - DROPPED_HISTORY_MONTHS), previous)).filter((row) => sellable.has(row.customerCode));
+      // Too little history to know what a customer used to buy: no card, never a zero.
+      if (new Set(rows.filter((row) => older.has(row.month)).map((row) => row.month)).size < DROPPED_MIN_MONTHS) return null;
       const groups = new Map(rows.map((row) => [row.groupCode, row.groupName]));
       const items = droppedGroups(rows, recent, older).filter((item) => item.groupCode !== 0);
       return {

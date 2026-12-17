@@ -1,7 +1,7 @@
-import { auditLog, erpCustomer, notification,erpOpenTitle,erpOwnerSoldProduct, erpOwnerStock, erpPanelDocument, syncState } from '@salesforce/db';
+import { auditLog, erpCustomer, notification,erpOpenTitle,erpOwnerSoldProduct, erpOwnerStock, erpPanelCustomerProductMonth, erpPanelDocument, erpProduct, syncState } from '@salesforce/db';
 import { OwnerViewSchema, type OwnerView, type OwnerViewAccess, type OwnerViewAccounts } from '@salesforce/contracts';
 import { DEMO_ACCOUNT_EMAILS } from '@salesforce/sankhya';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startCommercialApp, type CommercialApp } from '../helpers/commercial-app.js';
 import { startPostgres, type TestPostgres, closeAllThenStop } from '../helpers/postgres.js';
@@ -76,6 +76,24 @@ describe('owner view', () => {
     expect(view.dropped).toBeNull();
     expect(view.forecast).not.toBeNull();
     expect(JSON.stringify(body)).not.toMatch(/cost|margin|profit|payable/i);
+  });
+
+  it('shows no "stopped buying" card until there is history enough to tell', async () => {
+    const db = ctx.database.handle.db;
+    const at = ctx.clock.fn();
+    await db
+      .insert(syncState)
+      .values({ entity: 'managementCustomerProducts', status: 'succeeded', lastSuccessAt: at })
+      .onConflictDoUpdate({ target: syncState.entity, set: { status: 'succeeded', lastSuccessAt: at } });
+    const month = (back: number) => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - back, 1)).toISOString().slice(0, 10);
+    const [customer] = await db.select({ code: erpCustomer.code }).from(erpCustomer).where(and(eq(erpCustomer.active, true), eq(erpCustomer.isCustomer, true))).limit(1);
+    const [product] = await db.select({ code: erpProduct.code }).from(erpProduct).limit(1);
+    const bought = (back: number) => ({ month: month(back), customerCode: customer!.code, productCode: product!.code, amount: '10.00', syncedAt: at });
+    // Three months before the three recent ones: one short of what "used to buy often" takes.
+    await db.insert(erpPanelCustomerProductMonth).values([4, 5, 6].map(bought));
+    expect(((await ctx.call('manager', 'GET', '/owner-view')).body as OwnerView).dropped).toBeNull();
+    await db.insert(erpPanelCustomerProductMonth).values(bought(7));
+    expect(((await ctx.call('manager', 'GET', '/owner-view')).body as OwnerView).dropped).not.toBeNull();
   });
 
   it('keeps the 7h summary choice and takes the access away', async () => {
