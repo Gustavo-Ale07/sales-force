@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayOfWorked, invoiceLeadTimes, monthForecast, overdueCustomers, workedDays, workWeight, daysOfMonth, type WorkCalendar } from './management-month.js';
+import { dayOfWorked, invoiceLeadTimes, monthForecast, overdueCustomers, workedDays, workWeight, daysOfMonth, type WorkCalendar } from '../src/management-month.js';
 
 // December 2026 starts on a Tuesday.
 const calendar: WorkCalendar = new Map([
