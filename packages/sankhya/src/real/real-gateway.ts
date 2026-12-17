@@ -233,6 +233,7 @@ import {
   commissionRuleSellerSpec,
   managementCommissionSpec,
   managementItemSaleSpec,
+  ownerExcludedItemSpec,
   ownerOrderLineSpec,
   ownerSoldProductSpec,
   ownerStockSpec,
@@ -569,6 +570,10 @@ export class RealSankhyaGateway implements SankhyaGateway {
   readOwnerSoldProducts(options?: ReadOptions) {
     const since = new Date(Date.parse(this.#nowIso()) - OWNER_SOLD_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
     return this.#paged(ownerSoldProductSpec(since), options);
+  }
+  readOwnerExcludedItems(options: ManagementOrderReadOptions) {
+    const since = managementWindowStart(options.config, OWNER_ORDER_WINDOW_MONTHS, this.#nowIso());
+    return this.#paged(ownerExcludedItemSpec(validateManagementTops(options.config.topCodes), since), options);
   }
   readOwnerOrderLines(options: ManagementOrderReadOptions) {
     const since = managementWindowStart(options.config, OWNER_ORDER_WINDOW_MONTHS, this.#nowIso());

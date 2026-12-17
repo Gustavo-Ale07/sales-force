@@ -39,7 +39,7 @@ const view: ApiSchema<"OwnerView"> = {
   customers: { entered: 2, stopped: 5, active: 30, atRisk: 4, stoppedTotal: 8, atRiskList: [] },
   production: null,
   growth: { month: "2030-02", previous: "2030-01", states: [{ uf: "SP", value: "50000.00", previous: "40000.00", changePercent: "25.0" }] },
-  lost: null,
+  incomplete: null,
   goalGap: null,
   dropped: { total: 0, items: [] },
   dependency: { percent: "33.0", total: "90000.00", customers: [] },

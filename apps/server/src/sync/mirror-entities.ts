@@ -1,6 +1,7 @@
 import {
   erpCustomer,
   erpDirectoryUser,
+  erpOwnerExcludedItem,
   erpOwnerOrderLine,
   erpOwnerSoldProduct,
   erpOwnerStock,
@@ -121,6 +122,7 @@ export const MIRROR_ENTITIES = [
   'ownerStock',
   'ownerSoldProducts',
   'ownerOrderLines',
+  'ownerExcludedItems',
 ] as const satisfies readonly ReadEntity[];
 
 export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
@@ -129,7 +131,7 @@ export type MirrorEntity = (typeof MIRROR_ENTITIES)[number];
  * Entities mirrored as an ATOMIC SNAPSHOT REPLACEMENT instead of a hash-diff upsert (sales history): the whole window is read
  * into memory, then the table is emptied and refilled in ONE transaction. They have no content hash, soft delete or seen table.
  */
-export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers', 'managementPurchases', 'managementCustomerProducts', 'managementCommission', 'managementItemSales', 'ownerStock', 'ownerSoldProducts', 'ownerOrderLines'] as const satisfies readonly MirrorEntity[];
+export const SNAPSHOT_REPLACE_ENTITIES = ['salesHistoryMonthly', 'salesHistoryCustomerProduct', 'sellerGoals', 'positivationOrders', 'saleOrderTotals', 'managementInvoiced', 'managementOrders', 'managementProducts', 'managementSellers', 'managementPurchases', 'managementCustomerProducts', 'managementCommission', 'managementItemSales', 'ownerStock', 'ownerSoldProducts', 'ownerOrderLines', 'ownerExcludedItems'] as const satisfies readonly MirrorEntity[];
 export type SnapshotReplaceEntity = (typeof SNAPSHOT_REPLACE_ENTITIES)[number];
 export type RowMirrorEntity = Exclude<MirrorEntity, SnapshotReplaceEntity>;
 
@@ -1179,7 +1181,30 @@ const ownerOrderLines: SnapshotReplaceSpec = {
   },
 };
 
+const ownerExcludedItems: SnapshotReplaceSpec = {
+  entity: 'ownerExcludedItems',
+  requires: ['ownerExcludedItems'],
+  table: erpOwnerExcludedItem,
+  read: (context) => {
+    const topCodes = context.saleOrderTops ?? [];
+    if (topCodes.length === 0) {
+      throw new SankhyaGatewayError('validation', {
+        code: 'sale_order_tops_not_configured',
+        message: 'ownerExcludedItems: SALES_ORDER_REALIZED_TOPS is missing; the read was refused.',
+      });
+    }
+    return mappedPlain(context.gateway.readOwnerExcludedItems({ ...readOptions(context), config: { topCodes } }), (row) => ({
+      nunota: keyColumn('ownerExcludedItems', 'nunota', row.documentId),
+      productCode: keyColumn('ownerExcludedItems', 'productCode', row.productCode),
+      invoiceDay: dayColumn('ownerExcludedItems', 'invoiceDay', row.invoiceDay),
+      quantity: requiredDecimal('ownerExcludedItems', 'quantity', row.quantity, 18, 4),
+      amount: requiredDecimal('ownerExcludedItems', 'amount', row.value, 14, 2),
+    }));
+  },
+};
+
 export const SNAPSHOT_REPLACE_SPECS: Readonly<Record<SnapshotReplaceEntity, SnapshotReplaceSpec>> = {
+  ownerExcludedItems,
   ownerStock,
   ownerSoldProducts,
   ownerOrderLines,

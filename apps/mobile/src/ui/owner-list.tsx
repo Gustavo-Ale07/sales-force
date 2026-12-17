@@ -18,7 +18,7 @@ export type OwnerListKey =
   | "production"
   | "outOfStock"
   | "states"
-  | "lost"
+  | "incomplete"
   | "openOrders"
   | "quotes"
   | "overdueBuyers"
@@ -116,12 +116,17 @@ export function ownerListOf(key: OwnerListKey, view: OwnerView): List | null {
             lines: view.growth.states.map((state) => ({ key: state.uf, title: stateName(state.uf), value: moneyText(state.value), detail: variationText(state.changePercent), change: state.changePercent })),
           }
         : null;
-    case "lost":
-      return view.lost
+    case "incomplete":
+      return view.incomplete
         ? {
-            title: "Produtos que mais pesaram",
-            column: "Valor",
-            lines: view.lost.products.map((item) => ({ key: String(item.productCode), title: titleCase(item.name), subtitle: item.discontinued ? "Fora de linha" : "Em linha", value: moneyText(item.value) })),
+            title: "Produtos que mais faltaram",
+            column: "Valor sem IPI",
+            lines: view.incomplete.products.map((item) => ({
+              key: String(item.productCode),
+              title: titleCase(item.name),
+              subtitle: `${item.orders === 1 ? "1 pedido" : `${item.orders} pedidos`}${item.discontinued ? " · fora de linha" : ""}`,
+              value: moneyText(item.value),
+            })),
           }
         : null;
     case "openOrders":

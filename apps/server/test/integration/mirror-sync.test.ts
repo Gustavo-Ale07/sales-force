@@ -53,6 +53,7 @@ const TABLES: Record<MirrorEntity, string> = {
   ownerStock: 'erp_owner_stock',
   ownerSoldProducts: 'erp_owner_sold_product',
   ownerOrderLines: 'erp_owner_order_line',
+  ownerExcludedItems: 'erp_owner_excluded_item',
   ipiRates: 'erp_ipi_rate',
   openTitles: 'erp_open_title',
   salesHistoryMonthly: 'erp_sales_history_monthly',
@@ -618,7 +619,7 @@ describe('mirror jobs through pg-boss (retry / dead-letter)', () => {
               ? DEFAULT_MIRROR_CRONS.panelCommission
               : entity === 'ownerStock'
               ? DEFAULT_MIRROR_CRONS.ownerStock
-              : entity === 'ownerSoldProducts' || entity === 'ownerOrderLines'
+              : entity === 'ownerSoldProducts' || entity === 'ownerOrderLines' || entity === 'ownerExcludedItems'
               ? DEFAULT_MIRROR_CRONS.ownerSales
               : entity === 'managementProducts' || entity === 'managementSellers'
               ? DEFAULT_MIRROR_CRONS.panelSlow

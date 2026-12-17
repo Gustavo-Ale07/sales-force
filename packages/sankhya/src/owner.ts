@@ -31,5 +31,17 @@ export interface OwnerOrderLine {
   readonly closed: boolean;
 }
 
+/** A product taken off an order that was later invoiced (its last removal from that order). */
+export interface OwnerExcludedItem {
+  /** The order's NUNOTA. */
+  readonly documentId: number;
+  readonly productCode: number;
+  /** `YYYY-MM-DD` of the first released invoice of the order. */
+  readonly invoiceDay: string;
+  readonly quantity: string;
+  /** Item value after discount, without IPI. */
+  readonly value: string;
+}
+
 export const OWNER_SOLD_WINDOW_DAYS = 90;
 export const OWNER_ORDER_WINDOW_MONTHS = 6;

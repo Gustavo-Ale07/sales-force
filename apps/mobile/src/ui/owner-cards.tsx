@@ -264,20 +264,15 @@ export function GrowthCard({ data, onMap, onRetry }: { readonly data: OwnerView[
   );
 }
 
-export function LostCard({ data, onOpen, onRetry }: CardProps<"lost">) {
-  const title = "Dava para ter vendido mais";
+export function IncompleteCard({ data, onOpen, onRetry }: CardProps<"incomplete">) {
+  const title = "Pedidos que saíram incompletos";
   if (data === null) return <NoData title={title} onRetry={onRetry} />;
   return (
-    <OwnerCard title={title} icon="packageX" tone="danger" action={{ label: "Ver produtos perdidos", onPress: () => onOpen("lost") }}>
-      <Headline>{ownerMoney(data.total)}</Headline>
-      <Sub>{`em ${monthName(data.month)}`}</Sub>
-      <Line label="Ainda fabricados" value={ownerMoney(data.stillMade)} />
-      <Line label="Fora de linha" value={ownerMoney(data.discontinued)} />
-      <Line label="Não faturado" value={ownerMoney(data.notInvoiced)} />
-      <Line label="Retirado antes de faturar" value={ownerMoney(data.removedBeforeInvoice)} />
-      {data.products.slice(0, 3).map((product) => (
-        <Line key={product.productCode} label={titleCase(product.name)} value={ownerMoney(product.value)} />
-      ))}
+    <OwnerCard title={title} icon="packageX" tone="danger" action={{ label: "Ver produtos que faltaram", onPress: () => onOpen("incomplete") }}>
+      <Headline>{data.percent === null ? "Nenhum pedido" : `${data.percent.replace(".", ",")}%`}</Headline>
+      <Sub>{`${data.missingOrders} de ${data.invoicedOrders} pedidos de ${monthName(data.month)}`}</Sub>
+      <Line label="Faltou, sem IPI" value={ownerMoney(data.value)} />
+      <Line label="Fora de linha" value={ownerMoney(data.discontinuedValue)} />
     </OwnerCard>
   );
 }

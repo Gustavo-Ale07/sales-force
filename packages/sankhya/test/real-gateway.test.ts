@@ -147,6 +147,7 @@ describe('capabilities and NotImplemented paths', () => {
       ownerStock: 'supported',
       ownerSoldProducts: 'supported',
       ownerOrderLines: 'supported',
+      ownerExcludedItems: 'supported',
       externalOrders: 'supported',
       externalOrderItems: 'supported',
       ipiRates: 'supported',

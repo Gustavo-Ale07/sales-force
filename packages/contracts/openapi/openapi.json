@@ -23215,7 +23215,7 @@
               }
             ]
           },
-          "lost": {
+          "incomplete": {
             "anyOf": [
               {
                 "type": "object",
@@ -23223,19 +23223,26 @@
                   "month": {
                     "type": "string"
                   },
-                  "total": {
+                  "invoicedOrders": {
+                    "type": "integer"
+                  },
+                  "missingOrders": {
+                    "type": "integer"
+                  },
+                  "percent": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/DecimalString"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "value": {
                     "$ref": "#/components/schemas/DecimalString"
                   },
-                  "notInvoiced": {
-                    "$ref": "#/components/schemas/DecimalString"
-                  },
-                  "removedBeforeInvoice": {
-                    "$ref": "#/components/schemas/DecimalString"
-                  },
-                  "stillMade": {
-                    "$ref": "#/components/schemas/DecimalString"
-                  },
-                  "discontinued": {
+                  "discontinuedValue": {
                     "$ref": "#/components/schemas/DecimalString"
                   },
                   "products": {
@@ -23250,6 +23257,12 @@
                         "name": {
                           "type": "string"
                         },
+                        "orders": {
+                          "type": "integer"
+                        },
+                        "quantity": {
+                          "$ref": "#/components/schemas/DecimalString"
+                        },
                         "value": {
                           "$ref": "#/components/schemas/DecimalString"
                         },
@@ -23260,6 +23273,8 @@
                       "required": [
                         "productCode",
                         "name",
+                        "orders",
+                        "quantity",
                         "value",
                         "discontinued"
                       ],
@@ -23269,11 +23284,11 @@
                 },
                 "required": [
                   "month",
-                  "total",
-                  "notInvoiced",
-                  "removedBeforeInvoice",
-                  "stillMade",
-                  "discontinued",
+                  "invoicedOrders",
+                  "missingOrders",
+                  "percent",
+                  "value",
+                  "discontinuedValue",
                   "products"
                 ],
                 "additionalProperties": false
@@ -23508,7 +23523,7 @@
           "customers",
           "production",
           "growth",
-          "lost",
+          "incomplete",
           "goalGap",
           "dropped",
           "dependency"
@@ -23550,13 +23565,20 @@
                 },
                 "granted": {
                   "type": "boolean"
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
                 "accountId",
                 "name",
                 "role",
-                "granted"
+                "granted",
+                "email"
               ],
               "additionalProperties": false
             }
@@ -25459,6 +25481,12 @@
         "properties": {
           "granted": {
             "type": "boolean"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           }
         },
         "required": [

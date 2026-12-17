@@ -21,24 +21,33 @@ export function summarizedMoney(value: string | number): string {
   return `R$ ${format(amount, 0)}`;
 }
 
+export interface OwnerAttention {
+  readonly kind: 'sales_below' | 'out_of_stock' | 'overdue' | 'overdue_customers';
+  readonly value: string;
+}
+
+/** One point of attention as a sentence; counts and money only, never a customer. */
+export function ownerAttentionSentence(attention: OwnerAttention): string {
+  switch (attention.kind) {
+    case 'sales_below':
+      return `Vendas ${attention.value}% contra o mês anterior`;
+    case 'out_of_stock':
+      return `${attention.value} mais vendidos sem estoque`;
+    case 'overdue':
+      return `${summarizedMoney(attention.value)} venceram em 30 dias`;
+    case 'overdue_customers':
+      return `${attention.value} clientes já deviam ter comprado`;
+  }
+}
+
 /** The 7h summary of the owner view: last worked day, month forecast and the first point of attention. One per day. */
 export function ownerDigestNotification(facts: {
   readonly day: string;
   readonly lastDaySales: string;
   readonly forecast: string | null;
-  readonly attention: { readonly kind: 'sales_below' | 'out_of_stock' | 'overdue' | 'overdue_customers'; readonly value: string } | null;
+  readonly attention: OwnerAttention | null;
 }): NotificationContent {
-  const attention = facts.attention;
-  const point =
-    attention === null
-      ? null
-      : attention.kind === 'sales_below'
-        ? `Vendas ${attention.value}% contra o mês anterior`
-        : attention.kind === 'out_of_stock'
-          ? `${attention.value} mais vendidos sem estoque`
-          : attention.kind === 'overdue'
-            ? `${summarizedMoney(attention.value)} venceram em 30 dias`
-            : `${attention.value} clientes já deviam ter comprado`;
+  const point = facts.attention === null ? null : ownerAttentionSentence(facts.attention);
   const parts = [
     `Último dia: ${summarizedMoney(facts.lastDaySales)}`,
     facts.forecast === null ? null : `Previsão do mês: ${summarizedMoney(facts.forecast)}`,

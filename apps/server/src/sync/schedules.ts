@@ -68,9 +68,9 @@ export function mirrorSchedulesFromSettings(settings: MirrorScheduleSettings): M
     // Full mirror off: only the login directory may still run, and only sellers + directoryUsers (never customers, products or prices).
     if (settings.AUTH_DIRECTORY_SYNC_ENABLED === true) {
       const cron = settings.AUTH_DIRECTORY_SYNC_CRON ?? DEFAULT_MIRROR_CRONS.sellers;
-      return { sellers: cron, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: cron, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null, managementItemSales: null, ownerStock: null, ownerSoldProducts: null, ownerOrderLines: null};
+      return { sellers: cron, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: cron, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null, managementItemSales: null, ownerStock: null, ownerSoldProducts: null, ownerOrderLines: null, ownerExcludedItems: null };
     }
-    return { sellers: null, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: null, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null, managementItemSales: null, ownerStock: null, ownerSoldProducts: null, ownerOrderLines: null};
+    return { sellers: null, customers: null, products: null, priceTables: null, priceTableVersions: null, listPrices: null, directoryUsers: null, carriers: null, ipiRates: null, openTitles: null, productGroups: null, salesHistoryMonthly: null, salesHistoryCustomerProduct: null, cities: null, neighborhoods: null, streets: null, postalCodes: null, sellerGoals: null, positivationOrders: null, saleOrderTotals: null, managementInvoiced: null, managementOrders: null, managementProducts: null, managementSellers: null, managementPurchases: null, managementCustomerProducts: null, managementCommission: null, managementItemSales: null, ownerStock: null, ownerSoldProducts: null, ownerOrderLines: null, ownerExcludedItems: null };
   }
   const salesHistoryCron = settings.SALES_HISTORY_CONFIGURED === true ? (settings.SYNC_CRON_SALES_HISTORY ?? DEFAULT_MIRROR_CRONS.salesHistory) : null;
   return {
@@ -119,5 +119,6 @@ export function mirrorSchedulesFromSettings(settings: MirrorScheduleSettings): M
     ownerStock: DEFAULT_MIRROR_CRONS.ownerStock,
     ownerSoldProducts: DEFAULT_MIRROR_CRONS.ownerSales,
     ownerOrderLines: DEFAULT_MIRROR_CRONS.ownerSales,
+    ownerExcludedItems: DEFAULT_MIRROR_CRONS.ownerSales,
   };
 }

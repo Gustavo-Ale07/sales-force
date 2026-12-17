@@ -9,7 +9,7 @@ import {
   droppedGroups,
   goalGap,
   isGenericLegacyCustomer,
-  lostSales,
+  incompleteOrders,
   managementTotal,
   monthForecast,
   overdueCustomers,
@@ -73,14 +73,17 @@ export class OwnerViewService {
 
   async accounts(): Promise<OwnerViewAccounts> {
     const rows = await this.repository.accounts();
-    return { accounts: rows.map(({ accountId, name, role, granted }) => ({ accountId, name, role, granted })) };
+    return { accounts: rows.map(({ accountId, name, role, granted, email }) => ({ accountId, name, role, granted, email })) };
   }
 
-  async setAccess(user: CurrentUser, accountId: string, granted: boolean): Promise<OwnerViewAccounts> {
+  /** Granting, or changing the address of who already has it. The address is never written to the audit. */
+  async setAccess(user: CurrentUser, accountId: string, granted: boolean, email?: string): Promise<OwnerViewAccounts> {
     const known = (await this.repository.accounts()).find((row) => row.accountId === accountId);
     if (known === undefined || (granted && !known.eligible)) throw new AppError('not_found');
-    await this.repository.change(accountId, granted, user.accountId, this.clock(), (tx) =>
-      this.audit!.record({ action: AUDIT_ACTIONS.ownerViewAccessChanged, actorAccountId: user.accountId, detail: { accountId, granted } }, tx),
+    const address = email?.trim() || known.email;
+    if (granted && !address) throw new AppError('validation_failed', { message: 'Informe o e-mail que vai receber o resumo.' });
+    await this.repository.change(accountId, granted, address, user.accountId,this.clock(), (tx) =>
+      this.audit!.record({ action: AUDIT_ACTIONS.ownerViewAccessChanged, actorAccountId: user.accountId, detail: { accountId, granted, ...(granted && known.email !== null && address !== known.email ? { emailChanged: true } : {}) } }, tx),
     );
     return this.accounts();
   }
@@ -100,7 +103,7 @@ export class OwnerViewService {
     const previous = shiftMonth(month, -1);
     const [calendar, readAt, syncedAt, customerRows] = await Promise.all([
       this.calendar.calendar(),
-      this.repository.readAt(['openTitles', 'ownerStock', 'ownerSoldProducts', 'ownerOrderLines', 'managementCustomerProducts']),
+      this.repository.readAt(['openTitles', 'ownerStock', 'ownerSoldProducts', 'ownerOrderLines', 'ownerExcludedItems','managementCustomerProducts']),
       this.management.syncedAt(),
       this.repository.customers(),
     ]);
@@ -188,13 +191,14 @@ export class OwnerViewService {
       return { month: closed, previous: before, states: stateGrowth(rows, closed, before) };
     });
 
-    const lost = await card<NonNullable<Cards['lost']>>(fresh('ownerOrderLines'), async () => {
-      const lines = await this.repository.orderLines(previous, month);
+    const incomplete = await card<NonNullable<Cards['incomplete']>>(fresh('ownerOrderLines') && fresh('ownerExcludedItems'), async () => {
+      const [lines, excluded] = await Promise.all([this.repository.orderLines(previous, month), this.repository.excludedItems(previous, month)]);
       const sent = await this.repository.sentLines([...new Set(lines.map((line) => line.nunota))]);
-      const products = await this.repository.products([...new Set([...lines.map((l) => l.productCode), ...sent.map((l) => l.productCode)])]);
+      const products = await this.repository.products([...new Set([...lines, ...excluded, ...sent].map((l) => l.productCode))]);
       const discontinued = new Set([...products].filter(([, product]) => !product.active).map(([code]) => code));
-      const result = lostSales(
+      const result = incompleteOrders(
         lines,
+        excluded,
         sent.flatMap((line) => (line.nunota === null ? [] : [{ ...line, nunota: line.nunota }])),
         previous,
         discontinued,
@@ -275,7 +279,7 @@ export class OwnerViewService {
       customers,
       production,
       growth,
-      lost,
+      incomplete,
       goalGap: goalGapCard,
       dropped,
       dependency,

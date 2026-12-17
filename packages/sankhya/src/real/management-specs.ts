@@ -11,7 +11,7 @@ import type {
   ManagementSellerConfig,
   ManagementSellerProfile,
 } from '../management.js';
-import type { OwnerOrderLine, OwnerSoldProduct, OwnerStock } from '../owner.js';
+import type { OwnerExcludedItem, OwnerOrderLine,OwnerSoldProduct, OwnerStock } from '../owner.js';
 import { discardRow, type EntitySpec, type RowReader } from './mapping.js';
 
 /**
@@ -269,6 +269,40 @@ export function ownerOrderLineSpec(topCodes: readonly number[], since: string): 
       closed: row.int('FECHADO') === 1,
     }),
     keyOf: (r) => [r.documentId, r.sequence],
+  };
+}
+
+/**
+ * Products removed (`TGFITE_EXC`) from orders first invoiced since `since` that are no longer on the order; only the last
+ * removal of each product per order (structure validated in production, `docs/sankhya-spike.md` §9.80).
+ */
+export function ownerExcludedItemSpec(topCodes: readonly number[], since: string): EntitySpec<OwnerExcludedItem> {
+  const released = `${RELEASED_NOTE} AND T.ATUALFIN = 1`;
+  const notes = 'TGFVAR R INNER JOIN TGFCAB N ON N.NUNOTA = R.NUNOTA INNER JOIN TGFTOP T ON T.CODTIPOPER = N.CODTIPOPER AND T.DHALTER = N.DHTIPOPER';
+  const inner =
+    "SELECT X.NUNOTA AS NUNOTA, X.CODPROD AS CODPROD, TO_CHAR(F.DIA, 'YYYY-MM-DD') AS DIAFAT, ROUND(X.QTDNEG, 4) AS QTD," +
+    ' GREATEST(ROUND(NVL(X.VLRTOT, 0) - NVL(X.VLRDESC, 0), 2), 0) AS VLR,' +
+    ' ROW_NUMBER() OVER (PARTITION BY X.NUNOTA, X.CODPROD ORDER BY X.DHEXCLUSAO DESC, X.SEQUENCIA DESC) AS ORDEM' +
+    ' FROM TGFITE_EXC X INNER JOIN TGFCAB P ON P.NUNOTA = X.NUNOTA INNER JOIN (' +
+    `SELECT R.NUNOTAORIG AS NUPED, MIN(N.DTNEG) AS DIA FROM ${notes} WHERE ${released} GROUP BY R.NUNOTAORIG` +
+    ') F ON F.NUPED = P.NUNOTA' +
+    ` WHERE P.TIPMOV = 'P' AND NVL(P.CANCELADO, 'N') <> 'S' AND P.CODTIPOPER IN (${topCodes.join(', ')})` +
+    ` AND F.DIA >= TO_DATE('${since}', 'YYYY-MM-DD') AND X.SEQUENCIA > 0 AND X.CODPROD > 0 AND X.QTDNEG > 0` +
+    ' AND NOT EXISTS (SELECT 1 FROM TGFITE I WHERE I.NUNOTA = X.NUNOTA AND I.CODPROD = X.CODPROD)';
+  return {
+    entity: 'ownerExcludedItems',
+    table: `(SELECT * FROM (${inner}) Y WHERE ORDEM = 1) X`,
+    select: ['NUNOTA', 'CODPROD', 'DIAFAT', 'QTD', 'VLR'],
+    columns: ['NUNOTA', 'CODPROD', 'DIAFAT', 'QTD', 'VLR'],
+    orderBy: 'NUNOTA, CODPROD',
+    map: (row) => ({
+      documentId: row.int('NUNOTA'),
+      productCode: row.int('CODPROD'),
+      invoiceDay: day(row, 'DIAFAT'),
+      quantity: row.decimal('QTD'),
+      value: row.decimal('VLR'),
+    }),
+    keyOf: (r) => [r.documentId, r.productCode],
   };
 }
 

@@ -15,7 +15,7 @@ const view: OwnerView = {
   customers: { entered: 1, stopped: 3, active: 5, atRisk: 2, stoppedTotal: 4, atRiskList: [] },
   production: null,
   growth: null,
-  lost: null,
+  incomplete: null,
   goalGap: null,
   dropped: null,
   dependency: null,

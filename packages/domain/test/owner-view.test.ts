@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customerDependency, droppedGroups, goalGap, lostSales, productionPriority, receivablesSummary, stateGrowth } from '../src/owner-view.js';
+import { customerDependency, droppedGroups, goalGap, incompleteOrders,productionPriority, receivablesSummary, stateGrowth } from '../src/owner-view.js';
 
 describe('owner view', () => {
   it('ages the open titles and lists what falls due in 30 days', () => {
@@ -33,22 +33,30 @@ describe('owner view', () => {
     expect(stateGrowth(rows, '2026-11', '2026-10').map((s) => [s.uf, s.changePercent])).toEqual([['AC', '50.0'], ['BA', null]]);
   });
 
-  it('adds what was not invoiced and what was taken off the order sent, once each', () => {
-    const line = (productCode: number, ordered: string, delivered: string, closed = true) => ({
-      nunota: 7,
+  it('counts the orders that left without an item: removed from the order, or invoiced under the quantity first sent', () => {
+    const line = (nunota: number, productCode: number, delivered: string, closed = true) => ({
+      nunota,
       productCode,
       invoiceDay: '2026-11-05',
-      orderedQuantity: ordered,
+      orderedQuantity: delivered,
       deliveredQuantity: delivered,
       unitNet: '10',
       closed,
     });
+    const removed = (nunota: number, productCode: number) => ({ nunota, productCode, invoiceDay: '2026-11-05', quantity: '3', value: '60' });
     const sent = [
       { nunota: 7, productCode: 1, quantity: '10', unitNet: '10' },
+      // Already counted as removed: not twice.
       { nunota: 7, productCode: 9, quantity: '3', unitNet: '20' },
+      // Still with a pending balance: not compared.
+      { nunota: 8, productCode: 1, quantity: '10', unitNet: '10' },
     ];
-    const result = lostSales([line(1, '8', '6'), line(2, '5', '0', false)], sent, '2026-11', new Set([9]));
-    expect(result).toMatchObject({ total: '100.00', notInvoiced: '20.00', removedBeforeInvoice: '80.00', stillMade: '40.00', discontinued: '60.00' });
+    const result = incompleteOrders([line(7, 1, '8'), line(8, 1, '2', false), line(6, 2, '5'), line(5, 2, '5')], [removed(7, 9), removed(6, 9), removed(99, 9)], sent, '2026-11', new Set([9]));
+    expect(result).toMatchObject({ invoicedOrders: 4, missingOrders: 2, percent: '50.0', value: '140.00', discontinuedValue: '120.00' });
+    expect(result.products.map((p) => [p.productCode, p.orders, p.quantity, p.value])).toEqual([
+      [9, 2, '6', '120.00'],
+      [1, 1, '2', '20.00'],
+    ]);
   });
 
   it('gives the weight of the largest customers', () => {

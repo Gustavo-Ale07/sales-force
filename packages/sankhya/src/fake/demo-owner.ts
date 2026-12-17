@@ -1,4 +1,4 @@
-import type { OwnerOrderLine, OwnerSoldProduct, OwnerStock } from '../owner.js';
+import type { OwnerExcludedItem, OwnerOrderLine,OwnerSoldProduct, OwnerStock } from '../owner.js';
 
 /** Synthetic owner-view data: a few products, one of them without stock, one order with an item cut. */
 const codes = (products: readonly { readonly code: number }[]) =>
@@ -13,6 +13,12 @@ export function demoOwnerStock(products: readonly { readonly code: number }[]): 
 
 export function demoOwnerSoldProducts(products: readonly { readonly code: number }[]): OwnerSoldProduct[] {
   return codes(products).map((productCode, index) => ({ productCode, quantity: '90', value: `${(index + 1) * 1000}.00` }));
+}
+
+export function demoOwnerExcludedItems(products: readonly { readonly code: number }[], nowIso: string): OwnerExcludedItem[] {
+  return codes(products)
+    .slice(0, 1)
+    .map((productCode) => ({ documentId: 4_000_001, productCode, invoiceDay: `${nowIso.slice(0, 7)}-01`, quantity: '2', value: '50.00' }));
 }
 
 export function demoOwnerOrderLines(products: readonly { readonly code: number }[], nowIso: string): OwnerOrderLine[] {

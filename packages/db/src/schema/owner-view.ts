@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, date, integer, numeric, pgTable, primaryKey, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, integer, numeric, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { account } from './iam.js';
 import { salesOrder } from './orders.js';
 
@@ -16,6 +16,9 @@ export const ownerViewAccess = pgTable('owner_view_access', {
   digestEnabled: boolean('digest_enabled').notNull().default(true),
   /** Day of the last summary sent, so a retried job does not send it twice. */
   digestSentOn: date('digest_sent_on', { mode: 'string' }),
+  /** Where this person's summary is e-mailed, registered with the permission. Personal data: never logged or audited. */
+  email: text('email'),
+  emailSentOn: date('email_sent_on', { mode: 'string' }),
 });
 
 /** The items of an order as first sent to the ERP, kept because later ERP changes rewrite the order's items. */
@@ -47,6 +50,20 @@ export const erpOwnerSoldProduct = pgTable('erp_owner_sold_product', {
   amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
   syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
 });
+
+/** Products taken off orders that were later invoiced (`TGFITE_EXC`, last removal of each product per order). */
+export const erpOwnerExcludedItem = pgTable(
+  'erp_owner_excluded_item',
+  {
+    nunota: integer('nunota').notNull(),
+    productCode: integer('product_code').notNull(),
+    invoiceDay: date('invoice_day').notNull(),
+    quantity: numeric('quantity', { precision: 18, scale: 4 }).notNull(),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ name: 'erp_owner_excluded_item_pk', columns: [t.nunota, t.productCode] })],
+);
 
 export const erpOwnerOrderLine = pgTable(
   'erp_owner_order_line',

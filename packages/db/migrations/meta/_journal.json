@@ -715,6 +715,13 @@
       "when": 1797526085948,
       "tag": "0101_owner_notification",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797531404341,
+      "tag": "0102_owner_removed_items_email",
+      "breakpoints": true
     }
   ]
 }

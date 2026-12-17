@@ -291,6 +291,7 @@ Append-only. Every read-only inspection of Sankhya production (SNK-3 exception) 
 |---|---|---|---|---|---|---|---|
 | 2026-12-08 | Owner, in the session chat ("Autorizo hoje, só leitura"), valid for 2026-12-08 only | Panel "Gestão": what separates Representantes from Televendas, supervisor, region, goal source; November 2026 totals against the owner spreadsheet | The proof compares real November totals; the Sandbox has no seller goals nor current invoices | No (the worker credential of production; only single SELECT statements sent) | Seller register, monthly/seller aggregates of notes and goals, dictionary of seller columns; no customer data | none | Completed; findings in §9.77 |
 | 2026-12-08 (extended) | Owner, in the session chat: read-only SELECT authorization valid for the whole "Gestão" front until the panel is ready | Customer portfolio history, customer address levels, commission rules and percentages, alternative definitions for the November figures | Same as above | No (production worker credential; single SELECT only) | Aggregates of notes and orders, commission rule tables, address of partners aggregated by city/neighbourhood; no customer identification kept | none | §9.78 |
+| 2026-12-17 | Owner, in the session chat ("Use a TGFITE_EXC (itens excluídos, só SELECT)") | Owner view: orders invoiced without some item | The team's practice of deleting items only shows in production data | No (production worker credential; single SELECT only) | Columns of the deleted-item table and monthly counts and totals of invoiced orders; no customer identification | none | §9.80 |
 | not recorded (earlier spike session) | **Not an authorized inspection** — historical evidence only; owner ruling 2026-09-18 (SNK-6): it was not authorization for production access | Credential-only authentication attempt with Sandbox credentials against the production authentication endpoint (rejected) | n/a | n/a | none — no data requested | none | F-02, §9.1 |
 
 ---
@@ -1337,6 +1338,12 @@ Prova contra a planilha mensal do gestor (somente agregados e cadastro de vended
 - IR retido sobre comissão não está registrado no Sankhya (títulos de comissão sem IRF).
 - NEEDS VALIDATION: se o valor sobre faturamento usado no pagamento é o da mesma base de itens usada aqui.
 - Leituras por documento do painel (VALIDATED em produção, SELECT, 2026-12-08): faturado e pedidos uma linha por `NUNOTA`, sem repetição; a comissão do mês por nota x taxa x promo soma o mesmo valor da soma anterior. Nenhuma nota ou pedido com valor negativo no período.
+
+### 9.80 Itens excluídos de pedido (`TGFITE_EXC`) (VALIDATED em produção, SELECT, 2026-12-17; inspeção §8)
+
+- `TGFITE_EXC` guarda a cópia do item apagado de `TGFITE`, com `NUNOTA`, `CODPROD`, `QTDNEG`, `VLRTOT`, `VLRDESC`, `VLRIPI` e a data da exclusão (`DHEXCLUSAO`). Há várias linhas por produto quando o item é apagado e digitado de novo: vale a última exclusão, e só quando o produto não está mais em `TGFITE` daquele `NUNOTA`.
+- A equipe apaga o item do pedido antes de faturar; comparar quantidade pedida com atendida nos itens restantes não mostra essa falta.
+- Valor sem IPI do item excluído: `VLRTOT - VLRDESC`.
 
 ### 9.79 Painel Gestão: regras de comissão, previsão e curva ABC
 

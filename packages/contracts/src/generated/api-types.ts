@@ -4632,16 +4632,18 @@ export interface components {
                     changePercent: string | null;
                 }[];
             } | null;
-            lost: {
+            incomplete: {
                 month: string;
-                total: components["schemas"]["DecimalString"];
-                notInvoiced: components["schemas"]["DecimalString"];
-                removedBeforeInvoice: components["schemas"]["DecimalString"];
-                stillMade: components["schemas"]["DecimalString"];
-                discontinued: components["schemas"]["DecimalString"];
+                invoicedOrders: number;
+                missingOrders: number;
+                percent: components["schemas"]["DecimalString"] | null;
+                value: components["schemas"]["DecimalString"];
+                discontinuedValue: components["schemas"]["DecimalString"];
                 products: {
                     productCode: number;
                     name: string;
+                    orders: number;
+                    quantity: components["schemas"]["DecimalString"];
                     value: components["schemas"]["DecimalString"];
                     discontinued: boolean;
                 }[];
@@ -4698,6 +4700,7 @@ export interface components {
                 name: string;
                 role: string;
                 granted: boolean;
+                email: string | null;
             }[];
         };
         PhotoCrop: {
@@ -5061,6 +5064,8 @@ export interface components {
         };
         SetOwnerViewAccessRequest: {
             granted: boolean;
+            /** Format: email */
+            email?: string;
         };
         ShareLinkPage: {
             customerName: string;

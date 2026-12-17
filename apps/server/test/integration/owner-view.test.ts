@@ -54,7 +54,9 @@ describe('owner view', () => {
     const manager = managerId();
     expect(list.accounts.every((account) => !account.granted)).toBe(true);
     expect((await ctx.call('manager', 'PUT', `/owner-view/accounts/${manager}`, { granted: true })).status).toBe(403);
-    expect((await ctx.call('admin', 'PUT', `/owner-view/accounts/${manager}`, { granted: true })).status).toBe(200);
+    // The address of the 7h summary comes with the permission.
+    expect((await ctx.call('admin', 'PUT', `/owner-view/accounts/${manager}`, { granted: true })).status).toBe(400);
+    expect((await ctx.call('admin', 'PUT', `/owner-view/accounts/${manager}`, { granted: true, email: 'dono@example.test' })).status).toBe(200);
     expect((await ctx.call('manager', 'GET', '/owner-view/access')).body).toEqual({ granted: true, digestEnabled: true });
     const audit = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'owner_view.access_changed'));
     expect(audit).toHaveLength(1);
@@ -68,7 +70,7 @@ describe('owner view', () => {
     expect(view.receivables).toMatchObject({ overdue: '100.00' });
     expect(view.production).toMatchObject({ out: 1 });
     // The order items were never read: no card, never zero.
-    expect(view.lost).toBeNull();
+    expect(view.incomplete).toBeNull();
     expect(view.dropped).toBeNull();
     expect(view.forecast).not.toBeNull();
     expect(JSON.stringify(body)).not.toMatch(/cost|margin|profit|payable/i);

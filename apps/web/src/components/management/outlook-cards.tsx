@@ -1,6 +1,7 @@
 import type { ApiSchema } from "@salesforce/contracts/client";
 import { BarTip, Card, cn, EmptyState, LoadingPanel, useRoving, type TipRow } from "@salesforce/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { callApi } from "../../lib/api";
 import { useApi } from "../../lib/app-context";
 import { axisStep, money, monthName, monthShortTitle, NONE, percent, previousMonthName, shortMoney, thousands, type ManagementMonthParams } from "../../lib/management";
@@ -10,16 +11,29 @@ import { RankBar } from "./pieces";
 type Outlook = ApiSchema<"ManagementOutlook">;
 type Forecast = NonNullable<Outlook["forecast"]>;
 
-const WIDTH = 920;
+const DRAWING_WIDTH = 920;
 const HEIGHT = 222;
 const LEFT = 44;
-const RIGHT = 900;
+const DRAWING_RIGHT = 900;
 const TOP = 12;
 const BOTTOM = 192;
 
 /** Accumulated invoicing by worked day: this month solid, the previous one muted. */
-export function ForecastChart({ curve, month }: { curve: Forecast["curve"]; month: string }) {
+export function ForecastChart({ curve, month, fit = false }: { curve: Forecast["curve"]; month: string; fit?: boolean }) {
   const item = useRoving(curve.length);
+  // `fit` draws at the width it has (owner view: no sideways scroll on a phone), so the text keeps its size.
+  const box = useRef<HTMLDivElement>(null);
+  const [measured, setMeasured] = useState(0);
+  useEffect(() => {
+    const element = box.current;
+    if (!fit || !element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setMeasured(Math.round(entry?.contentRect.width ?? 0)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fit]);
+  const WIDTH = fit && measured > 0 ? measured : DRAWING_WIDTH;
+  const RIGHT = WIDTH - (DRAWING_WIDTH - DRAWING_RIGHT);
+  const labelEvery = Math.max(1, Math.ceil((curve.length * 22) / (RIGHT - LEFT)));
   const max = Math.max(0, ...curve.flatMap((point) => [Number(point.current ?? 0), Number(point.previous ?? 0)]));
   const step = axisStep(max);
   const columns = Math.max(1, curve.length - 1);
@@ -54,8 +68,8 @@ export function ForecastChart({ curve, month }: { curve: Forecast["curve"]; mont
       </div>
       {/* Narrow screens scroll the drawing instead of shrinking its text. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable scroll region (WCAG 2.1.1) */}
-      <div className="overflow-x-auto" role="region" aria-label="Gráfico da previsão" tabIndex={0}>
-        <div className="relative min-w-[560px]">
+      <div ref={box} className={fit ? "min-w-0" : "overflow-x-auto"} role="region" aria-label="Gráfico da previsão" tabIndex={0}>
+        <div className={fit ? "relative" : "relative min-w-[560px]"}>
           <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label} className="block h-auto w-full overflow-visible">
             <g className="fill-fg-faint text-[11px] font-medium tabular-nums">
               {[4, 3, 2, 1, 0].map((tick) => {
@@ -69,11 +83,13 @@ export function ForecastChart({ curve, month }: { curve: Forecast["curve"]; mont
                   </g>
                 );
               })}
-              {curve.map((point, index) => (
-                <text key={point.workDay} x={x(index)} y={212} textAnchor="middle">
-                  {point.workDay}
-                </text>
-              ))}
+              {curve.map((point, index) =>
+                index % labelEvery === 0 ? (
+                  <text key={point.workDay} x={x(index)} y={212} textAnchor="middle">
+                    {point.workDay}
+                  </text>
+                ) : null,
+              )}
             </g>
             <path data-series="previous" d={path("previous")} fill="none" className="stroke-line-strong" strokeWidth={1.5} strokeDasharray="4 4" strokeLinejoin="round" />
             <path data-series="current" d={path("current")} fill="none" className="stroke-accent" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />

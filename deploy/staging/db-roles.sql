@@ -88,7 +88,7 @@
 --   work_day_off                          S I U D       S              days without work of the management panel (manager, audited); the worker reads it for worked days
 --   owner_view_access                     S I U D       S U            owner view: who may see it (administrator, audited); the worker marks the day of the 7h summary
 --   sales_order_sent_item                 S I D         S              items of an order as sent to the ERP (replaced only by a resend)
---   erp_owner_stock / _sold_product / _order_line  S    S I D          owner view mirrors, replaced by the worker (read-only ERP reads)
+--   erp_owner_stock / _sold_product / _order_line / _excluded_item  S  S I D  owner view mirrors, replaced by the worker (read-only ERP reads)
 --   order_preview_link                    S I         -              order-preview.service ("Enviar para o cliente"): link to the PDF of an order being assembled; only the SHA-256 of the token is stored; never updated; deleted only by the cascade of its order
 --   order_tracking                        S I         S I            tracking-code service (public tracking page): code PLC-XXXXXX created once when the order gets its Sankhya number (worker on delivery; api for the e-mail/link); the code is a bearer secret, never logged or audited; API reads it on the public page
 --   order_stage_event                     S I         S I            first time an order reaches a stage (worker: stage read and delivery; api: reads for the public timeline); no UPDATE or DELETE, rows go with the order
@@ -319,6 +319,8 @@ BEGIN
       ('erp_owner_sold_product',          'force_worker', 'SELECT, INSERT, DELETE'),
       ('erp_owner_order_line',            'force_api',    'SELECT'),
       ('erp_owner_order_line',            'force_worker', 'SELECT, INSERT, DELETE'),
+      ('erp_owner_excluded_item',         'force_api',    'SELECT'),
+      ('erp_owner_excluded_item',         'force_worker', 'SELECT, INSERT, DELETE'),
       ('order_tracking',                  'force_api',    'SELECT, INSERT'),
       ('order_tracking',                  'force_worker', 'SELECT, INSERT'),
       ('order_stage_event',               'force_api',    'SELECT, INSERT'),

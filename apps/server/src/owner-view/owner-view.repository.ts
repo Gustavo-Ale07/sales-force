@@ -3,6 +3,7 @@ import {
   account,
   erpCustomer,
   erpOpenTitle,
+  erpOwnerExcludedItem,
   erpOwnerOrderLine,
   erpOwnerSoldProduct,
   erpOwnerStock,
@@ -44,6 +45,7 @@ export class OwnerViewRepository {
         name: account.displayName,
         role: account.role,
         granted: sql<boolean>`${ownerViewAccess.accountId} is not null`,
+        email: ownerViewAccess.email,
         eligible: sql<boolean>`${eligible}`,
       })
       .from(account)
@@ -53,9 +55,9 @@ export class OwnerViewRepository {
   }
 
   /** Grants or removes, with the caller's audit entry in the same transaction. Removing also blanks the summaries already made. */
-  async change(accountId: string, granted: boolean, grantedBy: string, at: Date, audit: (tx: Executor) => Promise<void>): Promise<void> {
+  async change(accountId: string, granted: boolean, email: string | null, grantedBy: string, at: Date, audit: (tx: Executor) => Promise<void>): Promise<void> {
     await this.db.transaction(async (tx) => {
-      if (granted) await tx.insert(ownerViewAccess).values({ accountId, grantedBy, grantedAt: at }).onConflictDoNothing();
+      if (granted) await tx.insert(ownerViewAccess).values({ accountId, grantedBy, grantedAt: at, email }).onConflictDoUpdate({ target: ownerViewAccess.accountId, set: { email } });
       else {
         await tx.delete(ownerViewAccess).where(eq(ownerViewAccess.accountId, accountId));
         const ofOwner = and(eq(notification.accountId, accountId), eq(notification.category, 'owner'));
@@ -106,6 +108,15 @@ export class OwnerViewRepository {
     const table = erpOwnerOrderLine;
     return this.db
       .select()
+      .from(table)
+      .where(and(gte(table.invoiceDay, `${month}-01`), sql`${table.invoiceDay} < ${`${nextMonth}-01`}::date`));
+  }
+
+  /** Items removed from the orders first invoiced in the month. */
+  excludedItems(month: string, nextMonth: string) {
+    const table = erpOwnerExcludedItem;
+    return this.db
+      .select({ nunota: table.nunota, productCode: table.productCode, invoiceDay: table.invoiceDay, quantity: table.quantity, value: table.amount })
       .from(table)
       .where(and(gte(table.invoiceDay, `${month}-01`), sql`${table.invoiceDay} < ${`${nextMonth}-01`}::date`));
   }

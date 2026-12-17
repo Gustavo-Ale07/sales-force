@@ -14,7 +14,7 @@ export type OwnerListKey =
   | "production"
   | "outOfStock"
   | "states"
-  | "lost"
+  | "incomplete"
   | "openOrders"
   | "quotes"
   | "overdueBuyers"
@@ -100,14 +100,14 @@ function listOf(key: OwnerListKey, view: OwnerView): List | null {
             rows: view.growth.states.map((state) => ({ key: state.uf, cells: [stateName(state.uf), money(state.value), <PercentDelta key="d" value={state.changePercent} />] })),
           }
         : null;
-    case "lost":
-      return view.lost
+    case "incomplete":
+      return view.incomplete
         ? {
-            title: "Produtos que mais pesaram",
-            columns: [text("Produto"), text("Situação"), numeric("Valor")],
-            rows: view.lost.products.map((item) => ({
+            title: "Produtos que mais faltaram",
+            columns: [text("Produto"), numeric("Pedidos"), numeric("Valor sem IPI")],
+            rows: view.incomplete.products.map((item) => ({
               key: String(item.productCode),
-              cells: [titleCase(item.name), item.discontinued ? "Fora de linha" : "Em linha", money(item.value)],
+              cells: [item.discontinued ? `${titleCase(item.name)} (fora de linha)` : titleCase(item.name), item.orders, money(item.value)],
             })),
           }
         : null;
@@ -151,7 +151,7 @@ export function OwnerListDialog({ list, view, onClose }: { list: OwnerListKey | 
         ) : content.rows.length === 0 ? (
           <EmptyState compact title="Nada na lista" />
         ) : (
-          <Table label={content.title} className="w-full">
+          <Table label={content.title} className="w-full" cards>
             <TableHeader>
               <TableRow>
                 {content.columns.map((column) => (
@@ -165,7 +165,13 @@ export function OwnerListDialog({ list, view, onClose }: { list: OwnerListKey | 
               {content.rows.map((row) => (
                 <TableRow key={row.key}>
                   {row.cells.map((cell, index) => (
-                    <TableCell key={content.columns[index]?.label ?? index} numeric={content.columns[index]?.numeric}>
+                    <TableCell
+                      key={content.columns[index]?.label ?? index}
+                      numeric={content.columns[index]?.numeric}
+                      wrap={!content.columns[index]?.numeric}
+                      label={index === 0 ? undefined : content.columns[index]?.label}
+                      card={index === 0 ? "title" : undefined}
+                    >
                       {cell}
                     </TableCell>
                   ))}

@@ -7,7 +7,7 @@ import { colors, fontSize, spacing } from "../theme";
 import { ChartDismissArea } from "./chart-tooltip";
 import { Icon } from "./icons";
 import { parts, useBackStep } from "./management-parts";
-import { AttentionCard, CustomersCard, DependencyCard, DroppedCard, ForecastCard, GoalGapCard, GrowthCard, LostCard, NoData, ProductionCard, ReceivablesCard } from "./owner-cards";
+import { AttentionCard, CustomersCard, DependencyCard, DroppedCard, ForecastCard, GoalGapCard, GrowthCard, IncompleteCard,NoData, ProductionCard, ReceivablesCard } from "./owner-cards";
 import { OwnerList, type OwnerListKey } from "./owner-list";
 import { useErrorPopup } from "./use-error-popup";
 
@@ -108,7 +108,7 @@ function Figures({ ownerView, covered, onOpenMap, onUnauthenticated, onForbidden
             <CustomersCard data={data.customers} {...card} />
             <ProductionCard data={data.production} {...card} />
             <GrowthCard data={data.growth} onMap={onOpenMap ?? (() => setList("states"))} onRetry={retry} />
-            <LostCard data={data.lost} {...card} />
+            <IncompleteCard data={data.incomplete} {...card} />
             <GoalGapCard data={data.goalGap} {...card} />
             <DroppedCard data={data.dropped} {...card} />
             <DependencyCard data={data.dependency} {...card} />

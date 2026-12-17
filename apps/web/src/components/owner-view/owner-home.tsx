@@ -16,7 +16,7 @@ import {
   ForecastCard,
   GoalGapCard,
   GrowthCard,
-  LostCard,
+  IncompleteCard,
   ProductionCard,
   ReceivablesCard,
 } from "./owner-cards";
@@ -71,7 +71,7 @@ export function OwnerHome() {
             <CustomersCard data={data.customers} {...card} />
             <ProductionCard data={data.production} {...card} />
             <GrowthCard data={data.growth} onMap={openMap} onRetry={retry} retrying={query.isRefetching} />
-            <LostCard data={data.lost} {...card} />
+            <IncompleteCard data={data.incomplete} {...card} />
             <GoalGapCard data={data.goalGap} {...card} />
             <DroppedCard data={data.dropped} {...card} />
             <DependencyCard data={data.dependency} {...card} />

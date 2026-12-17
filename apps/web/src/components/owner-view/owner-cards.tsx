@@ -156,7 +156,7 @@ export function ForecastCard({ data, onOpen, onRetry, retrying }: CardProps<"for
         </div>
       )}
       <div className="relative z-[2] flex flex-col gap-2">
-        <ForecastChart curve={outlook.curve} month={forecast.month} />
+        <ForecastChart curve={outlook.curve} month={forecast.month} fit />
       </div>
     </OwnerCard>
   );
@@ -308,29 +308,17 @@ export function GrowthCard({ data, onMap, onRetry, retrying }: Omit<CardProps<"g
   );
 }
 
-export function LostCard({ data, onOpen, onRetry, retrying }: CardProps<"lost">) {
-  const title = "Dava para ter vendido mais";
+export function IncompleteCard({ data, onOpen, onRetry, retrying }: CardProps<"incomplete">) {
+  const title = "Pedidos que saíram incompletos";
   if (data === null) return <NoData title={title} onRetry={onRetry} retrying={retrying} />;
   return (
-    <OwnerCard title={title} icon={PackageX} tone="danger" action={{ label: "Ver produtos perdidos", onClick: () => onOpen("lost") }}>
-      <Headline>{ownerMoney(data.total)}</Headline>
-      <Sub>{`em ${monthName(data.month)}`}</Sub>
+    <OwnerCard title={title} icon={PackageX} tone="danger" action={{ label: "Ver produtos que faltaram", onClick: () => onOpen("incomplete") }}>
+      <Headline>{data.percent === null ? "Nenhum pedido" : percent(data.percent)}</Headline>
+      <Sub>{`${count(data.missingOrders)} de ${count(data.invoicedOrders)} pedidos de ${monthName(data.month)}`}</Sub>
       <Lines>
-        <Line label="Ainda fabricados" value={ownerMoney(data.stillMade)} />
-        <Line label="Fora de linha" value={ownerMoney(data.discontinued)} />
-        <Line label="Não faturado" value={ownerMoney(data.notInvoiced)} />
-        <Line label="Retirado antes de faturar" value={ownerMoney(data.removedBeforeInvoice)} />
+        <Line label="Faltou, sem IPI" value={ownerMoney(data.value)} />
+        <Line label="Fora de linha" value={ownerMoney(data.discontinuedValue)} />
       </Lines>
-      {data.products.length === 0 ? null : (
-        <ul aria-label="Produtos que mais pesaram" className="m-0 flex list-none flex-col border-t border-line p-0 pt-2 text-sm">
-          {data.products.slice(0, 3).map((product) => (
-            <li key={product.productCode} className="flex gap-3 py-0.5">
-              <span className="min-w-0 flex-1 truncate">{titleCase(product.name)}</span>
-              <span className="font-semibold tabular-nums">{ownerMoney(product.value)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </OwnerCard>
   );
 }

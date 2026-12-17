@@ -18,12 +18,12 @@ export type SetOwnerDigestRequest = z.infer<typeof SetOwnerDigestRequestSchema>;
 
 export const OwnerViewAccountsSchema = named(
   'OwnerViewAccounts',
-  z.object({ accounts: z.array(z.object({ accountId: z.string(), name: z.string(), role: z.string(), granted: z.boolean() })) }),
+  z.object({ accounts: z.array(z.object({ accountId: z.string(), name: z.string(), role: z.string(), granted: z.boolean(), email: z.string().nullable() })) }),
 );
 export type OwnerViewAccounts = z.infer<typeof OwnerViewAccountsSchema>;
 
 export const OwnerViewAccountPathSchema = z.strictObject({ accountId: z.uuid() });
-export const SetOwnerViewAccessRequestSchema = named('SetOwnerViewAccessRequest', z.strictObject({ granted: z.boolean() }));
+export const SetOwnerViewAccessRequestSchema = named('SetOwnerViewAccessRequest', z.strictObject({ granted: z.boolean(), /** Where the 7h summary is e-mailed; required to grant. */ email: z.email().max(254).optional() }));
 export type SetOwnerViewAccessRequest = z.infer<typeof SetOwnerViewAccessRequestSchema>;
 
 export const OwnerViewSchema = named(
@@ -98,17 +98,21 @@ export const OwnerViewSchema = named(
         states: z.array(z.object({ uf: z.string(), value: DecimalStringSchema, previous: DecimalStringSchema, changePercent: z.string().nullable() })),
       })
       .nullable(),
-    lost: z
+    /** Orders invoiced without some item. */
+    incomplete: z
       .object({
         /** Month of the invoice: the last closed one. */
         month: z.string(),
-        total: DecimalStringSchema,
-        notInvoiced: DecimalStringSchema,
-        /** Sent by the Force and taken off the order before invoicing; only orders sent since this is recorded. */
-        removedBeforeInvoice: DecimalStringSchema,
-        stillMade: DecimalStringSchema,
-        discontinued: DecimalStringSchema,
-        products: z.array(z.object({ productCode: codeInt(), name: z.string(), value: DecimalStringSchema, discontinued: z.boolean() })),
+        invoicedOrders: z.number().int(),
+        missingOrders: z.number().int(),
+        /** Share of the invoiced orders with something missing; `null` with no invoiced order. */
+        percent: DecimalStringSchema.nullable(),
+        /** Value without IPI of what was missing, and how much of it is of discontinued products. */
+        value: DecimalStringSchema,
+        discontinuedValue: DecimalStringSchema,
+        products: z.array(
+          z.object({ productCode: codeInt(), name: z.string(), orders: z.number().int(), quantity: DecimalStringSchema, value: DecimalStringSchema, discontinued: z.boolean() }),
+        ),
       })
       .nullable(),
     goalGap: z

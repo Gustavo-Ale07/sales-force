@@ -278,6 +278,7 @@ describe('mapping', () => {
       readOwnerStock: (o) => gateway.readOwnerStock(o),
       readOwnerSoldProducts: (o) => gateway.readOwnerSoldProducts(o),
       readOwnerOrderLines: (o) => gateway.readOwnerOrderLines(o),
+      readOwnerExcludedItems: (o) => gateway.readOwnerExcludedItems(o),
       readManagementProductNames: (o) => gateway.readManagementProductNames(o),
       readExternalOrders: (o) => gateway.readExternalOrders(o),
       readExternalOrderItems: (o) => gateway.readExternalOrderItems(o),
@@ -398,6 +399,7 @@ describe('schedules, queues and locks', () => {
       ownerStock: '12,42 * * * *',
       ownerSoldProducts: '18 * * * *',
       ownerOrderLines: '18 * * * *',
+      ownerExcludedItems: '18 * * * *',
     });
     expect(Object.values(mirrorSchedulesFromSettings({ ...settings, SYNC_MIRROR_ENABLED: false })).every((cron) => cron === null)).toBe(
       true,

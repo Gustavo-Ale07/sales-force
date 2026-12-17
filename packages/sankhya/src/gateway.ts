@@ -1,7 +1,7 @@
 import type { SankhyaOrderReadPort, SankhyaWritePort } from './write/order-contract.js';
 import type { SankhyaPartnerWritePort } from './write/partner-contract.js';
 import type { SankhyaProfilePhotoPort } from './write/profile-photo-contract.js';
-import type { OwnerOrderLine, OwnerSoldProduct, OwnerStock } from './owner.js';
+import type { OwnerExcludedItem, OwnerOrderLine,OwnerSoldProduct, OwnerStock } from './owner.js';
 import type {
   ConfigurationSourceKind,
   InstallationConfiguration,
@@ -91,6 +91,7 @@ export type ReadEntity =
   | 'ownerStock'
   | 'ownerSoldProducts'
   | 'ownerOrderLines'
+  | 'ownerExcludedItems'
   | 'externalOrders'
   | 'externalOrderItems'
   | 'ipiRates'
@@ -133,6 +134,7 @@ export const READ_ENTITIES: readonly ReadEntity[] = [
   'ownerStock',
   'ownerSoldProducts',
   'ownerOrderLines',
+  'ownerExcludedItems',
   'externalOrders',
   'externalOrderItems',
   'ipiRates',
@@ -285,6 +287,7 @@ export interface SankhyaReadPort {
   readOwnerSoldProducts(options?: ReadOptions): Snapshot<OwnerSoldProduct>;
   /** Owner view, ordered by `(documentId, sequence)`: items of the orders invoiced in the last six months. */
   readOwnerOrderLines(options: ManagementOrderReadOptions): Snapshot<OwnerOrderLine>;
+  readOwnerExcludedItems(options: ManagementOrderReadOptions): Snapshot<OwnerExcludedItem>;
   /** Ordered by `IpiRate.code`. IPI rates (TGFIPI) for the display estimate; read in full on every run. */
   readIpiRates(options?: ReadOptions): Snapshot<IpiRate>;
   /** Ordered by `OpenTitle.nufin`. Open receivable titles (read-only financial information, D-I); a complete snapshot every run. */

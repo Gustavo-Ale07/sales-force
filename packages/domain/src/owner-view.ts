@@ -140,47 +140,72 @@ export interface SentLine {
   readonly unitNet: string;
 }
 
+export interface ExcludedItem {
+  readonly nunota: number;
+  readonly productCode: number;
+  readonly invoiceDay: string;
+  readonly quantity: string;
+  readonly value: string;
+}
+
 /**
- * "Dava para ter vendido mais" of one month (the month of the order's first invoice): on orders already invoiced with nothing
- * pending, what was ordered and not invoiced, at the order's net price without IPI. For orders sent by the Force, also what
- * was sent and is no longer on the ERP order (deleted or reduced before invoicing), at the price sent.
+ * "Pedidos que saíram incompletos" of one month (the month of the order's first invoice). An item is missing when it was
+ * removed from the order (the ERP's deletion record, product no longer on the order) or, on orders sent by the Force with
+ * nothing pending, when less was invoiced than the quantity first sent. Each order and product counts once.
  */
-export function lostSales(lines: readonly ErpOrderLine[], sent: readonly SentLine[], month: string, discontinued: ReadonlySet<number>) {
-  const inMonth = lines.filter((line) => line.closed && line.invoiceDay.startsWith(month));
-  const byProduct = new Map<number, Decimal>();
-  let notInvoiced = ZERO;
-  for (const line of inMonth) {
-    const missing = Decimal.max(new Decimal(line.orderedQuantity).minus(line.deliveredQuantity), 0).times(line.unitNet);
-    if (!missing.gt(0)) continue;
-    notInvoiced = notInvoiced.plus(missing);
-    add(byProduct, line.productCode, missing);
+export function incompleteOrders(
+  lines: readonly ErpOrderLine[],
+  excluded: readonly ExcludedItem[],
+  sent: readonly SentLine[],
+  month: string,
+  discontinued: ReadonlySet<number>,
+) {
+  const inMonth = lines.filter((line) => line.invoiceDay.startsWith(month));
+  const invoiced = new Set(inMonth.map((line) => line.nunota));
+  const missing = new Map<string, { nunota: number; productCode: number; quantity: Decimal; value: Decimal }>();
+  for (const item of excluded) {
+    if (!item.invoiceDay.startsWith(month) || !invoiced.has(item.nunota)) continue;
+    missing.set(`${item.nunota}/${item.productCode}`, { nunota: item.nunota, productCode: item.productCode, quantity: new Decimal(item.quantity), value: new Decimal(item.value) });
   }
-  const orders = new Set(inMonth.map((line) => line.nunota));
-  const onOrder = new Map<string, Decimal>();
-  for (const line of inMonth) add(onOrder, `${line.nunota}/${line.productCode}`, new Decimal(line.orderedQuantity));
-  const sentBy = new Map<string, { productCode: number; quantity: Decimal; unitNet: Decimal }>();
+
+  const open = new Set(inMonth.filter((line) => !line.closed).map((line) => line.nunota));
+  const delivered = new Map<string, Decimal>();
+  for (const line of inMonth) add(delivered, `${line.nunota}/${line.productCode}`, new Decimal(line.deliveredQuantity));
+  const original = new Map<string, { nunota: number; productCode: number; quantity: Decimal; unitNet: Decimal }>();
   for (const line of sent) {
-    if (!orders.has(line.nunota)) continue;
+    if (!invoiced.has(line.nunota) || open.has(line.nunota)) continue;
     const key = `${line.nunota}/${line.productCode}`;
-    const before = sentBy.get(key);
-    sentBy.set(key, { productCode: line.productCode, quantity: (before?.quantity ?? ZERO).plus(line.quantity), unitNet: new Decimal(line.unitNet) });
+    const quantity = (original.get(key)?.quantity ?? ZERO).plus(line.quantity);
+    original.set(key, { nunota: line.nunota, productCode: line.productCode, quantity, unitNet: new Decimal(line.unitNet) });
   }
-  let removed = ZERO;
-  for (const [key, line] of sentBy) {
-    const gone = Decimal.max(line.quantity.minus(onOrder.get(key) ?? ZERO), 0).times(line.unitNet);
-    if (!gone.gt(0)) continue;
-    removed = removed.plus(gone);
-    add(byProduct, line.productCode, gone);
+  for (const [key, line] of original) {
+    if (missing.has(key)) continue;
+    const short = line.quantity.minus(delivered.get(key) ?? ZERO);
+    if (short.gt(0)) missing.set(key, { nunota: line.nunota, productCode: line.productCode, quantity: short, value: short.times(line.unitNet) });
   }
-  const products = largest([...byProduct].map(([productCode, value]) => ({ productCode, value })));
-  const totalOf = (inactive: boolean) => sum(products.filter((p) => discontinued.has(p.productCode) === inactive).map((p) => p.value));
+
+  const byProduct = new Map<number, { orders: number; quantity: Decimal; value: Decimal }>();
+  for (const item of missing.values()) {
+    const product = byProduct.get(item.productCode) ?? { orders: 0, quantity: ZERO, value: ZERO };
+    byProduct.set(item.productCode, { orders: product.orders + 1, quantity: product.quantity.plus(item.quantity), value: product.value.plus(item.value) });
+  }
+  const products = [...byProduct]
+    .map(([productCode, p]) => ({ productCode, ...p }))
+    .sort((a, b) => b.orders - a.orders || b.value.cmp(a.value) || a.productCode - b.productCode);
+  const missingOrders = new Set([...missing.values()].map((item) => item.nunota)).size;
   return {
-    total: money(notInvoiced.plus(removed)),
-    notInvoiced: money(notInvoiced),
-    removedBeforeInvoice: money(removed),
-    stillMade: money(totalOf(false)),
-    discontinued: money(totalOf(true)),
-    products: products.map((p) => ({ productCode: p.productCode, value: money(p.value), discontinued: discontinued.has(p.productCode) })),
+    invoicedOrders: invoiced.size,
+    missingOrders,
+    percent: invoiced.size === 0 ? null : new Decimal(missingOrders).times(100).div(invoiced.size).toFixed(1),
+    value: money(sum(products.map((p) => p.value))),
+    discontinuedValue: money(sum(products.filter((p) => discontinued.has(p.productCode)).map((p) => p.value))),
+    products: products.map((p) => ({
+      productCode: p.productCode,
+      orders: p.orders,
+      quantity: p.quantity.toString(),
+      value: money(p.value),
+      discontinued: discontinued.has(p.productCode),
+    })),
   };
 }
 

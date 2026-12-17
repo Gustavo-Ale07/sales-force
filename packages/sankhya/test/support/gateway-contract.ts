@@ -201,6 +201,7 @@ export function runGatewayContract(label: string, subject: ContractSubject): voi
         'readOwnerStock',
         'readOwnerSoldProducts',
         'readOwnerOrderLines',
+        'readOwnerExcludedItems',
         // Read-only mirror of mobility orders placed in the ERP by another origin (header and items).
         'readExternalOrders',
         'readExternalOrderItems',

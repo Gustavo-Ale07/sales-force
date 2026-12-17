@@ -82,6 +82,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   erp_owner_stock: { api: S, worker: SID },
   erp_owner_sold_product: { api: S, worker: SID },
   erp_owner_order_line: { api: S, worker: SID },
+  erp_owner_excluded_item: { api: S, worker: SID },
   order_email_request: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'UPDATE'] },
   customer_price_version: { api: SIUD, worker: S },
   order_tracking: { api: ['SELECT', 'INSERT'], worker: ['SELECT', 'INSERT'] },
