@@ -2,6 +2,7 @@ import { ApproveOrderDialog } from "../components/approve-order-dialog";
 import { SendToCustomerButton } from "../components/send-to-customer-button";
 import { SendToCustomerDialog } from "../components/send-to-customer-dialog";
 import { MinimumOrderDialog, minimumWarningOf } from "../components/minimum-order-dialog";
+import { OrderPriceReviewDialog } from "../components/order-price-review-dialog";
 import type { ApiSchema } from "@salesforce/contracts/client";
 import {
   Alert,
@@ -326,6 +327,9 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, onSha
     });
   }, [limitContext, lines]);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  // P-09: the send stopped on a changed price; the review opens only when the seller asks for it.
+  const [priceChanged, setPriceChanged] = useState(false);
+  const [reviewingPrices, setReviewingPrices] = useState(false);
   const [submitNotice, setSubmitNotice] = useState<string | null>(null);
   const [sendFailure, setSendFailure] = useState<ReturnType<typeof describeApiError> | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -527,6 +531,7 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, onSha
       setSubmitMessage(null);
       setSubmitNotice(null);
       setSendFailure(null);
+      setPriceChanged(sendError instanceof ApiRequestError && sendError.reason === "price_changed");
       if (sent !== null) {
         const awaiting = sent.status === "awaiting_approval";
         if (awaiting) setSubmitNotice(SUBMIT_AWAITING_MESSAGE);
@@ -1049,8 +1054,23 @@ function OrderEditor({ order, initialCustomer, onCreated, onClose, onSent, onSha
               Código de correlação: <span className="font-mono">{submitFailure.correlationId}</span>
             </span>
           ) : null}
+          {priceChanged && order ? (
+            <span className="mt-2 block">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void queryClient.invalidateQueries({ queryKey: queryKeys.orderPriceReview(order.id) });
+                  setReviewingPrices(true);
+                }}
+              >
+                Atualizar preços
+              </Button>
+            </span>
+          ) : null}
         </Alert>
       ) : null}
+      {reviewingPrices && order ? <OrderPriceReviewDialog orderId={order.id} /> : null}
 
       <form onSubmit={onSubmitForm} noValidate aria-label="Pedido" className="flex flex-col gap-3 max-sm:pb-4">
         <Card>

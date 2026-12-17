@@ -30,20 +30,22 @@ const FORM_ID = "customer-edit-form";
 export interface CustomerEditDialogProps {
   customerCode: number;
   currentPriceTableCode: number | null;
+  /** Manager only; the server refuses anyone else. */
+  canChangePriceTable: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 /** Edit of the allow-listed fields (phone, e-mail, notes). Empty fields are left as they are. Shown only when the installation released it. */
-export function CustomerEditDialog({ customerCode, currentPriceTableCode, open, onOpenChange }: CustomerEditDialogProps) {
+export function CustomerEditDialog({ customerCode, currentPriceTableCode, canChangePriceTable, open, onOpenChange }: CustomerEditDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open ? <EditBody customerCode={customerCode} currentPriceTableCode={currentPriceTableCode} onClose={() => onOpenChange(false)} /> : null}
+      {open ? <EditBody customerCode={customerCode} currentPriceTableCode={currentPriceTableCode} canChangePriceTable={canChangePriceTable} onClose={() => onOpenChange(false)} /> : null}
     </Dialog>
   );
 }
 
-function EditBody({ customerCode, currentPriceTableCode, onClose }: { customerCode: number; currentPriceTableCode: number | null; onClose: () => void }) {
+function EditBody({ customerCode, currentPriceTableCode, canChangePriceTable, onClose }: { customerCode: number; currentPriceTableCode: number | null; canChangePriceTable: boolean; onClose: () => void }) {
   const api = useApi();
   const priceTables = useQuery(customerPriceTablesQueryOptions(api));
   const priceTableList = priceTables.data?.items ?? [];
@@ -117,20 +119,22 @@ function EditBody({ customerCode, currentPriceTableCode, onClose }: { customerCo
             <Input value={form.email} type="email" autoComplete="off" maxLength={LIMITS.email} onChange={(event) => set({ email: event.target.value })} />
           </FormField>
         </div>
-        <FormField label="Tabela de preço" error={fieldError(null, "priceTableCode")}>
-          <Select
-            value={form.priceTableCode === null ? "" : String(form.priceTableCode)}
-            disabled={priceTables.isPending}
-            onChange={(event) => set({ priceTableCode: event.target.value === "" ? null : Number(event.target.value) })}
-          >
-            {form.currentPriceTableCode === null ? <option value="">Selecione</option> : null}
-            {priceTableList.map((table) => (
-              <option key={table.code} value={table.code}>
-                {table.name}
-              </option>
-            ))}
-          </Select>
-        </FormField>
+        {canChangePriceTable ? (
+          <FormField label="Tabela de preço" error={fieldError(null, "priceTableCode")}>
+            <Select
+              value={form.priceTableCode === null ? "" : String(form.priceTableCode)}
+              disabled={priceTables.isPending}
+              onChange={(event) => set({ priceTableCode: event.target.value === "" ? null : Number(event.target.value) })}
+            >
+              {form.currentPriceTableCode === null ? <option value="">Selecione</option> : null}
+              {priceTableList.map((table) => (
+                <option key={table.code} value={table.code}>
+                  {table.name}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        ) : null}
         <CustomerPriceVersionField state={priceVersion} showProblems={showProblems} />
         <FormField label="Observações" error={fieldError(problems.notes, "notes")}>
           {(controlProps) => <Textarea {...controlProps} rows={3} value={form.notes} onChange={(event) => set({ notes: event.target.value })} />}

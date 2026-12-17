@@ -79,6 +79,8 @@ export const salesOrder = pgTable(
     erpStatusDetail: text('erp_status_detail'),
     /** Quotation this order was duplicated from ("Duplicar como pedido"); traceability only, no state depends on it. */
     sourceOrderId: uuid('source_order_id'),
+    /** Turned from a quotation into an order here: it keeps the quoted prices, so the send does not compare them with the table. */
+    convertedFromQuote: boolean('converted_from_quote').notNull().default(false),
     /** Optional carrier chosen on the order (D-C); validated against the carrier mirror, no FK (mirror rows are soft-deleted). */
     carrierCode: integer('carrier_code'),
     /** Freight chosen on the order: CIF, FOB or SEM_FRETE (never a default). Null while the draft has none; required to send. */

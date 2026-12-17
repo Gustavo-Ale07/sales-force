@@ -182,7 +182,7 @@ describe("Shell", () => {
       await waitFor(() => expect(images.purge).toHaveBeenCalledTimes(1));
     });
 
-    it("is NOT purged (and the remembered account is kept) when the session merely expires for the same owner", async () => {
+    it("keeps the images but forgets the account when the server says there is no session, so it cannot be reopened offline", async () => {
       const images = imageStore();
       const customers: CustomerRepository = {
         list: async () => {
@@ -194,7 +194,7 @@ describe("Shell", () => {
       await fireEvent.press(await screen.findByRole("tab", { name: "Clientes" }));
       expect(await screen.findByLabelText("Usuário")).toBeTruthy();
       expect(images.purge).not.toHaveBeenCalled();
-      expect(forget).not.toHaveBeenCalled();
+      await waitFor(() => expect(forget).toHaveBeenCalled());
     });
   });
 

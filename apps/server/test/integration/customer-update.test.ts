@@ -73,8 +73,13 @@ describe('PATCH /customers/{code}', () => {
     expect(body.details.reason).toBe('customer_update_in_progress');
   });
 
+  it('a seller cannot change the price table of a registered customer (403, owner 2026-12-17)', async () => {
+    const { status } = await patch(open, 'seller1', mine, { clientRequestId: '019a0000-0000-7000-8000-0000000000ad', priceTableCode: 987654 });
+    expect(status).toBe(403);
+  });
+
   it('refuses a price table that is not an active table of the mirror with 422 price_table_not_found (P-08)', async () => {
-    const { status, body } = await patch(open, 'seller1', mine, { clientRequestId: '019a0000-0000-7000-8000-0000000000ac', priceTableCode: 987654 });
+    const { status, body } = await patch(open, 'admin', mine, { clientRequestId: '019a0000-0000-7000-8000-0000000000ac', priceTableCode: 987654 });
     expect(status).toBe(422);
     expect(body.details.fields.priceTableCode).toBeTruthy();
     expect(body.details.issues[0]).toMatchObject({ path: 'priceTableCode', code: 'price_table_not_found' });

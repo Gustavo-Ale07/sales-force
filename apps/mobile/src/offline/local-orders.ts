@@ -101,6 +101,8 @@ export interface LocalOrdersPort {
   discardQuarantined(localId: string): Promise<void>;
   acknowledgePriceReview(localId: string, refusedProductCodes?: readonly number[]): Promise<void>;
   resolveConflict(localId: string, resolution: ConflictResolution): Promise<void>;
+  /** After a send refused for a changed price: queues the order to be priced again. Nothing is sent; differences come back as a price review. */
+  updatePrices?(localId: string): Promise<void>;
   /** "Confirmar" / "Tentar de novo" for an order already saved: records the request; the sync delivers it (offline it waits). */
   requestSend(localId: string): Promise<void>;
   /** "Confirmar" / "Tentar de novo": delivers the order now and waits briefly for the Sankhya number; whatever is not concluded stays queued. Absent = nothing is attempted (queued). */
@@ -300,6 +302,25 @@ export function createLocalOrdersPort(deps: {
     },
     async acknowledgePriceReview(localId, refusedProductCodes) {
       await acknowledgePriceReview(db, env, localId, refusedProductCodes);
+      onChanged();
+    },
+    async updatePrices(localId) {
+      const draft = await getDraft(db, localId);
+      if (draft === null || draft.ownerAccountId !== ownerAccountId) return;
+      await saveOrderDraft(db, env, {
+        ownerAccountId,
+        localId,
+        customerCode: draft.customerCode,
+        customerName: draft.customerName,
+        negotiationTypeCode: draft.negotiationTypeCode,
+        topCode: draft.topCode,
+        carrierCode: draft.carrierCode,
+        freightType: draft.freightType,
+        notes: draft.notes,
+        items: await getDraftItems(db, localId),
+        sendRequested: false,
+        loadedDataset: draft.dataset,
+      });
       onChanged();
     },
     async resolveConflict(localId, resolution) {

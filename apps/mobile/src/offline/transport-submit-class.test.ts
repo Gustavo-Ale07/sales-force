@@ -34,6 +34,7 @@ const ANSWERS: ReadonlyArray<{ name: string; error: unknown; key: string; klass:
   { name: "environment mismatch", error: api({ status: 409, code: "conflict", reason: "environment_mismatch", message: "x" }), key: "environment_mismatch", klass: "definitive" },
   { name: "delivery diverged", error: api({ status: 409, code: "conflict", reason: "delivery_diverged", message: "x" }), key: "delivery_diverged", klass: "definitive" },
   { name: "ambiguous origin", error: api({ status: 409, code: "conflict", reason: "ambiguous_origin", message: "x" }), key: "ambiguous_origin", klass: "definitive" },
+  { name: "table price changed", error: api({ status: 409, code: "conflict", reason: "price_changed", message: "x" }), key: "price_changed", klass: "definitive" },
   { name: "header not eligible (TOP)", error: api({ status: 400, message: "x", issues: [{ path: "topCode", code: "order_top_not_eligible" }] }), key: "header_not_eligible", klass: "definitive" },
   { name: "header not eligible (carrier)", error: api({ status: 400, message: "x", issues: [{ path: "carrierCode", code: "missing_carrier" }] }), key: "header_not_eligible", klass: "definitive" },
   { name: "validation issue on an item", error: api({ status: 400, message: "x", issues: [{ path: "items.0", code: "invalid_discount" }] }), key: "validation_failed", klass: "definitive" },

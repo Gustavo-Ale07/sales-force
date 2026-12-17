@@ -22,6 +22,7 @@ const submitConflictTexts: Record<string, string> = {
   needs_manager_approval: "O desconto deste pedido precisa da aprovação de um gestor antes do envio.",
   invalid_status: "A situação deste pedido não permite o envio.",
   legacy_dataset: "Este pedido é de uma versão antiga dos dados e não pode ser enviado. Refaça o pedido.",
+  price_changed: "O preço da tabela mudou desde que o pedido foi montado. Atualize os preços antes de enviar.",
 };
 
 export function submitConflictText(error: unknown): string | null {

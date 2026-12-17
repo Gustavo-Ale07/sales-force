@@ -65,6 +65,7 @@ import { CLOCK, DATABASE_HANDLE, DATASET_IDENTITY, ORDER_ENQUEUE_ENABLED, type C
 import { notifyOrderRefresh } from '../platform/pg-listener.js';
 import type { DbHandle } from '@salesforce/db';
 import { DraftBuilder, PRODUCT_WITHOUT_MOBILITY_MESSAGE, PRODUCT_WITHOUT_PRICE_MESSAGE, type DraftOutcome, type SendBlock } from './draft-builder.js';
+import { changedPriceLines } from './price-lines.js';
 import { assertEligibleForErpSubmission } from './erp-eligibility.guard.js';
 import { deleteOrderDeliveries, enqueueOrderDelivery, requestDeliveryVerification, requeueRejectedDelivery } from './order-erp-delivery.js';
 import { enqueueOrderEdit, findEditCommandOrder, type OrderEditSnapshot } from './order-edit.js';
@@ -1048,6 +1049,7 @@ export class OrdersService {
         id,
         {
           topCode: targetTop,
+          convertedFromQuote: true,
           status: statusAfterEdit(locked.status as Parameters<typeof statusAfterEdit>[0]),
           version: locked.version + 1,
           updatedAt: at,
@@ -1165,6 +1167,8 @@ export class OrdersService {
       });
       throw headerNotEligibleError(headerIssues);
     }
+    // Owner 2026-12-17 (P-09): a price that changed since the order was built stops the send; the seller updates it, never the server.
+    await this.assertPricesStillCurrent(user, context, order);
     // An approved order was released by an explicit approval of these very lines (an edit would have reset it).
     // Discount authority is a Force rule only in `force` mode (D-M). In `erp` mode (default) the ERP decides
     // and only structural validity is checked here (below).
@@ -1321,6 +1325,32 @@ export class OrdersService {
     const row = await this.orders.findById(id);
     this.assertInScope(scope, row);
     return row;
+  }
+
+  /** Not for a converted quotation (it keeps the quoted prices) nor for an order already numbered in Sankhya. */
+  private async assertPricesStillCurrent(user: CurrentUser, context: Awaited<ReturnType<PolicyService['accessContext']>>, order: OrderRow): Promise<void> {
+    if (order.erpNumber !== null || order.convertedFromQuote) return;
+    const customer = await this.customers.requireForOrder(context.scope, order.customerCode);
+    const items = (await this.orders.itemsOf(order.id)).map((item) => ({
+      lineNo: item.lineNo,
+      productCode: item.productCode,
+      productDescription: item.productDescription,
+      unit: item.unit ?? '',
+      quantity: normalizeDecimalString(item.quantity),
+      discountPercent: normalizeDecimalString(item.discountPercent),
+      unitListPrice: item.unitListPrice === null ? null : normalizeDecimalString(item.unitListPrice),
+    }));
+    const changed = await changedPriceLines(this.builder, context.configuration, customer, order, items);
+    if (changed.length === 0) return;
+    await this.audit.record({
+      action: AUDIT_ACTIONS.orderSubmitAttempted,
+      actorAccountId: user.accountId,
+      detail: { ...this.auditDetail(order, items.length), outcome: 'price_changed', changedLines: changed.length },
+    });
+    throw new AppError('conflict', {
+      message: 'O preço da tabela mudou desde que o pedido foi montado. Atualize os preços antes de enviar.',
+      details: { reason: 'price_changed' },
+    });
   }
 
   /**

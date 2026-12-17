@@ -143,7 +143,7 @@ export function CustomerEditScreen({ customerName, code, writer, currentPriceTab
         {showProblems && problems.empty !== null && <Banner tone="warning" text={problems.empty} />}
         <FormField label="Telefone" value={form.phone} onChangeText={(phone) => change({ phone })} error={fieldError(problems.phone, "phone")} keyboardType="phone-pad" />
         <FormField label="E-mail" value={form.email} onChangeText={(email) => change({ email })} error={fieldError(problems.email, "email")} keyboardType="email-address" autoCapitalize="none" maxLength={LIMITS.email + 20} />
-        {priceTables.length > 0 && (
+        {canChoosePriceVersion && priceTables.length > 0 && (
           <PriceTablePicker tables={priceTables} selectedCode={form.priceTableCode} onSelect={(priceTableCode) => change({ priceTableCode })} error={failure?.fields.priceTableCode ?? null} />
         )}
         <FormField label="Observações" value={form.notes} onChangeText={(notes) => change({ notes })} error={fieldError(problems.notes, "notes")} multiline />

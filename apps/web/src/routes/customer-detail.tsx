@@ -194,7 +194,7 @@ export function CustomerDetailPage({ code }: { code: number }) {
         onConfirm={() => repeatLast.mutate(true)}
         onCancel={() => repeatLast.reset()}
       />
-      {canEdit ? <CustomerEditDialog customerCode={customer.code} currentPriceTableCode={customer.priceTableCode ?? null} open={editing} onOpenChange={setEditing} /> : null}
+      {canEdit ? <CustomerEditDialog customerCode={customer.code} currentPriceTableCode={customer.priceTableCode ?? null} canChangePriceTable={canChangeSeller} open={editing} onOpenChange={setEditing} /> : null}
       {canChangeSeller ? <SellerChangeDialog customerCodes={[customer.code]} open={changingSeller} onOpenChange={setChangingSeller} /> : null}
       <CustomerFichaTabs customerCode={customer.code} />
       <OrderTemplatesCard customerCode={customer.code} />

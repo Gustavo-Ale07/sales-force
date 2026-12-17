@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OrderDetail, OrderPriceReview, PriceReviewLine, ResolvePriceReviewRequest } from '@salesforce/contracts';
-import { isOrderEditable, pricesDiffer, resolvePriceReview } from '@salesforce/domain';
+import { isOrderEditable, resolvePriceReview } from '@salesforce/domain';
 import { AppError } from '../http/app-error.js';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
 import { PolicyService } from '../iam/policy.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { DraftBuilder } from './draft-builder.js';
+import { changedPriceLines } from './price-lines.js';
 import { OrdersService } from './orders.service.js';
 
 /**
@@ -72,33 +73,6 @@ export class OrderPriceReviewService {
     if (!isOrderEditable(order.status as Parameters<typeof isOrderEditable>[0]) || order.items.length === 0) return [];
     const context = await this.policy.accessContext(user);
     const customer = await this.customers.requireForOrder(context.scope, order.customerCode);
-    const request = (items: typeof order.items) => ({
-      customer: { code: customer.code, sellerCode: customer.sellerCode, priceTableCode: customer.priceTableCode },
-      negotiationTypeCode: order.negotiationTypeCode,
-      notes: order.notes,
-      items: items.map((item) => ({ productCode: item.productCode, quantity: item.quantity, discountPercent: item.discountPercent })),
-    });
-    const priceOf = new Map<number, string | null>();
-    const all = await this.builder.build(request(order.items), context.configuration);
-    if (all.ok) {
-      for (const built of all.draft.items) priceOf.set(built.productCode, built.unitListPrice);
-    } else {
-      // One line without a price (or unknown) fails the whole build: ask line by line so each one gets its own answer.
-      for (const item of order.items) {
-        const one = await this.builder.build(request([item]), context.configuration);
-        priceOf.set(item.productCode, one.ok ? (one.draft.items[0]?.unitListPrice ?? null) : null);
-      }
-    }
-    return order.items
-      .filter((item) => pricesDiffer(item.unitListPrice, priceOf.get(item.productCode) ?? null))
-      .map((item) => ({
-        lineNo: item.lineNo,
-        productCode: item.productCode,
-        productDescription: item.productDescription,
-        unit: item.unit,
-        quantity: item.quantity,
-        previousUnitPrice: item.unitListPrice,
-        currentUnitPrice: priceOf.get(item.productCode) ?? null,
-      }));
+    return changedPriceLines(this.builder, context.configuration, customer, order, order.items);
   }
 }

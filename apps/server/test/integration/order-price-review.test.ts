@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { OrderDetailSchema, OrderPriceReviewSchema } from '@salesforce/contracts';
-import { salesOrderItem } from '@salesforce/db';
+import { salesOrder, salesOrderItem } from '@salesforce/db';
 import { getDemoDataset } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -112,6 +112,33 @@ describe('order price review', () => {
       decisions: review.lines.map((line) => ({ lineNo: line.lineNo, decision: 'accept' })),
     });
     expect(res.status).toBe(409);
+  });
+
+  it('refuses to send while a price is stale, without touching it', async () => {
+    const order = await staleOrder();
+    const res = await app.call('seller1', 'POST', `/orders/${order.id}/submit`, {});
+    expect(res.status).toBe(409);
+    expect(res.body.details.reason).toBe('price_changed');
+    const after = await app.call('seller1', 'GET', `/orders/${order.id}`);
+    expect(after.body.items[0].unitListPrice).toBe('0.01');
+  });
+
+  it('after the seller accepts the new prices the send no longer stops on them', async () => {
+    const order = await staleOrder();
+    const review = OrderPriceReviewSchema.parse((await app.call('seller1', 'GET', `/orders/${order.id}/price-review`)).body);
+    await app.call('seller1', 'POST', `/orders/${order.id}/price-review`, {
+      expectedVersion: review.version,
+      decisions: review.lines.map((line) => ({ lineNo: line.lineNo, decision: 'accept' })),
+    });
+    const res = await app.call('seller1', 'POST', `/orders/${order.id}/submit`, {});
+    expect(res.body.details?.reason).not.toBe('price_changed');
+  });
+
+  it('a converted quotation keeps its quoted prices on send', async () => {
+    const order = await staleOrder();
+    await app.database.handle.db.update(salesOrder).set({ convertedFromQuote: true }).where(eq(salesOrder.id, order.id));
+    const res = await app.call('seller1', 'POST', `/orders/${order.id}/submit`, {});
+    expect(res.body.details?.reason).not.toBe('price_changed');
   });
 
   it('another seller does not see the order', async () => {

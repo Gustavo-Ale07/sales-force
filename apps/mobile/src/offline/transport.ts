@@ -46,6 +46,7 @@ const SUBMIT_CONFLICT_REASONS: ReadonlySet<string> = new Set([
   "environment_mismatch",
   "delivery_diverged",
   "ambiguous_origin",
+  "price_changed",
 ]);
 
 /**
@@ -116,6 +117,7 @@ export const SUBMIT_FAILURE_CLASS: Readonly<Record<string, "transient" | "defini
   environment_mismatch: "definitive",
   delivery_diverged: "definitive",
   ambiguous_origin: "definitive",
+  price_changed: "definitive",
   header_not_eligible: "definitive",
   validation_failed: "definitive",
   not_found: "definitive",

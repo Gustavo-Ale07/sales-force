@@ -66,6 +66,7 @@ export const ERROR_CATALOG = {
   order_queued: { title: "Enviando ao Sankhya", message: "O pedido ficou salvo neste aparelho e será enviado em instantes.", action: "none" },
   discount_blocked: { title: "Desconto bloqueado", message: "O desconto passa do limite permitido. Reduza o desconto e confirme de novo.", action: "edit_items" },
   awaiting_approval: { title: "Aguardando aprovação", message: "O desconto precisa da aprovação de um gestor. O pedido segue depois da aprovação.", action: "none" },
+  price_changed: { title: "Preço mudou", message: "O preço da tabela mudou desde que o pedido foi montado. Toque em Atualizar preços antes de enviar.", action: "none" },
   needs_manager_approval: { title: "Precisa de aprovação", message: "O desconto deste pedido precisa da aprovação de um gestor antes do envio.", action: "none" },
   edit_before_resubmitting: { title: "Desconto reprovado", message: "O desconto foi reprovado. Edite o pedido antes de enviá-lo de novo.", action: "none" },
   resend_requires_manager: { title: "Só o gerente pode reenviar", message: "O Sankhya não confirmou o pedido. Só o gerente pode reenviar, depois de conferir no Sankhya.", action: "none" },

@@ -1,0 +1,1 @@
+ALTER TABLE "sales_order" ADD COLUMN "converted_from_quote" boolean DEFAULT false NOT NULL;

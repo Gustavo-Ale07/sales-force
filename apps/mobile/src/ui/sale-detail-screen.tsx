@@ -636,7 +636,25 @@ export function SaleDetailScreen({ localId, localOrders, connectivity, orders, c
               <Text style={styles.primaryText}>Editar</Text>
             </Pressable>
           )}
-          {actions.send && (
+          {draft.sendState === "refused" && draft.sendCode === "price_changed" && localOrders.updatePrices !== undefined && (
+            <Pressable
+              style={[styles.primary, offline && styles.off]}
+              disabled={offline}
+              onPress={() =>
+                void act(async () => {
+                  await localOrders.updatePrices?.(draft.localId);
+                  onSyncNow();
+                  setReloads((n) => n + 1);
+                })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Atualizar preços"
+              accessibilityState={{ disabled: offline }}
+            >
+              <Text style={styles.primaryText}>Atualizar preços</Text>
+            </Pressable>
+          )}
+          {actions.send && draft.sendCode !== "price_changed" && (
             <Pressable
               style={[styles.primary, confirming && styles.off]}
               disabled={confirming}

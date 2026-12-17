@@ -74,9 +74,18 @@ export class CustomerUpdateService {
     }
     const scope = await this.policy.customerScope(user);
     // Outside the scope the customer does not exist (404), whatever the body says.
-    await this.customers.requireVisible(scope, code);
+    const current = await this.customers.requireVisible(scope, code);
 
     const { clientRequestId, baseContactVersion, ...changes } = body;
+    // Owner 2026-12-17: on a registered customer only the manager changes the price table (P-21, enforced here).
+    if (changes.priceTableCode !== undefined && changes.priceTableCode !== current.priceTableCode && user.role !== 'manager' && user.role !== 'admin') {
+      await this.audit.record({
+        action: AUDIT_ACTIONS.customerUpdateRefused,
+        actorAccountId: user.accountId,
+        detail: { customerCode: code, fields: 'priceTableCode', reason: 'price_table_needs_manager' },
+      });
+      throw new AppError('forbidden', { message: 'Só o gerente pode trocar a tabela de preço do cliente.' });
+    }
     const changed = EDITABLE_CUSTOMER_FIELDS.filter((field) => changes[field] !== undefined);
     const unsupported = changed.filter((field) => !(DELIVERABLE_CUSTOMER_FIELDS as readonly string[]).includes(field));
     if (unsupported.length > 0) {

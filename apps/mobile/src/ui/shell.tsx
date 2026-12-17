@@ -426,6 +426,8 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
       .then((found) => {
         if (!active) return;
         if (found === null) {
+          // The server says there is no session: the remembered account stops opening the app offline. Unsent orders stay.
+          void offline?.session.forget().catch(() => undefined);
           setSession({ phase: "anonymous" });
           return;
         }
@@ -458,9 +460,10 @@ function ShellBody({ dependencies }: { dependencies: AppDependencies }) {
   const expire = useCallback(() => {
     // Forced sign-out (expired or revoked session): the token is removed while the server can still be asked; offline or already refused, it is skipped.
     void push?.unregister();
+    void offline?.session.forget().catch(() => undefined);
     setPortfolioOpen(false);
     setSession({ phase: "anonymous" });
-  }, [push]);
+  }, [push, offline]);
   // Fixing actions every error popup can offer: the sync panel lives in Perfil; an expired session goes back to sign-in.
   const errorActions = useMemo(() => ({ go_sync: () => selectTab("profile"), sign_in: expire }), [selectTab, expire]);
   // Commission of an open order: exists only with the management panel, so a seller's order screens have nothing to ask with.
