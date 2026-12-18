@@ -16730,12 +16730,16 @@
                   },
                   "previousBalance": {
                     "$ref": "#/components/schemas/DecimalString"
+                  },
+                  "sold": {
+                    "$ref": "#/components/schemas/DecimalString"
                   }
                 },
                 "required": [
                   "invoiced",
                   "openOrders",
-                  "previousBalance"
+                  "previousBalance",
+                  "sold"
                 ],
                 "additionalProperties": false
               },

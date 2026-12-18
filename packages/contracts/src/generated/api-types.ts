@@ -3453,6 +3453,7 @@ export interface components {
                 invoiced: components["schemas"]["DecimalString"];
                 openOrders: components["schemas"]["DecimalString"];
                 previousBalance: components["schemas"]["DecimalString"];
+                sold: components["schemas"]["DecimalString"];
             } | null;
             bySeller: components["schemas"]["SellerGoalRow"][];
         };

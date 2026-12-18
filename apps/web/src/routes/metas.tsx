@@ -87,7 +87,7 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
         <>
           <StatGrid variant="tiles" className="sm:grid-cols-4">
             <StatTile label="Meta do mês" value={<MoneyOrNone value={query.data.total.revenue.target} />} />
-            <StatTile label="Realizado" value={<MoneyOrNone value={query.data.total.revenue.realized} />} />
+            <StatTile label="Faturado no mês (sem IPI)" value={<MoneyOrNone value={query.data.total.revenue.realized} />} />
             <StatTile label="Atingido" value={percentText(query.data.total.revenue.percent)} />
             <StatTile
               label="Positivação"
@@ -97,8 +97,8 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
           {query.data.salesParts ? (
             <Card className="mt-4 max-w-md">
               <CardBody>
-                <section aria-label="Vendas do mês (sem IPI)">
-                  <h2 className="m-0 text-base font-semibold text-fg">Vendas do mês (sem IPI)</h2>
+                <section aria-label={`Vendido em ${MONTHS[Number(query.data.month.slice(5)) - 1] ?? ""} (sem IPI)`}>
+                  <h2 className="m-0 text-base font-semibold text-fg">{`Vendido em ${MONTHS[Number(query.data.month.slice(5)) - 1] ?? ""} (sem IPI)`}</h2>
                   <dl className="m-0 mt-2 flex flex-col gap-1 text-sm">
                     {[
                       ["Faturado", query.data.salesParts.invoiced],
@@ -115,7 +115,7 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
                     <div className="flex justify-between gap-4 border-t border-line pt-1 font-semibold">
                       <dt>Total</dt>
                       <dd className="m-0 tabular-nums">
-                        <MoneyOrNone value={query.data.total.revenue.realized} />
+                        <MoneyOrNone value={query.data.salesParts.sold} />
                       </dd>
                     </div>
                   </dl>
@@ -153,7 +153,7 @@ export function MetasPage({ embedded = false }: { embedded?: boolean } = {}) {
                     <TableRow>
                       <TableHead>Vendedor</TableHead>
                       <TableHead>Meta</TableHead>
-                      <TableHead>Realizado</TableHead>
+                      <TableHead>Faturado</TableHead>
                       <TableHead>Atingido</TableHead>
                       <TableHead>Meta (quantidade)</TableHead>
                       <TableHead>Positivação</TableHead>

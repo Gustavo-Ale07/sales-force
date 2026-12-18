@@ -17,6 +17,8 @@ export function businessMonth(now: Date): string {
   return `${get('year')}-${get('month')}`;
 }
 
+const soldParts = (amounts: ReturnType<typeof managementTotal>) => ({ ...managementSalesParts(amounts), sold: amounts.monthSales });
+
 /**
  * Goals, realized and positivation of the current month (RF-GOL-1/2). The scope comes from the central policy: a seller sees only their
  * own seller codes, manager and admin see the team inside the customer scope. Every figure is computed by the domain over mirrored data
@@ -68,7 +70,9 @@ export class GoalsService {
       month,
       sellerCodes: scope.kind === 'all' ? null : scope.sellerCodes,
       goals,
-      monthSales: salesRows === null ? null : salesRows.map((row) => ({ sellerCode: row.sellerCode, monthSales: row.figures.monthSales })),
+      // The goal is measured by what was INVOICED in the month, without IPI, as in Gestão (owner 2026-12-18); "Vendido" (invoiced + open
+      // orders − previous balance) is shown beside it in `salesParts.sold`.
+      monthSales: salesRows === null ? null : salesRows.map((row) => ({ sellerCode: row.sellerCode, monthSales: row.figures.invoiced })),
       portfolio: portfolioBase,
       positivationOrders,
     });
@@ -78,7 +82,7 @@ export class GoalsService {
       goalsSyncedAt: goalsSyncedAt?.toISOString() ?? null,
       salesSyncedAt: salesSyncedAt?.toISOString() ?? null,
       total: overview.total,
-      salesParts: salesRows === null ? null : managementSalesParts(managementTotal(salesRows)),
+      salesParts: salesRows === null ? null : soldParts(managementTotal(salesRows)),
       bySeller: showTeam
         ? // Only ACTIVE sellers are listed (no "<SEM VENDEDOR>", no inactive code); the total above still counts everything in scope.
           overview.bySeller.filter((row) => names.has(row.sellerCode)).map((row) => ({ ...row, sellerName: names.get(row.sellerCode) ?? null }))

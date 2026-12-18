@@ -25,6 +25,7 @@ const goalsBody = {
   month: "2026-11",
   goalsSyncedAt: "2026-11-26T10:00:00Z",
   salesSyncedAt: "2026-11-26T11:00:00Z",
+  salesParts: { invoiced: "62500.00", openOrders: "9000.00", previousBalance: "1500.00", sold: "70000.00" },
   total: {
     revenue: { target: "100000.00", realized: "62500.00", percent: "62.5" },
     quantity: { target: null, realized: null, percent: null },
@@ -52,7 +53,7 @@ describe("Início (Fase 1: Resumo do mês)", () => {
     expect(await screen.findByText("Carregando o resumo do mês…")).toBeInTheDocument();
     release();
     expect(await screen.findByText("Meta do mês")).toBeInTheDocument();
-    for (const label of ["Vendas do mês (sem IPI)", "Atingido", "Positivação", "Pedidos pendentes", "Pedidos com erro"]) expect(screen.getByText(label)).toBeInTheDocument();
+    for (const label of ["Faturado no mês (sem IPI)", "Vendido em novembro", "Atingido", "Positivação", "Pedidos pendentes", "Pedidos com erro"]) expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.getByText("62,5%")).toBeInTheDocument();
     expect(screen.getByText("18 de 40 (45,0%)")).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText("4")).toHaveLength(2));

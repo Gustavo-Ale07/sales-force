@@ -16,6 +16,9 @@ export interface GoalsScreenProps {
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
+/** "2026-12" -> "dezembro". */
+export const goalsMonthName = (month: string): string => MONTHS[Number(month.slice(5)) - 1] ?? month;
+
 export function goalsMonthLabel(month: string): string {
   const [year, number] = month.split("-");
   return `${MONTHS[Number(number) - 1] ?? month} de ${year}`;
@@ -34,11 +37,11 @@ export function isPlaceholderSellerName(name: string | null): boolean {
   return name !== null && /^\s*<.*>\s*$/.test(name);
 }
 
-/** "Meta R$ 1,00 · Realizado R$ 2,00 · 200%": only the parts that have a value (no lone "—"). */
+/** "Meta R$ 1,00 · Faturado R$ 2,00 · 200%": only the parts that have a value (no lone "—"). */
 export function goalRowText(revenue: { readonly target: string | null; readonly realized: string | null; readonly percent: string | null }): string {
   const parts: string[] = [];
   if (revenue.target !== null) parts.push(`Meta ${moneyText(revenue.target)}`);
-  if (revenue.realized !== null) parts.push(`Realizado ${moneyText(revenue.realized)}`);
+  if (revenue.realized !== null) parts.push(`Faturado ${moneyText(revenue.realized)}`);
   if (revenue.percent !== null) parts.push(percentText(revenue.percent));
   return parts.join(" · ");
 }
@@ -99,21 +102,21 @@ export function GoalsScreen({ goals, onBack }: GoalsScreenProps) {
           <>
             <View style={styles.grid}>
               <Tile label="Meta do mês" value={moneyText(data.total.revenue.target)} />
-              <Tile label="Realizado" value={moneyText(data.total.revenue.realized)} />
+              <Tile label="Faturado no mês (sem IPI)" value={moneyText(data.total.revenue.realized)} />
               <Tile label="Atingido" value={percentText(data.total.revenue.percent)} />
               <Tile label="Positivação" value={positivationText(data.total.positivation)} />
             </View>
             {data.salesParts != null && (
               <View style={styles.row}>
                 <Text style={styles.rowName} accessibilityRole="header">
-                  Vendas do mês (sem IPI)
+                  {`Vendido em ${goalsMonthName(data.month)} (sem IPI)`}
                 </Text>
                 {(
                   [
                     ["Faturado", data.salesParts.invoiced],
                     ["+ Pedidos na empresa", data.salesParts.openOrders],
                     ["− Saldo anterior", data.salesParts.previousBalance],
-                    ["Total", data.total.revenue.realized],
+                    ["Total", data.salesParts.sold],
                   ] as const
                 ).map(([label, value]) => (
                   <Text key={label} style={styles.rowLine}>{`${label}: ${moneyText(value)}`}</Text>

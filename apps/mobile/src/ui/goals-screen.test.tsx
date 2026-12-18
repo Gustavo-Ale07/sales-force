@@ -9,7 +9,7 @@ function snapshot(): GoalsSnapshot {
     fetchedAt: "2026-12-01T12:00:00.000Z",
     data: {
       month: "2026-12",
-      salesParts: { invoiced: "300000.00", openOrders: "10000.00", previousBalance: "60000.00" },
+      salesParts: { invoiced: "300000.00", openOrders: "10000.00", previousBalance: "60000.00", sold: "250000.00" },
       total: { revenue: revenue("100000.00", "250000.00", "250"), positivation: { positivated: 1200, total: 5000, percent: "24" } },
       bySeller: [
         { sellerCode: 0, sellerName: "<SEM VENDEDOR>", revenue: revenue(null, "10.00", null), positivation: null },
@@ -31,8 +31,8 @@ describe("goals text", () => {
 
   it("keeps only the parts that have a value (no lone dash)", () => {
     expect(goalRowText(revenue(null, null, null))).toBe("");
-    expect(goalRowText(revenue(null, "10.00", null))).toBe("Realizado R$ 10,00");
-    expect(goalRowText(revenue("1000.00", "500.00", "50"))).toBe("Meta R$ 1.000,00 · Realizado R$ 500,00 · 50%");
+    expect(goalRowText(revenue(null, "10.00", null))).toBe("Faturado R$ 10,00");
+    expect(goalRowText(revenue("1000.00", "500.00", "50"))).toBe("Meta R$ 1.000,00 · Faturado R$ 500,00 · 50%");
   });
 });
 

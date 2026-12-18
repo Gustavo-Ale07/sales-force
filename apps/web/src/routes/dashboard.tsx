@@ -13,6 +13,7 @@ import { sessionQueryOptions } from "../lib/auth-client";
 import { formatCount } from "../lib/labels";
 import { ownerAccessQueryOptions } from "../lib/owner-view";
 import { showsHomeSection, showsSummaryTile } from "../lib/phase1";
+import { monthName } from "../lib/management";
 import { monthLabel } from "./metas";
 
 type Positivation = ApiSchema<"PositivationFigure">;
@@ -128,7 +129,16 @@ function CommercialHome() {
                 ) : null}
                 {showsSummaryTile("realized") ? (
                   <TileLink to="/metas">
-                    <StatTile label="Vendas do mês (sem IPI)" icon={<TrendingUp size={16} aria-hidden="true" />} tone="success" value={<MoneyOrNone value={goals.data.total.revenue.realized} />} />
+                    <StatTile label="Faturado no mês (sem IPI)" icon={<TrendingUp size={16} aria-hidden="true" />} tone="success" value={<MoneyOrNone value={goals.data.total.revenue.realized} />} />
+                  </TileLink>
+                ) : null}
+                {showsSummaryTile("realized") && goals.data.salesParts ? (
+                  <TileLink to="/metas">
+                    <StatTile
+                      label={`Vendido em ${monthName(goals.data.month)}`}
+                      value={<MoneyOrNone value={goals.data.salesParts.sold} />}
+                      className="py-3 [&>div:nth-of-type(2)]:!text-base sm:[&>div:nth-of-type(2)]:!text-lg"
+                    />
                   </TileLink>
                 ) : null}
                 {showsSummaryTile("reached") ? (

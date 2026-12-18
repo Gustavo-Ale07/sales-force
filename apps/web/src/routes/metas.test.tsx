@@ -9,7 +9,7 @@ const team = {
   month: "2026-11",
   goalsSyncedAt: "2026-11-26T10:00:00Z",
   salesSyncedAt: null,
-  salesParts: { invoiced: "900.00", openOrders: "50.00", previousBalance: "200.00" },
+  salesParts: { invoiced: "900.00", openOrders: "50.00", previousBalance: "200.00", sold: "750.00" },
   total: {
     revenue: figure("3000.00", "750.00", "25"),
     quantity: figure("50.000000", null, null),
@@ -30,7 +30,7 @@ describe("/metas (W-23)", () => {
     expect(screen.getByText("Bruno")).toBeInTheDocument();
     expect(screen.getByText(/2 de 3 \(66,7%\)/)).toBeInTheDocument();
     // The lines add up to the figure on the card.
-    expect(screen.getByRole("region", { name: "Vendas do mês (sem IPI)" })).toHaveTextContent(/FaturadoR\$\s900,00\+ Pedidos na empresaR\$\s50,00− Saldo anteriorR\$\s200,00TotalR\$\s750,00/);
+    expect(screen.getByRole("region", { name: "Vendido em novembro (sem IPI)" })).toHaveTextContent(/FaturadoR\$\s900,00\+ Pedidos na empresaR\$\s50,00− Saldo anteriorR\$\s200,00TotalR\$\s750,00/);
   });
 
   it("shows no team table for a seller and never shows zero for what is unavailable", async () => {

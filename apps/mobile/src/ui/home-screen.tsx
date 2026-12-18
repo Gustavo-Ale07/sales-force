@@ -12,7 +12,7 @@ import type { TasksPort } from "../offline/tasks-service";
 import { colors, fontSize, radius, spacing } from "../theme";
 import { formatCount } from "../data/display-format";
 import { roleLineOf } from "./account-labels";
-import { moneyText, percentText, positivationText } from "./goals-screen";
+import { goalsMonthName, moneyText, percentText, positivationText } from "./goals-screen";
 import { formatTaskDateTime } from "./task-dates";
 import { showsHomeSection, showsSummaryTile } from "../phase1";
 import { FIT_ONE_LINE } from "./fit-text";
@@ -230,7 +230,8 @@ export function HomeScreen({ account, active, repositories, localOrders, syncSta
           <Pressable onPress={onOpenGoals} disabled={onOpenGoals === undefined} accessibilityRole="button" accessibilityLabel="Abrir metas">
             <View style={styles.grid}>
               <TextTile label="Meta do mês" value={goalsSnapshot === null ? null : moneyText(goalsSnapshot.data.total.revenue.target)} />
-              <TextTile label="Vendas do mês (sem IPI)" value={goalsSnapshot === null ? null : moneyText(goalsSnapshot.data.total.revenue.realized)} />
+              <TextTile label="Faturado no mês (sem IPI)" value={goalsSnapshot === null ? null : moneyText(goalsSnapshot.data.total.revenue.realized)} />
+              {goalsSnapshot?.data.salesParts != null && <TextTile label={`Vendido em ${goalsMonthName(goalsSnapshot.data.month)}`} value={moneyText(goalsSnapshot.data.salesParts.sold)} />}
               <TextTile label="Atingido" value={goalsSnapshot === null ? null : percentText(goalsSnapshot.data.total.revenue.percent)} />
               <TextTile label="Positivação" value={goalsSnapshot === null ? null : positivationText(goalsSnapshot.data.total.positivation)} />
               <TextTile label="Pedidos pendentes" value={formatCount(syncStatus.pending)} />

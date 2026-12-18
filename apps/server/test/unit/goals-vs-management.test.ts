@@ -102,8 +102,11 @@ describe('Início and Gestão show the same month sales', () => {
     const home = await goalsFor({ kind: 'all' }).get(manager);
     // 500 + 300 + 120 + 1000 + 7 invoiced, plus 80 + 200 + 45.50 open, minus 580 that came over from November.
     expect(gestao.total.monthSales).toBe('1672.50');
-    expect(home.total.revenue.realized).toBe(gestao.total.monthSales);
-    expect(home.salesParts).toEqual({ invoiced: '1927.00', openOrders: '325.50', previousBalance: '580.00' });
+    // The goal is measured by what was invoiced (owner 2026-12-18); "Vendido" (month sales) sits beside it.
+    expect(home.total.revenue.realized).toBe(gestao.total.invoiced);
+    expect(home.salesParts).toEqual({ invoiced: '1927.00', openOrders: '325.50', previousBalance: '580.00', sold: gestao.total.monthSales });
+    // Same percentage of the goal in Início and in Gestão.
+    expect(Number(home.total.revenue.percent)).toBeCloseTo(Number(gestao.total.invoicedPercent), 0);
   });
 
   it('each representative sees exactly their Gestão line and nothing of the others', async () => {
@@ -112,15 +115,17 @@ describe('Início and Gestão show the same month sales', () => {
     for (const code of [10, 20]) {
       const line = gestao.sellers.find((row) => row.sellerCode === code)!.figures;
       const home = await goalsFor({ kind: 'sellers', sellerCodes: [code] }).get(seller);
-      expect(home.total.revenue.realized).toBe(line.monthSales);
-      expect(team.bySeller.find((row) => row.sellerCode === code)?.revenue.realized).toBe(line.monthSales);
+      expect(home.total.revenue.realized).toBe(line.invoiced);
+      expect(home.salesParts?.sold).toBe(line.monthSales);
+      expect(team.bySeller.find((row) => row.sellerCode === code)?.revenue.realized).toBe(line.invoiced);
       expect(home.salesParts?.invoiced).toBe(line.invoiced);
       expect(home.salesParts?.openOrders).toBe(line.openOrders);
       expect(home.bySeller).toEqual([]);
     }
     const own = await goalsFor({ kind: 'sellers', sellerCodes: [10] }).get(seller);
-    // 920 invoiced + 280 open − 580 previous; goal and percent use this same value.
-    expect(own.total.revenue).toEqual({ target: '2000.00', realized: '620.00', percent: '31' });
+    // 920 invoiced is what the goal is measured by (46 % of 2000); sold = 920 + 280 open − 580 previous = 620 shown beside it.
+    expect(own.total.revenue).toEqual({ target: '2000.00', realized: '920.00', percent: '46' });
+    expect(own.salesParts?.sold).toBe('620.00');
     expect(JSON.stringify(own)).not.toContain('1045.50');
   });
 
