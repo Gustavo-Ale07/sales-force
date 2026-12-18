@@ -14,6 +14,8 @@ export interface CurrentUser {
   readonly username: string;
   readonly displayName: string;
   readonly role: AccountRole;
+  /** True for a login listed in `FULL_ACCESS_LOGINS` (see `full-access.ts`); set by the identity module, never by a client. */
+  readonly fullAccess?: boolean;
   /** Seller codes linked by configuration (CFG-2); never `TSIUSU.CODVEND` by rule. */
   readonly sellerCodes: readonly number[];
   /** Sankhya user code (CODUSU) of a directory account, as text; absent/null for a local account. Only the release queue reads it. */

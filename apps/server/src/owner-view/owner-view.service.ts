@@ -79,11 +79,13 @@ export class OwnerViewService {
 
   async access(user: CurrentUser): Promise<OwnerViewAccess> {
     const row = await this.repository.access(user.accountId);
-    return { granted: row !== null, digestEnabled: row?.digestEnabled ?? false, canGrant: canGrantOwnerView(user, this.grantors) };
+    return { granted: row !== null || user.fullAccess === true, digestEnabled: row?.digestEnabled ?? false, canGrant: canGrantOwnerView(user, this.grantors) };
   }
 
   async setDigest(user: CurrentUser, enabled: boolean): Promise<OwnerViewAccess> {
     await this.assertGranted(user);
+    // Only a grant row carries the toggle; full access without one has nothing to switch yet (grant themselves first).
+    if ((await this.repository.access(user.accountId)) === null) throw new AppError('validation_failed', { message: 'Libere a Visão do dono para você em Parâmetros antes de ligar o resumo.' });
     await this.repository.setDigest(user.accountId, enabled);
     return { granted: true, digestEnabled: enabled, canGrant: canGrantOwnerView(user, this.grantors) };
   }
@@ -375,6 +377,8 @@ export class OwnerViewService {
   }
 
   private async assertGranted(user: CurrentUser): Promise<void> {
+    // Full access (owner 2026-12-18) sees the owner view without a grant row; the 7h summary still needs the person's own grant and e-mail.
+    if (user.fullAccess === true) return;
     if ((await this.repository.access(user.accountId)) === null) throw new AppError('forbidden');
   }
 }

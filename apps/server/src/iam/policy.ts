@@ -274,13 +274,15 @@ export function isChannelAllowed(role: string, channel: Channel): boolean {
 }
 
 export function authorizeRoute(
-  actor: { readonly role: string; readonly channel: Channel },
+  actor: { readonly role: string; readonly channel: Channel; /** A login with full access (owner 2026-12-18). */ readonly fullAccess?: boolean },
   operationId: string,
   policy: Readonly<Record<string, RoutePolicy>> = ROUTE_POLICY,
 ): PolicyDecision {
   if (!isChannelAllowed(actor.role, actor.channel)) return { allowed: false, reason: 'channel_not_permitted' };
   const entry = Object.hasOwn(policy, operationId) ? policy[operationId] : undefined;
   if (entry === undefined) return { allowed: false, reason: 'no_policy' };
+  // Full access passes every role gate of a route that has a policy entry; an operation without one stays denied (deny by default).
+  if (actor.fullAccess === true) return { allowed: true };
   return (entry.roles as readonly string[]).includes(actor.role)
     ? { allowed: true }
     : { allowed: false, reason: 'role_not_permitted' };

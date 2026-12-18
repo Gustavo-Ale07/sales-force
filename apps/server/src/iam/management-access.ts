@@ -5,10 +5,10 @@ import type { AccountRole } from '@salesforce/domain';
  * installation lists (`OWNER_VIEW_GRANTOR_LOGINS`). No list = the administrator alone.
  */
 export function canGrantOwnerView(
-  user: { readonly role: AccountRole; readonly username: string },
+  user: { readonly role: AccountRole; readonly username: string; readonly fullAccess?: boolean },
   logins: readonly string[] | null,
 ): boolean {
-  if (user.role === 'admin') return true;
+  if (user.role === 'admin' || user.fullAccess === true) return true;
   if (user.role !== 'manager' || logins === null) return false;
   const login = user.username.trim().toLowerCase();
   return logins.some((entry) => entry.trim().toLowerCase() === login);
@@ -20,9 +20,10 @@ export function canGrantOwnerView(
  * `managementPanel` hint of the session; the hint is never an authorization by itself.
  */
 export function canUseManagementPanel(
-  user: { readonly role: AccountRole; readonly username: string },
+  user: { readonly role: AccountRole; readonly username: string; readonly fullAccess?: boolean },
   logins: readonly string[] | null,
 ): boolean {
+  if (user.fullAccess === true) return true;
   if (user.role !== 'manager') return false;
   if (logins === null) return true;
   const login = user.username.trim().toLowerCase();

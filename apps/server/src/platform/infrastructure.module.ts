@@ -23,6 +23,7 @@ import {
   DOCUMENT_BRAND_NAME,
   MANAGEMENT_PANEL_LOGINS,
   OWNER_VIEW_GRANTOR_LOGINS,
+  FULL_ACCESS_LOGINS,
   REGIONAL_HOLIDAYS,
   CUSTOMER_CONFIRM_WAIT,
   CUSTOMER_EDIT_ENABLED,
@@ -61,6 +62,8 @@ export interface InfrastructureDeps {
   readonly regionalHolidays?: readonly RegionalHoliday[];
   /** API only: managers who may release the owner view (default `null`: the administrator alone). */
   readonly ownerViewGrantorLogins?: readonly string[] | null;
+  /** API only: logins with full access (default `null`: nobody). */
+  readonly fullAccessLogins?: readonly string[] | null;
   /** API only: brand printed on documents the API renders (default `Force`). */
   readonly documentBrandName?: string;
   /** API only: accept customer creations (default false). The worker has its own flag. */
@@ -94,6 +97,7 @@ export class InfrastructureModule {
       { provide: DATASET_IDENTITY, useValue: deps.dataset ?? null },
       { provide: MANAGEMENT_PANEL_LOGINS, useValue: deps.managementPanelLogins ?? null },
       { provide: OWNER_VIEW_GRANTOR_LOGINS, useValue: deps.ownerViewGrantorLogins ?? null },
+      { provide: FULL_ACCESS_LOGINS, useValue: deps.fullAccessLogins ?? null },
       { provide: REGIONAL_HOLIDAYS, useValue: deps.regionalHolidays ?? [] },
       { provide: DOCUMENT_BRAND_NAME, useValue: deps.documentBrandName ?? 'Force' },
       { provide: ORDER_ENQUEUE_ENABLED, useValue: deps.orderEnqueueEnabled ?? false },

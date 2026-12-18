@@ -210,7 +210,7 @@ export function AppShell({ user, onLogout, children }: AppShellProps) {
         <div className="flex shrink-0 items-center gap-1 md:gap-2">
           {PHASE1_SHOWS_INTEGRATION_PILL && user && canSeeIntegration(user.role) ?<ConnectedIntegrationPill /> : null}
           {user ? <SyncIndicator role={user.role} /> : null}
-          <CommandMenu role={user?.role} management={user?.managementPanel === true} />
+          <CommandMenu role={user?.role} management={user?.managementPanel === true} fullAccess={user?.fullAccess === true} />
           <UserMenu user={user} onLogout={onLogout ?? (() => undefined)} />
         </div>
       </header>

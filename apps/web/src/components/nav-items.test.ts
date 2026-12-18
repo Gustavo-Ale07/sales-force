@@ -62,5 +62,8 @@ describe("navItemsFor", () => {
     expect(labels("manager", true)).toEqual(["Perfil", "Aprender", "Parâmetros"]);
     expect(labels("admin", false)).toEqual(["Perfil", "Aprender", "Parâmetros"]);
     expect(labels("admin", true)).toEqual(["Perfil", "Aprender", "Parâmetros"]);
+    // A login with full access has the administrator's menu on top of the manager's.
+    expect(menuItemsFor("manager", true, true).map((item) => item.label)).toEqual(labels("admin", true));
+    expect(menuItemsFor("seller", true, false).map((item) => item.label)).toEqual(["Perfil", "Aprender"]);
   });
 });

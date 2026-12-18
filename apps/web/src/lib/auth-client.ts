@@ -23,6 +23,8 @@ export interface AuthUser {
   photoVersion?: string | null;
   /** The server grants this account the management panel ("Gestão"). Convenience for the UI only. */
   managementPanel?: boolean;
+  /** The server lists this login with full access (everything of manager and administrator). Convenience for the UI only. */
+  fullAccess?: boolean;
 }
 
 export interface LoginCredentials {

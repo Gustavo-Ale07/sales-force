@@ -1,4 +1,4 @@
-import { Inject, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import { Inject, Injectable, Optional, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { SESSION_COOKIE_NAME } from '@salesforce/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AppError } from '../http/app-error.js';
@@ -10,7 +10,8 @@ import { checkCsrf } from './csrf.js';
 import { setCurrentUser } from './current-user.js';
 import { AUTH_CONFIG } from './iam-tokens.js';
 import { PolicyService } from './policy.service.js';
-import { CLOCK, type Clock } from '../platform/tokens.js';
+import { CLOCK, FULL_ACCESS_LOGINS, type Clock } from '../platform/tokens.js';
+import { hasFullAccess } from './full-access.js';
 
 function headerValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -35,6 +36,7 @@ export class AccessGuard implements CanActivate {
     @Inject(AuthService) private readonly auth: AuthService,
     @Inject(PolicyService) private readonly policy: PolicyService,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Optional() @Inject(FULL_ACCESS_LOGINS) private readonly fullAccessLogins: readonly string[] | null = null,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -70,7 +72,9 @@ export class AccessGuard implements CanActivate {
       throw new AppError('unauthenticated');
     }
 
-    const decision = this.policy.authorizeRoute(resolved.user, route.operationId);
+    // Full access is decided here, on every request, from the server configuration: never stored on the session or the account.
+    const user = hasFullAccess(resolved.user, this.fullAccessLogins) ? { ...resolved.user, fullAccess: true } : resolved.user;
+    const decision = this.policy.authorizeRoute(user, route.operationId);
     if (!decision.allowed) {
       request.log.warn({ operationId: route.operationId, role: resolved.user.role, reason: decision.reason }, 'access denied by policy');
       throw new AppError('forbidden');
@@ -82,7 +86,7 @@ export class AccessGuard implements CanActivate {
         serializeSessionCookie(token, resolved.user.sessionExpiresAt, this.clock(), { secure: this.config.secureCookies }),
       );
     }
-    setCurrentUser(request, resolved.user);
+    setCurrentUser(request, user);
     return true;
   }
 }

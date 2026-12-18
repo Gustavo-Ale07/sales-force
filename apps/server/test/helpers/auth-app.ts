@@ -116,6 +116,8 @@ export interface AuthAppOptions {
   readonly database?: MigratedDatabase;
   /** `OWNER_VIEW_GRANTOR_LOGINS` (default `null`: the administrator alone). */
   readonly ownerViewGrantorLogins?: readonly string[];
+  /** `FULL_ACCESS_LOGINS` (default `null`: nobody). */
+  readonly fullAccessLogins?: readonly string[] | null;
   /** `MANAGEMENT_PANEL_LOGINS` (default `null`: every manager). */
   readonly managementPanelLogins?: readonly string[] | null;
   /** Installation dataset identity (default none). */
@@ -159,6 +161,7 @@ export async function startAuthApp(
   const imageDeps = {
     ...(options.managementPanelLogins === undefined ? {} : { managementPanelLogins: options.managementPanelLogins }),
     ...(options.ownerViewGrantorLogins === undefined ? {} : { ownerViewGrantorLogins: options.ownerViewGrantorLogins }),
+    ...(options.fullAccessLogins === undefined ? {} : { fullAccessLogins: options.fullAccessLogins }),
     ...(options.accountPhotoStore === undefined ? {} : { accountPhotoStore: options.accountPhotoStore }),
     ...(options.learnMediaDir === undefined ? {} : { learnMediaDir: options.learnMediaDir }),
     ...(options.erpUserPhotoStore === undefined ? {} : { erpUserPhotoStore: options.erpUserPhotoStore }),

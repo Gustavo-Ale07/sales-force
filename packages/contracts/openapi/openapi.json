@@ -12870,6 +12870,9 @@
           },
           "managementPanel": {
             "type": "boolean"
+          },
+          "fullAccess": {
+            "type": "boolean"
           }
         },
         "required": [

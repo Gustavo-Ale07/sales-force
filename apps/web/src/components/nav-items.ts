@@ -69,14 +69,15 @@ export interface MenuItem {
  * Avatar-menu entries between the user header and "Sair": Perfil for everyone, Parâmetros for manager and
  * administrator, and the administrator's discount limits, integration and settings. Convenience only.
  */
-export function menuItemsFor(role: string | undefined, approvals = false): MenuItem[] {
+export function menuItemsFor(role: string | undefined, approvals = false, fullAccess = false): MenuItem[] {
   const items: MenuItem[] = [{ to: "/perfil", label: "Perfil", icon: UserRound }];
   // "Aprender" is for every profile (owner 2026-12-16).
   if (role !== undefined) items.push({ to: "/aprender", label: "Aprender", icon: GraduationCap });
   if (role === undefined || isOperationsRole(role)) return items.filter((item) => isPhase1MenuRoute(item.to));
   if (role === "admin" || role === "manager") items.push({ to: "/parametros", label: "Parâmetros", icon: SlidersHorizontal });
-  if (approvals && canAdministerDiscountLimits(role)) items.push({ to: "/limites-desconto", label: "Limites de desconto", icon: Percent });
-  if (role === "admin" && canSeeIntegration(role)) {
+  // A login with full access has the administrator's entries too (owner 2026-12-18); the server decides.
+  if (approvals && (canAdministerDiscountLimits(role) || fullAccess)) items.push({ to: "/limites-desconto", label: "Limites de desconto", icon: Percent });
+  if (fullAccess || (role === "admin" && canSeeIntegration(role))) {
     items.push({ to: "/integracao", label: "Integração", icon: Plug }, { to: "/configuracoes", label: "Configurações", icon: Settings });
   }
   return items.filter((item) => isPhase1MenuRoute(item.to));

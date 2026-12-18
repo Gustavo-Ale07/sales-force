@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ApprovalQueueQuery, ApprovalQueueResponse, OrderDetail } from '@salesforce/contracts';
-import { approvableLevelsOf, canRoleApproveLevel, canTransitionOrder, discountAuthorityModeOf, isCustomerInScope, normalizeDecimalString, type InstallationConfiguration } from '@salesforce/domain';
+import { approvableLevelsOf, canTransitionOrder, discountAuthorityModeOf, isCustomerInScope, normalizeDecimalString, type InstallationConfiguration } from '@salesforce/domain';
 import { AppError } from '../http/app-error.js';
 import { AUDIT_ACTIONS, AuditService } from '../iam/audit.service.js';
 import type { CurrentUser } from '../iam/current-user.js';
@@ -18,6 +18,9 @@ export type ApprovalDecision = { readonly kind: 'approve'; readonly comment: str
  * the roles that may decide a level come from the domain (`approvableLevelsOf`), never from here. Approval is always an
  * explicit action by an authenticated approver; nothing in the system approves on its own. Online only, no push.
  */
+/** The levels the caller decides: the role's own, and both with full access (owner 2026-12-18). */
+const levelsOf = (user: CurrentUser): readonly ('manager' | 'director')[] => (user.fullAccess === true ? ['manager', 'director'] : approvableLevelsOf(user.role));
+
 @Injectable()
 export class ApprovalsService {
   constructor(
@@ -36,7 +39,7 @@ export class ApprovalsService {
 
   /** Pending requests of the levels the caller may decide, oldest first, inside the caller's data scope (P-21). */
   async list(user: CurrentUser, query: ApprovalQueueQuery): Promise<ApprovalQueueResponse> {
-    const levels = approvableLevelsOf(user.role);
+    const levels = levelsOf(user);
     if (levels.length === 0) throw new AppError('forbidden');
     const { scope, configuration } = await this.policy.accessContext(user);
     this.assertForceMode(configuration);
@@ -68,7 +71,7 @@ export class ApprovalsService {
    * request first (409 approval_not_pending) or the decision wins and the edit is refused as not editable.
    */
   async decide(user: CurrentUser, approvalId: string, decision: ApprovalDecision): Promise<OrderDetail> {
-    if (approvableLevelsOf(user.role).length === 0) throw new AppError('forbidden');
+    if (levelsOf(user).length === 0) throw new AppError('forbidden');
     const context = await this.policy.accessContext(user);
     this.assertForceMode(context.configuration);
     const seen = await this.approvals.findById(approvalId);
@@ -110,7 +113,7 @@ export class ApprovalsService {
       const approval = await this.approvals.findById(approvalId, tx, true);
       if (approval === null) throw new AppError('not_found');
       const level = approval.requestedLevel as 'manager' | 'director';
-      if (!canRoleApproveLevel(user.role, level)) {
+      if (!levelsOf(user).includes(level)) {
         onDenied({ orderId: order.id, requestedLevel: level });
         throw new AppError('forbidden');
       }

@@ -1,4 +1,4 @@
-import { Controller, Inject, Req, Res } from '@nestjs/common';
+import { Controller, Inject, Optional, Req, Res } from '@nestjs/common';
 import {
   API_BASE_PATH,
   SESSION_COOKIE_NAME,
@@ -9,7 +9,8 @@ import {
 } from '@salesforce/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Contract, ApiRoute, type RequestContract } from '../http/route.js';
-import { CLOCK, MANAGEMENT_PANEL_LOGINS, type Clock } from '../platform/tokens.js';
+import { CLOCK, FULL_ACCESS_LOGINS, MANAGEMENT_PANEL_LOGINS, type Clock } from '../platform/tokens.js';
+import { hasFullAccess } from './full-access.js';
 import { AccountPhotoService } from './account-photo.service.js';
 import { AppConfigService } from './app-config.service.js';
 import { AuthService, type RequestMeta } from './auth.service.js';
@@ -38,6 +39,7 @@ export class AuthController {
     @Inject(AccountPhotoService) private readonly photos: AccountPhotoService,
     @Inject(AppConfigService) private readonly appConfig: AppConfigService,
     @Inject(MANAGEMENT_PANEL_LOGINS) private readonly managementLogins: readonly string[] | null,
+    @Optional() @Inject(FULL_ACCESS_LOGINS) private readonly fullAccessLogins: readonly string[] | null = null,
   ) {}
 
   @ApiRoute(routes.login)
@@ -81,8 +83,9 @@ export class AuthController {
 
   /** Additive: present (and true) only for an account the management panel accepts; absent = no. */
   private withPanel(session: LoginResponse, user: CurrentUser): LoginResponse {
-    if (!canUseManagementPanel(user, this.managementLogins)) return session;
-    return { ...session, account: { ...session.account, managementPanel: true } };
+    const full = hasFullAccess(user, this.fullAccessLogins);
+    if (!full && !canUseManagementPanel(user, this.managementLogins)) return session;
+    return { ...session, account: { ...session.account, managementPanel: true, ...(full ? { fullAccess: true } : {}) } };
   }
 
   /** Additive: the app parameters of the Force configuration (days without sync, default price table). */

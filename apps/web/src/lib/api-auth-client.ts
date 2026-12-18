@@ -21,6 +21,7 @@ export function toAuthUser(account: Account): AuthUser {
     photoVersion: account.photoVersion ?? null,
     // Present only when granted: absent means no.
     ...(account.managementPanel === true ? { managementPanel: true } : {}),
+    ...(account.fullAccess === true ? { fullAccess: true } : {}),
   };
 }
 

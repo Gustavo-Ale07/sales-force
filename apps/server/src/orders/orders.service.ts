@@ -305,7 +305,7 @@ export class OrdersService {
 
   async get(user: CurrentUser, id: string): Promise<OrderDetail> {
     const { scope } = await this.policy.accessContext(user);
-    return this.detailOf(await this.loadVisible(scope, id), user.role === 'admin' || user.role === 'technical');
+    return this.detailOf(await this.loadVisible(scope, id), user.role === 'admin' || user.role === 'technical' || user.fullAccess === true);
   }
 
   /**

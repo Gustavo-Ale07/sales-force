@@ -41,7 +41,7 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
           <span className="block truncate">{user.username}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {menuItemsFor(user.role, approvals).map(({ to, label, icon: Icon }) => (
+        {menuItemsFor(user.role, approvals, user.fullAccess === true).map(({ to, label, icon: Icon }) => (
           <DropdownMenuItem key={to} onSelect={() => void navigate({ to })}>
             <Icon size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
             <span className="min-w-0 truncate">{label}</span>

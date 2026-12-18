@@ -131,6 +131,18 @@ export const ApiEnvSchema = z.object({
     }),
 
   /**
+   * Logins (comma-separated, case-insensitive) with full access: everything of the manager and of the administrator, on the site
+   * and in the app (owner 2026-12-18). Only an administrator or manager account can hold it. Unset = nobody.
+   */
+  FULL_ACCESS_LOGINS: z
+    .string()
+    .optional()
+    .transform((value) => {
+      const logins = (value ?? '').split(',').map((part) => part.trim().toLowerCase()).filter((part) => part !== '');
+      return logins.length === 0 ? null : logins;
+    }),
+
+  /**
    * Explicit installation dataset identity (DEV-phase working mechanism, not a secret). Both or none
    * (checked below). Never derived from any SANKHYA_* setting: the API does not read those.
    */

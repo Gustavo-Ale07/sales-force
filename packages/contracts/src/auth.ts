@@ -47,6 +47,8 @@ export const AccountSchema = named(
     photoVersion: z.string().min(1).max(64).nullable().optional(),
     /** True only when the server grants this account the management panel ("Gestão"). Absent = no. Never an authorization by itself. */
     managementPanel: z.boolean().optional(),
+    /** True only when the server lists this login with full access (everything of manager and administrator). Absent = no. Never an authorization by itself. */
+    fullAccess: z.boolean().optional(),
   }),
 );
 export type Account = z.infer<typeof AccountSchema>;

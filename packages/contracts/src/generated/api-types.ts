@@ -2718,6 +2718,7 @@ export interface components {
             sellerCodes: number[];
             photoVersion?: string | null;
             managementPanel?: boolean;
+            fullAccess?: boolean;
         };
         /** @enum {string} */
         AccountRole: "admin" | "manager" | "seller" | "technical" | "operations";
