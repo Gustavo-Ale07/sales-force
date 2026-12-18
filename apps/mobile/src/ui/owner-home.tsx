@@ -110,7 +110,7 @@ function Figures({ ownerView, covered, onOpenMap, onUnauthenticated, onForbidden
             <GrowthCard data={data.growth} onMap={onOpenMap ?? (() => setList("states"))} onRetry={retry} />
             <IncompleteCard data={data.incomplete} {...card} />
             <GoalGapCard data={data.goalGap} {...card} />
-            <DroppedCard data={data.dropped} {...card} />
+            {data.dropped === undefined ? null : <DroppedCard data={data.dropped} {...card} />}
             <DependencyCard data={data.dependency} {...card} />
           </>
         )}

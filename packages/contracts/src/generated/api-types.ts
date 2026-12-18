@@ -923,6 +923,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner-view/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the list of addresses that only receive the 7h summary by e-mail (who may release the owner view, audited) */
+        put: operations["setOwnerViewRecipients"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/management/days-off": {
         parameters: {
             query?: never;
@@ -3339,7 +3356,9 @@ export interface components {
             days: {
                 day: string;
                 /** @enum {string} */
-                kind: "holiday" | "vacation" | "half";
+                kind: "holiday" | "vacation" | "half" | "worked";
+                automatic: boolean;
+                name: string | null;
             }[];
         };
         DecimalString: string;
@@ -4597,6 +4616,8 @@ export interface components {
             } | null;
             customers: {
                 entered: number;
+                newCustomers: number;
+                reactivated: number;
                 stopped: number;
                 active: number;
                 atRisk: number;
@@ -4669,7 +4690,7 @@ export interface components {
                     value: components["schemas"]["DecimalString"];
                 }[];
             } | null;
-            dropped: {
+            dropped?: {
                 total: number;
                 items: {
                     customerCode: number;
@@ -4702,7 +4723,9 @@ export interface components {
                 role: string;
                 granted: boolean;
                 email: string | null;
+                extraEmails: string[];
             }[];
+            recipients: string[];
         };
         PhotoCrop: {
             x: number;
@@ -5055,7 +5078,7 @@ export interface components {
             sellerCode: number;
         };
         SetDayOffRequest: {
-            kind: ("holiday" | "vacation" | "half") | null;
+            kind: ("holiday" | "vacation" | "half" | "worked") | null;
         };
         SetLearnWatched: {
             watched: boolean;
@@ -5067,6 +5090,10 @@ export interface components {
             granted: boolean;
             /** Format: email */
             email?: string;
+            extraEmails?: string[];
+        };
+        SetOwnerViewRecipientsRequest: {
+            emails: string[];
         };
         ShareLinkPage: {
             customerName: string;
@@ -8210,6 +8237,57 @@ export interface operations {
             };
             /** @description Recurso não encontrado (ou fora do escopo do usuário) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setOwnerViewRecipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOwnerViewRecipientsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerViewAccounts"];
+                };
+            };
+            /** @description Requisição inválida (validation_failed) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sem permissão para este recurso */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

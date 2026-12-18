@@ -162,6 +162,7 @@ services:
       MANAGEMENT_PANEL_LOGINS: ${MANAGEMENT_PANEL_LOGINS:-}
       # Owner view: managers who, besides the administrator, may release it (logins, comma separated). Empty = administrator only.
       OWNER_VIEW_GRANTOR_LOGINS: ${OWNER_VIEW_GRANTOR_LOGINS:-}
+      REGIONAL_HOLIDAYS: ${REGIONAL_HOLIDAYS:-}
       EXTERNAL_IDUSU_IS_CODUSU_VALIDATED: ${EXTERNAL_IDUSU_IS_CODUSU_VALIDATED:-0}
       EXTERNAL_DIRECTORY_MAX_AGE_MINUTES: ${EXTERNAL_DIRECTORY_MAX_AGE_MINUTES:-120}
       VERIFIER_URL: http://verifier:3002
@@ -219,6 +220,8 @@ services:
       NODE_ENV: production
       SF_DEPLOY_ENVIRONMENT: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # State and city holidays of the installation (the 7h summary counts worked days); the same value as the api's.
+      REGIONAL_HOLIDAYS: ${REGIONAL_HOLIDAYS:-}
       WORKER_HEALTH_HOST: 127.0.0.1
       WORKER_HEALTH_PORT: "3001"
       # SNK-3/PROD-GL-1: `fake` by default; `live` reads the PRODUCTION Sankhya (read-only), with credentials in worker.env

@@ -13,18 +13,31 @@ import {
   erpProduct,
   installationConfigurationVersion,
   notification,
+  ownerDigestAddress,
   ownerViewAccess,
   salesOrder,
   salesOrderSentItem,
   syncState,
   type Database,
 } from '@salesforce/db';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { validateInstallationConfiguration } from '../configuration/validate.js';
 import type { AuditWriter } from '../iam/audit.service.js';
 import { DATABASE } from '../platform/tokens.js';
 
-type Executor = AuditWriter & Pick<Database, 'delete' | 'update' | 'insert'>;
+type Executor = AuditWriter & Pick<Database, 'select' | 'delete' | 'update' | 'insert'>;
+
+/** Makes the addresses matched by `scope` equal to `wanted`: drops what is gone, adds what is new, keeps the rest and its sent day. */
+async function replaceAddresses(tx: Executor, scope: SQL | undefined, accountId: string | null, wanted: readonly string[], by: string, at: Date): Promise<void> {
+  const table = ownerDigestAddress;
+  const have = new Set((await tx.select({ address: table.address }).from(table).where(scope)).map((row) => row.address));
+  const want = new Set(wanted);
+  const gone = [...have].filter((address) => !want.has(address));
+  if (gone.length > 0) await tx.delete(table).where(inArray(table.address, gone));
+  const fresh = [...want].filter((address) => !have.has(address));
+  // A concurrent edit adding the same address leaves one row: the address is still written once.
+  if (fresh.length > 0) await tx.insert(table).values(fresh.map((address) => ({ address, accountId, createdAt: at, createdBy: by }))).onConflictDoNothing();
+}
 
 /** Reads and the access list of the owner view. No row scope: the caller checks the permission before any read. */
 @Injectable()
@@ -54,16 +67,46 @@ export class OwnerViewRepository {
       .orderBy(asc(account.displayName));
   }
 
-  /** Grants or removes, with the caller's audit entry in the same transaction. Removing also blanks the summaries already made. */
-  async change(accountId: string, granted: boolean, email: string | null, grantedBy: string, at: Date, audit: (tx: Executor) => Promise<void>): Promise<void> {
+  /** The further addresses of the 7h summary: of a person (`accountId`) or of someone who only receives it (`null`). */
+  extraAddresses() {
+    return this.db
+      .select({ address: ownerDigestAddress.address, accountId: ownerDigestAddress.accountId })
+      .from(ownerDigestAddress)
+      .orderBy(asc(ownerDigestAddress.createdAt), asc(ownerDigestAddress.address));
+  }
+
+  /**
+   * Grants or removes, with the caller's audit entry in the same transaction. `extras` (granting only) replaces the person's
+   * further addresses; removing the access removes them. Removing also blanks the summaries already made.
+   */
+  async change(
+    accountId: string,
+    granted: boolean,
+    email: string | null,
+    grantedBy: string,
+    at: Date,
+    audit: (tx: Executor) => Promise<void>,
+    extras?: readonly string[],
+  ): Promise<void> {
     await this.db.transaction(async (tx) => {
-      if (granted) await tx.insert(ownerViewAccess).values({ accountId, grantedBy, grantedAt: at, email }).onConflictDoUpdate({ target: ownerViewAccess.accountId, set: { email } });
-      else {
+      if (granted) {
+        await tx.insert(ownerViewAccess).values({ accountId, grantedBy, grantedAt: at, email }).onConflictDoUpdate({ target: ownerViewAccess.accountId, set: { email } });
+        if (extras !== undefined) await replaceAddresses(tx, eq(ownerDigestAddress.accountId, accountId), accountId, extras, grantedBy, at);
+      } else {
+        await tx.delete(ownerDigestAddress).where(eq(ownerDigestAddress.accountId, accountId));
         await tx.delete(ownerViewAccess).where(eq(ownerViewAccess.accountId, accountId));
         const ofOwner = and(eq(notification.accountId, accountId), eq(notification.category, 'owner'));
         await tx.update(notification).set({ pushState: 'skipped' }).where(and(ofOwner, eq(notification.pushState, 'pending')));
         await tx.update(notification).set({ body: 'Resumo indisponível' }).where(ofOwner);
       }
+      await audit(tx);
+    });
+  }
+
+  /** Replaces the list of who only receives the 7h summary, with the caller's audit entry in the same transaction. */
+  async replaceRecipients(emails: readonly string[], by: string, at: Date, audit: (tx: Executor) => Promise<void>): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await replaceAddresses(tx, isNull(ownerDigestAddress.accountId), null, emails, by, at);
       await audit(tx);
     });
   }

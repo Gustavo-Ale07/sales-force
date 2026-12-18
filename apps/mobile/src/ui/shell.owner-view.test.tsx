@@ -12,7 +12,7 @@ const view: OwnerView = {
   forecast: null,
   attention: [{ kind: "overdue_customers", value: "1", customers: [{ customerCode: 10, name: "CLIENTE EXEMPLO", value: "100.00" }] }],
   receivables: { overdue: "0.00", upTo30: "0.00", from31To90: "0.00", over90: "0.00", next30: "2000.00", debtors: [], coming: [{ customerCode: 11, name: "OUTRO EXEMPLO", value: "2000.00", dueDate: "2030-03-20" }] },
-  customers: { entered: 1, stopped: 3, active: 5, atRisk: 2, stoppedTotal: 4, atRiskList: [] },
+  customers: { entered: 1, newCustomers: 1, reactivated: 0, stopped: 3, active: 5, atRisk: 2, stoppedTotal: 4, atRiskList: [] },
   production: null,
   growth: null,
   incomplete: null,

@@ -1,6 +1,7 @@
 import { Global, Module, type DynamicModule } from '@nestjs/common';
 import type { DatasetIdentity } from '@salesforce/contracts';
 import type { DbHandle } from '@salesforce/db';
+import type { RegionalHoliday } from '@salesforce/domain';
 import {
   DEFAULT_PRODUCT_IMAGE_SETTINGS,
   NoImageSource,
@@ -22,6 +23,7 @@ import {
   DOCUMENT_BRAND_NAME,
   MANAGEMENT_PANEL_LOGINS,
   OWNER_VIEW_GRANTOR_LOGINS,
+  REGIONAL_HOLIDAYS,
   CUSTOMER_CONFIRM_WAIT,
   CUSTOMER_EDIT_ENABLED,
   CUSTOMER_ENQUEUE_ENABLED,
@@ -55,6 +57,8 @@ export interface InfrastructureDeps {
   readonly orderEnqueueEnabled?: boolean;
   /** API only: logins allowed into the management panel (default `null`: every manager). */
   readonly managementPanelLogins?: readonly string[] | null;
+  /** API and worker: state and city holidays of the installation (default none: only the national ones count). */
+  readonly regionalHolidays?: readonly RegionalHoliday[];
   /** API only: managers who may release the owner view (default `null`: the administrator alone). */
   readonly ownerViewGrantorLogins?: readonly string[] | null;
   /** API only: brand printed on documents the API renders (default `Force`). */
@@ -90,6 +94,7 @@ export class InfrastructureModule {
       { provide: DATASET_IDENTITY, useValue: deps.dataset ?? null },
       { provide: MANAGEMENT_PANEL_LOGINS, useValue: deps.managementPanelLogins ?? null },
       { provide: OWNER_VIEW_GRANTOR_LOGINS, useValue: deps.ownerViewGrantorLogins ?? null },
+      { provide: REGIONAL_HOLIDAYS, useValue: deps.regionalHolidays ?? [] },
       { provide: DOCUMENT_BRAND_NAME, useValue: deps.documentBrandName ?? 'Force' },
       { provide: ORDER_ENQUEUE_ENABLED, useValue: deps.orderEnqueueEnabled ?? false },
       { provide: CUSTOMER_ENQUEUE_ENABLED, useValue: deps.customerEnqueueEnabled ?? false },

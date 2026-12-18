@@ -21,6 +21,22 @@ export const ownerViewAccess = pgTable('owner_view_access', {
   emailSentOn: date('email_sent_on', { mode: 'string' }),
 });
 
+/**
+ * Further addresses of the 7h summary. With an account: another address of a person with the owner view. Without: a person who
+ * only receives the e-mail (no account in the Force, no access to the screen). One row per address. Personal data: never logged
+ * or audited.
+ */
+export const ownerDigestAddress = pgTable('owner_digest_address', {
+  address: text('address').primaryKey(),
+  accountId: uuid('account_id').references(() => account.id),
+  /** Day of the last e-mail sent to this address. */
+  sentOn: date('sent_on', { mode: 'string' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  createdBy: uuid('created_by')
+    .notNull()
+    .references(() => account.id),
+});
+
 /** The items of an order as first sent to the ERP, kept because later ERP changes rewrite the order's items. */
 export const salesOrderSentItem = pgTable(
   'sales_order_sent_item',

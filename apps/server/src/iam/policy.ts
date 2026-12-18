@@ -250,6 +250,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   // The role only opens the door here too: a manager also needs their login listed (`canGrantOwnerView`, checked by the service).
   listOwnerViewAccounts: { roles: ['admin', 'manager'] },
   setOwnerViewAccess: { roles: ['admin', 'manager'] },
+  setOwnerViewRecipients: { roles: ['admin', 'manager'] },
   setDayOff: { roles: ['manager'] },
   exportManagementRegions: { roles: ['manager'] },
   getManagementCommission: { roles: ['manager'] },

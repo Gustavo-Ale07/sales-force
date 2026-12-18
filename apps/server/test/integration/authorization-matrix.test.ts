@@ -179,6 +179,7 @@ listCustomerRegistrations: { admin: 'allow', manager: 'allow', seller: 'allow', 
   // A manager passes the guard; the service refuses unless the installation lists the login (SECTOR_GATED, none listed here).
   listOwnerViewAccounts: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   setOwnerViewAccess: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
+  setOwnerViewRecipients: { admin: 'allow', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   setDayOff: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   exportManagementRegions: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
   getManagementCommission: { admin: 'deny', manager: 'allow', seller: 'deny', technical: 'deny', operations: 'deny' },
@@ -199,7 +200,7 @@ listCustomerRegistrations: { admin: 'allow', manager: 'allow', seller: 'allow', 
  * (configured operations account 200, unlisted 403, seller and technical 403 at the guard).
  */
 // The guard lets the role through; the SERVICE then refuses: a sector-less operations user, and a seller without a seller link (no_seller_scope, 403: this harness seller has none).
-const SECTOR_GATED = new Set(['listReleaseQueue/operations', 'getReleaseQueueCount/operations', 'listCustomerRegistrations/seller', 'getCustomerRegistration/seller', 'listOwnerViewAccounts/manager', 'setOwnerViewAccess/manager', ...['admin', 'manager', 'seller'].flatMap((role) => [`getOwnerView/${role}`, `setOwnerDigest/${role}`])]);
+const SECTOR_GATED = new Set(['listReleaseQueue/operations', 'getReleaseQueueCount/operations', 'listCustomerRegistrations/seller', 'getCustomerRegistration/seller', 'listOwnerViewAccounts/manager', 'setOwnerViewAccess/manager', 'setOwnerViewRecipients/manager', ...['admin', 'manager', 'seller'].flatMap((role) => [`getOwnerView/${role}`, `setOwnerDigest/${role}`])]);
 
 const sessionRoutes =(Object.values(routes) as RouteDefinition[]).filter((route) => route.auth === 'session');
 

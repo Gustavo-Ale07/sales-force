@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DATASET_ID_SLUG_PATTERN, ServerCodeApiUrlSchema, type DatasetIdentity } from '@salesforce/contracts';
 import { passwordHashFields, passwordHashProblems } from './auth-env.js';
+import { RegionalHolidaysEnv } from './holidays-env.js';
 import { externalLoginFields, externalLoginProblems, externalVerifierOf, type ExternalVerifierSettings } from './external-login-env.js';
 import {
   DEFAULT_PRODUCT_MEDIA_THUMB_MAX_BYTES,
@@ -116,6 +117,9 @@ export const ApiEnvSchema = z.object({
       const logins = (value ?? '').split(',').map((part) => part.trim().toLowerCase()).filter((part) => part !== '');
       return logins.length === 0 ? null : logins;
     }),
+
+  /** State and city holidays of the installation (see `holidays-env.ts`). Unset = only the national ones. */
+  REGIONAL_HOLIDAYS: RegionalHolidaysEnv,
 
   /** Managers (comma-separated logins) who, besides the administrator, may release the owner view. Unset = administrator only. */
   OWNER_VIEW_GRANTOR_LOGINS: z

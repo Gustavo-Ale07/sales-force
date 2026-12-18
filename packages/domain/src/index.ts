@@ -47,6 +47,7 @@ export * from './price-review.js';
 export * from './goals.js';
 export * from './management.js';
 export * from './management-month.js';
+export * from './holidays.js';
 export * from './owner-view.js';
 export * from './chart-insight.js';
 export * from './portfolio.js';

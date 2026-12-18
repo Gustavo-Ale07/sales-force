@@ -1,5 +1,5 @@
 import type { OwnerView } from '@salesforce/contracts';
-import { account, notification, ownerViewAccess, type Database } from '@salesforce/db';
+import { account, notification, ownerDigestAddress, ownerViewAccess, type Database } from '@salesforce/db';
 import { ownerAttentionSentence, ownerDigestNotification, summarizedMoney, sumTotals, workWeight, type WorkCalendar } from '@salesforce/domain';
 import { and, eq, exists, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { MailSettings } from '../config/mail-env.js';
@@ -81,7 +81,23 @@ export class OwnerDigestService {
       .from(table)
       .innerJoin(account, eq(account.id, table.accountId))
       .where(and(eq(table.digestEnabled, true), mail === null ? noPush : or(noPush, noEmail), eq(account.status, 'active'), inArray(account.role, ROLES)));
-    if (due.length === 0) return 0;
+    // Further addresses: of a person who still has the summary on, or of someone who only receives it.
+    const extra = ownerDigestAddress;
+    const extras =
+      mail === null
+        ? []
+        : await this.deps.db
+            .select({ address: extra.address })
+            .from(extra)
+            .leftJoin(table, eq(table.accountId, extra.accountId))
+            .leftJoin(account, eq(account.id, extra.accountId))
+            .where(
+              and(
+                or(isNull(extra.sentOn), lt(extra.sentOn, today)),
+                or(isNull(extra.accountId), and(eq(table.digestEnabled, true), eq(account.status, 'active'), inArray(account.role, ROLES))),
+              ),
+            );
+    if (due.length === 0 && extras.length === 0) return 0;
 
     const view = await this.deps.view();
     const last = lastWorkedDay(today, calendar);
@@ -95,6 +111,9 @@ export class OwnerDigestService {
       const notified = await this.notify(accountId, today, content, now);
       const mailed = mail === null ? false : await this.email(accountId, today, last, lastDaySales, view, mail);
       if (notified || mailed) reached += 1;
+    }
+    if (mail !== null) {
+      for (const { address } of extras) if (await this.emailExtra(address, today, last, lastDaySales, view, mail)) reached += 1;
     }
     return reached;
   }
@@ -127,27 +146,70 @@ export class OwnerDigestService {
     });
   }
 
-  /** Claimed before the send, so at most one e-mail a day; only a clearly transient failure releases the claim. */
-  private async email(accountId: string, today: string, last: string, lastDaySales: string, view: OwnerView, mail: OwnerDigestMail): Promise<boolean> {
+  /** The main address of a person with the owner view. */
+  private email(accountId: string, today: string, last: string, lastDaySales: string, view: OwnerView, mail: OwnerDigestMail): Promise<boolean> {
     const table = ownerViewAccess;
-    const before = this.failed.get(accountId);
-    const tries = before?.day === today ? before.tries : 0;
-    if (tries > 0 && this.deps.now().getTime() < before!.retryAt) return false;
     const stillAllowed = exists(
       this.deps.db
         .select({ one: sql`1` })
         .from(account)
         .where(and(eq(account.id, table.accountId), eq(account.status, 'active'), inArray(account.role, ROLES))),
     );
-    const [claimed] = await this.deps.db
-      .update(table)
-      .set({ emailSentOn: today })
-      .where(and(eq(table.accountId, accountId), eq(table.digestEnabled, true), isNotNull(table.email), or(isNull(table.emailSentOn), lt(table.emailSentOn, today)), stillAllowed))
-      .returning({ email: table.email });
-    if (!claimed?.email) return false;
+    return this.deliver(accountId, { today, last, lastDaySales, view, mail }, {
+      claim: async () => {
+        const [claimed] = await this.deps.db
+          .update(table)
+          .set({ emailSentOn: today })
+          .where(and(eq(table.accountId, accountId), eq(table.digestEnabled, true), isNotNull(table.email), or(isNull(table.emailSentOn), lt(table.emailSentOn, today)), stillAllowed))
+          .returning({ email: table.email });
+        return claimed?.email ?? null;
+      },
+      release: async () => void (await this.deps.db.update(table).set({ emailSentOn: null }).where(eq(table.accountId, accountId))),
+    });
+  }
+
+  /** A further address of a person (while they keep the summary on) or of someone who only receives it. One send per address. */
+  private emailExtra(address: string, today: string, last: string, lastDaySales: string, view: OwnerView, mail: OwnerDigestMail): Promise<boolean> {
+    const extra = ownerDigestAddress;
+    const table = ownerViewAccess;
+    const ownerStillAllowed = exists(
+      this.deps.db
+        .select({ one: sql`1` })
+        .from(table)
+        .innerJoin(account, eq(account.id, table.accountId))
+        .where(and(eq(table.accountId, extra.accountId), eq(table.digestEnabled, true), eq(account.status, 'active'), inArray(account.role, ROLES))),
+    );
+    return this.deliver(`address:${address}`, { today, last, lastDaySales, view, mail }, {
+      claim: async () => {
+        const [claimed] = await this.deps.db
+          .update(extra)
+          .set({ sentOn: today })
+          .where(and(eq(extra.address, address), or(isNull(extra.sentOn), lt(extra.sentOn, today)), or(isNull(extra.accountId), ownerStillAllowed)))
+          .returning({ address: extra.address });
+        return claimed?.address ?? null;
+      },
+      release: async () => void (await this.deps.db.update(extra).set({ sentOn: null }).where(eq(extra.address, address))),
+    });
+  }
+
+  /**
+   * Claimed before the send, so at most one e-mail a day per address; only a clearly transient failure releases the claim, up to
+   * `MAIL_TRIES` tries a day. `key` tells the tries apart (a person's main address, or one further address).
+   */
+  private async deliver(
+    key: string,
+    figures: { today: string; last: string; lastDaySales: string; view: OwnerView; mail: OwnerDigestMail },
+    claimOf: { claim: () => Promise<string | null>; release: () => Promise<void> },
+  ): Promise<boolean> {
+    const { today, last, lastDaySales, view, mail } = figures;
+    const before = this.failed.get(key);
+    const tries = before?.day === today ? before.tries : 0;
+    if (tries > 0 && this.deps.now().getTime() < before!.retryAt) return false;
+    const claimed = await claimOf.claim();
+    if (!claimed) return false;
 
     const outlook = view.forecast?.outlook ?? null;
-    const plan = planDelivery({ recipients: [claimed.email], replyTo: null, redirectAllTo: mail.settings.redirectAllTo });
+    const plan = planDelivery({ recipients: [claimed], replyTo: null, redirectAllTo: mail.settings.redirectAllTo });
     const message = renderOwnerDigest({
       companyName: mail.settings.fromName,
       day: shortDay(today),
@@ -173,9 +235,10 @@ export class OwnerDigestService {
       return true;
     } catch (error) {
       const failure = classifyMailFailure(error);
-      this.deps.logger?.warn({ accountId, errorClass: failure.errorClass }, 'owner digest e-mail failed');
-      this.failed.set(accountId, { day: today, tries: tries + 1, retryAt: this.deps.now().getTime() + MAIL_RETRY_MS });
-      if (failure.kind === 'transient' && tries + 1 < MAIL_TRIES) await this.deps.db.update(table).set({ emailSentOn: null }).where(eq(table.accountId, accountId));
+      // The address is personal data: the log carries the number of the try, never who it was.
+      this.deps.logger?.warn({ errorClass: failure.errorClass, tries: tries + 1 }, 'owner digest e-mail failed');
+      this.failed.set(key, { day: today, tries: tries + 1, retryAt: this.deps.now().getTime() + MAIL_RETRY_MS });
+      if (failure.kind === 'transient' && tries + 1 < MAIL_TRIES) await claimOf.release();
       return false;
     }
   }

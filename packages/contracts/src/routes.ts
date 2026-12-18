@@ -47,6 +47,7 @@ import {
   OwnerViewSchema,
   SetOwnerDigestRequestSchema,
   SetOwnerViewAccessRequestSchema,
+  SetOwnerViewRecipientsRequestSchema,
 } from './owner-view.js';
 import {
   LoginRequestSchema,
@@ -1014,6 +1015,17 @@ export const routes = {
     request: { params: OwnerViewAccountPathSchema, body: SetOwnerViewAccessRequestSchema },
     responses: { 200: { description: 'OK', schema: OwnerViewAccountsSchema } },
     errors: [400, 401, 403, 404],
+  }),
+  setOwnerViewRecipients: defineRoute({
+    operationId: 'setOwnerViewRecipients',
+    method: 'put',
+    path: '/owner-view/recipients',
+    tags: ['owner-view'],
+    summary: 'Replace the list of addresses that only receive the 7h summary by e-mail (who may release the owner view, audited)',
+    auth: 'session',
+    request: { body: SetOwnerViewRecipientsRequestSchema },
+    responses: { 200: { description: 'OK', schema: OwnerViewAccountsSchema } },
+    errors: [400, 401, 403],
   }),
   getDaysOff: defineRoute({
     operationId: 'getDaysOff',

@@ -152,7 +152,8 @@ describe("Gestão: forecast, lead time, overdue and state evolution", () => {
 });
 
 describe("Parâmetros: dias sem trabalho", () => {
-  const christmas: DaysOff = { days: [{ day: "2026-12-25", kind: "holiday" }] };
+  const christmas: DaysOff = { days: [{ day: "2026-12-25", kind: "vacation", automatic: false, name: null }] };
+  const natal: DaysOff = { days: [{ day: "2026-12-25", kind: "holiday", automatic: true, name: "Natal" }] };
   const show = async (management: Partial<ManagementPort>) =>
     render(withModal(<ManagementParametersScreen management={management as ManagementPort} onBack={jest.fn()} onUnauthenticated={jest.fn()} />));
 
@@ -168,6 +169,19 @@ describe("Parâmetros: dias sem trabalho", () => {
 
     expect(await screen.findByText("Nenhum dia registrado")).toBeTruthy();
     expect(setDayOff).toHaveBeenCalledWith("2026-12-25", null);
+  });
+
+  it("shows an automatic holiday with its name and mark, and lets the manager say the day is worked", async () => {
+    const setDayOff = jest.fn(async () => ({ days: [{ day: "2026-12-25", kind: "worked" as const, automatic: false, name: "Natal" }] }));
+    await show({ daysOff: async () => natal, setDayOff });
+
+    expect(await screen.findByText("Natal")).toBeTruthy();
+    expect(screen.getByText("automático")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Remover/ })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Trabalhamos neste dia" }));
+
+    expect(await screen.findByRole("button", { name: "Voltar ao feriado" })).toBeTruthy();
+    expect(setDayOff).toHaveBeenCalledWith("2026-12-25", "worked");
   });
 
   it("shows a popup with a way to try again when saving fails", async () => {

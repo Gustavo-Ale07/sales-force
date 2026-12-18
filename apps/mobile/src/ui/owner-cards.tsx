@@ -15,7 +15,8 @@ import { capitalized, changeColor, stateName, type OwnerListKey } from "./owner-
 export const ownerMoney = (value: string): string => (/^-?0+(\.0+)?$/.test(value) ? "R$ 0" : shortMoney(value));
 
 export interface CardProps<K extends keyof OwnerView> {
-  readonly data: OwnerView[K];
+  /** Never `undefined`: a card the server leaves out is not drawn. */
+  readonly data: Exclude<OwnerView[K], undefined>;
   readonly onOpen: (list: OwnerListKey) => void;
   readonly onRetry: () => void;
 }
@@ -203,6 +204,9 @@ export function CustomersCard({ data, onOpen, onRetry }: CardProps<"customers">)
     <OwnerCard title={title} icon="customers" tone="accent" action={{ label: "Ver clientes em risco", onPress: () => onOpen("atRisk") }}>
       <Headline>{`${balance > 0 ? "+ " : balance < 0 ? "− " : ""}${formatCount(Math.abs(balance))} no mês`}</Headline>
       <Sub>{`Entraram ${formatCount(data.entered)}, pararam ${formatCount(data.stopped)}`}</Sub>
+      <Line label="Novos" value={formatCount(data.newCustomers)} />
+      <Line label="Reativados" value={formatCount(data.reactivated)} />
+      <Line label="Pararam no mês" value={formatCount(data.stopped)} />
       <Stack label={groups.map((group) => `${group.label}: ${formatCount(group.value)}`).join(", ")} pieces={groups} />
       {groups.map((group) => (
         <Line key={group.key} label={group.label} dot={group.color} value={formatCount(group.value)} />

@@ -73,7 +73,7 @@ export function OwnerHome() {
             <GrowthCard data={data.growth} onMap={openMap} onRetry={retry} retrying={query.isRefetching} />
             <IncompleteCard data={data.incomplete} {...card} />
             <GoalGapCard data={data.goalGap} {...card} />
-            <DroppedCard data={data.dropped} {...card} />
+            {data.dropped === undefined ? null : <DroppedCard data={data.dropped} {...card} />}
             <DependencyCard data={data.dependency} {...card} />
           </div>
           <OwnerListDialog list={list} view={data} onClose={() => setList(null)} />

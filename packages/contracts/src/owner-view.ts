@@ -18,13 +18,41 @@ export type SetOwnerDigestRequest = z.infer<typeof SetOwnerDigestRequestSchema>;
 
 export const OwnerViewAccountsSchema = named(
   'OwnerViewAccounts',
-  z.object({ accounts: z.array(z.object({ accountId: z.string(), name: z.string(), role: z.string(), granted: z.boolean(), email: z.string().nullable() })) }),
+  z.object({
+    accounts: z.array(
+      z.object({
+        accountId: z.string(),
+        name: z.string(),
+        role: z.string(),
+        granted: z.boolean(),
+        email: z.string().nullable(),
+        /** Further addresses of the same person. */
+        extraEmails: z.array(z.string()),
+      }),
+    ),
+    /** Addresses that only receive the 7h summary: no account in the Force, no access to the screen. */
+    recipients: z.array(z.string()),
+  }),
 );
 export type OwnerViewAccounts = z.infer<typeof OwnerViewAccountsSchema>;
 
+const MailAddress = z.email().max(254);
 export const OwnerViewAccountPathSchema = z.strictObject({ accountId: z.uuid() });
-export const SetOwnerViewAccessRequestSchema = named('SetOwnerViewAccessRequest', z.strictObject({ granted: z.boolean(), /** Where the 7h summary is e-mailed; required to grant. */ email: z.email().max(254).optional() }));
+export const SetOwnerViewAccessRequestSchema = named(
+  'SetOwnerViewAccessRequest',
+  z.strictObject({
+    granted: z.boolean(),
+    /** Where the 7h summary is e-mailed; required to grant. */
+    email: MailAddress.optional(),
+    /** Replaces the person's further addresses when sent (at most 5). */
+    extraEmails: z.array(MailAddress).max(5).optional(),
+  }),
+);
 export type SetOwnerViewAccessRequest = z.infer<typeof SetOwnerViewAccessRequestSchema>;
+
+/** The whole list of "Só recebem o resumo por e-mail" (at most 20). */
+export const SetOwnerViewRecipientsRequestSchema = named('SetOwnerViewRecipientsRequest', z.strictObject({ emails: z.array(MailAddress).max(20) }));
+export type SetOwnerViewRecipientsRequest = z.infer<typeof SetOwnerViewRecipientsRequestSchema>;
 
 export const OwnerViewSchema = named(
   'OwnerView',
@@ -64,7 +92,10 @@ export const OwnerViewSchema = named(
       .nullable(),
     customers: z
       .object({
+        /** Who came in this month: `newCustomers` plus `reactivated`, as in the Clientes tab. */
         entered: count(),
+        newCustomers: count(),
+        reactivated: count(),
         stopped: count(),
         active: count(),
         atRisk: count(),
@@ -126,12 +157,14 @@ export const OwnerViewSchema = named(
         overdueList: z.array(Customer),
       })
       .nullable(),
+    /** Absent while there is not enough purchase history to tell (the card stays hidden); `null` = could not be read. */
     dropped: z
       .object({
         total: count(),
         items: z.array(z.object({ ...Named, group: z.string(), months: count(), value: DecimalStringSchema })),
       })
-      .nullable(),
+      .nullable()
+      .optional(),
     dependency: z
       .object({
         percent: z.string().nullable(),

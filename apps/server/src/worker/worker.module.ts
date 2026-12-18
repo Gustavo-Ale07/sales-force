@@ -259,7 +259,7 @@ export class WorkerModule {
                       }),
                     },
                   }),
-              notifications: { service: new NotificationSweepService({ db: db.db, sender: new ExpoPushSender(), now, logger, digest: ownerDigest(db.db, now, logger, mail?.settings == null ? null : { settings: mail.settings, transport: mail.transport }) }) },
+              notifications: { service: new NotificationSweepService({ db: db.db, sender: new ExpoPushSender(), now, logger, digest: ownerDigest(db.db, now, logger, mail?.settings == null ? null : { settings: mail.settings, transport: mail.transport }, deps.regionalHolidays) }) },
               ...(mail === undefined
                 ? {}
                 : { mail: { service: new MailDispatchService({ db: db.db, settings: mail.settings, transport: mail.transport, pdf: mail.pdf ?? new NoOrderPdfRenderer(), now, logger }) } }),

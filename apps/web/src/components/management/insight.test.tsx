@@ -143,7 +143,7 @@ describe("Parâmetros: dias sem trabalho", () => {
   });
 
   it("clears a registered day", async () => {
-    let days = [{ day: "2026-12-25", kind: "holiday" }];
+    let days = [{ day: "2026-12-25", kind: "vacation", automatic: false, name: null }];
     const { user, calls } = render("/parametros?aba=dias", {
       "GET /management/days-off": () => ({ body: { days } }),
       "PUT /management/days-off/:day": () => {
@@ -154,6 +154,25 @@ describe("Parâmetros: dias sem trabalho", () => {
     await user.click(await screen.findByRole("button", { name: /^Remover 25\/12\/2026/ }, wait));
     await waitFor(() => expect(screen.getByText("Nenhum dia registrado")).toBeInTheDocument(), wait);
     expect(callsTo(calls, "PUT", "/management/days-off/2026-12-25")[0]?.body).toEqual({ kind: null });
+  });
+
+  it("shows an automatic holiday with its name and mark, and lets the manager say the day is worked", async () => {
+    let days = [{ day: "2026-12-25", kind: "holiday", automatic: true, name: "Natal" }];
+    const { user, calls } = render("/parametros?aba=dias", {
+      "GET /management/days-off": () => ({ body: { days } }),
+      "PUT /management/days-off/:day": () => {
+        days = [{ day: "2026-12-25", kind: "worked", automatic: false, name: "Natal" }];
+        return { body: { days } };
+      },
+    });
+    expect(await screen.findByText("Natal", undefined, wait)).toBeInTheDocument();
+    expect(screen.getByText("automático")).toBeInTheDocument();
+    // An automatic holiday is not removed: the manager only says it is worked.
+    expect(screen.queryByRole("button", { name: /^Remover/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Trabalhamos neste dia" }));
+    expect(await screen.findByRole("button", { name: "Voltar ao feriado" }, wait)).toBeInTheDocument();
+    expect(screen.queryByText("automático")).not.toBeInTheDocument();
+    expect(callsTo(calls, "PUT", "/management/days-off/2026-12-25")[0]?.body).toEqual({ kind: "worked" });
   });
 
   it("shows no list when it does not load", async () => {

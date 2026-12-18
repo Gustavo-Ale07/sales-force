@@ -1,4 +1,4 @@
-import { notification, ownerViewAccess } from '@salesforce/db';
+import { notification, ownerDigestAddress, ownerViewAccess } from '@salesforce/db';
 import type { OwnerView } from '@salesforce/contracts';
 import { DEMO_ACCOUNT_EMAILS } from '@salesforce/sankhya';
 import { eq } from 'drizzle-orm';
@@ -147,5 +147,41 @@ describe('owner 7h summary', () => {
     });
     expect(await service.run()).toBe(0);
     expect(await db.select().from(notification).where(eq(notification.dedupeKey, 'owner:2026-03-10'))).toHaveLength(0);
+  });
+
+  it('e-mails each further address once a day, also of someone with no account, and not of who turned the summary off', async () => {
+    const db = ctx.database.handle.db;
+    const manager = ctx.accounts.ids[DEMO_ACCOUNT_EMAILS.manager]!;
+    const admin = ctx.accounts.ids[DEMO_ACCOUNT_EMAILS.admin]!;
+    const at = new Date('2026-03-01T00:00:00Z');
+    await db.insert(ownerViewAccess).values({ accountId: manager, grantedBy: admin, grantedAt: at, email: 'dono@example.test' });
+    await db.insert(ownerDigestAddress).values([
+      { address: 'segundo@example.test', accountId: manager, createdAt: at, createdBy: admin },
+      { address: 'socio@example.test', accountId: null, createdAt: at, createdBy: admin },
+    ]);
+    const sent: string[] = [];
+    let now = new Date('2026-03-16T10:00:00Z');
+    const service = new OwnerDigestService({
+      db,
+      now: () => now,
+      calendar: { calendar: async () => new Map() },
+      invoices: { days: async () => [] },
+      view: async () => view(forecast),
+      mail: {
+        settings: { smtp: { host: 'x', port: 25, security: 'none', user: null, password: null, name: 'x' }, fromName: 'Empresa', fromAddress: 'force@example.test', publicOrigin: 'https://force.example.test', redirectAllTo: null, orderStatusEnabled: false },
+        transport: { send: async (message) => void sent.push(...message.to) },
+      },
+    });
+    await service.run();
+    await service.run();
+    // One e-mail per address, the person's own and the further ones, and the second run sends nothing.
+    expect(sent.sort()).toEqual(['dono@example.test', 'segundo@example.test', 'socio@example.test']);
+
+    // The person turns the summary off: their addresses stop, the one with no account goes on.
+    await db.update(ownerViewAccess).set({ digestEnabled: false }).where(eq(ownerViewAccess.accountId, manager));
+    sent.length = 0;
+    now = new Date('2026-03-17T10:00:00Z');
+    await service.run();
+    expect(sent).toEqual(['socio@example.test']);
   });
 });

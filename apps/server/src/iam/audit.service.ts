@@ -42,6 +42,7 @@ export const AUDIT_ACTIONS = {
   forceConfigChanged: 'config.force_changed',
   dayOffChanged: 'management.day_off_changed',
   ownerViewAccessChanged: 'owner_view.access_changed',
+  ownerViewRecipientsChanged: 'owner_view.recipients_changed',
   /** CFG-8: the worker stored a new configuration version read from Sankhya (versions, hashes, changed keys; no values). */
   configSankhyaSynced: 'config.sankhya_synced',
   orderCreated: 'order.created',

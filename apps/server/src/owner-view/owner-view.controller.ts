@@ -30,6 +30,11 @@ export class OwnerViewController {
 
   @ApiRoute(routes.setOwnerViewAccess)
   setAccess(@CurrentUserParam() user: CurrentUser, @Contract() contract: RequestContract<typeof routes.setOwnerViewAccess>): Promise<OwnerViewAccounts> {
-    return this.service.setAccess(user, contract.params.accountId, contract.body.granted, contract.body.email);
+    return this.service.setAccess(user, contract.params.accountId, contract.body.granted, contract.body.email, contract.body.extraEmails);
+  }
+
+  @ApiRoute(routes.setOwnerViewRecipients)
+  setRecipients(@CurrentUserParam() user: CurrentUser, @Contract() contract: RequestContract<typeof routes.setOwnerViewRecipients>): Promise<OwnerViewAccounts> {
+    return this.service.setRecipients(user, contract.body.emails);
   }
 }

@@ -10,6 +10,8 @@ export const MANAGEMENT_PANEL_LOGINS = Symbol('MANAGEMENT_PANEL_LOGINS');
 
 /** API only: `OWNER_VIEW_GRANTOR_LOGINS`, managers who may release the owner view; `null` = the administrator alone. */
 export const OWNER_VIEW_GRANTOR_LOGINS = Symbol('OWNER_VIEW_GRANTOR_LOGINS');
+/** `REGIONAL_HOLIDAYS` (API and worker): the state and city holidays of the installation. */
+export const REGIONAL_HOLIDAYS = Symbol('REGIONAL_HOLIDAYS');
 /** API only: `DOCUMENT_BRAND_NAME`, the brand printed on documents the API renders. */
 export const DOCUMENT_BRAND_NAME = Symbol('DOCUMENT_BRAND_NAME');
 /** How long `/ready` results are reused (milliseconds; 0 disables the cache). */

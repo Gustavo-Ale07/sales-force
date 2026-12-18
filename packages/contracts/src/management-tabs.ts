@@ -136,14 +136,21 @@ export const ManagementRegionEvolutionSchema = named(
 );
 export type ManagementRegionEvolution = z.infer<typeof ManagementRegionEvolutionSchema>;
 
-export const DayOffKindSchema = z.enum(['holiday', 'vacation', 'half']);
+/** `worked`: the manager says the day is worked, against an automatic holiday. */
+export const DayOffKindSchema = z.enum(['holiday', 'vacation', 'half', 'worked']);
 
 export const DayOffPathSchema = z.strictObject({ day: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/) });
-/** null = back to a normal day. */
+/** null = remove what the manager registered (a normal day, or the automatic holiday again). */
 export const SetDayOffRequestSchema = named('SetDayOffRequest', z.strictObject({ kind: DayOffKindSchema.nullable() }));
 export type SetDayOffRequest = z.infer<typeof SetDayOffRequestSchema>;
-/** Registered days without work, oldest first. Weekends are never worked and are not listed. */
-export const DaysOffSchema = named('DaysOff', z.object({ days: z.array(z.object({ day: z.string(), kind: DayOffKindSchema })) }));
+/**
+ * Days without work, oldest first: what the manager registered and the holidays that enter by themselves (`automatic`, with
+ * the holiday's `name`; the name is also kept on a day the manager changed). Weekends are never worked and are not listed.
+ */
+export const DaysOffSchema = named(
+  'DaysOff',
+  z.object({ days: z.array(z.object({ day: z.string(), kind: DayOffKindSchema, automatic: z.boolean(), name: z.string().nullable() })) }),
+);
 export type DaysOff = z.infer<typeof DaysOffSchema>;
 
 export const ManagementRegionsQuerySchema = z.strictObject({

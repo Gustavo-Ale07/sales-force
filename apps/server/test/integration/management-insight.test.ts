@@ -70,14 +70,43 @@ describe('management insight', () => {
     expect((await ctx.call('seller1', 'PUT', '/management/days-off/2026-09-07', { kind: 'holiday' })).status).toBe(403);
   });
 
+  const listed = async (day: string) => (await read<DaysOff>('/management/days-off', DaysOffSchema)).days.filter((entry) => entry.day === day);
+
+  it('lists the holidays that enter by themselves, with the name and the mark', async () => {
+    const days = (await read<DaysOff>('/management/days-off', DaysOffSchema)).days;
+    expect(days.find((entry) => entry.day === '2026-09-07')).toEqual({ day: '2026-09-07', kind: 'holiday', automatic: true, name: 'Independência do Brasil' });
+    // The installation's own days come from its configuration; none here.
+    expect(days.some((entry) => entry.day === '2026-06-04')).toBe(false);
+    expect(days.every((entry) => entry.day >= '2026-07-01')).toBe(true);
+  });
+
   it('registers and clears a day without work, audited', async () => {
-    const set = await ctx.call('manager', 'PUT', '/management/days-off/2026-09-07', { kind: 'holiday' });
+    const set = await ctx.call('manager', 'PUT', '/management/days-off/2026-09-08', { kind: 'vacation' });
     expect(set.status).toBe(200);
-    expect((await read<DaysOff>('/management/days-off', DaysOffSchema)).days).toEqual([{ day: '2026-09-07', kind: 'holiday' }]);
-    await ctx.call('manager', 'PUT', '/management/days-off/2026-09-07', { kind: null });
-    expect((await read<DaysOff>('/management/days-off', DaysOffSchema)).days).toEqual([]);
+    expect(await listed('2026-09-08')).toEqual([{ day: '2026-09-08', kind: 'vacation', automatic: false, name: null }]);
+    await ctx.call('manager', 'PUT', '/management/days-off/2026-09-08', { kind: null });
+    expect(await listed('2026-09-08')).toEqual([]);
     const audit = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'management.day_off_changed'));
     expect(audit).toHaveLength(2);
+  });
+
+  it('lets the manager say an automatic holiday is worked, once in the list, and take it back', async () => {
+    expect((await ctx.call('manager', 'PUT', '/management/days-off/2026-09-07', { kind: 'worked' })).status).toBe(200);
+    expect(await listed('2026-09-07')).toEqual([{ day: '2026-09-07', kind: 'worked', automatic: false, name: 'Independência do Brasil' }]);
+    await ctx.call('manager', 'PUT', '/management/days-off/2026-09-07', { kind: null });
+    expect(await listed('2026-09-07')).toEqual([{ day: '2026-09-07', kind: 'holiday', automatic: true, name: 'Independência do Brasil' }]);
+    // "We work on this day" says nothing on a day that is no holiday.
+    expect((await ctx.call('manager', 'PUT', '/management/days-off/2026-09-09', { kind: 'worked' })).status).toBe(400);
+  });
+
+  it('counts the automatic holiday out of the worked days, and the manager\'s word over it', async () => {
+    const before = await read<ManagementOutlook>('/management/outlook?month=2026-09', ManagementOutlookSchema);
+    await ctx.call('manager', 'PUT', '/management/days-off/2026-09-07', { kind: 'worked' });
+    const worked = await read<ManagementOutlook>('/management/outlook?month=2026-09', ManagementOutlookSchema);
+    await ctx.call('manager', 'PUT', '/management/days-off/2026-09-07', { kind: null });
+    // September 2026 has 22 weekdays: 21 with the holiday out, 22 with the manager's word.
+    expect((before.forecast as { closedDays: number; remainingDays: number }).closedDays + (before.forecast as { remainingDays: number }).remainingDays).toBe(21);
+    expect((worked.forecast as { closedDays: number; remainingDays: number }).closedDays + (worked.forecast as { remainingDays: number }).remainingDays).toBe(22);
   });
 
   it('forecasts the month in progress and reads the days from order to invoice', async () => {

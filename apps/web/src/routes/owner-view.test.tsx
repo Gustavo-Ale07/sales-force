@@ -36,7 +36,7 @@ const view: ApiSchema<"OwnerView"> = {
     debtors: [{ customerCode: 1, name: "CLIENTE FICTICIO", value: "15000.00", days: 120 }],
     coming: [],
   },
-  customers: { entered: 2, stopped: 5, active: 30, atRisk: 4, stoppedTotal: 8, atRiskList: [] },
+  customers: { entered: 2, newCustomers: 1, reactivated: 1, stopped: 5, active: 30, atRisk: 4, stoppedTotal: 8, atRiskList: [] },
   production: null,
   growth: { month: "2030-02", previous: "2030-01", states: [{ uf: "SP", value: "50000.00", previous: "40000.00", changePercent: "25.0" }] },
   incomplete: null,
@@ -96,12 +96,12 @@ describe("owner view", () => {
 
   it("lets the administrator grant the view to a person", async () => {
     const accountId = "00000000-0000-7000-8000-000000000001";
-    const person = { accountId, name: "PESSOA FICTICIA", role: "manager", granted: false };
+    const person = { accountId, name: "PESSOA FICTICIA", role: "manager", granted: false, email: null, extraEmails: [] };
     const { user, calls } = renderApp("/parametros?aba=visao-dono", {
       role: "admin",
       handlers: {
-        "GET /owner-view/accounts": { body: { accounts: [person] } },
-        "PUT /owner-view/accounts/:id": { body: { accounts: [{ ...person, granted: true }] } },
+        "GET /owner-view/accounts": { body: { accounts: [person], recipients: [] } },
+        "PUT /owner-view/accounts/:id": { body: { accounts: [{ ...person, granted: true }], recipients: [] } },
       },
     });
     const toggle = await screen.findByRole("switch", { name: "Visão do dono para Pessoa Ficticia" });
@@ -109,6 +109,41 @@ describe("owner view", () => {
     await user.click(toggle);
     await waitFor(() => expect(toggle).toBeChecked());
     expect(callsTo(calls, "PUT", `/owner-view/accounts/${accountId}`)[0]?.body).toEqual({ granted: true });
+  });
+
+  it("keeps further addresses of a person and a list of who only receives the summary", async () => {
+    const accountId = "00000000-0000-7000-8000-000000000001";
+    const person = { accountId, name: "PESSOA FICTICIA", role: "manager", granted: true, email: "dono@example.test", extraEmails: [] as string[] };
+    let recipients: string[] = [];
+    const { user, calls } = renderApp("/parametros?aba=visao-dono", {
+      role: "admin",
+      handlers: {
+        "GET /owner-view/accounts": () => ({ body: { accounts: [person], recipients } }),
+        "PUT /owner-view/accounts/:id": () => ({ body: { accounts: [{ ...person, extraEmails: ["segundo@example.test", "terceiro@example.test"] }], recipients } }),
+        "PUT /owner-view/recipients": () => {
+          recipients = ["socio@example.test"];
+          return { body: { accounts: [person], recipients } };
+        },
+      },
+    });
+
+    // More than one address for the same person, saved together.
+    const others = await screen.findByLabelText("Outros e-mails de Pessoa Ficticia");
+    await user.type(others, "Segundo@example.test, terceiro@example.test");
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(callsTo(calls, "PUT", `/owner-view/accounts/${accountId}`)).toHaveLength(1));
+    expect(callsTo(calls, "PUT", `/owner-view/accounts/${accountId}`)[0]?.body).toEqual({
+      granted: true,
+      email: "dono@example.test",
+      extraEmails: ["segundo@example.test", "terceiro@example.test"],
+    });
+
+    // Someone with no account at all: only the e-mail.
+    expect(await screen.findByText("Nenhum e-mail")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("E-mail que só recebe o resumo"), "Socio@example.test");
+    await user.click(screen.getByRole("button", { name: "Adicionar" }));
+    expect(await screen.findByText("socio@example.test")).toBeInTheDocument();
+    expect(callsTo(calls, "PUT", "/owner-view/recipients")[0]?.body).toEqual({ emails: ["socio@example.test"] });
   });
 
   it("offers the grant tab to the administrator and to whoever the server says may grant, and opens the Início from the summary notification", () => {

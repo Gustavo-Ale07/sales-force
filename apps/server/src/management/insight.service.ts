@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { AppError } from '../http/app-error.js';
 import type { DaysOff, ManagementMonthQuery, ManagementOutlook, ManagementOverdue, ManagementRegionEvolution, ManagementRegionEvolutionQuery, SetDayOffRequest } from '@salesforce/contracts';
 import {
   inRegion,
@@ -128,13 +129,17 @@ export class InsightService {
 
   async daysOff(user: CurrentUser): Promise<DaysOff> {
     this.context.assertAllowed(user);
-    return { days: await this.calendar.list() };
+    return { days: await this.calendar.entries(this.clock()) };
   }
 
   async setDayOff(user: CurrentUser, day: string, body: SetDayOffRequest): Promise<DaysOff> {
     this.context.assertAllowed(user);
+    // "We work on this day" only answers an automatic holiday: on any other day it would say nothing.
+    if (body.kind === 'worked' && !this.calendar.isAutomaticHoliday(day)) {
+      throw new AppError('validation_failed', { details: { issues: [{ path: 'kind', code: 'not_a_holiday', message: 'Este dia não é um feriado automático.' }] } });
+    }
     await this.calendar.set(day, body.kind, user.accountId, this.clock());
-    await this.audit.record({ action: AUDIT_ACTIONS.dayOffChanged, actorAccountId: user.accountId, detail: { day, kind: body.kind ?? 'worked' } });
-    return { days: await this.calendar.list() };
+    await this.audit.record({ action: AUDIT_ACTIONS.dayOffChanged, actorAccountId: user.accountId, detail: { day, kind: body.kind ?? 'removed' } });
+    return { days: await this.calendar.entries(this.clock()) };
   }
 }

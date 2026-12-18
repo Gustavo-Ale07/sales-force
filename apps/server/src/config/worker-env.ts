@@ -1,5 +1,6 @@
 import { ERP_IDENTIFIER_PATTERN, MANAGEMENT_RULE_TABLE_MAX_LENGTH, type ManagementSellerConfig } from '@salesforce/sankhya';
 import { externalLoginFields } from './external-login-env.js';
+import { RegionalHolidaysEnv } from './holidays-env.js';
 import { parseMailSettings, type MailSettings } from './mail-env.js';
 import {
   createGateway,
@@ -81,6 +82,8 @@ const erpIdentifierField = z.preprocess(
 );
 
 export const WorkerEnvSchema = z.object({
+  /** State and city holidays of the installation (the 7h summary counts worked days). */
+  REGIONAL_HOLIDAYS: RegionalHolidaysEnv,
   NODE_ENV: nodeEnvField,
   DATABASE_URL: databaseUrlField,
   LOG_LEVEL: logLevelField,

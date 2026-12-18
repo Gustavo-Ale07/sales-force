@@ -38,6 +38,20 @@ import { CLOCK, OWNER_VIEW_GRANTOR_LOGINS, type Clock } from '../platform/tokens
 import { OwnerViewRepository } from './owner-view.repository.js';
 
 const LIST = 100;
+/** Lower case, trimmed, without repeats, in the order given. */
+function uniqueAddresses(addresses: readonly string[]): string[] {
+  return [...new Set(addresses.map((address) => address.trim().toLowerCase()).filter((address) => address !== ''))];
+}
+
+const sameAddresses = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((address) => b.includes(address));
+
+/** Refuses an address another place already receives the summary on (one e-mail per address). */
+function assertFree(addresses: readonly string[], taken: ReadonlySet<string>): void {
+  if (addresses.some((address) => taken.has(address))) throw new AppError('validation_failed', { message: 'Este e-mail já recebe o resumo.' });
+}
+
+/** A card that is not shown at all (not "no data now"): there is nothing to tell yet. */
+const HIDDEN = Symbol('hidden');
 const DAY_MS = 86_400_000;
 const HISTORY_MONTHS = 36;
 const QUOTE_DAYS = 60;
@@ -80,19 +94,80 @@ export class OwnerViewService {
 
   async accounts(user: CurrentUser): Promise<OwnerViewAccounts> {
     this.assertGrantor(user);
-    const rows = await this.repository.accounts();
-    return { accounts: rows.map(({ accountId, name, role, granted, email }) => ({ accountId, name, role, granted, email })) };
+    const [rows, extras] = await Promise.all([this.repository.accounts(), this.repository.extraAddresses()]);
+    return {
+      accounts: rows.map(({ accountId, name, role, granted, email }) => ({
+        accountId,
+        name,
+        role,
+        granted,
+        email,
+        extraEmails: extras.filter((extra) => extra.accountId === accountId).map((extra) => extra.address),
+      })),
+      recipients: extras.filter((extra) => extra.accountId === null).map((extra) => extra.address),
+    };
   }
 
-  /** Granting, or changing the address of who already has it. The address is never written to the audit. */
-  async setAccess(user: CurrentUser, accountId: string, granted: boolean, email?: string): Promise<OwnerViewAccounts> {
+  /**
+   * Granting, or changing the addresses of who already has it. `extraEmails`, when sent, is the person's whole list of further
+   * addresses. An address is written down once, in the whole installation. Addresses are never written to the audit.
+   */
+  async setAccess(user: CurrentUser, accountId: string, granted: boolean, email?: string, extraEmails?: readonly string[]): Promise<OwnerViewAccounts> {
     this.assertGrantor(user);
-    const known = (await this.repository.accounts()).find((row) => row.accountId === accountId);
+    const [rows, extras] = await Promise.all([this.repository.accounts(), this.repository.extraAddresses()]);
+    const known = rows.find((row) => row.accountId === accountId);
     if (known === undefined || (granted && !known.eligible)) throw new AppError('not_found');
     const address = email?.trim() || known.email;
     if (granted && !address) throw new AppError('validation_failed', { message: 'Informe o e-mail que vai receber o resumo.' });
-    await this.repository.change(accountId, granted, address, user.accountId,this.clock(), (tx) =>
-      this.audit!.record({ action: AUDIT_ACTIONS.ownerViewAccessChanged, actorAccountId: user.accountId, detail: { accountId, granted, ...(granted && known.email !== null && address !== known.email ? { emailChanged: true } : {}) } }, tx),
+    const wanted = granted && extraEmails !== undefined ? uniqueAddresses(extraEmails) : undefined;
+    const before = extras.filter((extra) => extra.accountId === accountId).map((extra) => extra.address);
+    if (granted) {
+      // The main address is checked on every grant, not only when the further addresses are sent.
+      const taken = new Set([
+        ...rows.filter((row) => row.accountId !== accountId && row.email !== null).map((row) => row.email!.toLowerCase()),
+        ...extras.filter((extra) => extra.accountId !== accountId).map((extra) => extra.address),
+      ]);
+      const main = address!.toLowerCase();
+      const kept = wanted ?? before;
+      assertFree([main, ...kept], taken);
+      if (kept.includes(main)) throw new AppError('validation_failed', { message: 'Este e-mail já é o principal desta pessoa.' });
+    }
+    const extrasChanged = wanted !== undefined && !sameAddresses(before, wanted);
+    await this.repository.change(
+      accountId,
+      granted,
+      address,
+      user.accountId,
+      this.clock(),
+      (tx) =>
+        this.audit!.record(
+          {
+            action: AUDIT_ACTIONS.ownerViewAccessChanged,
+            actorAccountId: user.accountId,
+            detail: { accountId, granted, ...(granted && known.email !== null && address !== known.email ? { emailChanged: true } : {}), ...(extrasChanged ? { extraEmailsChanged: true } : {}) },
+          },
+          tx,
+        ),
+      wanted,
+    );
+    return this.accounts(user);
+  }
+
+  /** The whole list of who only receives the 7h summary. Counts only go to the audit, never the addresses. */
+  async setRecipients(user: CurrentUser, emails: readonly string[]): Promise<OwnerViewAccounts> {
+    this.assertGrantor(user);
+    const wanted = uniqueAddresses(emails);
+    const [rows, extras] = await Promise.all([this.repository.accounts(), this.repository.extraAddresses()]);
+    const taken = new Set([
+      ...rows.filter((row) => row.email !== null).map((row) => row.email!.toLowerCase()),
+      ...extras.filter((extra) => extra.accountId !== null).map((extra) => extra.address),
+    ]);
+    assertFree(wanted, taken);
+    const before = extras.filter((extra) => extra.accountId === null).map((extra) => extra.address);
+    const added = wanted.filter((address) => !before.includes(address)).length;
+    const removed = before.filter((address) => !wanted.includes(address)).length;
+    await this.repository.replaceRecipients(wanted, user.accountId, this.clock(), (tx) =>
+      this.audit!.record({ action: AUDIT_ACTIONS.ownerViewRecipientsChanged, actorAccountId: user.accountId, detail: { added, removed } }, tx),
     );
     return this.accounts(user);
   }
@@ -170,7 +245,9 @@ export class OwnerViewService {
       const tally = portfolioTally(histories, month);
       const lists = listsOf(rows, month, () => null);
       return {
-        entered: tally.newCustomers,
+        entered: tally.newCustomers + tally.reactivated,
+        newCustomers: tally.newCustomers,
+        reactivated: tally.reactivated,
         stopped: tally.justStopped,
         active: tally.counts.active,
         atRisk: tally.counts.atRisk,
@@ -240,13 +317,13 @@ export class OwnerViewService {
       };
     });
 
-    const dropped = await card<Cards['dropped']>(fresh('managementCustomerProducts'), async () => {
+    const dropped = await card<Cards['dropped'] | typeof HIDDEN>(fresh('managementCustomerProducts'), async () => {
       // The month in progress is not counted: the three recent months are closed ones.
       const recent = new Set(Array.from({ length: DROPPED_RECENT_MONTHS }, (_, i) => shiftMonth(month, -1 - i)));
       const older = new Set(Array.from({ length: DROPPED_HISTORY_MONTHS }, (_, i) => shiftMonth(month, -1 - DROPPED_RECENT_MONTHS - i)));
       const rows = (await this.repository.groupPurchases(shiftMonth(month, -DROPPED_RECENT_MONTHS - DROPPED_HISTORY_MONTHS), previous)).filter((row) => sellable.has(row.customerCode));
-      // Too little history to know what a customer used to buy: no card, never a zero.
-      if (new Set(rows.filter((row) => older.has(row.month)).map((row) => row.month)).size < DROPPED_MIN_MONTHS) return null;
+      // Too little history to know what a customer used to buy: the card stays hidden (never a zero) and shows up by itself later.
+      if (new Set(rows.filter((row) => older.has(row.month)).map((row) => row.month)).size < DROPPED_MIN_MONTHS) return HIDDEN;
       const groups = new Map(rows.map((row) => [row.groupCode, row.groupName]));
       const items = droppedGroups(rows, recent, older).filter((item) => item.groupCode !== 0);
       return {
@@ -292,7 +369,7 @@ export class OwnerViewService {
       growth,
       incomplete,
       goalGap: goalGapCard,
-      dropped,
+      ...(dropped === HIDDEN ? {} : { dropped }),
       dependency,
     };
   }

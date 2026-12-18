@@ -16,7 +16,8 @@ export const workDayOff = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => account.id),
   },
-  (t) => [check('work_day_off_kind_chk', sql`${t.kind} in ('holiday', 'vacation', 'half')`)],
+  // `worked`: the manager says the day is worked, against an automatic holiday.
+  (t) => [check('work_day_off_kind_chk', sql`${t.kind} in ('holiday', 'vacation', 'half', 'worked')`)],
 );
 
 /** Installation-wide Force parameters (single row, seeded by the migration). Edited in Configuracoes of the site. */

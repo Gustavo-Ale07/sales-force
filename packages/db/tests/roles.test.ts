@@ -78,6 +78,7 @@ const EXPECTED: Record<string, { api: Priv[]; worker: Priv[] }> = {
   learn_watched: { api: ['SELECT', 'INSERT', 'DELETE'], worker: [] },
   work_day_off: { api: SIUD, worker: S },
   owner_view_access: { api: SIUD, worker: ['SELECT', 'UPDATE'] },
+  owner_digest_address: { api: SIUD, worker: ['SELECT', 'UPDATE'] },
   sales_order_sent_item: { api: SID, worker: S },
   erp_owner_stock: { api: S, worker: SID },
   erp_owner_sold_product: { api: S, worker: SID },

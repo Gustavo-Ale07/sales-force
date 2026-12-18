@@ -87,6 +87,7 @@
 --   learn_watched                         S I D         -              learn module: "assistida" of each account
 --   work_day_off                          S I U D       S              days without work of the management panel (manager, audited); the worker reads it for worked days
 --   owner_view_access                     S I U D       S U            owner view: who may see it (administrator, audited); the worker marks the day of the 7h summary
+--   owner_digest_address                  S I U D       S U            further e-mails of the 7h summary (owner view grantors); the worker marks the day sent
 --   sales_order_sent_item                 S I D         S              items of an order as sent to the ERP (replaced only by a resend)
 --   erp_owner_stock / _sold_product / _order_line / _excluded_item  S  S I D  owner view mirrors, replaced by the worker (read-only ERP reads)
 --   order_preview_link                    S I         -              order-preview.service ("Enviar para o cliente"): link to the PDF of an order being assembled; only the SHA-256 of the token is stored; never updated; deleted only by the cascade of its order
@@ -311,6 +312,8 @@ BEGIN
       ('work_day_off',                    'force_worker', 'SELECT'),
       ('owner_view_access',               'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
       ('owner_view_access',               'force_worker', 'SELECT, UPDATE'),
+      ('owner_digest_address',            'force_api',    'SELECT, INSERT, UPDATE, DELETE'),
+      ('owner_digest_address',            'force_worker', 'SELECT, UPDATE'),
       ('sales_order_sent_item',           'force_api',    'SELECT, INSERT, DELETE'),
       ('sales_order_sent_item',           'force_worker', 'SELECT'),
       ('erp_owner_stock',                 'force_api',    'SELECT'),

@@ -10,13 +10,24 @@ import { describeApiError } from "../lib/error-message";
 
 type Kind = ApiSchema<"DaysOff">["days"][number]["kind"];
 
-const KINDS: Record<Kind, string> = { holiday: "Feriado", vacation: "Férias", half: "Meio período" };
+const KINDS: Record<Kind, string> = { holiday: "Feriado", vacation: "Férias", half: "Meio período", worked: "Trabalhamos neste dia" };
+/** What the manager registers by period; "worked" is chosen on an automatic holiday. */
+const REGISTERED_KINDS = ["holiday", "vacation", "half"] as const satisfies readonly Kind[];
 const MAX_PERIOD = 90;
 const queryKey = ["management", "days-off"] as const;
 
 const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" });
 const dayText = (iso: string): string =>
   `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} · ${weekday.format(new Date(`${iso}T00:00:00Z`)).replace(".", "")}`;
+
+type Entry = ApiSchema<"DaysOff">["days"][number];
+
+/** The holiday's name when there is one: on its own for an automatic holiday, with what the manager did to it otherwise. */
+function entryLabel(entry: Entry): string {
+  if (entry.automatic) return entry.name ?? KINDS.holiday;
+  if (entry.name === null) return KINDS[entry.kind];
+  return entry.kind === "worked" ? `${entry.name} · ${KINDS.worked.toLowerCase()}` : `${KINDS[entry.kind]} · ${entry.name}`;
+}
 
 /** Monday to Friday from `from` to `to`, inclusive; weekends are never worked. Null when the period is too long. */
 export function workDaysBetween(from: string, to: string): string[] | null {
@@ -45,12 +56,12 @@ export function DaysOffPage() {
     mutationFn: async ({ days, value }: { days: string[]; value: Kind | null }) => {
       for (const day of days) await setDayOff(api, day, value);
     },
-    onSuccess: (_, { value }) => {
-      if (value !== null) {
+    onSuccess: (_, { value, days }) => {
+      if (value !== null && value !== "worked") {
         setFrom(undefined);
         setTo(undefined);
       }
-      toast({ title: value === null ? "Dia removido" : "Dias registrados", tone: "success" });
+      toast({ title: value === null ? "Dia removido" : days.length === 1 && value === "worked" ? "Dia de trabalho" : "Dias registrados", tone: "success" });
     },
     onError: (error) => {
       const failure = describeApiError(error, "Não foi possível salvar");
@@ -87,7 +98,8 @@ export function DaysOffPage() {
     if (days.length === 0) return void toast({ title: "Só há fim de semana", description: "Escolha um dia de segunda a sexta.", tone: "danger" });
     save.mutate({ days, value: kind });
   };
-  const removing = save.isPending && save.variables.value === null ? save.variables.days[0] : undefined;
+  // The day a one-day action (remove, back to the holiday, "we work") is running on.
+  const acting = save.isPending && (save.variables.value === null || save.variables.value === "worked") ? save.variables.days[0] : undefined;
   // Newest first.
   const registered = [...query.data.days].reverse();
 
@@ -105,16 +117,16 @@ export function DaysOffPage() {
           >
             <FormField label="Tipo">
               <Select size="md" value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
-                {Object.entries(KINDS).map(([value, label]) => (
+                {REGISTERED_KINDS.map((value) => (
                   <option key={value} value={value}>
-                    {label}
+                    {KINDS[value]}
                   </option>
                 ))}
               </Select>
             </FormField>
             <DatePicker label="De" placeholder="De" value={from} clearable onChange={setFrom} />
             <DatePicker label="Até" placeholder="Até" value={to} min={from} clearable onChange={setTo} />
-            <Button type="submit" variant="primary" leftIcon={<Plus size={14} aria-hidden="true" />} disabled={from === undefined} loading={save.isPending && removing === undefined}>
+            <Button type="submit" variant="primary" leftIcon={<Plus size={14} aria-hidden="true" />} disabled={from === undefined} loading={save.isPending && acting === undefined}>
               Registrar
             </Button>
           </form>
@@ -125,17 +137,30 @@ export function DaysOffPage() {
               {registered.map((entry) => (
                 <li key={entry.day} className="flex items-center gap-3 border-t border-line py-1.5">
                   <span className="flex-1 font-semibold tabular-nums">{dayText(entry.day)}</span>
-                  <span className="text-fg-muted">{KINDS[entry.kind]}</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Remover ${dayText(entry.day)}`}
-                    disabled={save.isPending}
-                    loading={removing === entry.day}
-                    onClick={() => save.mutate({ days: [entry.day], value: null })}
-                  >
-                    <X size={14} aria-hidden="true" />
-                  </Button>
+                  <span className="flex items-center gap-2 text-fg-muted">
+                    {entryLabel(entry)}
+                    {entry.automatic ? <span className="rounded border border-line px-1.5 text-[11px] uppercase leading-4">automático</span> : null}
+                  </span>
+                  {entry.automatic ? (
+                    <Button variant="ghost" size="sm" disabled={save.isPending} loading={acting === entry.day} onClick={() => save.mutate({ days: [entry.day], value: "worked" })}>
+                      Trabalhamos neste dia
+                    </Button>
+                  ) : entry.kind === "worked" ? (
+                    <Button variant="ghost" size="sm" disabled={save.isPending} loading={acting === entry.day} onClick={() => save.mutate({ days: [entry.day], value: null })}>
+                      Voltar ao feriado
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Remover ${dayText(entry.day)}`}
+                      disabled={save.isPending}
+                      loading={acting === entry.day}
+                      onClick={() => save.mutate({ days: [entry.day], value: null })}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>

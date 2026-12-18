@@ -19,7 +19,17 @@ const KINDS: readonly (readonly [Kind, string])[] = [
   ["vacation", "Férias"],
   ["half", "Meio período"],
 ];
-const KIND_LABEL = Object.fromEntries(KINDS) as Record<Kind, string>;
+const WORKED = "Trabalhamos neste dia";
+const KIND_LABEL = { ...(Object.fromEntries(KINDS) as Record<Exclude<Kind, "worked">, string>), worked: WORKED } satisfies Record<Kind, string>;
+
+type Entry = DaysOff["days"][number];
+
+/** The holiday's name when there is one: on its own for an automatic holiday, with what the manager did to it otherwise. */
+function entryLabel(entry: Entry): string {
+  if (entry.automatic) return entry.name ?? KIND_LABEL.holiday;
+  if (entry.name === null) return KIND_LABEL[entry.kind];
+  return entry.kind === "worked" ? `${entry.name} · ${WORKED.toLowerCase()}` : `${KIND_LABEL[entry.kind]} · ${entry.name}`;
+}
 const MAX_PERIOD = 90;
 
 /** "2026-12-25" -> "25/12/2026 · sex". */
@@ -59,7 +69,7 @@ function DaysOffSection({ management, onUnauthenticated }: { management: Managem
     setSaving(true);
     try {
       for (const day of days) setWritten(await management.setDayOff(day, value));
-      if (value !== null) {
+      if (value !== null && value !== "worked") {
         setFrom(null);
         setTo(null);
       }
@@ -115,10 +125,21 @@ function DaysOffSection({ management, onUnauthenticated }: { management: Managem
             {registered.map((entry) => (
               <View key={entry.day} style={styles.day}>
                 <Text style={styles.dayText}>{dayText(entry.day)}</Text>
-                <Text style={parts.label}>{KIND_LABEL[entry.kind]}</Text>
-                <Pressable style={styles.remove} disabled={saving} onPress={() => void save([entry.day], null)} accessibilityRole="button" accessibilityLabel={`Remover ${dayText(entry.day)}`}>
-                  <Icon name="close" color={colors.textMuted} size={18} />
-                </Pressable>
+                <Text style={parts.label}>{entryLabel(entry)}</Text>
+                {entry.automatic ? <Text style={styles.auto}>automático</Text> : null}
+                {entry.automatic ? (
+                  <Pressable style={styles.act} disabled={saving} onPress={() => void save([entry.day], "worked")} accessibilityRole="button" accessibilityLabel={WORKED}>
+                    <Text style={parts.label}>{WORKED}</Text>
+                  </Pressable>
+                ) : entry.kind === "worked" ? (
+                  <Pressable style={styles.act} disabled={saving} onPress={() => void save([entry.day], null)} accessibilityRole="button" accessibilityLabel="Voltar ao feriado">
+                    <Text style={parts.label}>Voltar ao feriado</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable style={styles.remove} disabled={saving} onPress={() => void save([entry.day], null)} accessibilityRole="button" accessibilityLabel={`Remover ${dayText(entry.day)}`}>
+                    <Icon name="close" color={colors.textMuted} size={18} />
+                  </Pressable>
+                )}
               </View>
             ))}
           </View>
@@ -148,7 +169,9 @@ const styles = StyleSheet.create({
   register: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, minHeight: control.heightLarge, borderRadius: radius.md, backgroundColor: colors.navy },
   off: { opacity: 0.4 },
   registerText: { color: colors.onNavy, fontSize: 15, fontWeight: "800" },
-  day: { flexDirection: "row", alignItems: "center", gap: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
+  day: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
   dayText: { flex: 1, fontSize: 15, fontWeight: "700", color: colors.text },
   remove: { width: control.height, height: control.height, alignItems: "center", justifyContent: "center" },
+  act: { minHeight: control.height, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.sm },
+  auto: { fontSize: 11, textTransform: "uppercase", color: colors.textMuted, borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 4 },
 });

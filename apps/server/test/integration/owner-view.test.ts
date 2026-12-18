@@ -78,7 +78,7 @@ describe('owner view', () => {
     expect(JSON.stringify(body)).not.toMatch(/cost|margin|profit|payable/i);
   });
 
-  it('shows no "stopped buying" card until there is history enough to tell', async () => {
+  it('hides the "stopped buying" card until there is history enough to tell, then shows it by itself', async () => {
     const db = ctx.database.handle.db;
     const at = ctx.clock.fn();
     await db
@@ -91,9 +91,11 @@ describe('owner view', () => {
     const bought = (back: number) => ({ month: month(back), customerCode: customer!.code, productCode: product!.code, amount: '10.00', syncedAt: at });
     // Three months before the three recent ones: one short of what "used to buy often" takes.
     await db.insert(erpPanelCustomerProductMonth).values([4, 5, 6].map(bought));
-    expect(((await ctx.call('manager', 'GET', '/owner-view')).body as OwnerView).dropped).toBeNull();
+    const view = async () => (await ctx.call('manager', 'GET', '/owner-view')).body as OwnerView & Record<string, unknown>;
+    // Hidden: the key is not there (a card that could not be read says "null", which is not the same).
+    expect('dropped' in (await view())).toBe(false);
     await db.insert(erpPanelCustomerProductMonth).values(bought(7));
-    expect(((await ctx.call('manager', 'GET', '/owner-view')).body as OwnerView).dropped).not.toBeNull();
+    expect((await view()).dropped).toBeTruthy();
   });
 
   it('keeps the 7h summary choice and takes the access away', async () => {
@@ -108,6 +110,46 @@ describe('owner view', () => {
     expect(await db.select({ body: notification.body, pushState: notification.pushState }).from(notification).where(eq(notification.category, 'owner'))).toEqual([
       { body: 'Resumo indisponível', pushState: 'skipped' },
     ]);
+  });
+
+  it('keeps further addresses of a person and the list of who only receives the 7h summary', async () => {
+    const manager = managerId();
+    const put = (path: string, body: unknown, as: 'admin' | 'manager' | 'seller1' = 'admin') => ctx.call(as, 'PUT', path, body);
+    const accounts = async () => (await ctx.call('admin', 'GET', '/owner-view/accounts')).body as OwnerViewAccounts;
+    const person = async () => (await accounts()).accounts.find((row) => row.accountId === manager)!;
+
+    expect((await put(`/owner-view/accounts/${manager}`, { granted: true, email: 'dono@example.test', extraEmails: ['segundo@example.test', 'Terceiro@Example.test', 'segundo@example.test'] })).status).toBe(200);
+    expect((await person()).extraEmails.sort()).toEqual(['segundo@example.test', 'terceiro@example.test']);
+
+    expect((await put('/owner-view/recipients', { emails: ['Socio@example.test', 'outro@example.test'] })).status).toBe(200);
+    expect((await accounts()).recipients.sort()).toEqual(['outro@example.test', 'socio@example.test']);
+
+    // An address is written down once: not twice among the recipients and the people, nor equal to the person's main one.
+    expect((await put('/owner-view/recipients', { emails: ['segundo@example.test'] })).status).toBe(400);
+    expect((await put('/owner-view/recipients', { emails: ['dono@example.test'] })).status).toBe(400);
+    expect((await put(`/owner-view/accounts/${manager}`, { granted: true, extraEmails: ['socio@example.test'] })).status).toBe(400);
+    expect((await put(`/owner-view/accounts/${manager}`, { granted: true, extraEmails: ['dono@example.test'] })).status).toBe(400);
+    expect((await put('/owner-view/recipients', { emails: ['sem-arroba'] })).status).toBe(400);
+
+    // Replacing keeps what stays, drops what goes.
+    expect((await put(`/owner-view/accounts/${manager}`, { granted: true, extraEmails: ['segundo@example.test'] })).status).toBe(200);
+    expect((await person()).extraEmails).toEqual(['segundo@example.test']);
+    expect((await put('/owner-view/recipients', { emails: ['outro@example.test'] })).status).toBe(200);
+    expect((await accounts()).recipients).toEqual(['outro@example.test']);
+
+    // Only who may release the view; the audit keeps counts, never an address.
+    expect((await put('/owner-view/recipients', { emails: [] }, 'manager')).status).toBe(403);
+    expect((await put('/owner-view/recipients', { emails: [] }, 'seller1')).status).toBe(403);
+    const changes = await ctx.database.handle.db.select().from(auditLog).where(eq(auditLog.action, 'owner_view.recipients_changed'));
+    expect(changes).toHaveLength(2);
+    expect(changes.map((row) => row.detail)).toEqual([{ added: 2, removed: 0 }, { added: 0, removed: 1 }]);
+    expect(JSON.stringify(await ctx.database.handle.db.select().from(auditLog))).not.toMatch(/example\.test/);
+
+    // Taking the access away takes the person's further addresses; the recipients stay.
+    expect((await put(`/owner-view/accounts/${manager}`, { granted: false })).status).toBe(200);
+    expect((await person()).extraEmails).toEqual([]);
+    expect((await accounts()).recipients).toEqual(['outro@example.test']);
+    await put('/owner-view/recipients', { emails: [] });
   });
 
   it('lets the manager whose login the installation lists release it, with the audit', async () => {

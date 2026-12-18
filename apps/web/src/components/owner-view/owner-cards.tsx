@@ -29,7 +29,8 @@ import { stateName, type OwnerListKey } from "./owner-lists";
 type Block<K extends keyof OwnerView> = NonNullable<OwnerView[K]>;
 
 export interface CardProps<K extends keyof OwnerView> {
-  data: OwnerView[K];
+  /** Never `undefined`: a card the server leaves out is not drawn. */
+  data: Exclude<OwnerView[K], undefined>;
   onOpen: (list: OwnerListKey) => void;
   onRetry: () => void;
   retrying: boolean;
@@ -243,6 +244,11 @@ export function CustomersCard({ data, onOpen, onRetry, retrying }: CardProps<"cu
     <OwnerCard title={title} icon={Users} tone="accent" action={{ label: "Ver clientes em risco", onClick: () => onOpen("atRisk") }}>
       <Headline>{`${balance > 0 ? "+ " : balance < 0 ? "− " : ""}${count(Math.abs(balance))} no mês`}</Headline>
       <Sub>{`Entraram ${count(data.entered)}, pararam ${count(data.stopped)}`}</Sub>
+      <Lines>
+        <Line label="Novos" value={count(data.newCustomers)} />
+        <Line label="Reativados" value={count(data.reactivated)} />
+        <Line label="Pararam no mês" value={count(data.stopped)} />
+      </Lines>
       <Stack label={groups.map((group) => `${group.label}: ${count(group.value)}`).join(", ")} parts={groups} />
       <Lines>
         {groups.map((group) => (

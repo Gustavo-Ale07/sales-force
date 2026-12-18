@@ -3731,6 +3731,67 @@
         }
       }
     },
+    "/owner-view/recipients": {
+      "put": {
+        "operationId": "setOwnerViewRecipients",
+        "tags": [
+          "owner-view"
+        ],
+        "summary": "Replace the list of addresses that only receive the 7h summary by e-mail (who may release the owner view, audited)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOwnerViewRecipientsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerViewAccounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição inválida (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão para este recurso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/management/days-off": {
       "get": {
         "operationId": "getDaysOff",
@@ -16189,13 +16250,25 @@
                   "enum": [
                     "holiday",
                     "vacation",
-                    "half"
+                    "half",
+                    "worked"
+                  ]
+                },
+                "automatic": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
                   ]
                 }
               },
               "required": [
                 "day",
-                "kind"
+                "kind",
+                "automatic",
+                "name"
               ],
               "additionalProperties": false
             }
@@ -23029,6 +23102,14 @@
                     "type": "integer",
                     "minimum": 0
                   },
+                  "newCustomers": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "reactivated": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
                   "stopped": {
                     "type": "integer",
                     "minimum": 0
@@ -23072,6 +23153,8 @@
                 },
                 "required": [
                   "entered",
+                  "newCustomers",
+                  "reactivated",
                   "stopped",
                   "active",
                   "atRisk",
@@ -23525,7 +23608,6 @@
           "growth",
           "incomplete",
           "goalGap",
-          "dropped",
           "dependency"
         ],
         "additionalProperties": false
@@ -23575,6 +23657,12 @@
                     "string",
                     "null"
                   ]
+                },
+                "extraEmails": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [
@@ -23582,14 +23670,22 @@
                 "name",
                 "role",
                 "granted",
-                "email"
+                "email",
+                "extraEmails"
               ],
               "additionalProperties": false
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         },
         "required": [
-          "accounts"
+          "accounts",
+          "recipients"
         ],
         "additionalProperties": false
       },
@@ -25443,7 +25539,8 @@
                 "enum": [
                   "holiday",
                   "vacation",
-                  "half"
+                  "half",
+                  "worked"
                 ]
               },
               {
@@ -25491,10 +25588,39 @@
             "maxLength": 254,
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "extraEmails": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 254,
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
           }
         },
         "required": [
           "granted"
+        ],
+        "additionalProperties": false
+      },
+      "SetOwnerViewRecipientsRequest": {
+        "type": "object",
+        "properties": {
+          "emails": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 254,
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          }
+        },
+        "required": [
+          "emails"
         ],
         "additionalProperties": false
       },

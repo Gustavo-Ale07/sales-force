@@ -29,7 +29,7 @@ runMain('worker', async () => {
 
   const app = await NestFactory.createApplicationContext(
     WorkerModule.register(
-      { logger, db },
+      { logger, db, regionalHolidays: env.REGIONAL_HOLIDAYS },
       {
         databaseUrl: env.DATABASE_URL,
         heartbeatCron: env.HEARTBEAT_CRON,

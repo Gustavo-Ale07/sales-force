@@ -722,6 +722,13 @@
       "when": 1797531404341,
       "tag": "0102_owner_removed_items_email",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797591349992,
+      "tag": "0103_owner_digest_addresses",
+      "breakpoints": true
     }
   ]
 }
