@@ -113,7 +113,9 @@ export class ApprovalsService {
       const approval = await this.approvals.findById(approvalId, tx, true);
       if (approval === null) throw new AppError('not_found');
       const level = approval.requestedLevel as 'manager' | 'director';
-      if (!levelsOf(user).includes(level)) {
+      // Full access never approves the request it made itself: someone else decides (segregation of duties, security review 2026-12-18).
+      const ownRequest = user.fullAccess === true && approval.requestedByAccountId === user.accountId;
+      if (!levelsOf(user).includes(level) || ownRequest) {
         onDenied({ orderId: order.id, requestedLevel: level });
         throw new AppError('forbidden');
       }
@@ -149,7 +151,7 @@ export class ApprovalsService {
         {
           action: decision.kind === 'approve' ? AUDIT_ACTIONS.orderApprovalApproved : AUDIT_ACTIONS.orderApprovalRejected,
           actorAccountId: user.accountId,
-          detail: { orderId: order.id, approvalId, requestedLevel: level, orderVersion: order.version, hasComment: comment !== null, commentLength: comment === null ? 0 : comment.length },
+          detail: { orderId: order.id, approvalId, requestedLevel: level, orderVersion: order.version, hasComment: comment !== null, commentLength: comment === null ? 0 : comment.length, ...(user.fullAccess === true ? { viaFullAccess: true } : {}) },
         },
         tx,
       );
